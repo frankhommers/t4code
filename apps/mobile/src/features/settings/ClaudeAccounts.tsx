@@ -12,15 +12,17 @@ import {
   type ServerProvider,
 } from "@t3tools/contracts";
 import { useRef, useState } from "react";
-import { TextInput, View } from "react-native";
+import { Platform, TextInput, View } from "react-native";
+import { useResolveClassNames } from "uniwind";
 import { m } from "../../i18n/messages";
 
 import { ProviderIcon } from "../../components/ProviderIcon";
 import * as Dialog from "../../components/ui/Dialog";
+import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { ControlPill } from "../../components/ui/ControlPill";
-import { ListActionRow } from "../../components/ui/ListActionRow";
 import { Menu } from "../../components/ui/Menu";
+import { RowPressable } from "../../components/ui/RowPressable";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import {
@@ -179,6 +181,12 @@ export function ClaudeAccount({
 export function AddClaudeAccount({ environment }: { readonly environment: SettingsTarget }) {
   const gt = useGT();
   const [adding, setAdding] = useState(false);
+  const rippleStyle = useResolveClassNames("bg-subtle-strong");
+  const label = gt("Add {provider} account", { provider: "Claude" });
+  const description = gt(
+    "Use a {provider} config folder that is already signed in on this server.",
+    { provider: "Claude" },
+  );
   return (
     <View className="border-t border-border-subtle">
       {adding ? (
@@ -189,15 +197,33 @@ export function AddClaudeAccount({ environment }: { readonly environment: Settin
           onDone={() => setAdding(false)}
         />
       ) : (
-        <ListActionRow
-          icon="plus"
-          label={gt("Add {provider} account", { provider: "Claude" })}
-          description={gt(
-            "Use a {provider} config folder that is already signed in on this server.",
-            { provider: "Claude" },
-          )}
+        <RowPressable
+          accessibilityRole="button"
+          accessibilityLabel={label}
+          accessibilityHint={description}
+          android_ripple={{ color: rippleStyle.backgroundColor }}
+          unstable_pressDelay={Platform.OS === "android" ? 50 : undefined}
           onPress={() => setAdding(true)}
-        />
+          className="min-h-16 flex-row items-center gap-3 px-4 py-3"
+        >
+          <View className="size-6 shrink-0 items-center justify-center">
+            <SymbolView
+              name="plus"
+              size={17}
+              weight="medium"
+              tintColorClassName="accent-icon-muted"
+              type="monochrome"
+            />
+          </View>
+          <View className="min-w-0 flex-1 gap-0.5">
+            <Text textRole="body" className="text-foreground" numberOfLines={1}>
+              {label}
+            </Text>
+            <Text textRole="footnote" className="text-foreground-muted" numberOfLines={2}>
+              {description}
+            </Text>
+          </View>
+        </RowPressable>
       )}
     </View>
   );
