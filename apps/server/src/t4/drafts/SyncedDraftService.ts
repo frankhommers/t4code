@@ -108,14 +108,32 @@ export class SyncedDraftService extends Context.Service<
     readonly clear: (
       input: SyncedDraftClearInput,
     ) => Effect.Effect<SyncedDraftClearResult, SyncedDraftError>;
+    readonly clearOnMessageDispatch: (input: {
+      readonly threadId: ThreadId;
+      readonly dispatchedText?: string;
+    }) => Effect.Effect<SyncedDraftClearResult, SyncedDraftError>;
   }
 >()("t3/t4/drafts/SyncedDraftService") {}
+
+const RECENT_DISPATCH_RESURRECTION_WINDOW_MS = 15_000;
 
 const make = Effect.gen(function* () {
   const t4Sqlite = yield* T4Sqlite.T4Sqlite;
   const serverConfig = yield* Effect.serviceOption(ServerConfig.ServerConfig);
   const attachmentsDir = serverConfig._tag === "Some" ? serverConfig.value.attachmentsDir : null;
   const eventsPubSub = yield* PubSub.unbounded<SyncedDraftEvent>();
+  const recentDispatchedByThread = new Map<
+    ThreadId,
+    { readonly clearedAtMs: number; readonly normalizedText: string }
+  >();
+
+  const pruneRecentDispatched = (nowMs: number) => {
+    for (const [threadId, entry] of recentDispatchedByThread.entries()) {
+      if (nowMs - entry.clearedAtMs > RECENT_DISPATCH_RESURRECTION_WINDOW_MS) {
+        recentDispatchedByThread.delete(threadId);
+      }
+    }
+  };
 
   const requireSql = t4Sqlite.getClient.pipe(
     Effect.mapError(
@@ -181,6 +199,55 @@ const make = Effect.gen(function* () {
     return { cleared: true };
   });
 
+  const clearOnMessageDispatch = Effect.fn("SyncedDraftService.clearOnMessageDispatch")(
+    function* (input: { readonly threadId: ThreadId; readonly dispatchedText?: string }) {
+      const nowDateTime = yield* DateTime.now;
+      const nowMs = DateTime.toEpochMillis(nowDateTime);
+      pruneRecentDispatched(nowMs);
+      const normalizedText = input.dispatchedText?.trim() ?? "";
+      if (normalizedText.length > 0) {
+        recentDispatchedByThread.set(input.threadId, {
+          clearedAtMs: nowMs,
+          normalizedText,
+        });
+      }
+      const sql = yield* requireSql;
+      const existing = yield* sql<{ readonly thread_id: string }>`
+        SELECT thread_id FROM t4_synced_composer_drafts WHERE thread_id = ${input.threadId} LIMIT 1
+      `.pipe(
+        Effect.mapError(
+          (cause) =>
+            new SyncedDraftOperationError({
+              operation: "clearOnMessageDispatch.lookup",
+              detail: String(cause),
+            }),
+        ),
+      );
+      if (existing.length > 0) {
+        yield* sql`
+          DELETE FROM t4_synced_composer_drafts WHERE thread_id = ${input.threadId}
+        `.pipe(
+          Effect.mapError(
+            (cause) =>
+              new SyncedDraftOperationError({
+                operation: "clearOnMessageDispatch.delete",
+                detail: String(cause),
+              }),
+          ),
+        );
+      }
+      const updatedAt = IsoDateTime.make(DateTime.formatIso(nowDateTime));
+      // Always broadcast cleared after message.dispatch so other devices clear local drafts even if not yet debounced to SQLite.
+      yield* PubSub.publish(eventsPubSub, {
+        type: "cleared",
+        threadId: input.threadId,
+        updatedAt,
+        sourceClientId: null,
+      });
+      return { cleared: existing.length > 0 };
+    },
+  );
+
   const upsert = Effect.fn("SyncedDraftService.upsert")(function* (input: SyncedDraftUpsertInput) {
     if (input.text.trim().length === 0 && input.attachments.length === 0) {
       yield* clear({
@@ -188,6 +255,18 @@ const make = Effect.gen(function* () {
         ...(input.sourceClientId !== undefined ? { sourceClientId: input.sourceClientId } : {}),
       });
       return { draft: null };
+    }
+
+    const nowDateTime = yield* DateTime.now;
+    const nowMs = DateTime.toEpochMillis(nowDateTime);
+    pruneRecentDispatched(nowMs);
+    const recentDispatched = recentDispatchedByThread.get(input.threadId);
+    if (recentDispatched) {
+      if (input.attachments.length === 0 && input.text.trim() === recentDispatched.normalizedText) {
+        // Drop stale in-flight debounced upsert carrying the exact text that was just dispatched.
+        return { draft: null };
+      }
+      recentDispatchedByThread.delete(input.threadId);
     }
 
     for (const attachment of input.attachments) {
@@ -199,7 +278,7 @@ const make = Effect.gen(function* () {
     }
 
     const sql = yield* requireSql;
-    const updatedAt = IsoDateTime.make(DateTime.formatIso(yield* DateTime.now));
+    const updatedAt = IsoDateTime.make(DateTime.formatIso(nowDateTime));
     const attachmentsJson = encodeAttachmentsJson(input.attachments);
     const sourceClientId = input.sourceClientId ?? null;
 
@@ -262,6 +341,7 @@ const make = Effect.gen(function* () {
     subscribe,
     upsert,
     clear,
+    clearOnMessageDispatch,
   });
 });
 

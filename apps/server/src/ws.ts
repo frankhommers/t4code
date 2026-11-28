@@ -2292,7 +2292,10 @@ export const layerWsRpc = (
                   Effect.tap((result) =>
                     !result.replayed && command.type === "message.dispatch"
                       ? syncedDrafts
-                          .clear({ threadId: command.threadId, sourceClientId: null })
+                          .clearOnMessageDispatch({
+                            threadId: command.threadId,
+                            dispatchedText: command.text,
+                          })
                           .pipe(Effect.ignore)
                       : Effect.void,
                   ),

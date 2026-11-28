@@ -127,4 +127,115 @@ describe("createSyncedDraftScheduler", () => {
     expect(flushed).toHaveLength(1);
     scheduler.dispose();
   });
+
+  it("cancels an armed debounce timer when a never-synced draft is cleared before the debounce fires", () => {
+    const flushed: SyncedDraftPayload[] = [];
+    const scheduler = createSyncedDraftScheduler({
+      selfClientId: "client-ios",
+      onFlush: (payload) => {
+        flushed.push(payload);
+      },
+    });
+
+    scheduler.schedule(key, {
+      environmentId: envId,
+      threadId,
+      text: "quick message sent right away",
+      attachments: [],
+    });
+    vi.advanceTimersByTime(500);
+
+    // User sends the message before the 1.5s debounce fires.
+    scheduler.schedule(
+      key,
+      { environmentId: envId, threadId, text: "", attachments: [] },
+      { immediate: true },
+    );
+
+    vi.advanceTimersByTime(SYNCED_DRAFT_MAX_WAIT_MS * 2);
+    expect(flushed).toHaveLength(0);
+    scheduler.dispose();
+  });
+
+  it("serializes clear strictly after an in-flight upsert so stale text cannot win on the server", async () => {
+    const flushed: string[] = [];
+    let resolveFirstUpsert: ((ok: boolean) => void) | null = null;
+    const scheduler = createSyncedDraftScheduler({
+      selfClientId: "client-ios",
+      onFlush: (payload) => {
+        flushed.push(payload.text);
+        if (flushed.length === 1) {
+          return new Promise<boolean>((resolve) => {
+            resolveFirstUpsert = resolve;
+          });
+        }
+        return true;
+      },
+    });
+
+    scheduler.schedule(key, {
+      environmentId: envId,
+      threadId,
+      text: "in flight draft",
+      attachments: [],
+    });
+    vi.advanceTimersByTime(SYNCED_DRAFT_DEBOUNCE_MS);
+    expect(flushed).toEqual(["in flight draft"]);
+
+    // User hits send while the first upsert is still in flight over the network.
+    scheduler.schedule(
+      key,
+      { environmentId: envId, threadId, text: "", attachments: [] },
+      { immediate: true },
+    );
+    // Clear must wait until the in-flight upsert finishes instead of racing concurrently.
+    expect(flushed).toEqual(["in flight draft"]);
+
+    resolveFirstUpsert!(true);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(flushed).toEqual(["in flight draft", ""]);
+    scheduler.dispose();
+  });
+
+  it("retries an offline clear on reconnect and rejects stale snapshots older than the local clear", () => {
+    let online = true;
+    const flushed: string[] = [];
+    const scheduler = createSyncedDraftScheduler({
+      selfClientId: "client-ios",
+      onFlush: (payload) => {
+        if (!online) return false;
+        flushed.push(payload.text);
+        return true;
+      },
+    });
+
+    scheduler.schedule(
+      key,
+      { environmentId: envId, threadId, text: "already synced", attachments: [] },
+      { immediate: true },
+    );
+    expect(flushed).toEqual(["already synced"]);
+
+    // Network drops right before user sends and clears the composer.
+    online = false;
+    vi.advanceTimersByTime(5_000);
+    scheduler.schedule(
+      key,
+      { environmentId: envId, threadId, text: "", attachments: [] },
+      { immediate: true },
+    );
+    expect(flushed).toEqual(["already synced"]);
+    expect(scheduler.isDirty(key)).toBe(true);
+
+    // Reconnect snapshot arrives with the stale pre-send timestamp: must NOT overwrite local empty state.
+    expect(scheduler.shouldApplyRemote(key, null, "2026-11-28T12:00:00.000Z")).toBe(false);
+
+    online = true;
+    scheduler.flushEnvironment(envId);
+    expect(flushed).toEqual(["already synced", ""]);
+    expect(scheduler.isDirty(key)).toBe(false);
+    scheduler.dispose();
+  });
 });

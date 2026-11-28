@@ -101,8 +101,14 @@ export function createSyncedDraftEnvironmentAtoms<R, E>(
 interface PendingEntry {
   payload: SyncedDraftPayload;
   fingerprint: string;
+  readyToFlush: boolean;
   debounceTimer: ReturnType<typeof setTimeout> | null;
   maxWaitTimer: ReturnType<typeof setTimeout> | null;
+}
+
+interface InFlightEntry {
+  readonly payload: SyncedDraftPayload;
+  readonly fingerprint: string;
 }
 
 export interface SyncedDraftSchedulerOptions {
@@ -110,7 +116,14 @@ export interface SyncedDraftSchedulerOptions {
   readonly debounceMs?: number;
   readonly maxWaitMs?: number;
   readonly now?: () => number;
-  readonly onFlush: (payload: SyncedDraftPayload, sourceClientId: string) => void | Promise<void>;
+  /**
+   * Return `false` (or reject) when the push could not be delivered (offline / RPC failure) so the
+   * scheduler keeps the draft dirty and retries on reconnect instead of dropping it.
+   */
+  readonly onFlush: (
+    payload: SyncedDraftPayload,
+    sourceClientId: string,
+  ) => boolean | void | Promise<boolean | void>;
 }
 
 export interface SyncedDraftScheduler {
@@ -120,7 +133,9 @@ export interface SyncedDraftScheduler {
     options?: { readonly immediate?: boolean },
   ) => void;
   readonly flushKey: (key: string) => void;
+  readonly flushEnvironment: (environmentId: EnvironmentId) => void;
   readonly flushAll: () => void;
+  readonly isDirty: (key: string) => boolean;
   readonly shouldApplyRemote: (
     key: string,
     sourceClientId: string | null,
@@ -137,6 +152,15 @@ export interface SyncedDraftScheduler {
   readonly dispose: () => void;
 }
 
+function isPromiseLike<T>(value: unknown): value is PromiseLike<T> {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "then" in value &&
+    typeof (value as { then?: unknown }).then === "function"
+  );
+}
+
 export function createSyncedDraftScheduler(
   options: SyncedDraftSchedulerOptions,
 ): SyncedDraftScheduler {
@@ -145,9 +169,12 @@ export function createSyncedDraftScheduler(
   const now = options.now ?? Date.now;
 
   const pendingByKey = new Map<string, PendingEntry>();
-  const lastPushedFingerprintByKey = new Map<string, string>();
+  const inFlightByKey = new Map<string, InFlightEntry>();
+  const lastAckedFingerprintByKey = new Map<string, string>();
   const dirtySinceMsByKey = new Map<string, number>();
+  const lastLocalClearMsByKey = new Map<string, number>();
   const suppressedKeys = new Set<string>();
+  let disposed = false;
 
   const clearTimers = (entry: PendingEntry) => {
     if (entry.debounceTimer !== null) {
@@ -163,36 +190,120 @@ export function createSyncedDraftScheduler(
   const executeFlush = (key: string) => {
     const entry = pendingByKey.get(key);
     if (!entry) return;
-    clearTimers(entry);
-    pendingByKey.delete(key);
-    dirtySinceMsByKey.delete(key);
 
-    if (lastPushedFingerprintByKey.get(key) === entry.fingerprint) {
+    // Serialize flushes per thread so a clear/upsert pair can never overtake each other in flight.
+    if (inFlightByKey.has(key)) {
+      clearTimers(entry);
+      entry.readyToFlush = true;
       return;
     }
-    lastPushedFingerprintByKey.set(key, entry.fingerprint);
-    void options.onFlush(entry.payload, options.selfClientId);
+
+    clearTimers(entry);
+    pendingByKey.delete(key);
+
+    if (lastAckedFingerprintByKey.get(key) === entry.fingerprint) {
+      dirtySinceMsByKey.delete(key);
+      return;
+    }
+
+    const inFlight: InFlightEntry = {
+      payload: entry.payload,
+      fingerprint: entry.fingerprint,
+    };
+    inFlightByKey.set(key, inFlight);
+
+    const finalize = (succeeded: boolean) => {
+      if (inFlightByKey.get(key) === inFlight) {
+        inFlightByKey.delete(key);
+      }
+      if (disposed) return;
+
+      if (succeeded) {
+        lastAckedFingerprintByKey.set(key, inFlight.fingerprint);
+        if (isSyncedDraftEmpty(inFlight.payload.text, inFlight.payload.attachments)) {
+          lastLocalClearMsByKey.set(key, now());
+        } else {
+          lastLocalClearMsByKey.delete(key);
+        }
+
+        const queued = pendingByKey.get(key);
+        if (queued) {
+          if (queued.readyToFlush) {
+            executeFlush(key);
+          }
+        } else {
+          dirtySinceMsByKey.delete(key);
+        }
+        return;
+      }
+
+      // Delivery failed or client went offline: preserve dirty state and queue for next reconnect flush.
+      if (!dirtySinceMsByKey.has(key)) {
+        dirtySinceMsByKey.set(key, now());
+      }
+      if (!pendingByKey.has(key)) {
+        pendingByKey.set(key, {
+          payload: inFlight.payload,
+          fingerprint: inFlight.fingerprint,
+          readyToFlush: true,
+          debounceTimer: null,
+          maxWaitTimer: null,
+        });
+      }
+    };
+
+    try {
+      const result = options.onFlush(inFlight.payload, options.selfClientId);
+      if (isPromiseLike<boolean | void>(result)) {
+        void Promise.resolve(result).then(
+          (resolved) => finalize(resolved !== false),
+          () => finalize(false),
+        );
+      } else {
+        finalize(result !== false);
+      }
+    } catch {
+      finalize(false);
+    }
   };
 
   return {
     schedule: (key, payload, scheduleOptions) => {
       if (suppressedKeys.has(key)) return;
       const fingerprint = syncedDraftFingerprint(payload.text, payload.attachments);
-      const lastFingerprint = lastPushedFingerprintByKey.get(key);
+      const lastAcked = lastAckedFingerprintByKey.get(key);
+      const inFlight = inFlightByKey.get(key);
+      const empty = isSyncedDraftEmpty(payload.text, payload.attachments);
 
-      if (fingerprint === lastFingerprint) {
+      // If the latest target matches what is already acked (with nothing else in flight), cancel any pending timer.
+      if (!inFlight && fingerprint === lastAcked) {
         const existing = pendingByKey.get(key);
         if (existing) {
           clearTimers(existing);
           pendingByKey.delete(key);
         }
         dirtySinceMsByKey.delete(key);
+        if (empty) {
+          lastLocalClearMsByKey.set(key, now());
+        }
         return;
       }
 
-      // Avoid pushing an initial empty draft for a thread we have never synced.
-      if (lastFingerprint === undefined && isSyncedDraftEmpty(payload.text, payload.attachments)) {
+      // Never push an initial empty draft for a thread that has neither been synced nor has an upsert in flight,
+      // AND ALWAYS cancel any armed debounce timer so a sent/cleared draft cannot fire later and resurrect!
+      if (lastAcked === undefined && !inFlight && empty) {
+        const existing = pendingByKey.get(key);
+        if (existing) {
+          clearTimers(existing);
+          pendingByKey.delete(key);
+        }
+        dirtySinceMsByKey.delete(key);
+        lastLocalClearMsByKey.set(key, now());
         return;
+      }
+
+      if (!empty) {
+        lastLocalClearMsByKey.delete(key);
       }
 
       if (!dirtySinceMsByKey.has(key)) {
@@ -205,6 +316,7 @@ export function createSyncedDraftScheduler(
         pendingByKey.set(key, {
           payload,
           fingerprint,
+          readyToFlush: true,
           debounceTimer: null,
           maxWaitTimer: null,
         });
@@ -215,17 +327,23 @@ export function createSyncedDraftScheduler(
       if (existing) {
         existing.payload = payload;
         existing.fingerprint = fingerprint;
+        existing.readyToFlush = false;
         if (existing.debounceTimer !== null) {
           clearTimeout(existing.debounceTimer);
         }
         // @effect-diagnostics-next-line globalTimers:off - Synchronous UI debounce outside an Effect runtime.
         existing.debounceTimer = setTimeout(() => executeFlush(key), debounceMs);
+        if (existing.maxWaitTimer === null) {
+          // @effect-diagnostics-next-line globalTimers:off - Synchronous UI max-wait cap outside an Effect runtime.
+          existing.maxWaitTimer = setTimeout(() => executeFlush(key), maxWaitMs);
+        }
         return;
       }
 
       const entry: PendingEntry = {
         payload,
         fingerprint,
+        readyToFlush: false,
         // @effect-diagnostics-next-line globalTimers:off - Synchronous UI debounce outside an Effect runtime.
         debounceTimer: setTimeout(() => executeFlush(key), debounceMs),
         // @effect-diagnostics-next-line globalTimers:off - Synchronous UI max-wait cap outside an Effect runtime.
@@ -238,22 +356,40 @@ export function createSyncedDraftScheduler(
       executeFlush(key);
     },
 
+    flushEnvironment: (environmentId) => {
+      for (const [key, entry] of Array.from(pendingByKey.entries())) {
+        if (entry.payload.environmentId === environmentId) {
+          executeFlush(key);
+        }
+      }
+    },
+
     flushAll: () => {
       for (const key of Array.from(pendingByKey.keys())) {
         executeFlush(key);
       }
     },
 
+    isDirty: (key) => dirtySinceMsByKey.has(key) || pendingByKey.has(key) || inFlightByKey.has(key),
+
     shouldApplyRemote: (key, sourceClientId, remoteUpdatedAtIso) => {
       if (sourceClientId !== null && sourceClientId === options.selfClientId) {
         return false;
       }
+      const remoteMs = Date.parse(remoteUpdatedAtIso);
       const dirtySince = dirtySinceMsByKey.get(key);
       if (dirtySince !== undefined) {
-        const remoteMs = Date.parse(remoteUpdatedAtIso);
         if (!Number.isNaN(remoteMs) && remoteMs <= dirtySince) {
           return false;
         }
+      }
+      const lastLocalClearMs = lastLocalClearMsByKey.get(key);
+      if (
+        lastLocalClearMs !== undefined &&
+        !Number.isNaN(remoteMs) &&
+        remoteMs <= lastLocalClearMs
+      ) {
+        return false;
       }
       return true;
     },
@@ -270,9 +406,10 @@ export function createSyncedDraftScheduler(
       }
       dirtySinceMsByKey.delete(key);
       if (draft === null) {
-        lastPushedFingerprintByKey.set(key, syncedDraftFingerprint("", []));
+        lastAckedFingerprintByKey.set(key, syncedDraftFingerprint("", []));
       } else {
-        lastPushedFingerprintByKey.set(key, syncedDraftFingerprint(draft.text, draft.attachments));
+        lastLocalClearMsByKey.delete(key);
+        lastAckedFingerprintByKey.set(key, syncedDraftFingerprint(draft.text, draft.attachments));
       }
     },
 
@@ -282,8 +419,10 @@ export function createSyncedDraftScheduler(
         clearTimers(existing);
         pendingByKey.delete(key);
       }
+      inFlightByKey.delete(key);
       dirtySinceMsByKey.delete(key);
-      lastPushedFingerprintByKey.delete(key);
+      lastLocalClearMsByKey.delete(key);
+      lastAckedFingerprintByKey.delete(key);
     },
 
     withRemoteSuppression: (key, fn) => {
@@ -298,11 +437,14 @@ export function createSyncedDraftScheduler(
     isSuppressed: (key) => suppressedKeys.has(key),
 
     dispose: () => {
+      disposed = true;
       for (const entry of pendingByKey.values()) {
         clearTimers(entry);
       }
       pendingByKey.clear();
+      inFlightByKey.clear();
       dirtySinceMsByKey.clear();
+      lastLocalClearMsByKey.clear();
       suppressedKeys.clear();
     },
   };

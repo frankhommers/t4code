@@ -170,7 +170,10 @@ export interface MobileSyncedDraftBridgeOptions {
     environmentId: EnvironmentId,
     attachmentId: string,
   ) => Promise<string | null>;
-  readonly onFlush?: (payload: SyncedDraftPayload, sourceClientId: string) => void | Promise<void>;
+  readonly onFlush?: (
+    payload: SyncedDraftPayload,
+    sourceClientId: string,
+  ) => boolean | void | Promise<boolean | void>;
   readonly canPush?: (environmentId: EnvironmentId) => boolean;
 }
 
@@ -193,10 +196,13 @@ export function createMobileSyncedDraftBridge(options: MobileSyncedDraftBridgeOp
   const trackedNonEmptyKeys = new Set<string>();
   const applyGenerationByKey = new Map<string, number>();
 
-  const defaultFlush = async (payload: SyncedDraftPayload, sourceClientId: string) => {
-    if (!canPush(payload.environmentId)) return;
+  const defaultFlush = async (
+    payload: SyncedDraftPayload,
+    sourceClientId: string,
+  ): Promise<boolean> => {
+    if (!canPush(payload.environmentId)) return false;
     if (isSyncedDraftEmpty(payload.text, payload.attachments)) {
-      await runAtomCommand(
+      const result = await runAtomCommand(
         appAtomRegistry,
         syncedDraftEnvironment.clear,
         {
@@ -205,9 +211,9 @@ export function createMobileSyncedDraftBridge(options: MobileSyncedDraftBridgeOp
         },
         { reportFailure: false, reportDefect: false },
       );
-      return;
+      return AsyncResult.isSuccess(result);
     }
-    await runAtomCommand(
+    const result = await runAtomCommand(
       appAtomRegistry,
       syncedDraftEnvironment.upsert,
       {
@@ -221,13 +227,17 @@ export function createMobileSyncedDraftBridge(options: MobileSyncedDraftBridgeOp
       },
       { reportFailure: false, reportDefect: false },
     );
+    return AsyncResult.isSuccess(result);
   };
 
   const scheduler: SyncedDraftScheduler = createSyncedDraftScheduler({
     selfClientId,
     ...(options.debounceMs !== undefined ? { debounceMs: options.debounceMs } : {}),
     ...(options.maxWaitMs !== undefined ? { maxWaitMs: options.maxWaitMs } : {}),
-    onFlush: options.onFlush ?? defaultFlush,
+    onFlush: (payload, sourceClientId) => {
+      if (!canPush(payload.environmentId)) return false;
+      return (options.onFlush ?? defaultFlush)(payload, sourceClientId);
+    },
   });
 
   const scanOutbound = (filterEnvironmentId?: EnvironmentId) => {
@@ -243,7 +253,6 @@ export function createMobileSyncedDraftBridge(options: MobileSyncedDraftBridgeOp
       if (filterEnvironmentId !== undefined && threadRef.environmentId !== filterEnvironmentId) {
         continue;
       }
-      if (!canPush(threadRef.environmentId)) continue;
       if (scheduler.isSuppressed(key)) continue;
 
       seenKeys.add(key);
@@ -283,7 +292,6 @@ export function createMobileSyncedDraftBridge(options: MobileSyncedDraftBridgeOp
       if (filterEnvironmentId !== undefined && threadRef.environmentId !== filterEnvironmentId) {
         continue;
       }
-      if (!canPush(threadRef.environmentId)) continue;
       if (scheduler.isSuppressed(key)) continue;
 
       trackedNonEmptyKeys.delete(key);
@@ -383,10 +391,22 @@ export function createMobileSyncedDraftBridge(options: MobileSyncedDraftBridgeOp
   const handleEvent = (environmentId: EnvironmentId, event: SyncedDraftEvent) => {
     switch (event.type) {
       case "snapshot": {
-        for (const draft of event.drafts) {
-          void applyRemoteUpsert(environmentId, draft, null);
+        const snapshotKeys = new Set(
+          event.drafts.map((draft) =>
+            scopedThreadKey(scopeThreadRef(environmentId, draft.threadId)),
+          ),
+        );
+        const applies = event.drafts.map((draft) => applyRemoteUpsert(environmentId, draft, null));
+        for (const key of Array.from(trackedNonEmptyKeys)) {
+          if (snapshotKeys.has(key) || scheduler.isDirty(key)) continue;
+          const threadRef = parseScopedThreadKey(key);
+          if (!threadRef || threadRef.environmentId !== environmentId) continue;
+          applyRemoteClear(environmentId, threadRef.threadId, null);
         }
-        scanOutbound(environmentId);
+        void Promise.all(applies).then(() => {
+          scheduler.flushEnvironment(environmentId);
+          scanOutbound(environmentId);
+        });
         return;
       }
       case "upserted": {

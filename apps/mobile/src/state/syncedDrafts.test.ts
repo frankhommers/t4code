@@ -253,4 +253,62 @@ describe("createMobileSyncedDraftBridge", () => {
       bridge.dispose();
     }
   });
+
+  it("does not resurrect a draft sent before debounce or cleared while briefly offline", async () => {
+    vi.setSystemTime(Date.parse("2026-11-28T12:00:00.000Z"));
+    let online = true;
+    const flushed: Array<SyncedDraftPayload> = [];
+    const bridge = createMobileSyncedDraftBridge({
+      selfClientId: "iphone-race",
+      debounceMs: 1_500,
+      maxWaitMs: 8_000,
+      canPush: () => online,
+      onFlush: (payload) => {
+        flushed.push(payload);
+        return true;
+      },
+    });
+
+    try {
+      // 1. Type and send before the 1.5s debounce fires: armed timer must be cancelled.
+      setComposerDraftText(THREAD_KEY, "sent immediately");
+      vi.advanceTimersByTime(400);
+      clearComposerDraftContent(THREAD_KEY);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(flushed).toHaveLength(0);
+
+      // 2. Sync a draft, go offline, send/clear, then reconnect with a stale server snapshot.
+      setComposerDraftText(THREAD_KEY, "sent while offline");
+      await vi.advanceTimersByTimeAsync(1_500);
+      expect(flushed.map((p) => p.text)).toEqual(["sent while offline"]);
+
+      online = false;
+      vi.advanceTimersByTime(2_000);
+      clearComposerDraftContent(THREAD_KEY);
+      expect(flushed.map((p) => p.text)).toEqual(["sent while offline"]);
+
+      // Reconnect: server still has the pre-send draft in its snapshot.
+      online = true;
+      bridge.handleEvent(ENV_ID, {
+        type: "snapshot",
+        drafts: [
+          {
+            threadId: THREAD_ID,
+            text: "sent while offline",
+            revision: 1,
+            sourceClientId: "iphone-race",
+            attachments: [],
+            updatedAt: IsoDateTime.make("2026-11-28T12:00:11.900Z"),
+          },
+        ],
+      });
+      await vi.advanceTimersByTimeAsync(0);
+
+      // Local draft stays cleared and pending clear is flushed to wipe the server.
+      expect(appAtomRegistry.get(composerDraftsAtom)[THREAD_KEY]).toBeUndefined();
+      expect(flushed.map((p) => p.text)).toEqual(["sent while offline", ""]);
+    } finally {
+      bridge.dispose();
+    }
+  });
 });
