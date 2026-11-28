@@ -15,6 +15,7 @@ import { useRef, useState } from "react";
 import { TextInput, View } from "react-native";
 import { m } from "../../i18n/messages";
 
+import { ProviderIcon } from "../../components/ProviderIcon";
 import * as Dialog from "../../components/ui/Dialog";
 import { AppText as Text } from "../../components/ui/AppText";
 import { ControlPill } from "../../components/ui/ControlPill";
@@ -127,6 +128,9 @@ export function ClaudeAccount({
   return (
     <View className="border-t border-border-subtle">
       <View className="min-h-16 flex-row items-center gap-3 px-4 py-3">
+        <View className="size-6 shrink-0 items-center justify-center">
+          <ProviderIcon iconUrl={provider.iconUrl} provider={provider.driver} size={20} />
+        </View>
         <View className="min-w-0 shrink grow gap-0.5">
           <Text textRole="body" className="text-foreground" numberOfLines={1}>
             {name}

@@ -22,6 +22,7 @@ import { m } from "../../i18n/messages";
 
 import type { MenuAction } from "@react-native-menu/menu";
 
+import { ProviderIcon } from "../../components/ProviderIcon";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { AppText as Text } from "../../components/ui/AppText";
 import { ControlPill } from "../../components/ui/ControlPill";
@@ -71,6 +72,12 @@ export function SettingsProviderAccountsRouteScreen() {
             const environmentProviders = managedProviders(environment, providersByEnvironment);
             return (
               <Fragment key={environment.environmentId}>
+                <FavoriteModelsSection
+                  environment={environment}
+                  providers={environmentProviders}
+                  canWriteSettings={writableSettingsEnvironments.has(environment.environmentId)}
+                  onDraggingChange={setDraggingFavorites}
+                />
                 <SettingsSection title={environment.label}>
                   {!permittedEnvironments.has(environment.environmentId) ? (
                     <View className="gap-1 p-4">
@@ -91,12 +98,6 @@ export function SettingsProviderAccountsRouteScreen() {
                     />
                   )}
                 </SettingsSection>
-                <FavoriteModelsSection
-                  environment={environment}
-                  providers={environmentProviders}
-                  canWriteSettings={writableSettingsEnvironments.has(environment.environmentId)}
-                  onDraggingChange={setDraggingFavorites}
-                />
               </Fragment>
             );
           })
@@ -306,10 +307,12 @@ function ProviderAccount({
         {
           id: "remove",
           title: gt("Remove incomplete connection"),
+          image: "trash",
           attributes: { disabled: disabled || active || !canRemoveMethod },
           subactions: removableMethods.map((method) => ({
             id: `remove:${method.id}`,
             title: method.name,
+            image: "trash",
             attributes: { destructive: true, disabled: disabled || active || !canRemoveMethod },
           })),
         },
@@ -455,7 +458,12 @@ function ProviderAccount({
             : "min-h-16 flex-row items-center gap-3 px-4 py-3"
         }
       >
-        <ProviderAccountSummary key={email} name={name} status={status} email={email} />
+        <View className="min-w-0 flex-1 flex-row items-center gap-3">
+          <View className="size-6 shrink-0 items-center justify-center">
+            <ProviderIcon iconUrl={provider.iconUrl} provider={provider.driver} size={20} />
+          </View>
+          <ProviderAccountSummary key={email} name={name} status={status} email={email} />
+        </View>
         {trailing}
       </View>
       {interaction?.type === "deviceCode" ||
