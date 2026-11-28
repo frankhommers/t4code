@@ -9035,12 +9035,14 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
             ORDER BY turn.ordinal DESC
             LIMIT 1
           ) END AS message_turn_payload_json
+        -- Pin the settled-task index first so SQLite does not walk every turn item.
         FROM orchestration_v2_projection_subagents s
-        INNER JOIN orchestration_v2_projection_runs r ON r.run_id = s.run_id
-        INNER JOIN orchestration_v2_projection_provider_threads p
+          INDEXED BY orchestration_v2_projection_subagents_settled_idx
+        CROSS JOIN orchestration_v2_projection_runs r ON r.run_id = s.run_id
+        CROSS JOIN orchestration_v2_projection_provider_threads p
           ON p.provider_thread_id = r.provider_thread_id
-        -- CROSS JOIN pins the claimed-task index first; unpinned, SQLite walks every turn item.
         CROSS JOIN orchestration_v2_projection_turn_items item
+          INDEXED BY orchestration_v2_projection_turn_items_node_ordinal_idx
           ON item.node_id = s.subagent_id AND item.thread_id = s.thread_id AND item.type = 'subagent'
         LEFT JOIN orchestration_v2_projection_provider_threads owner
           ON owner.provider_thread_id = item.provider_thread_id
@@ -9048,7 +9050,10 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
           ON m.message_id = json_extract(r.payload_json, '$.delegatedCompletion.delivery.messageId')
         LEFT JOIN orchestration_v2_projection_runs mr ON mr.run_id = m.run_id
         WHERE s.thread_id IN (SELECT value FROM json_each(${encodeIdList(threadIds)}))
+          AND s.status IN ('completed', 'failed', 'cancelled', 'interrupted')
           AND s.completion_delivery_state IN ('claimed', 'pending')
+          AND s.origin = 'app_owned'
+          AND r.status <> 'rolled_back'
           AND json_type(r.payload_json, '$.delegatedCompletion.delivery') = 'object'
       `;
 

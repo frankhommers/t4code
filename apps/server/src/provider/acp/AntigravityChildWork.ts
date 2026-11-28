@@ -1174,6 +1174,7 @@ const decodeChildMessage = Schema.decodeUnknownOption(
       content: Schema.optional(Schema.String),
       sourceMetadata: Schema.optional(
         Schema.Struct({
+          conversationId: Schema.optional(Schema.String),
           tool: Schema.optional(
             Schema.Struct({
               conversationId: Schema.optional(Schema.String),
@@ -1589,7 +1590,9 @@ const IDLE_NOTICE = /^Subagent ([A-Za-z0-9-]{1,64}) has gone idle\./;
 
 const reportingChildId = (message: ChildMessage) =>
   message.sender === "system"
-    ? (IDLE_NOTICE.exec(message.content ?? "")?.[1] ?? message.sender)
+    ? (message.sourceMetadata?.conversationId ??
+      IDLE_NOTICE.exec(message.content ?? "")?.[1] ??
+      message.sender)
     : message.sender;
 
 /**

@@ -84,6 +84,7 @@ export function delegatedTaskItemsAwaitingWake<Item extends OrchestrationV2TurnI
   const taskIds = new Set<string>();
   for (const run of projection.runs) {
     if (
+      run.status === "rolled_back" ||
       run.providerThreadId === null ||
       !projection.providerThreads.some((thread) => thread.id === run.providerThreadId)
     ) {

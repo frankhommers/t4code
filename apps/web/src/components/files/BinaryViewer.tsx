@@ -19,6 +19,7 @@ import {
   FileSurfaceFailure,
   FileSurfaceLoading,
   FileSurfaceNotice,
+  selectRenderedContentOnSelectAll,
 } from "./fileSurfaceChrome";
 import {
   formatArchiveModifiedDate,
@@ -323,7 +324,11 @@ export default function BinaryViewer(props: {
           <ArchiveFile key={entry.path} path={entry.path} bytes={entry.bytes} />
         ) : null
       ) : archive ? (
-        <div className="scrollbar-gutter-both min-h-0 flex-1 overflow-auto">
+        <div
+          tabIndex={-1}
+          onKeyDown={selectRenderedContentOnSelectAll}
+          className="scrollbar-gutter-both min-h-0 flex-1 overflow-auto outline-none"
+        >
           <table
             aria-label={gt("Archive entries")}
             className="w-full border-separate border-spacing-0 text-xs"
@@ -390,7 +395,11 @@ export default function BinaryViewer(props: {
           ) : null}
         </div>
       ) : rows ? (
-        <div className="scrollbar-gutter-both min-h-0 flex-1 overflow-auto">
+        <div
+          tabIndex={0}
+          onKeyDown={selectRenderedContentOnSelectAll}
+          className="scrollbar-gutter-both min-h-0 flex-1 overflow-auto"
+        >
           <table
             aria-label={`${props.name}: ${rows.table}`}
             className="min-w-full border-separate border-spacing-0 text-xs"

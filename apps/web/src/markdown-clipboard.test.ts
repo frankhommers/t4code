@@ -328,6 +328,17 @@ describe("serializeRenderedMarkdownFragment", () => {
     ).toEqual([["a", href, label]]);
   });
 
+  it("keeps inline code inside link labels verbatim without escaping closing brackets", () => {
+    const anchor = new FakeElement("A", [], { href: "https://example.com" }).append(
+      new FakeElement("CODE").append(new FakeText("arr[i]")),
+    );
+    const container = new FakeElement("DIV").append(anchor);
+
+    expect(serializeRenderedMarkdownFragment(asNode(container))).toBe(
+      "[`arr[i]`](https://example.com)",
+    );
+  });
+
   it("copies alert and insight callouts as their Markdown instead of the rendered label", () => {
     // The shape ChatMarkdown renders for `> [!WARNING]\n> Back up first.`.
     const callout = new FakeElement("DIV", [], {

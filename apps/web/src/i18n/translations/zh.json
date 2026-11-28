@@ -8,6 +8,8 @@
   "4735345a111c1581": "初始化子模块",
   "fd07736396b009c5": "运行设置脚本",
   "cbbdd0430fbe5fea": "启动智能体",
+  "07e44eb170a90112": "已被用户停止",
+  "5ddcf0d3bb87225f": "已被提供方停止",
   "2a918ed2e51ab64a": "正在连接",
   "ed0fecca26116eda": "正在统计对象",
   "521b55ffc0a546df": "正在接收对象",
@@ -1410,7 +1412,7 @@
   "391f43ef06ab0614": "↻ {duration}",
   "c47ebef856c52c5f": "{duration} 后重置",
   "aeac6844ac2cde59": "纯文本",
-  "d1d2b3130458bf2e": "Assembly",
+  "d1d2b3130458bf2e": "汇编",
   "06ca993fa4236249": "想问什么都可以。@ 引用文件，$ 使用技能，/ 输入命令",
   "279a7589a1c78b0d": "上下文菜单",
   "54f1a9e3c9e146cd": "编辑器",
@@ -2001,7 +2003,7 @@
   "d6bdb703a75da170": "正在创建",
   "bbecac783d914b1d": "创建",
   "3b6d6a1134e3398c": "创建 ({shortcut})",
-  "0b3768657d3d4e30": "{action} (Enter)",
+  "0b3768657d3d4e30": "{action}（回车）",
   "58ce0b4b1aebebe5": "正在克隆",
   "7d68e91ca1f1bd5e": "开关",
   "e0fa959d80ac0d81": "选择",
@@ -5326,24 +5328,22 @@
   ],
   "e4881cc289fa945c": "这会清除它在此设备上的配对、凭据和缓存的会话。",
   "4318b7eb04c02658": [
-    "It stays on your T4 Connect account and keeps its host space. Deregister it in",
-    " ",
+    "该环境仍保留在你的 T4 Connect 账户中，并占用一个主机名额。请在",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " to free it."
+    "注销该环境以释放名额。"
   ],
   "b5e624650937a3bf": [
-    "This doesn't change your T4 Connect account. To deregister it there, use",
-    " ",
+    "此操作只会从本设备移除该环境。如需从 T4 Connect 账户注销该环境，请前往",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    "."
+    "。"
   ],
   "3bd17825c03a079e": "从此设备移除",
   "72fdbecec04debcc": "关联付费 T3 Chat 账户可获得更多 T4 Connect 隧道：Pro 最多 {pro} 条，Premier 最多 {premier} 条。",
@@ -8288,19 +8288,19 @@
   ],
   "1d33877ef8ea3559": "重新加载 API 密钥",
   "2b5b356019c6857b": [
-    "Update ",
+    "请更新",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " to use ",
+    "以使用",
     {
       "i": 2,
       "k": "_gt_value_2",
       "v": "v"
     },
-    " dictation."
+    "听写。"
   ],
   "d7acad5dde4c1d1b": "正在检查 API 密钥…",
   "97162d60f4c3a34e": "OpenAI 兼容服务器的基础 URL（包含版本路径）。音频将发送到其 /audio/transcriptions 路由。仅 localhost 允许使用明文 http。",
@@ -9342,14 +9342,13 @@
   "9c2f647882522302": "所选机器使用的智能体反馈模式不同。",
   "31bbf7bf8c0a5279": "智能体反馈",
   "979d67042b533a57": [
-    "Share a thread with a guest who watches it live in a browser and sends messages you approve. Needs T4 Connect: sign in and link this machine in",
-    " ",
+    "访客可以在浏览器中实时查看会话，发送的消息须经你批准。使用访客链接前，请登录 T4 Connect，并在",
     {
       "t": "Link",
       "i": 1,
-      "c": "Sharing & access"
+      "c": "共享与访问"
     },
-    ". Turning it off stops every guest link."
+    "中关联这台机器。关闭后，所有访客链接都会失效。"
   ],
   "bff0033ea41eb38e": [
     "让此处的智能体在你的其他机器上工作，也让其他机器的智能体在此处工作。请在每台机器上开启此功能，然后在",
@@ -9895,7 +9894,7 @@
   "02c3ef111bc54c72": "服务器密码",
   "4e388dbb31065fa0": "访问 token",
   "8c8eda8bebd220d4": "Atlassian 账户邮箱",
-  "956ff7ddb9fcbbd4": "API token",
+  "956ff7ddb9fcbbd4": "API 令牌",
   "7d7e0aae67f8f18b": "token",
   "e68d2d3a86bc6e39": "此实例使用的 Codex 可执行文件路径。",
   "f6c671c8758ce40e": "自定义 Codex 主目录和配置目录。",
@@ -11432,7 +11431,7 @@
   "027d70661a6fc7ac": "重新扫描 Git 和托管集成",
   "847dfcd39ed0f9a5": "连接一个环境以查看其版本控制工具和托管集成。",
   "7b09564f31eb8171": "PR 和内容的读写权限",
-  "8dd881ec9fd8c074": "{host} token",
+  "8dd881ec9fd8c074": "{host}令牌",
   "4f7ff2645d23d463": "未保存 token；服务器使用 {envVar} 或 {cliName} 登录。",
   "8ea7a295f2739627": "已为 {hosts} 保存。",
   "36c33a32cfe8dc68": [
@@ -12411,8 +12410,8 @@
   "67da54eaad0ca73b": "额度 配额 限流 备用模型 自动切换 恢复 重置 usage quota rate limit fallback",
   "85dbcfec2d41f534": "隐藏 收起 运行中 监控中 会话 收件箱 侧边栏 分组",
   "4bccf415b7ffa843": "顶部 底部 运行中 working 会话 侧边栏 位置 顺序",
-  "7de696427f236ef6": "remember last model provider mode plan full access per project new thread",
-  "291292849c395e89": "macOS tray status bar top menu bar icon working count",
+  "7de696427f236ef6": "记住项目上次使用的模型、服务商、计划模式、完全访问权限、新建会话",
+  "291292849c395e89": "macOS 托盘、状态栏、菜单栏图标、进行中的任务数",
   "405a2295152c9d77": "测试版 文件夹 项目 树 经典 侧边栏",
   "de42c4690914cee4": "测试版 简洁侧边栏 文件夹 行 多行 分支 PR 详情",
   "8f71bc7c325e23e3": "隐藏 工具调用 命令 编辑 搜索 工作日志 活动 安静 聊天 专注 仅最终回答",
@@ -12494,7 +12493,7 @@
   "6310b97b04ef239f": "欢迎页",
   "df9fa3a9cb004b9b": "引导 设置 首次运行 入门 智能体 导入 项目",
   "3188bc3b3c4508bc": "隐私政策",
-  "a141aec506c1ba5a": "privacy data legal",
+  "a141aec506c1ba5a": "隐私、数据、法律",
   "659d081051faf7ff": "日志 追踪 进程 资源历史 失败 span cpu 内存",
   "5eaeacfa9f82051a": "报告 错误 问题 t3 团队 发送 反馈 智能体 工具 自动 当我要求时",
   "f537f91e1ee41d47": "键盘 快捷键 热键 命令 绑定 json",
@@ -12550,7 +12549,7 @@
   "18bd7981d6c50994": "机器 图标 侧边栏 mac mini studio 笔记本 台式机 服务器 云 vm",
   "8ac2984f4e732091": "关闭 开启 禁用 启用 本地服务器 智能体 仅远程 重启",
   "2689839de807d3d6": "自建 Relay 服务",
-  "1b0f7f75f02be380": "custom relay url clerk oauth latency ping self hosted server t3 connect tunnel origin https",
+  "1b0f7f75f02be380": "自定义中继地址、自托管服务器、延迟、隧道、Clerk、OAuth、HTTPS、T4 Connect",
   "3a54b8d98911331a": "网络访问",
   "1a31308f0884a68b": "公开 后端 远程 配对 本地机器 网络接口 主机 重启",
   "92c2528040ca7442": "serve magicdns 端点 远程 安全 网络",
@@ -13508,27 +13507,27 @@
   "f8e9cdb4cf81b2b0": "无法保存条目",
   "a6212c6757647fc0": "上个月",
   "c8fadb129a79e5ef": "下个月",
-  "230ba2c844ef0b3a": "{open} unfinished · {done} completed",
+  "230ba2c844ef0b3a": "{open} 项未完成 · {done} 项已完成",
   "737e90cad18f3fec": "刷新项目待办",
   "9aecbc1ef227cd23": "{count} 项未完成",
   "1819172d98dc472a": "{count} 项已完成",
-  "bf75b3b156c32bff": "Add todo on {date}",
+  "bf75b3b156c32bff": "为 {date} 添加待办",
   "01c338a218a40080": "重新打开",
   "73df110f09adb3dd": "标记为已完成",
-  "98515f1201b25dcc": "+{count} more",
+  "98515f1201b25dcc": "另有 {count} 项",
   "8d62f0e09b73eed1": "随手记个想法或待办，回车保存...",
   "1056c2dce4d54639": "编辑条目",
   "c55d53e221be3b1c": "归档条目",
-  "093971e1cdb5d8a4": "Select a T4 Code environment to view the project todo calendar.",
+  "093971e1cdb5d8a4": "选择一个 T4 Code 环境，即可查看项目待办日历。",
   "db046871e24073f1": "今天",
-  "1b6556e848f92c23": "Showing latest 200 items",
-  "70664d515701a1d0": "Review unfinished and completed items for this day. Draft in thread prefills the composer without sending.",
+  "1b6556e848f92c23": "显示最近 200 项",
+  "70664d515701a1d0": "查看当天未完成和已完成的待办。选择「在会话中起草」会将内容填入输入框，等你手动发送。",
   "36d192ee622287a9": "未完成",
-  "dd57bc966ff1346d": "No unfinished items recorded on this day.",
+  "dd57bc966ff1346d": "当天没有未完成的待办。",
   "f5bd0cf285555ced": "预填到会话",
   "03fd0b8ac9e57e74": "标为完成？",
   "496f4b9a48eba645": "已完成",
-  "ee9345def16ded14": "Nothing completed on this date.",
+  "ee9345def16ded14": "当天没有已完成的待办。",
   "5825de3964118e07": "待办中心导航",
   "65220e4459884e53": "待办中心",
   "6cc3b9c5369465d4": "日历视图",
