@@ -78,7 +78,7 @@ import { composerDraftEnvironmentId } from "../lib/composerAttachmentUploadQueue
 const COMPOSER_DRAFTS_SCHEMA_VERSION = 1;
 const COMPOSER_DRAFTS_DIRECTORY = "composer-drafts";
 const COMPOSER_DRAFTS_FILE = "drafts.json";
-const PERSIST_DEBOUNCE_MS = 200;
+const PERSIST_DEBOUNCE_MS = 1_000;
 
 export const composerContextImportsAtom = Atom.make<Record<string, boolean>>({}).pipe(
   Atom.keepAlive,
@@ -360,10 +360,16 @@ export function setComposerDraftContext(
   draftKey: string,
   context: OrchestrationMessageContext | undefined,
 ): void {
-  updateComposerDrafts((current) => ({
-    ...current,
-    [draftKey]: { ...normalizeDraft(current[draftKey]), context },
-  }));
+  updateComposerDrafts((current) => {
+    const existing = normalizeDraft(current[draftKey]);
+    if (existing.context === context) {
+      return current;
+    }
+    return {
+      ...current,
+      [draftKey]: { ...existing, context },
+    };
+  });
 }
 
 export function insertComposerDraftContext(
@@ -823,10 +829,15 @@ export function decodePersistedComposerState(value: unknown): {
   };
 }
 
+let createdComposerDraftsDirectoryUri: string | null = null;
+
 async function getComposerDraftsFile() {
   const { Directory, File, Paths } = await import("expo-file-system");
   const directory = new Directory(Paths.document, COMPOSER_DRAFTS_DIRECTORY);
-  directory.create({ idempotent: true, intermediates: true });
+  if (createdComposerDraftsDirectoryUri !== directory.uri) {
+    directory.create({ idempotent: true, intermediates: true });
+    createdComposerDraftsDirectoryUri = directory.uri;
+  }
   return new File(directory, COMPOSER_DRAFTS_FILE);
 }
 
@@ -1669,10 +1680,36 @@ export function subscribeComposerDraftModelReconciliation(input: {
   ) => Atom.Atom<AsyncResult.AsyncResult<EnvironmentShellState, unknown>>;
   readonly pendingThreadIdsAtom: (environmentId: EnvironmentId) => Atom.Atom<ReadonlySet<ThreadId>>;
 }): () => void {
-  const draftsAtom = Atom.make(appAtomRegistry.get(composerDraftsAtom));
-  const unsubscribeDrafts = appAtomRegistry.subscribe(composerDraftsAtom, (drafts) =>
-    input.registry.set(draftsAtom, drafts),
-  );
+  const selectModelPickDrafts = (
+    drafts: Record<string, ComposerDraft>,
+  ): ReadonlyArray<readonly [string, ComposerDraft]> => {
+    const picks: Array<readonly [string, ComposerDraft]> = [];
+    for (const key in drafts) {
+      const draft = drafts[key];
+      if (!draft?.modelSelection || isNewTaskDraftKey(key) || isQueuedEditDraftKey(key)) {
+        continue;
+      }
+      picks.push([key, draft]);
+    }
+    return picks;
+  };
+  let lastModelPicks = selectModelPickDrafts(appAtomRegistry.get(composerDraftsAtom));
+  const draftsAtom = Atom.make(lastModelPicks);
+  const unsubscribeDrafts = appAtomRegistry.subscribe(composerDraftsAtom, (drafts) => {
+    const nextModelPicks = selectModelPickDrafts(drafts);
+    if (
+      nextModelPicks.length === lastModelPicks.length &&
+      nextModelPicks.every(
+        ([key, draft], index) =>
+          lastModelPicks[index]?.[0] === key &&
+          lastModelPicks[index]?.[1].modelSelection === draft.modelSelection,
+      )
+    ) {
+      return;
+    }
+    lastModelPicks = nextModelPicks;
+    input.registry.set(draftsAtom, nextModelPicks);
+  });
   const threadKeysAtom = Atom.map(
     input.threadRefsAtom,
     (refs) => new Set(refs.map(scopedThreadKey)),
@@ -1680,8 +1717,8 @@ export function subscribeComposerDraftModelReconciliation(input: {
   const matchesAtom = Atom.make((get) => {
     const threadKeys = get(threadKeysAtom);
     const matches: Array<readonly [string, ComposerDraft]> = [];
-    for (const [key, draft] of Object.entries(get(draftsAtom))) {
-      if (!draft.modelSelection || isNewTaskDraftKey(key) || isQueuedEditDraftKey(key)) continue;
+    for (const [key, draft] of get(draftsAtom)) {
+      if (!draft.modelSelection) continue;
       const ref = parseScopedThreadKey(key);
       if (!ref || !threadKeys.has(key)) continue;
       const thread = get(input.threadShellAtom(ref));

@@ -182,7 +182,9 @@ export function ComposerEditor({
       findMath: markdownMathRanges,
       preserveTrailingFrom: confirmedTokens.tokens,
     });
-    setConfirmedTokens({ value: props.value, tokens });
+    if (confirmedTokens.tokens.length > 0 || tokens.length > 0) {
+      setConfirmedTokens({ value: props.value, tokens });
+    }
   }
   const bodyText = useComposerTextRole();
   const theme = useUniwindTheme();
@@ -192,6 +194,14 @@ export function ComposerEditor({
   const { modelsBySource, modelTokens } = useComposerModelTokens(props.value, models);
   const chipTextColor = createNativeComposerTheme(theme).text;
   const tokensJson = useMemo(() => {
+    if (
+      tokens.length === 0 &&
+      modelTokens.length === 0 &&
+      !props.value.includes("[") &&
+      !props.value.includes("](")
+    ) {
+      return "[]";
+    }
     return JSON.stringify(
       composerContextEditorTokens(props.value, tokens, skillLabels, modelTokens).map((token) => {
         const model = token.type === "model" ? modelsBySource.get(token.source) : undefined;

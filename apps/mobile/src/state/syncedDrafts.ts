@@ -240,12 +240,12 @@ export function createMobileSyncedDraftBridge(options: MobileSyncedDraftBridgeOp
   const effectiveDebounceMs =
     options.debounceMs !== undefined
       ? Math.max(0, options.debounceMs - scanCoalesceMs)
-      : Math.max(0, 1_500 - scanCoalesceMs);
+      : Math.max(0, 2_000 - scanCoalesceMs);
 
   const scheduler: SyncedDraftScheduler = createSyncedDraftScheduler({
     selfClientId,
     debounceMs: effectiveDebounceMs,
-    ...(options.maxWaitMs !== undefined ? { maxWaitMs: options.maxWaitMs } : {}),
+    maxWaitMs: options.maxWaitMs ?? 15_000,
     onFlush: (payload, sourceClientId) => {
       if (!canPush(payload.environmentId)) return false;
       return (options.onFlush ?? defaultFlush)(payload, sourceClientId);
@@ -354,7 +354,10 @@ export function createMobileSyncedDraftBridge(options: MobileSyncedDraftBridgeOp
       scanOutbound();
       return;
     }
-    if (pendingScanTimer !== null) return;
+    // Trailing debounce keeps active keystroke bursts completely free of scan/fingerprint work.
+    if (pendingScanTimer !== null) {
+      clearTimeout(pendingScanTimer);
+    }
     pendingScanTimer = setTimeout(() => {
       pendingScanTimer = null;
       scanOutbound();

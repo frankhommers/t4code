@@ -10,7 +10,11 @@ export async function writeFileAtomically(file: File, contents: string): Promise
   try {
     temp.create({ intermediates: true, overwrite: true });
     await temp.write(contents);
-    temp.moveSync(file, { overwrite: true });
+    if (typeof temp.move === "function") {
+      await temp.move(file, { overwrite: true });
+    } else {
+      temp.moveSync(file, { overwrite: true });
+    }
   } catch (error) {
     try {
       if (temp.exists) temp.delete();

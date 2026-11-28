@@ -331,26 +331,28 @@ export function useComposerCommandMenu({
         })
       : idleWorkspaceSnapshotRefreshAtom,
   );
-  // Every draft change rechecks a stale snapshot, including drafts written by
-  // another surface (a prompt link) that never move the editor selection.
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- refreshes the provider workspace snapshot atom whenever the draft text changes from any surface
-  useEffect(() => {
-    refreshWorkspaceSnapshot();
-  }, [
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Draft changes are the recheck signal.
-    draftMessage,
-    refreshWorkspaceSnapshot,
-  ]);
-  const onSelectionChange = (nextSelection: ComposerEditorSelection) => {
-    setSelection(nextSelection);
-  };
-
   const trigger = (() => {
     if (!enabled || selection.start !== selection.end) {
       return null;
     }
     return detectComposerTrigger(draftMessage, selection.end);
   })();
+  const hasDraftMessage = draftMessage.length > 0;
+  const triggerKind = trigger?.kind ?? null;
+  // Recheck a stale workspace snapshot when a draft becomes non-empty (e.g. from a prompt link)
+  // or opens a command trigger, instead of refreshing the atom on every single keystroke.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- refreshes the provider workspace snapshot atom when draft presence or command trigger changes
+  useEffect(() => {
+    refreshWorkspaceSnapshot();
+  }, [
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Draft presence and command trigger are the recheck signals.
+    hasDraftMessage,
+    triggerKind,
+    refreshWorkspaceSnapshot,
+  ]);
+  const onSelectionChange = (nextSelection: ComposerEditorSelection) => {
+    setSelection(nextSelection);
+  };
   const pathSearch = useComposerPathSearch({
     environmentId,
     cwd: trigger?.kind === "path" ? projectCwd : null,

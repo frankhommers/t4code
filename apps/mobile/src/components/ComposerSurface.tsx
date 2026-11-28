@@ -132,7 +132,20 @@ export function useCompactComposerEditor(text: ScaledTextRole, value: string, an
       scrollEnabled: Platform.OS === "android" || contentHeight >= text.lineHeight * 4,
       contentInsetVertical: inset,
       onContentSizeChange: (size: { width: number; height: number }) => {
-        setContentSize(size);
+        setContentSize((current) => {
+          const heightUnchanged = Math.abs(current.height - size.height) <= 0.5;
+          if (!heightUnchanged) {
+            return size;
+          }
+          if (compactWidth > 0) {
+            const wasOverflowing = current.width > compactWidth;
+            const nextOverflowing = size.width > compactWidth;
+            if (wasOverflowing === nextOverflowing) {
+              return current;
+            }
+          }
+          return Math.abs(current.width - size.width) <= 0.5 ? current : size;
+        });
       },
       style: { flex: 1 },
     },

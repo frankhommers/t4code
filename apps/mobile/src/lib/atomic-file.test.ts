@@ -33,6 +33,11 @@ vi.mock("expo-file-system", () => ({
       files.set(this.uri, { text, deleted: false });
     }
 
+    async move(destination: { readonly uri: string }): Promise<void> {
+      await Promise.resolve();
+      this.moveSync(destination);
+    }
+
     moveSync(destination: { readonly uri: string }): void {
       if (failMode.current === "move") throw new Error("rename failed");
       const entry = files.get(this.uri);

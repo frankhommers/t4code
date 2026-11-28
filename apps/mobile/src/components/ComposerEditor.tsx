@@ -80,14 +80,16 @@ export function ComposerEditor({
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- releases the attachment file leases held for native text undo when the history is replaced or unmounts
   useEffect(() => () => contextHistory.dispose(), [contextHistory]);
   const changeText = (text: string) => {
-    const restored = contextHistory.restore(
-      text,
-      draftKey ? getComposerDraftSnapshot(draftKey) : draft,
-    );
+    const currentDraft = draftKey ? getComposerDraftSnapshot(draftKey) : draft;
+    const restored = contextHistory.restore(text, currentDraft);
     props.onChangeText(text);
     if (draftKey) {
-      setComposerDraftContext(draftKey, restored.context);
-      appendComposerDraftAttachments(draftKey, restored.attachments, { restore: true });
+      if (restored.context !== currentDraft.context) {
+        setComposerDraftContext(draftKey, restored.context);
+      }
+      if (restored.attachments.length > 0) {
+        appendComposerDraftAttachments(draftKey, restored.attachments, { restore: true });
+      }
     }
   };
   const [selected, setSelected] = useState<{ source: string; start: number; end: number } | null>(

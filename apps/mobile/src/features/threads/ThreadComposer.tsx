@@ -684,6 +684,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     </>
   ) : null;
 
+  const modelControlPrompt = /ultrathink/i.test(draftMessage) ? draftMessage : "";
   const modelControl = (
     <View className="min-w-0 shrink">
       <ComposerModelControl
@@ -692,7 +693,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
         selection={currentModelSelection}
         provider={selectedProviderStatus?.driver}
         reportedSelection={props.reportedModelSelection}
-        prompt={draftMessage}
+        prompt={modelControlPrompt}
         surfaceColor={composerPanel}
         iconOnly={false}
         onPress={openSettings}
