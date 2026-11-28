@@ -10,7 +10,7 @@ import {
   presentConnectionDiagnosis,
   type EnvironmentPresentation,
 } from "@t3tools/client-runtime/connection";
-import type { EnvironmentId } from "@t3tools/contracts";
+import { type EnvironmentId, resolveEnvironmentLabel } from "@t3tools/contracts";
 import Constants from "expo-constants";
 import * as Option from "effect/Option";
 import { AsyncResult } from "effect/reactivity";
@@ -47,7 +47,7 @@ export function useConnectionDiagnosis(
     connectionRoutes(presentation.entry).length === 1 && hasRelayRoute(presentation.entry);
   const diagnosis = presentConnectionDiagnosis(
     {
-      hostLabel: presentation.entry.target.label,
+      hostLabel: resolveEnvironmentLabel(presentation.serverConfig, presentation.entry.target.label),
       state,
       via: relayOnly ? "relay" : "direct",
       relayStatus: hasRelayRoute(presentation.entry)
@@ -75,7 +75,10 @@ function HostTailscaleNoticeLines(props: { readonly presentation: EnvironmentPre
   const now = useNowMinuteMs();
   const notice = environmentTailscaleNotice(
     {
-      hostLabel: props.presentation.entry.target.label,
+      hostLabel: resolveEnvironmentLabel(
+        props.presentation.serverConfig,
+        props.presentation.entry.target.label,
+      ),
       entry: props.presentation.entry,
       serverConfig: props.presentation.serverConfig,
       now,

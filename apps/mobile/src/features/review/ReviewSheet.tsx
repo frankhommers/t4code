@@ -1,6 +1,6 @@
 import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { AsyncResult } from "effect/reactivity";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { type EnvironmentId, resolveEnvironmentLabel, type ThreadId } from "@t3tools/contracts";
 import { formatDiffCount } from "@t3tools/client-runtime/diff-count";
 import { LegendList } from "@legendapp/list/react-native";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
@@ -732,8 +732,12 @@ export function ReviewSheet(props: ReviewSheetProps) {
             <View className="flex-1" style={{ paddingTop: topContentInset }}>
               <EnvironmentConnectionNotice
                 environmentLabel={
-                  environment.presentation?.entry.target.label ??
-                  gt("Environment", { $context: "fallback name for a server" })
+                  environment.presentation
+                    ? resolveEnvironmentLabel(
+                        environment.presentation.serverConfig,
+                        environment.presentation.entry.target.label,
+                      )
+                    : gt("Environment", { $context: "fallback name for a server" })
                 }
                 connection={
                   environment.presentation?.connection ?? {

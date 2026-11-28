@@ -4,6 +4,7 @@ import { RegistryContext, useAtomMount, useAtomValue } from "@effect/atom-react"
 import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
 import {
   AuthProvidersManageScope,
+  resolveEnvironmentLabel,
   type EnvironmentId,
   type ProviderConsumeResetCreditOutcome,
   type ProviderConsumeResetCreditInput,
@@ -397,7 +398,9 @@ export function useRefreshLimits(
   );
   const failedLabels = selected
     .filter(([environmentId]) => failedIds.has(environmentId))
-    .map(([, presentation]) => presentation.entry.target.label);
+    .map(([, presentation]) =>
+      resolveEnvironmentLabel(presentation.serverConfig, presentation.entry.target.label),
+    );
 
   const refresh = () =>
     Promise.all(

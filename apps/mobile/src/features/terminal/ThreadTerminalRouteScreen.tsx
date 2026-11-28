@@ -7,6 +7,7 @@ import {
   DEFAULT_TERMINAL_ID,
   EnvironmentId,
   ThreadId,
+  resolveEnvironmentLabel,
   sessionGrantsScope,
 } from "@t3tools/contracts";
 import { type KnownTerminalSession } from "@t3tools/client-runtime/state/terminal";
@@ -924,9 +925,13 @@ function ThreadTerminal(props: {
           {!isEnvironmentReady ? (
             <EnvironmentConnectionNotice
               environmentLabel={
-                environment.presentation?.entry.target.label ??
-                selectedEnvironmentConnection?.environmentLabel ??
-                gt("Environment", { $context: "fallback environment name" })
+                environment.presentation
+                  ? resolveEnvironmentLabel(
+                      environment.presentation.serverConfig,
+                      environment.presentation.entry.target.label,
+                    )
+                  : (selectedEnvironmentConnection?.environmentLabel ??
+                    gt("Environment", { $context: "fallback environment name" }))
               }
               connection={
                 environment.presentation?.connection ?? {

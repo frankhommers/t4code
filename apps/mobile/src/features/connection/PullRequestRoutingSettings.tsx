@@ -8,12 +8,15 @@ import {
   pullRequestRoutingPermissionFor,
   type PullRequestRoutingPermission,
 } from "@t3tools/client-runtime/connection";
+import { resolveEnvironmentLabel, resolveEnvironmentMachineKind } from "@t3tools/contracts";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 
+import { EnvironmentMachineSymbol } from "../../components/EnvironmentMachineSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { environmentCatalog } from "../../connection/catalog";
+import { environmentServerConfigsAtom } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { SettingsSection } from "../settings/components/SettingsSection";
 
@@ -45,6 +48,7 @@ export function PullRequestRoutingSettings() {
   const gt = useGT();
   const m = useMessages();
   const catalog = useAtomValue(environmentCatalog.catalogValueAtom);
+  const serverConfigs = useAtomValue(environmentServerConfigsAtom);
   const permissions = useAtomValue(environmentCatalog.pullRequestRoutingPermissionsValueAtom);
   const update = useAtomCommand(environmentCatalog.setPullRequestRoutingPermission);
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -58,24 +62,38 @@ export function PullRequestRoutingSettings() {
         "Choose environments you trust to share PR data and use each other's source control access. Enable both environments. This applies only to this client.",
       )}
     >
-      {[...catalog.entries.values()].map((entry) => {
+      {[...catalog.entries.values()].map((entry, index) => {
         const environmentId = entry.target.environmentId;
+        const serverConfig = serverConfigs.get(environmentId) ?? null;
+        const label = resolveEnvironmentLabel(serverConfig, entry.target.label);
         const selected = pullRequestRoutingPermissionFor(entry, permissions);
         const disabled =
           !catalog.isReady || saving || pullRequestRoutingConnectionKey(entry) === null;
         return (
-          <View key={environmentId}>
+          <View
+            key={environmentId}
+            className={index > 0 ? "border-t border-border/50" : undefined}
+          >
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={gt("{environment} pull request routing", {
-                environment: entry.target.label,
+                environment: label,
               })}
               accessibilityState={{ expanded: expanded === environmentId }}
               className="flex-row items-center gap-3 px-4 py-3.5"
               onPress={() => setExpanded(expanded === environmentId ? null : environmentId)}
             >
+              <View className="size-8 shrink-0 items-center justify-center rounded-[10px] bg-subtle">
+                <EnvironmentMachineSymbol
+                  kind={resolveEnvironmentMachineKind(serverConfig)}
+                  size={15}
+                  tintColorClassName="accent-foreground-muted"
+                />
+              </View>
               <View className="min-w-0 flex-1 gap-0.5">
-                <Text className="text-base font-t3-bold text-foreground">{entry.target.label}</Text>
+                <Text className="text-base font-t3-bold text-foreground" numberOfLines={1}>
+                  {label}
+                </Text>
                 <Text className="text-xs text-foreground-muted" numberOfLines={1}>
                   {connectionCatalogDisplayUrl(entry) ?? "T4 Connect"}
                 </Text>
