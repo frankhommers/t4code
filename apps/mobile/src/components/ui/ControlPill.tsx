@@ -1,11 +1,21 @@
+import { GlassView } from "expo-glass-effect";
 import { type ComponentProps, type ReactNode } from "react";
 import { Platform, Pressable, View } from "react-native";
+import { withUniwind } from "uniwind";
+
+import { useAppearancePreferences } from "../../features/settings/appearance/AppearancePreferencesProvider";
 import { cn } from "../../lib/cn";
+import { NATIVE_LIQUID_GLASS_SUPPORTED } from "../../native/native-glass";
 import { SymbolView } from "./AppSymbol";
 import { AppText as Text } from "./AppText";
 import { IconButton } from "./IconButton";
 import { Button } from "./Button";
 import { useAndroidControlSizing } from "./useAndroidControlSizing";
+
+const ControlPillGlass = withUniwind(GlassView, {
+  style: { fromClassName: "className" },
+  tintColor: { fromClassName: "tintColorClassName", styleProperty: "accentColor" },
+});
 
 export function ControlPill(props: {
   readonly icon?: ComponentProps<typeof SymbolView>["name"];
@@ -19,6 +29,7 @@ export function ControlPill(props: {
 }) {
   const variant = props.variant ?? "circle";
   const { smallIconSize } = useAndroidControlSizing();
+  const { themeAppearance } = useAppearancePreferences();
 
   const iconTintClassName =
     variant === "primary"
@@ -31,12 +42,16 @@ export function ControlPill(props: {
 
   const isCircle =
     variant === "circle" || variant === "danger" || (variant === "primary" && !props.label);
-  const containerClassName = cn(
+  const shapeClassName = cn(
     isCircle
       ? "h-[44px] w-[44px] items-center justify-center rounded-full android:h-[48px] android:w-[48px]"
       : variant === "primary"
         ? "h-[44px] flex-row items-center justify-center gap-2 rounded-full px-5 android:h-[48px]"
         : "h-[44px] flex-row items-center justify-center gap-2 rounded-full px-3.5 android:h-[48px]",
+    props.className,
+  );
+  const containerClassName = cn(
+    shapeClassName,
     variant === "primary"
       ? props.disabled
         ? "bg-subtle-strong"
@@ -44,8 +59,18 @@ export function ControlPill(props: {
       : variant === "danger"
         ? "bg-danger"
         : "bg-subtle",
-    props.className,
   );
+  const useGlass =
+    NATIVE_LIQUID_GLASS_SUPPORTED &&
+    !props.className?.includes("bg-transparent") &&
+    !props.className?.includes("bg-glass-fallback");
+  const glassTintClassName = props.disabled
+    ? undefined
+    : variant === "primary"
+      ? "accent-primary"
+      : variant === "danger"
+        ? "accent-danger"
+        : undefined;
   const labelClassName = cn(
     "text-center text-xs font-t3-bold",
     variant === "primary"
@@ -96,14 +121,8 @@ export function ControlPill(props: {
     );
   }
 
-  return (
-    <Pressable
-      accessibilityLabel={props.accessibilityLabel ?? props.label}
-      accessibilityRole="button"
-      onPress={props.onPress}
-      disabled={props.disabled}
-      className={containerClassName}
-    >
+  const content = (
+    <>
       {props.iconNode ? (
         <View className="h-4 w-4 items-center justify-center">{props.iconNode}</View>
       ) : props.icon ? (
@@ -115,6 +134,41 @@ export function ControlPill(props: {
         />
       ) : null}
       {props.label ? <Text className={labelClassName}>{props.label}</Text> : null}
+    </>
+  );
+
+  if (useGlass) {
+    return (
+      <Pressable
+        accessibilityLabel={props.accessibilityLabel ?? props.label}
+        accessibilityRole="button"
+        onPress={props.onPress}
+        disabled={props.disabled}
+        className={props.disabled ? "opacity-55" : undefined}
+      >
+        <ControlPillGlass
+          glassEffectStyle="regular"
+          isInteractive={!props.disabled}
+          colorScheme={themeAppearance}
+          tintColorClassName={glassTintClassName}
+          className={shapeClassName}
+          style={{ borderRadius: 9999, overflow: "hidden" }}
+        >
+          {content}
+        </ControlPillGlass>
+      </Pressable>
+    );
+  }
+
+  return (
+    <Pressable
+      accessibilityLabel={props.accessibilityLabel ?? props.label}
+      accessibilityRole="button"
+      onPress={props.onPress}
+      disabled={props.disabled}
+      className={containerClassName}
+    >
+      {content}
     </Pressable>
   );
 }

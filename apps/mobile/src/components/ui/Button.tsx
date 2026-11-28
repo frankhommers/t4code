@@ -1,8 +1,18 @@
-import { SymbolView, type AppSymbolName } from "./AppSymbol";
+import { GlassView } from "expo-glass-effect";
 import { Pressable } from "react-native";
-import { AppActivityIndicator } from "./AppActivityIndicator";
-import { AppText } from "./AppText";
+import { withUniwind } from "uniwind";
+
+import { useAppearancePreferences } from "../../features/settings/appearance/AppearancePreferencesProvider";
 import { cn } from "../../lib/cn";
+import { NATIVE_LIQUID_GLASS_SUPPORTED } from "../../native/native-glass";
+import { AppActivityIndicator } from "./AppActivityIndicator";
+import { SymbolView, type AppSymbolName } from "./AppSymbol";
+import { AppText } from "./AppText";
+
+const ButtonGlass = withUniwind(GlassView, {
+  style: { fromClassName: "className" },
+  tintColor: { fromClassName: "tintColorClassName", styleProperty: "accentColor" },
+});
 
 export interface ButtonProps {
   readonly label: string;
@@ -25,24 +35,23 @@ const TONE_CLASS_NAMES = {
   text: ["bg-transparent", "text-primary-text"],
 } as const;
 
+const GLASS_TINT_CLASS_NAMES = {
+  contrast: "accent-foreground",
+  primary: "accent-primary",
+  secondary: undefined,
+  danger: "accent-danger",
+} as const;
+
 export function Button(props: ButtonProps) {
-  const [containerClassName, labelClassName] = TONE_CLASS_NAMES[props.tone ?? "secondary"];
+  const tone = props.tone ?? "secondary";
+  const [containerClassName, labelClassName] = TONE_CLASS_NAMES[tone];
   const disabled = Boolean(props.disabled || props.loading);
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={props.accessibilityLabel ?? props.label}
-      accessibilityHint={props.accessibilityHint}
-      accessibilityState={{ disabled, busy: Boolean(props.loading) }}
-      disabled={disabled}
-      onPress={props.onPress}
-      className={cn(
-        "flex-row items-center justify-center gap-2 rounded-full active:opacity-70",
-        props.size === "compact" ? "min-h-10 px-5" : "min-h-[44px] px-6 android:min-h-[48px]",
-        props.fullWidth ? "w-full" : "self-start",
-        disabled ? "bg-subtle-strong" : containerClassName,
-      )}
-    >
+  const { themeAppearance } = useAppearancePreferences();
+  const useGlass = NATIVE_LIQUID_GLASS_SUPPORTED && tone !== "text";
+  const sizeClassName =
+    props.size === "compact" ? "min-h-10 px-5" : "min-h-[44px] px-6 android:min-h-[48px]";
+  const content = (
+    <>
       {props.loading ? (
         <AppActivityIndicator colorClassName="accent-foreground-muted" />
       ) : props.icon ? (
@@ -62,6 +71,54 @@ export function Button(props: ButtonProps) {
       >
         {props.label}
       </AppText>
+    </>
+  );
+
+  if (useGlass) {
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={props.accessibilityLabel ?? props.label}
+        accessibilityHint={props.accessibilityHint}
+        accessibilityState={{ disabled, busy: Boolean(props.loading) }}
+        disabled={disabled}
+        onPress={props.onPress}
+        className={cn(props.fullWidth ? "w-full" : "self-start", disabled && "opacity-55")}
+      >
+        <ButtonGlass
+          glassEffectStyle="regular"
+          isInteractive={!disabled}
+          colorScheme={themeAppearance}
+          tintColorClassName={disabled ? undefined : GLASS_TINT_CLASS_NAMES[tone]}
+          className={cn(
+            "flex-row items-center justify-center gap-2 rounded-full",
+            sizeClassName,
+            props.fullWidth && "w-full",
+          )}
+          style={{ borderRadius: 9999, overflow: "hidden" }}
+        >
+          {content}
+        </ButtonGlass>
+      </Pressable>
+    );
+  }
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={props.accessibilityLabel ?? props.label}
+      accessibilityHint={props.accessibilityHint}
+      accessibilityState={{ disabled, busy: Boolean(props.loading) }}
+      disabled={disabled}
+      onPress={props.onPress}
+      className={cn(
+        "flex-row items-center justify-center gap-2 rounded-full active:opacity-70",
+        sizeClassName,
+        props.fullWidth ? "w-full" : "self-start",
+        disabled ? "bg-subtle-strong" : containerClassName,
+      )}
+    >
+      {content}
     </Pressable>
   );
 }
