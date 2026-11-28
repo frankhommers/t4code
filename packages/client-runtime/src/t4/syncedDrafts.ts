@@ -132,6 +132,7 @@ export interface SyncedDraftScheduler {
     payload: SyncedDraftPayload,
     options?: { readonly immediate?: boolean },
   ) => void;
+  readonly recordOfflineClear: (key: string, payload: SyncedDraftPayload) => void;
   readonly flushKey: (key: string) => void;
   readonly flushEnvironment: (environmentId: EnvironmentId) => void;
   readonly flushAll: () => void;
@@ -325,6 +326,10 @@ export function createSyncedDraftScheduler(
       }
 
       if (existing) {
+        if (existing.fingerprint === fingerprint && existing.readyToFlush) {
+          // Already parked waiting for reconnect/in-flight completion; never re-arm timers on identical state.
+          return;
+        }
         existing.payload = payload;
         existing.fingerprint = fingerprint;
         existing.readyToFlush = false;
@@ -350,6 +355,38 @@ export function createSyncedDraftScheduler(
         maxWaitTimer: setTimeout(() => executeFlush(key), maxWaitMs),
       };
       pendingByKey.set(key, entry);
+    },
+
+    recordOfflineClear: (key, payload) => {
+      if (suppressedKeys.has(key)) return;
+      const existing = pendingByKey.get(key);
+      if (existing) {
+        clearTimers(existing);
+        pendingByKey.delete(key);
+      }
+      const clearTime = now();
+      lastLocalClearMsByKey.set(key, clearTime);
+      const lastAcked = lastAckedFingerprintByKey.get(key);
+      const emptyFp = syncedDraftFingerprint("", []);
+      if (lastAcked === undefined && !inFlightByKey.has(key)) {
+        dirtySinceMsByKey.delete(key);
+        return;
+      }
+      if (lastAcked === emptyFp && !inFlightByKey.has(key)) {
+        dirtySinceMsByKey.delete(key);
+        return;
+      }
+      if (!dirtySinceMsByKey.has(key)) {
+        dirtySinceMsByKey.set(key, clearTime);
+      }
+      // Park silently with no timers until the environment reconnects and calls flushEnvironment.
+      pendingByKey.set(key, {
+        payload,
+        fingerprint: emptyFp,
+        readyToFlush: true,
+        debounceTimer: null,
+        maxWaitTimer: null,
+      });
     },
 
     flushKey: (key) => {

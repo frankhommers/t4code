@@ -328,22 +328,32 @@ export function createWebSyncedDraftBridge(options: WebSyncedDraftBridgeOptions 
       previousAttachmentFpByKey.set(key, nextAttachmentFp);
 
       const empty = isSyncedDraftEmpty(draft.prompt, attachments);
+      const wasTrackedNonEmpty = trackedNonEmptyKeys.has(key);
       if (!empty) {
         trackedNonEmptyKeys.add(key);
       } else {
         trackedNonEmptyKeys.delete(key);
       }
 
-      scheduler.schedule(
-        key,
-        {
-          environmentId: threadRef.environmentId,
-          threadId: threadRef.threadId,
-          text: draft.prompt,
-          attachments,
-        },
-        { immediate: attachmentsChanged || empty },
-      );
+      const payload: SyncedDraftPayload = {
+        environmentId: threadRef.environmentId,
+        threadId: threadRef.threadId,
+        text: draft.prompt,
+        attachments,
+      };
+      if (!canPush(threadRef.environmentId)) {
+        if (empty && wasTrackedNonEmpty) {
+          scheduler.recordOfflineClear(key, {
+            environmentId: threadRef.environmentId,
+            threadId: threadRef.threadId,
+            text: "",
+            attachments: [],
+          });
+        }
+        continue;
+      }
+
+      scheduler.schedule(key, payload, { immediate: attachmentsChanged || empty });
     }
 
     for (const key of Array.from(trackedNonEmptyKeys)) {
@@ -360,16 +370,17 @@ export function createWebSyncedDraftBridge(options: WebSyncedDraftBridgeOptions 
 
       trackedNonEmptyKeys.delete(key);
       previousAttachmentFpByKey.set(key, attachmentsFingerprint([]));
-      scheduler.schedule(
-        key,
-        {
-          environmentId: threadRef.environmentId,
-          threadId: threadRef.threadId,
-          text: "",
-          attachments: [],
-        },
-        { immediate: true },
-      );
+      const emptyPayload: SyncedDraftPayload = {
+        environmentId: threadRef.environmentId,
+        threadId: threadRef.threadId,
+        text: "",
+        attachments: [],
+      };
+      if (!canPush(threadRef.environmentId)) {
+        scheduler.recordOfflineClear(key, emptyPayload);
+        continue;
+      }
+      scheduler.schedule(key, emptyPayload, { immediate: true });
     }
   };
 

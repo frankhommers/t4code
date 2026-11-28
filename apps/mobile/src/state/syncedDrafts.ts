@@ -166,6 +166,8 @@ export interface MobileSyncedDraftBridgeOptions {
   readonly selfClientId?: string;
   readonly debounceMs?: number;
   readonly maxWaitMs?: number;
+  /** Coalesces rapid typing/IME updates off the synchronous keystroke hot path. */
+  readonly scanCoalesceMs?: number;
   readonly resolveImageUrl?: (
     environmentId: EnvironmentId,
     attachmentId: string,
@@ -177,6 +179,8 @@ export interface MobileSyncedDraftBridgeOptions {
   readonly canPush?: (environmentId: EnvironmentId) => boolean;
 }
 
+const DEFAULT_MOBILE_SCAN_COALESCE_MS = 250;
+
 let activeFlushAll: (() => void) | null = null;
 
 export function flushMobileSyncedComposerDrafts(): void {
@@ -187,6 +191,7 @@ export function createMobileSyncedDraftBridge(options: MobileSyncedDraftBridgeOp
   ensureComposerDraftsLoaded();
   const selfClientId = options.selfClientId ?? createSyncedDraftClientId();
   const canPush = options.canPush ?? canPushSyncedDraft;
+  const scanCoalesceMs = options.scanCoalesceMs ?? DEFAULT_MOBILE_SCAN_COALESCE_MS;
   const resolveImageUrl =
     options.resolveImageUrl ??
     ((environmentId: EnvironmentId, attachmentId: string) =>
@@ -195,6 +200,8 @@ export function createMobileSyncedDraftBridge(options: MobileSyncedDraftBridgeOp
   const previousAttachmentFpByKey = new Map<string, string>();
   const trackedNonEmptyKeys = new Set<string>();
   const applyGenerationByKey = new Map<string, number>();
+  let lastScannedDrafts: Record<string, ComposerDraft> = {};
+  let pendingScanTimer: ReturnType<typeof setTimeout> | null = null;
 
   const defaultFlush = async (
     payload: SyncedDraftPayload,
@@ -230,9 +237,14 @@ export function createMobileSyncedDraftBridge(options: MobileSyncedDraftBridgeOp
     return AsyncResult.isSuccess(result);
   };
 
+  const effectiveDebounceMs =
+    options.debounceMs !== undefined
+      ? Math.max(0, options.debounceMs - scanCoalesceMs)
+      : Math.max(0, 1_500 - scanCoalesceMs);
+
   const scheduler: SyncedDraftScheduler = createSyncedDraftScheduler({
     selfClientId,
-    ...(options.debounceMs !== undefined ? { debounceMs: options.debounceMs } : {}),
+    debounceMs: effectiveDebounceMs,
     ...(options.maxWaitMs !== undefined ? { maxWaitMs: options.maxWaitMs } : {}),
     onFlush: (payload, sourceClientId) => {
       if (!canPush(payload.environmentId)) return false;
@@ -242,9 +254,18 @@ export function createMobileSyncedDraftBridge(options: MobileSyncedDraftBridgeOp
 
   const scanOutbound = (filterEnvironmentId?: EnvironmentId) => {
     const drafts = appAtomRegistry.get(composerDraftsAtom);
-    const seenKeys = new Set<string>();
+    const prevDrafts = filterEnvironmentId === undefined ? lastScannedDrafts : null;
+    if (filterEnvironmentId === undefined) {
+      lastScannedDrafts = drafts;
+    }
 
-    for (const [key, draft] of Object.entries(drafts)) {
+    for (const key in drafts) {
+      const draft = drafts[key];
+      if (!draft) continue;
+      // O(1) fast path: skip every draft whose immutable record reference did not change.
+      if (prevDrafts !== null && prevDrafts[key] === draft) {
+        continue;
+      }
       if (isNewTaskDraftKey(key) || isQueuedEditDraftKey(key) || key.startsWith("pending-task:")) {
         continue;
       }
@@ -255,7 +276,6 @@ export function createMobileSyncedDraftBridge(options: MobileSyncedDraftBridgeOp
       }
       if (scheduler.isSuppressed(key)) continue;
 
-      seenKeys.add(key);
       const attachments = extractMobileSyncedAttachments(threadRef.environmentId, draft);
       const nextAttachmentFp = attachmentsFingerprint(attachments);
       const prevAttachmentFp = previousAttachmentFpByKey.get(key);
@@ -264,26 +284,37 @@ export function createMobileSyncedDraftBridge(options: MobileSyncedDraftBridgeOp
       previousAttachmentFpByKey.set(key, nextAttachmentFp);
 
       const empty = isSyncedDraftEmpty(draft.text, attachments);
+      const wasTrackedNonEmpty = trackedNonEmptyKeys.has(key);
       if (!empty) {
         trackedNonEmptyKeys.add(key);
       } else {
         trackedNonEmptyKeys.delete(key);
       }
 
-      scheduler.schedule(
-        key,
-        {
-          environmentId: threadRef.environmentId,
-          threadId: threadRef.threadId,
-          text: draft.text,
-          attachments,
-        },
-        { immediate: attachmentsChanged || empty },
-      );
+      const payload: SyncedDraftPayload = {
+        environmentId: threadRef.environmentId,
+        threadId: threadRef.threadId,
+        text: draft.text,
+        attachments,
+      };
+
+      if (!canPush(threadRef.environmentId)) {
+        if (empty && wasTrackedNonEmpty) {
+          scheduler.recordOfflineClear(key, {
+            environmentId: threadRef.environmentId,
+            threadId: threadRef.threadId,
+            text: "",
+            attachments: [],
+          });
+        }
+        continue;
+      }
+
+      scheduler.schedule(key, payload, { immediate: attachmentsChanged || empty });
     }
 
     for (const key of Array.from(trackedNonEmptyKeys)) {
-      if (seenKeys.has(key)) continue;
+      if (drafts[key] !== undefined) continue;
       const threadRef = parseScopedThreadKey(key);
       if (!threadRef) {
         trackedNonEmptyKeys.delete(key);
@@ -296,17 +327,38 @@ export function createMobileSyncedDraftBridge(options: MobileSyncedDraftBridgeOp
 
       trackedNonEmptyKeys.delete(key);
       previousAttachmentFpByKey.set(key, attachmentsFingerprint([]));
-      scheduler.schedule(
-        key,
-        {
-          environmentId: threadRef.environmentId,
-          threadId: threadRef.threadId,
-          text: "",
-          attachments: [],
-        },
-        { immediate: true },
-      );
+      const emptyPayload: SyncedDraftPayload = {
+        environmentId: threadRef.environmentId,
+        threadId: threadRef.threadId,
+        text: "",
+        attachments: [],
+      };
+      if (!canPush(threadRef.environmentId)) {
+        scheduler.recordOfflineClear(key, emptyPayload);
+        continue;
+      }
+      scheduler.schedule(key, emptyPayload, { immediate: true });
     }
+  };
+
+  const flushPendingScan = () => {
+    if (pendingScanTimer !== null) {
+      clearTimeout(pendingScanTimer);
+      pendingScanTimer = null;
+      scanOutbound();
+    }
+  };
+
+  const scheduleOutboundScan = () => {
+    if (scanCoalesceMs <= 0) {
+      scanOutbound();
+      return;
+    }
+    if (pendingScanTimer !== null) return;
+    pendingScanTimer = setTimeout(() => {
+      pendingScanTimer = null;
+      scanOutbound();
+    }, scanCoalesceMs);
   };
 
   const applyRemoteUpsert = async (
@@ -358,6 +410,7 @@ export function createMobileSyncedDraftBridge(options: MobileSyncedDraftBridgeOp
         text: draft.text,
         attachments: hydratedAttachments,
       });
+      lastScannedDrafts = appAtomRegistry.get(composerDraftsAtom);
       scheduler.markRemoteApplied(key, draft);
       previousAttachmentFpByKey.set(key, attachmentsFingerprint(draft.attachments));
       if (isSyncedDraftEmpty(draft.text, draft.attachments)) {
@@ -382,6 +435,7 @@ export function createMobileSyncedDraftBridge(options: MobileSyncedDraftBridgeOp
 
     scheduler.withRemoteSuppression(key, () => {
       applyRemoteSyncedComposerDraft(key, null);
+      lastScannedDrafts = appAtomRegistry.get(composerDraftsAtom);
       scheduler.markRemoteApplied(key, null);
       previousAttachmentFpByKey.set(key, attachmentsFingerprint([]));
       trackedNonEmptyKeys.delete(key);
@@ -391,6 +445,7 @@ export function createMobileSyncedDraftBridge(options: MobileSyncedDraftBridgeOp
   const handleEvent = (environmentId: EnvironmentId, event: SyncedDraftEvent) => {
     switch (event.type) {
       case "snapshot": {
+        flushPendingScan();
         const snapshotKeys = new Set(
           event.drafts.map((draft) =>
             scopedThreadKey(scopeThreadRef(environmentId, draft.threadId)),
@@ -459,30 +514,39 @@ export function createMobileSyncedDraftBridge(options: MobileSyncedDraftBridgeOp
     { immediate: true },
   );
   const unsubscribeDrafts = appAtomRegistry.subscribe(composerDraftsAtom, () => {
-    scanOutbound();
+    scheduleOutboundScan();
   });
+
+  const flushAll = () => {
+    flushPendingScan();
+    scheduler.flushAll();
+  };
 
   const appStateSubscription =
     typeof AppState?.addEventListener === "function"
       ? AppState.addEventListener("change", (nextState: AppStateStatus) => {
           if (nextState !== "active") {
-            scheduler.flushAll();
+            flushAll();
           }
         })
       : null;
 
-  activeFlushAll = scheduler.flushAll;
+  activeFlushAll = flushAll;
 
   return {
     selfClientId,
     handleEvent,
     scanOutbound,
-    flushAll: scheduler.flushAll,
+    flushAll,
     dispose: () => {
-      if (activeFlushAll === scheduler.flushAll) {
+      if (activeFlushAll === flushAll) {
         activeFlushAll = null;
       }
-      scheduler.flushAll();
+      flushAll();
+      if (pendingScanTimer !== null) {
+        clearTimeout(pendingScanTimer);
+        pendingScanTimer = null;
+      }
       scheduler.dispose();
       unsubscribeEnvs();
       unsubscribeDrafts();

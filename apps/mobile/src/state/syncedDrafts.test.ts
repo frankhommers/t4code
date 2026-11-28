@@ -165,6 +165,7 @@ describe("createMobileSyncedDraftBridge", () => {
       });
 
       clearComposerDraftContent(THREAD_KEY);
+      vi.advanceTimersByTime(250);
       expect(flushed).toHaveLength(2);
       expect(flushed[1]?.payload).toEqual({
         environmentId: ENV_ID,
@@ -285,6 +286,7 @@ describe("createMobileSyncedDraftBridge", () => {
       online = false;
       vi.advanceTimersByTime(2_000);
       clearComposerDraftContent(THREAD_KEY);
+      vi.advanceTimersByTime(250);
       expect(flushed.map((p) => p.text)).toEqual(["sent while offline"]);
 
       // Reconnect: server still has the pre-send draft in its snapshot.
