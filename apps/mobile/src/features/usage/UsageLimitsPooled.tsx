@@ -11,6 +11,7 @@ import {
   isAntigravityThirdPartyWindow,
   moveLimitPool,
   orderLimitPools,
+  paceOf,
   paceRemainingPercent,
   remainingPercent,
   type LimitAccount,
@@ -1024,17 +1025,30 @@ export function UsageLimitAccountScreen({ route }: AccountScreenProps) {
   const pool = collectLimitPools(accounts, now)
     .find((candidate) => candidate.driver === account?.driver)
     ?.windows.find((candidate) => candidate.id === windowId && candidate.kind === windowKind);
-  const window = pool?.members.find((member) => member.account.key === accountKey)?.window;
+  const member = pool?.members.find((candidate) => candidate.account.key === accountKey);
+  const window = member?.window;
   const evenPace = window ? paceRemainingPercent(window, now) : null;
+  const pace = window ? paceOf(window, now) : null;
   const reset = pool?.resets.find((candidate) => candidate.member.account.key === accountKey);
   const [revealed, setRevealed] = useState(false);
+  const colors = useProviderColors();
   const gt = useGT();
+  const m = useMessages();
+
+  const barColor = account
+    ? (normalizeProviderAccentColor(account.accentColor) ??
+      colors[usageProviderKind(account.driver) ?? "codex"])
+    : colors.codex;
+  const remaining = window ? remainingPercent(window) : 0;
+  const resetInfo = window ? resetLabels(window, now, m) : null;
+  const availableCredits = account?.limits.resetCredits?.availableCount ?? 0;
+
   return (
     <SettingsScreen title={gt("Account", { $context: "screen title" })}>
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
-        contentContainerClassName="gap-5 p-5"
-        contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
+        contentContainerClassName="gap-3.5 px-4 pt-3.5"
+        contentContainerStyle={{ paddingBottom: insets.bottom + 28 }}
       >
         {!account || !window ? (
           <Text className="text-base text-foreground-muted">
@@ -1042,99 +1056,253 @@ export function UsageLimitAccountScreen({ route }: AccountScreenProps) {
           </Text>
         ) : (
           <>
-            <View className="gap-2">
-              <View className="flex-row items-center gap-2">
+            {/* 1. Compact Profile Header Card */}
+            <View className="flex-row items-center gap-3.5 rounded-[22px] border border-border-subtle/70 border-continuous bg-grouped-card px-4 py-3.5">
+              <View className="size-[46px] shrink-0 items-center justify-center rounded-[14px] border border-border-subtle/70 bg-subtle">
                 <ProviderIcon provider={account.driver} size={24} />
-                <Text className="flex-1 text-xl font-t3-bold text-foreground">
-                  {account.displayName ??
-                    providerClients.get(account.driver)?.label ??
-                    account.driver}
-                </Text>
               </View>
-              {account.email ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={
-                    revealed ? gt("Hide account email") : gt("Reveal account email")
-                  }
-                  onPress={() => setRevealed((value) => !value)}
-                  className="min-h-[44px] justify-center"
-                >
-                  <Text className="text-sm text-foreground-muted">
-                    {revealed ? account.email : "••••••@••••••"}
+              <View className="min-w-0 flex-1 gap-1">
+                <View className="flex-row flex-wrap items-center gap-2">
+                  <Text numberOfLines={1} className="shrink text-lg font-t3-bold text-foreground">
+                    {account.displayName ??
+                      providerClients.get(account.driver)?.label ??
+                      account.driver}
                   </Text>
-                </Pressable>
-              ) : null}
-              {account.plan ? (
-                <Text selectable className="text-sm text-foreground-muted">
-                  {account.plan}
-                </Text>
-              ) : null}
+                  {account.plan ? (
+                    <View
+                      className="max-w-full rounded-full px-2.5 py-0.5"
+                      style={{ backgroundColor: `${barColor}22` }}
+                    >
+                      <Text
+                        numberOfLines={1}
+                        className="text-[11px] font-t3-semibold"
+                        style={{ color: barColor }}
+                      >
+                        {account.plan}
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
+                {account.email ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      revealed ? gt("Hide account email") : gt("Reveal account email")
+                    }
+                    hitSlop={{ top: 10, bottom: 10, left: 6, right: 12 }}
+                    onPress={() => setRevealed((value) => !value)}
+                    className="self-start flex-row items-center gap-1.5 active:opacity-60"
+                  >
+                    <Text numberOfLines={1} className="shrink text-sm text-foreground-muted">
+                      {revealed ? account.email : "••••••@••••••"}
+                    </Text>
+                    <SymbolView
+                      name={revealed ? "eye" : "eye.slash"}
+                      size={13}
+                      tintColorClassName="accent-foreground-tertiary"
+                      type="monochrome"
+                    />
+                  </Pressable>
+                ) : null}
+              </View>
             </View>
-            <View className="gap-3 rounded-[24px] border-continuous bg-grouped-card p-4">
-              <Text className="text-sm font-t3-medium text-foreground">{window.label}</Text>
-              <Text className="text-3xl font-t3-bold tabular-nums text-foreground">
-                <T>
-                  <Var>{remainingPercent(window)}</Var>% left
-                </T>
-              </Text>
-              {window.resetsAt ? (
-                <Text selectable className="text-sm text-foreground-muted">
-                  <T>
-                    Resets{" "}
-                    <Var>
-                      {new Date(window.resetsAt).toLocaleString(undefined, {
-                        dateStyle: "medium",
-                        timeStyle: "short",
-                      })}
-                    </Var>
-                  </T>
+
+            {/* 2. Quota Window Card with Visual Progress Bar + Pace Tick + Structured KV */}
+            <View className="gap-3.5 rounded-[22px] border border-border-subtle/70 border-continuous bg-grouped-card p-4">
+              <View className="flex-row items-center justify-between gap-2">
+                <Text className="text-sm font-t3-semibold text-foreground-muted">
+                  {window.label}
                 </Text>
-              ) : null}
-              {evenPace !== null ? (
+                {pace ? (
+                  <View
+                    className="flex-row items-center gap-1.5 rounded-full px-2.5 py-0.5"
+                    style={{
+                      backgroundColor:
+                        pace === "ahead" ? "rgba(245, 158, 11, 0.14)" : `${barColor}1E`,
+                    }}
+                  >
+                    <View
+                      className="size-1.5 rounded-full"
+                      style={{
+                        backgroundColor: pace === "ahead" ? "#F59E0B" : barColor,
+                      }}
+                    />
+                    <Text
+                      className="text-[11px] font-t3-semibold"
+                      style={{
+                        color: pace === "ahead" ? "#F59E0B" : barColor,
+                      }}
+                    >
+                      {m(PACE_LABEL[pace])}
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
+
+              <View className="flex-row items-baseline justify-between gap-2">
                 <Text className="text-sm text-foreground-muted">
                   <T>
-                    Even pace: <Var>{evenPace}</Var>% left by now
+                    <Text className="text-4xl font-t3-bold tabular-nums text-foreground">
+                      <Var>{remaining}</Var>%
+                    </Text>{" "}
+                    left
                   </T>
                 </Text>
-              ) : null}
-              {reset && reset.restoresPercent > 0 ? (
-                <Text className="text-sm text-foreground-muted">
-                  <T>
-                    Restores <Var>{reset.restoresPercent}</Var>% of the pool
-                  </T>
-                </Text>
+                {resetInfo?.compact ? (
+                  <View className="flex-row items-center gap-1">
+                    <SymbolView
+                      name="arrow.clockwise"
+                      size={11}
+                      tintColorClassName="accent-foreground-muted"
+                      type="monochrome"
+                    />
+                    <Text className="text-xs tabular-nums text-foreground-muted">
+                      {resetInfo.full}
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
+
+              <View className="h-3.5 w-full rounded-full">
+                <PaceGap timeLeft={evenPace}>
+                  <View className="absolute inset-0 rounded-full bg-subtle" />
+                  <View className="absolute inset-0 overflow-hidden rounded-full">
+                    <AccountSegment
+                      remaining={remaining}
+                      color={barColor}
+                      refillPercent={window.resetsAt ? (member?.refillPercent ?? 0) : 0}
+                    />
+                  </View>
+                </PaceGap>
+              </View>
+
+              {window.resetsAt || evenPace !== null || (reset && reset.restoresPercent > 0) ? (
+                <View className="border-t border-border-subtle/60 pt-1">
+                  {window.resetsAt ? (
+                    <View className="flex-row items-center justify-between gap-3 py-2">
+                      <Text className="text-sm text-foreground-muted">
+                        <T>Resets</T>
+                      </Text>
+                      <Text
+                        selectable
+                        className="text-sm font-t3-medium tabular-nums text-foreground"
+                      >
+                        {new Date(window.resetsAt).toLocaleString(undefined, {
+                          dateStyle: "medium",
+                          timeStyle: "short",
+                        })}
+                      </Text>
+                    </View>
+                  ) : null}
+                  {evenPace !== null ? (
+                    <View
+                      className={
+                        window.resetsAt
+                          ? "flex-row items-center justify-between gap-3 border-t border-border-subtle/40 py-2"
+                          : "flex-row items-center justify-between gap-3 py-2"
+                      }
+                    >
+                      <Text className="text-sm text-foreground-muted">
+                        <T>Even pace</T>
+                      </Text>
+                      <Text className="text-sm font-t3-medium tabular-nums text-foreground">
+                        <T>
+                          <Var>{evenPace}</Var>% left by now
+                        </T>
+                      </Text>
+                    </View>
+                  ) : null}
+                  {reset && reset.restoresPercent > 0 ? (
+                    <View
+                      className={
+                        window.resetsAt || evenPace !== null
+                          ? "flex-row items-center justify-between gap-3 border-t border-border-subtle/40 py-2"
+                          : "flex-row items-center justify-between gap-3 py-2"
+                      }
+                    >
+                      <Text className="text-sm text-foreground-muted">
+                        <T>Reset recovery</T>
+                      </Text>
+                      <Text className="text-sm font-t3-medium tabular-nums text-foreground">
+                        <T>
+                          Restores <Var>{reset.restoresPercent}</Var>% of the pool
+                        </T>
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
               ) : null}
             </View>
-            <View className="gap-2 rounded-[24px] border-continuous bg-grouped-card p-4">
-              <Text className="text-sm font-t3-medium text-foreground">
-                {account.environments.length
-                  ? gt("Signed in", {
-                      $context: "heading for environments signed in to the account",
-                    })
-                  : gt("Source", { $context: "heading for where account limits come from" })}
-              </Text>
+
+            {/* 3. Signed-in Environments as Compact Device Chips */}
+            <View className="gap-3 rounded-[22px] border border-border-subtle/70 border-continuous bg-grouped-card p-4">
+              <View className="flex-row items-center justify-between gap-2">
+                <Text className="text-sm font-t3-semibold text-foreground-muted">
+                  {account.environments.length
+                    ? gt("Signed in", {
+                        $context: "heading for environments signed in to the account",
+                      })
+                    : gt("Source", { $context: "heading for where account limits come from" })}
+                </Text>
+                {account.environments.length > 0 ? (
+                  <Text className="text-xs tabular-nums text-foreground-tertiary">
+                    {account.environments.length}
+                  </Text>
+                ) : null}
+              </View>
               {account.environments.length ? (
-                account.environments.map((environment) => (
-                  <Text key={environment.environmentId} className="text-sm text-foreground-muted">
-                    {environment.label}
-                  </Text>
-                ))
+                <View className="flex-row flex-wrap gap-2">
+                  {account.environments.map((environment) => (
+                    <View
+                      key={environment.environmentId}
+                      className="flex-row items-center gap-1.5 rounded-xl border border-border-subtle/70 bg-subtle px-3 py-1.5"
+                    >
+                      <SymbolView
+                        name="laptopcomputer"
+                        size={13}
+                        tintColorClassName="accent-foreground-muted"
+                        type="monochrome"
+                      />
+                      <Text className="text-sm font-t3-medium text-foreground">
+                        {environment.label}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
               ) : (
                 <Text className="text-sm text-foreground-muted">{account.sourceLabel}</Text>
               )}
             </View>
+
+            {/* 4. Reset Credits with Count Pill + Hold-to-Reset Glass Button + Secondary Confirmation */}
             {account.redeem && account.limits.resetCredits ? (
-              <View className="gap-3 rounded-[24px] border-continuous bg-grouped-card p-4">
-                <Text className="text-sm font-t3-medium text-foreground">
-                  <T>Reset credits</T>
-                </Text>
+              <View className="gap-3 rounded-[22px] border border-border-subtle/70 border-continuous bg-grouped-card p-4">
+                <View className="flex-row items-center justify-between gap-2">
+                  <Text className="text-sm font-t3-semibold text-foreground-muted">
+                    <T>Reset credits</T>
+                  </Text>
+                  {availableCredits > 0 ? (
+                    <View className="flex-row items-center gap-1 rounded-full border border-border-subtle/70 bg-subtle px-2.5 py-0.5">
+                      <SymbolView
+                        name="ticket"
+                        size={12}
+                        tintColorClassName="accent-foreground"
+                        type="monochrome"
+                      />
+                      <Text className="text-xs font-t3-semibold tabular-nums text-foreground">
+                        {gt("{count} available", { count: availableCredits })}
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
                 <ResetCredits
                   key={account.key}
                   environmentId={account.redeem.environmentId}
                   input={account.redeem.input}
                   credits={account.limits.resetCredits}
                   now={now}
+                  holdToConfirm
+                  accentColor={barColor}
                 />
               </View>
             ) : null}

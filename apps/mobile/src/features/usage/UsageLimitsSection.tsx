@@ -27,6 +27,7 @@ import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { ProviderIcon } from "../../components/ProviderIcon";
+import { HoldToResetButton } from "./HoldToResetButton";
 import { m as resolveNow, type MessageResolver } from "../../i18n/messages";
 import { environmentPresentations } from "../../state/presentation";
 import { serverEnvironment } from "../../state/server";
@@ -250,8 +251,18 @@ export function ResetCredits(props: {
   readonly credits: ServerProviderResetCredits;
   readonly now: number;
   readonly dense?: boolean;
+  readonly holdToConfirm?: boolean;
+  readonly accentColor?: string | undefined;
 }) {
-  const { environmentId, input, credits, now, dense = false } = props;
+  const {
+    environmentId,
+    input,
+    credits,
+    now,
+    dense = false,
+    holdToConfirm = false,
+    accentColor,
+  } = props;
   const canManageProviders = useEnvironmentScope(environmentId, AuthProvidersManageScope);
   const consume = useAtomCommand(serverEnvironment.consumeResetCredit, {
     reportFailure: false,
@@ -286,6 +297,38 @@ export function ResetCredits(props: {
       { text: resolveNow(msg("Use credit")), onPress: () => void redeem(choice) },
     ]);
   };
+
+  if (holdToConfirm) {
+    return (
+      <View className="gap-3">
+        {resetCreditChoices(credits, input, now, false, m).map((choice) => (
+          <View key={choice.key} className="gap-3">
+            <Text className="text-sm leading-5 tabular-nums text-foreground-muted">
+              {choice.summary}
+            </Text>
+            {choice.availableCount > 0 ? (
+              <HoldToResetButton
+                label={gt("Hold to {action}", { action: choice.actionLabel })}
+                holdingLabel={gt("Keep holding to confirm…")}
+                tapHintLabel={gt("Press and hold to use a reset credit")}
+                busyLabel={gt("Using…", { $context: "reset credit is being used" })}
+                disabled={!canManageProviders}
+                busy={busy}
+                accentColor={accentColor}
+                onComplete={() => confirm(choice)}
+              />
+            ) : null}
+          </View>
+        ))}
+        {!canManageProviders ? (
+          <Text className="text-xs text-foreground-tertiary">
+            <T>This connection cannot manage provider accounts.</T>
+          </Text>
+        ) : null}
+        {status ? <Text className="text-sm text-foreground">{status}</Text> : null}
+      </View>
+    );
+  }
 
   return (
     <View className="gap-1">

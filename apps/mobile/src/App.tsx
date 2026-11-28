@@ -90,6 +90,7 @@ import {
   splashCanHide,
   useLaunchSplashHomeRowsPending,
 } from "./features/home/home-launch-splash";
+import { AnimatedLaunchSplash } from "./features/home/AnimatedLaunchSplash";
 import {
   restoreSettingsLinkState,
   settingsLinkAction,
@@ -230,36 +231,56 @@ disposeOnFoundationReplace(typeof module === "undefined" ? undefined : module.ho
 // read, or a list that does not lay out, from holding the splash screen.
 const SPLASH_WAIT_MS = 1_500;
 
-function SplashScreenCoordinator() {
-  const { isReady } = useAppearancePreferences();
+function LaunchSplashOverlay() {
+  const { isReady, themeAppearance } = useAppearancePreferences();
   const shellCachesRead = useAtomValue(shellCachesReadAtom);
   const homeRowsPending = useLaunchSplashHomeRowsPending();
   const [waitEnded, setWaitEnded] = useState(false);
-  const hidden = useRef(false);
+  const [nativeOverlayReady, setNativeOverlayReady] = useState(false);
+  const [overlayFinished, setOverlayFinished] = useState(false);
+  const nativeHidden = useRef(false);
+  const rowsSettled = useRef(false);
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- starts the limit on how long the native splash screen waits for cached shells and their rows
+  const readyToDismiss = splashCanHide({
+    preferencesReady: isReady,
+    shellCachesRead,
+    // Home holds the splash in a layout effect of the commit that gives it rows. That can be
+    // this commit, after this render read the store.
+    homeRowsPending: homeRowsPending || launchSplashHomeRowsPending(),
+    waitEnded,
+  });
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- starts the limit on how long the launch splash waits for cached shells and their rows
   useEffect(() => {
     const timer = setTimeout(() => setWaitEnded(true), SPLASH_WAIT_MS);
     return () => clearTimeout(timer);
   }, []);
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- hides the native splash screen once preferences have loaded and the cached rows are laid out
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- hands off from the static OS splash screen once the pixel-aligned animated overlay is painted
   useEffect(() => {
-    const canHide = splashCanHide({
-      preferencesReady: isReady,
-      shellCachesRead,
-      // Home holds the splash in a layout effect of the commit that gives it rows. That can be
-      // this commit, after this render read the store.
-      homeRowsPending: homeRowsPending || launchSplashHomeRowsPending(),
-      waitEnded,
-    });
-    if (!canHide || hidden.current) return;
-    hidden.current = true;
-    settleLaunchSplashHomeRows();
+    if (nativeHidden.current) return;
+    if ((!isReady || !nativeOverlayReady) && !waitEnded) return;
+    nativeHidden.current = true;
     void SplashScreen.hide();
-  }, [isReady, shellCachesRead, homeRowsPending, waitEnded]);
+  }, [isReady, nativeOverlayReady, waitEnded]);
 
-  return null;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- marks Home splash rows settled once launch data is ready
+  useEffect(() => {
+    if (!readyToDismiss || rowsSettled.current) return;
+    rowsSettled.current = true;
+    settleLaunchSplashHomeRows();
+  }, [readyToDismiss]);
+
+  if (overlayFinished) return null;
+
+  return (
+    <AnimatedLaunchSplash
+      themeAppearance={themeAppearance}
+      readyToDismiss={readyToDismiss}
+      onNativeSplashReady={() => setNativeOverlayReady(true)}
+      onFinish={() => setOverlayFinished(true)}
+    />
+  );
 }
 
 function QuickActionsLanguage() {
@@ -303,7 +324,6 @@ function AppContent() {
 
   return (
     <>
-      <SplashScreenCoordinator />
       <QuickActionsLanguage />
       <SubscriptionUsageCoordinator />
       <ConnectDeviceApprovalCoordinator />
@@ -329,6 +349,7 @@ function AppContent() {
             <OverlayPortalHost />
           </SafeAreaProvider>
         </KeyboardProvider>
+        <LaunchSplashOverlay />
       </GestureHandlerRootView>
     </>
   );

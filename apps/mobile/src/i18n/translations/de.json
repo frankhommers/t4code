@@ -5288,6 +5288,7 @@
   "0d3e9f1f27c0e780": "Konto-E-Mail anzeigen",
   "9217e0c91cee3cf8": "Angemeldet",
   "5f12a194d158f9b1": "Quelle",
+  "1bd52e31eca7b295": "{count} available",
   "65a7507ffde6d3f8": [
     "noch",
     " ",
@@ -5315,32 +5316,17 @@
     " konnte die Limits nicht aktualisieren. Die zuletzt bekannten Werte werden angezeigt."
   ],
   "726ece0c7139ce8a": "Dieses Konto meldet in den ausgewählten Umgebungen keine Limits mehr.",
-  "412e3b93454812aa": [
+  "7e32a392a38c9183": "Resets",
+  "640a2f40944a62a4": "Even pace",
+  "387c153af53f1e79": [
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " % übrig"
+    "% left by now"
   ],
-  "82d204e1a9e7da17": [
-    "Zurückgesetzt",
-    " ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
-  "23d0be01844d163c": [
-    "Gleichmäßiges Tempo: ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " % sollten jetzt übrig sein"
-  ],
+  "afb3c0672c3b5048": "Reset recovery",
   "a6ae2f414eb6349a": [
     "Stellt ",
     {
@@ -5367,7 +5353,18 @@
   "96f9e0677375a802": "↻ +{percent} % in {duration}",
   "f8a9ced202b79202": "Kontobezeichnung ausblenden",
   "e4b6c8eab1e48ee2": "Kontobezeichnung anzeigen",
+  "2e83cf491ae342bf": "Hold to {action}",
+  "2ce1ca769a327d08": "Keep holding to confirm…",
+  "5094da679950d12f": "Press and hold to use a reset credit",
   "1f76510e608a9292": "Wird verwendet…",
+  "412e3b93454812aa": [
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " % übrig"
+  ],
   "fd121a8a212b5242": "Diese Verbindung kann keine Anbieterkonten verwalten.",
   "43e655305262c0c7": "Kosten",
   "88151c994a23d697": "Tokens",

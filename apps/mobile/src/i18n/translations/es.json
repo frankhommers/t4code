@@ -5281,6 +5281,7 @@
   "0d3e9f1f27c0e780": "Mostrar el correo de la cuenta",
   "9217e0c91cee3cf8": "Sesión iniciada",
   "5f12a194d158f9b1": "Origen",
+  "1bd52e31eca7b295": "{count} available",
   "65a7507ffde6d3f8": [
     "Queda un",
     " ",
@@ -5308,33 +5309,17 @@
     " no pudo actualizar los límites. Se muestran los últimos valores conocidos."
   ],
   "726ece0c7139ce8a": "Esta cuenta ya no informa de límites en los entornos seleccionados.",
-  "412e3b93454812aa": [
-    "Queda un ",
+  "7e32a392a38c9183": "Resets",
+  "640a2f40944a62a4": "Even pace",
+  "387c153af53f1e79": [
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    "%"
+    "% left by now"
   ],
-  "82d204e1a9e7da17": [
-    "Se restablece",
-    " ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
-  "23d0be01844d163c": [
-    "Ritmo uniforme: debería quedar un ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    "% a estas alturas"
-  ],
+  "afb3c0672c3b5048": "Reset recovery",
   "a6ae2f414eb6349a": [
     "Restaura un ",
     {
@@ -5361,7 +5346,19 @@
   "96f9e0677375a802": "↻ +{percent} % en {duration}",
   "f8a9ced202b79202": "Ocultar la etiqueta de la cuenta",
   "e4b6c8eab1e48ee2": "Mostrar la etiqueta de la cuenta",
+  "2e83cf491ae342bf": "Hold to {action}",
+  "2ce1ca769a327d08": "Keep holding to confirm…",
+  "5094da679950d12f": "Press and hold to use a reset credit",
   "1f76510e608a9292": "Usando…",
+  "412e3b93454812aa": [
+    "Queda un ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    "%"
+  ],
   "fd121a8a212b5242": "Esta conexión no puede gestionar las cuentas de proveedores.",
   "43e655305262c0c7": "Coste",
   "88151c994a23d697": "Tokens",
