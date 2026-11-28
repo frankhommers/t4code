@@ -114,3 +114,12 @@ export function usePreparedConnection(environmentId: EnvironmentId | null) {
       : environmentSession.preparedConnectionValueAtom(environmentId),
   );
 }
+
+export const preparedConnectionsAtom = Atom.family((idsKey: string) =>
+  Atom.make((get) => {
+    const ids = idsKey === "" ? [] : (idsKey.split("\n") as Array<EnvironmentId>);
+    return ids.map((environmentId) =>
+      get(environmentSession.preparedConnectionValueAtom(environmentId)),
+    );
+  }).pipe(Atom.withLabel(`mobile:prepared-connections:${idsKey}`)),
+);

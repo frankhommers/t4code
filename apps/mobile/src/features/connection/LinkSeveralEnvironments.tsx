@@ -72,7 +72,7 @@ export function LinkSeveralEnvironmentsAction(props: {
  * Each pairing code is minted on its machine and passed straight to the linking
  * environment; none is ever held in state, shown, or logged.
  */
-function LinkSeveralSheet(props: {
+export function LinkSeveralSheet(props: {
   readonly environmentId: EnvironmentId;
   readonly onClose: () => void;
 }) {

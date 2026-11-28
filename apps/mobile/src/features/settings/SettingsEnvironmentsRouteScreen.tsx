@@ -6,12 +6,15 @@ import { managedRelaySessionAtom } from "@t3tools/client-runtime/relay";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { useRef, useState } from "react";
 import { RefreshControl } from "../../components/ui/RefreshControl";
+import { SegmentedControl } from "../../components/ui/SegmentedControl";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { View } from "react-native";
 
 import { SettingsScreen } from "./components/SettingsScreen";
 import { CloudEnvironmentRows } from "../connection/CloudEnvironmentRows";
 import { LocalEnvironmentList } from "../connection/LocalEnvironmentList";
 import { PullRequestRoutingSettings } from "../connection/PullRequestRoutingSettings";
+import { MobileEnvironmentMapView } from "../connection/map/MobileEnvironmentMapView";
 import {
   shouldShowLocalEnvironmentList,
   splitEnvironmentSections,
@@ -56,6 +59,7 @@ export function SettingsEnvironmentsRouteScreen() {
     relayEnvironmentDiscovery.refresh,
     "relay environment refresh",
   );
+  const [viewMode, setViewMode] = useState<"list" | "map">("list");
   const [isRefreshingCloud, setIsRefreshingCloud] = useState(false);
   const cloudRefreshPendingRef = useRef(false);
   async function refreshCloudEnvironments() {
@@ -120,7 +124,7 @@ export function SettingsEnvironmentsRouteScreen() {
         contentInsetAdjustmentBehavior="automatic"
         showsVerticalScrollIndicator={false}
         className="flex-1"
-        contentContainerClassName="gap-5 px-5 pt-4"
+        contentContainerClassName={viewMode === "map" ? "gap-4 pt-3" : "gap-5 px-5 pt-3"}
         contentContainerStyle={{
           paddingBottom: Math.max(insets.bottom, 18) + 18,
         }}
@@ -133,33 +137,55 @@ export function SettingsEnvironmentsRouteScreen() {
           ) : undefined
         }
       >
-        {shouldShowLocalEnvironmentList({ localEnvironments, connectedCloudEnvironments }) ? (
-          <LocalEnvironmentList
-            environments={localEnvironments}
-            expandedId={null}
-            onToggle={openEnvironment}
-            opensDetails
-            onReconnect={onReconnectEnvironment}
-            onRemove={onRemoveEnvironmentPress}
-            onSetEnabled={onSetEnvironmentEnabled}
-            onUpdate={handleUpdateEnvironment}
+        <View className={viewMode === "map" ? "px-5" : undefined}>
+          <SegmentedControl
+            options={[
+              { value: "list", label: gt("List") },
+              { value: "map", label: gt("Connection map") },
+            ]}
+            selected={viewMode}
+            onSelect={setViewMode}
           />
-        ) : null}
+        </View>
 
-        {/* Keep connected relays visible and removable without cloud config or sign-in; this component gates discovery. */}
-        <CloudEnvironmentRows
-          connectedCloudEnvironments={connectedCloudEnvironments}
-          onOpenEnvironment={openEnvironment}
-          onSetEnvironmentEnabled={onSetEnvironmentEnabled}
-          onRemoveEnvironment={onRemoveEnvironmentPress}
-          {...(SHOWCASE_ENABLED
-            ? {
-                showcaseAvailableEnvironments: SHOWCASE_AVAILABLE_CLOUD_ENVIRONMENTS,
-                showcaseSignedIn: true,
-              }
-            : {})}
-        />
-        <PullRequestRoutingSettings />
+        {viewMode === "map" ? (
+          <MobileEnvironmentMapView
+            onOpenEnvironment={openEnvironment}
+            onReconnectEnvironment={onReconnectEnvironment}
+            onAddEnvironment={() => navigation.navigate("SettingsEnvironmentNew")}
+            bottomInset={12}
+          />
+        ) : (
+          <>
+            {shouldShowLocalEnvironmentList({ localEnvironments, connectedCloudEnvironments }) ? (
+              <LocalEnvironmentList
+                environments={localEnvironments}
+                expandedId={null}
+                onToggle={openEnvironment}
+                opensDetails
+                onReconnect={onReconnectEnvironment}
+                onRemove={onRemoveEnvironmentPress}
+                onSetEnabled={onSetEnvironmentEnabled}
+                onUpdate={handleUpdateEnvironment}
+              />
+            ) : null}
+
+            {/* Keep connected relays visible and removable without cloud config or sign-in; this component gates discovery. */}
+            <CloudEnvironmentRows
+              connectedCloudEnvironments={connectedCloudEnvironments}
+              onOpenEnvironment={openEnvironment}
+              onSetEnvironmentEnabled={onSetEnvironmentEnabled}
+              onRemoveEnvironment={onRemoveEnvironmentPress}
+              {...(SHOWCASE_ENABLED
+                ? {
+                    showcaseAvailableEnvironments: SHOWCASE_AVAILABLE_CLOUD_ENVIRONMENTS,
+                    showcaseSignedIn: true,
+                  }
+                : {})}
+            />
+            <PullRequestRoutingSettings />
+          </>
+        )}
       </ScrollView>
     </SettingsScreen>
   );

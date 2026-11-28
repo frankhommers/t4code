@@ -5,16 +5,38 @@ import {
   offersLinkedEnvironments,
 } from "@t3tools/client-runtime/link-request";
 import { createPeerLinkEnvironmentAtoms } from "@t3tools/client-runtime/state/peerLinks";
-import type { EnvironmentId } from "@t3tools/contracts";
+import { AuthAccessReadScope, type EnvironmentId } from "@t3tools/contracts";
+import { Atom } from "effect/reactivity";
 import { useContext, useEffect, useEffectEvent, useMemo } from "react";
 
 import { connectionAtomRuntime } from "../connection/runtime";
 import { useEnvironments } from "./environments";
 import { relayEnvironmentDiscovery } from "./relay";
 import { useEnvironmentQuery } from "./query";
+import { useEnvironmentsWithScope } from "./session";
 import { useAtomCommand } from "./use-atom-command";
 
 export const peerLinkEnvironment = createPeerLinkEnvironmentAtoms(connectionAtomRuntime);
+
+export const peerLinkListsAtom = Atom.family((idsKey: string) =>
+  Atom.make((get) => {
+    const ids = idsKey === "" ? [] : (idsKey.split("\n") as Array<EnvironmentId>);
+    return ids.map((environmentId) =>
+      get(peerLinkEnvironment.list({ environmentId, input: {} })),
+    );
+  }).pipe(Atom.withLabel(`mobile:peer-links:lists:${idsKey}`)),
+);
+
+export function usePeerLinkHosts() {
+  const { environments } = useEnvironments();
+  const supported = environments.filter(
+    (environment) =>
+      environment.connection.phase === "connected" &&
+      offersLinkedEnvironments(environment.serverConfig),
+  );
+  const readable = useEnvironmentsWithScope(supported, AuthAccessReadScope);
+  return supported.filter((environment) => readable.has(environment.environmentId));
+}
 
 /**
  * The machines `environmentId` links to, by name, while it offers links, and none otherwise.
