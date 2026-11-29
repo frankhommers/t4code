@@ -167,16 +167,35 @@ type PersistedEpochRead =
   | { readonly kind: "ok"; readonly epoch: number }
   | { readonly kind: "error"; readonly cause: unknown };
 
+const UNSUPPORTED_DIR_FSYNC_ERROR_CODES = new Set([
+  "EINVAL",
+  "ENOTSUP",
+  "EOPNOTSUPP",
+  "EISDIR",
+  "ENOSYS",
+]);
+
+export interface TailnetEpochPersistOps {
+  readonly fsyncDirectory?: (dirPath: string) => void;
+}
+
 const readPersistedEpoch = (stateDir: string): PersistedEpochRead => {
+  const targetPath = NodePath.join(stateDir, EPOCH_FILE_NAME);
   try {
-    const raw = NodeFS.readFileSync(NodePath.join(stateDir, EPOCH_FILE_NAME), "utf8").trim();
+    const raw = NodeFS.readFileSync(targetPath, "utf8").trim();
     if (!/^\d{1,15}$/u.test(raw)) {
-      return { kind: "error", cause: new Error("Corrupted tailnet route epoch file.") };
+      return {
+        kind: "error",
+        cause: new Error(`Corrupted tailnet route epoch file at ${targetPath}.`),
+      };
     }
     const parsed = Number(raw);
     return Number.isSafeInteger(parsed) && parsed > 0
       ? { kind: "ok", epoch: parsed }
-      : { kind: "error", cause: new Error("Out-of-range tailnet route epoch.") };
+      : {
+          kind: "error",
+          cause: new Error(`Out-of-range tailnet route epoch at ${targetPath}.`),
+        };
   } catch (cause) {
     if ((cause as NodeJS.ErrnoException | null)?.code === "ENOENT") {
       return { kind: "missing" };
@@ -185,7 +204,34 @@ const readPersistedEpoch = (stateDir: string): PersistedEpochRead => {
   }
 };
 
-const writePersistedEpochAtomic = (stateDir: string, epoch: number): void => {
+const defaultFsyncDirectory = (dirPath: string): void => {
+  // Windows does not support opening a directory with openSync("r") for fsync.
+  if (NodePath.sep === "\\") return;
+  const dirFd = NodeFS.openSync(dirPath, "r");
+  try {
+    NodeFS.fsyncSync(dirFd);
+  } finally {
+    NodeFS.closeSync(dirFd);
+  }
+};
+
+const syncDirectoryBestSupported = (stateDir: string, ops?: TailnetEpochPersistOps): void => {
+  try {
+    (ops?.fsyncDirectory ?? defaultFsyncDirectory)(stateDir);
+  } catch (cause) {
+    const code = (cause as NodeJS.ErrnoException | null)?.code;
+    if (code !== undefined && UNSUPPORTED_DIR_FSYNC_ERROR_CODES.has(code)) {
+      return;
+    }
+    throw cause;
+  }
+};
+
+const writePersistedEpochAtomic = (
+  stateDir: string,
+  epoch: number,
+  ops?: TailnetEpochPersistOps,
+): void => {
   NodeFS.mkdirSync(stateDir, { recursive: true });
   const targetPath = NodePath.join(stateDir, EPOCH_FILE_NAME);
   const tmpPath = NodePath.join(
@@ -193,6 +239,7 @@ const writePersistedEpochAtomic = (stateDir: string, epoch: number): void => {
     `${EPOCH_FILE_NAME}.${process.pid}.${NodeCrypto.randomBytes(6).toString("hex")}.tmp`,
   );
   let fd: number | undefined;
+  let renamed = false;
   try {
     fd = NodeFS.openSync(tmpPath, "wx", 0o600);
     NodeFS.writeFileSync(fd, `${epoch}\n`, "utf8");
@@ -200,17 +247,8 @@ const writePersistedEpochAtomic = (stateDir: string, epoch: number): void => {
     NodeFS.closeSync(fd);
     fd = undefined;
     NodeFS.renameSync(tmpPath, targetPath);
-    // Best-effort directory fsync so the rename survives power loss on POSIX filesystems.
-    try {
-      const dirFd = NodeFS.openSync(stateDir, "r");
-      try {
-        NodeFS.fsyncSync(dirFd);
-      } finally {
-        NodeFS.closeSync(dirFd);
-      }
-    } catch {
-      // Windows does not allow opening a directory with openSync("r").
-    }
+    renamed = true;
+    syncDirectoryBestSupported(stateDir, ops);
   } catch (cause) {
     if (fd !== undefined) {
       try {
@@ -219,43 +257,54 @@ const writePersistedEpochAtomic = (stateDir: string, epoch: number): void => {
         // Ignore secondary close errors during rollback.
       }
     }
-    try {
-      NodeFS.rmSync(tmpPath, { force: true });
-    } catch {
-      // Ignore secondary temp cleanup errors during rollback.
+    if (!renamed) {
+      try {
+        NodeFS.rmSync(tmpPath, { force: true });
+      } catch {
+        // Ignore secondary temp cleanup errors during rollback.
+      }
     }
-    throw cause;
+    throw new Error(`Could not durably persist tailnet route epoch at ${targetPath}.`, { cause });
   }
 };
 
 /**
- * Strictly monotonic epoch persisted atomically (write + fsync + rename) under `stateDir`
- * before publishing so peer restarts supersede prior bindings even across NTP clock rollbacks.
- * Throws without advancing the floor when `stateDir` is unreadable/corrupted or cannot be persisted.
+ * Strictly monotonic epoch persisted atomically (write + fsync + rename + dir fsync) under
+ * `stateDir` before publishing so restarts supersede prior bindings even across NTP rollbacks.
+ * Throws without advancing the floor when `stateDir` is unreadable/corrupted or persistence fails.
  */
-export const nextPeerTailnetRouteEpoch = (stateDir?: string): number => {
+export const nextPeerTailnetRouteEpoch = (
+  stateDir?: string,
+  ops?: TailnetEpochPersistOps,
+): number => {
   const floorKey = stateDir ?? "";
   const inMemoryFloor = monotonicRouteEpochByDir.get(floorKey) ?? 0;
   let persisted = 0;
   if (stateDir !== undefined) {
     const read = readPersistedEpoch(stateDir);
     if (read.kind === "error") {
-      throw new Error("Could not read persisted tailnet route epoch.", { cause: read.cause });
+      throw new Error(
+        `Could not read persisted tailnet route epoch at ${NodePath.join(stateDir, EPOCH_FILE_NAME)}.`,
+        { cause: read.cause },
+      );
     }
     persisted = read.kind === "ok" ? read.epoch : 0;
   }
   const next = Math.max(inMemoryFloor + 1, persisted + 1, Date.now());
   if (stateDir !== undefined) {
-    writePersistedEpochAtomic(stateDir, next);
+    writePersistedEpochAtomic(stateDir, next, ops);
   }
   monotonicRouteEpochByDir.set(floorKey, next);
   return next;
 };
 
 /** Best-effort wrapper returning `null` instead of throwing when durable persistence fails. */
-export const tryNextPeerTailnetRouteEpoch = (stateDir?: string): number | null => {
+export const tryNextPeerTailnetRouteEpoch = (
+  stateDir?: string,
+  ops?: TailnetEpochPersistOps,
+): number | null => {
   try {
-    return nextPeerTailnetRouteEpoch(stateDir);
+    return nextPeerTailnetRouteEpoch(stateDir, ops);
   } catch {
     return null;
   }

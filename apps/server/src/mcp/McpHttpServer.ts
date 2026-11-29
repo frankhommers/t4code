@@ -462,7 +462,6 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
             tailscaleHost,
             readInterfaces,
             ...(disabledEpoch === undefined ? {} : { disabledEpoch }),
-            ...(stateDir === undefined ? {} : { stateDir }),
           })
         : Option.none();
     let next =

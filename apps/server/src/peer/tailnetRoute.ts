@@ -23,10 +23,7 @@ import * as HttpClient from "effect/http/HttpClient";
 
 import { tailscaleInterfaceIpv4Addresses } from "../startupAccess.ts";
 import type * as TailscaleHost from "../tailscale/TailscaleHost.ts";
-import {
-  type PeerTailnetTlsEndpoint,
-  tryNextPeerTailnetRouteEpoch,
-} from "./PeerTailnetTlsServer.ts";
+import type { PeerTailnetTlsEndpoint } from "./PeerTailnetTlsServer.ts";
 
 type NetworkInterfacesMap = ReturnType<typeof NodeOS.networkInterfaces>;
 
@@ -261,17 +258,12 @@ export const resolveSelfPeerTailnetRoute = Effect.fn("peer.resolveSelfPeerTailne
     readonly tailscaleHost: Option.Option<TailscaleHost.TailscaleHost["Service"]>;
     readonly allowStatusRead?: boolean;
     readonly disabledEpoch?: number | null;
-    readonly stateDir?: string;
     readonly readInterfaces?: () => NetworkInterfacesMap;
   }): Effect.fn.Return<Option.Option<SelfPeerTailnetRouteState>> {
     const clearWithEpoch = (epoch: number | null) =>
       epoch === null ? Option.none() : Option.some({ route: null, epoch });
     if (Option.isNone(input.tlsEndpoint)) {
-      const epoch =
-        input.disabledEpoch !== undefined
-          ? input.disabledEpoch
-          : tryNextPeerTailnetRouteEpoch(input.stateDir);
-      return clearWithEpoch(epoch);
+      return clearWithEpoch(input.disabledEpoch ?? null);
     }
     const endpoint = input.tlsEndpoint.value;
     if (endpoint.port <= 0 || !isValidCertSha256(endpoint.certSha256)) {
@@ -353,13 +345,20 @@ class RefusingPlainHttpAgent extends NodeHttp.Agent {
   }
 }
 
+interface PendingRequestBinding {
+  readonly req: NodeHttp.ClientRequest;
+  readonly onAssignedOtherSocket: (listener: () => void) => void;
+}
+
 interface PinnedConnectionOptions extends NodeHttps.RequestOptions {
-  readonly [PENDING_REQUEST_SYMBOL]?: NodeHttp.ClientRequest;
+  readonly [PENDING_REQUEST_SYMBOL]?: PendingRequestBinding;
 }
 
 export class PinnedTailnetHttpsAgent extends NodeHttps.Agent {
   private readonly expectedSha256: Buffer;
   private readonly pendingSockets = new Set<NodeTls.TLSSocket>();
+  private readonly pendingHandshakeRequests = new WeakSet<NodeHttp.ClientRequest>();
+  private readonly assignedRequests = new WeakSet<NodeHttp.ClientRequest>();
   private readonly handshakeTimeoutMs: number;
   private isDestroyed = false;
   private isRetired = false;
@@ -394,12 +393,90 @@ export class PinnedTailnetHttpsAgent extends NodeHttps.Agent {
     return count;
   }
 
+  private isRequestLiveInQueue(req: NodeHttp.ClientRequest): boolean {
+    return !req.destroyed && req.socket === null && !this.assignedRequests.has(req);
+  }
+
   private queuedRequestCount(): number {
     let count = 0;
     for (const requests of Object.values(this.requests)) {
-      count += requests?.length ?? 0;
+      if (requests === undefined) continue;
+      for (const req of requests) {
+        if (this.isRequestLiveInQueue(req)) count += 1;
+      }
     }
     return count;
+  }
+
+  private removeQueuedRequest(target: NodeHttp.ClientRequest): void {
+    const queueMap = this.requests as Record<string, Array<NodeHttp.ClientRequest> | undefined>;
+    for (const [key, queue] of Object.entries(queueMap)) {
+      if (queue === undefined) continue;
+      const index = queue.indexOf(target);
+      if (index === -1) continue;
+      queue.splice(index, 1);
+      if (queue.length === 0) {
+        delete queueMap[key];
+      }
+    }
+  }
+
+  private pruneRequests(): void {
+    const queueMap = this.requests as Record<string, Array<NodeHttp.ClientRequest> | undefined>;
+    for (const [key, queue] of Object.entries(queueMap)) {
+      if (queue === undefined) continue;
+      for (let index = queue.length - 1; index >= 0; index -= 1) {
+        const req = queue[index];
+        if (req === undefined || !this.isRequestLiveInQueue(req)) {
+          queue.splice(index, 1);
+          // Node defers emitting AbortError/close on a queued destroyed ClientRequest until onSocket.
+          if (
+            req !== undefined &&
+            req.destroyed &&
+            !req.closed &&
+            req.socket === null &&
+            !this.assignedRequests.has(req)
+          ) {
+            (req.onSocket as unknown as (socket: null) => void)(null);
+          }
+        }
+      }
+      if (queue.length === 0) {
+        delete queueMap[key];
+      }
+    }
+  }
+
+  private findNextUnclaimedQueuedRequest(
+    options: NodeHttps.RequestOptions,
+  ): NodeHttp.ClientRequest | undefined {
+    const name = this.getName(options);
+    const queue = (this.requests as Record<string, Array<NodeHttp.ClientRequest> | undefined>)[
+      name
+    ];
+    if (queue === undefined) return undefined;
+    return queue.find(
+      (candidate) =>
+        this.isRequestLiveInQueue(candidate) && !this.pendingHandshakeRequests.has(candidate),
+    );
+  }
+
+  private failQueuedRequest(req: NodeHttp.ClientRequest, err: Error): void {
+    (req.onSocket as unknown as (socket: null, error?: Error) => void)(null, err);
+  }
+
+  private dispatchNextQueued(options: NodeHttps.RequestOptions): void {
+    if (this.isDestroyed) return;
+    if (this.activeSocketCount() + this.pendingSockets.size >= MAX_SOCKETS_PER_AGENT) return;
+    const nextReq = this.findNextUnclaimedQueuedRequest(options);
+    if (nextReq === undefined) return;
+    this.createSocket(nextReq, options, (err, socket) => {
+      if (err !== null) {
+        this.failQueuedRequest(nextReq, err);
+        return;
+      }
+      socket?.emit("free");
+    });
   }
 
   private checkDrained(): void {
@@ -434,6 +511,7 @@ export class PinnedTailnetHttpsAgent extends NodeHttps.Agent {
         socket.destroy();
       }
     }
+    this.pruneRequests();
     this.checkDrained();
   }
 
@@ -446,12 +524,35 @@ export class PinnedTailnetHttpsAgent extends NodeHttps.Agent {
     super.destroy();
   }
 
-  /** Node's internal Agent hook: binds the actual request (including dequeued ones) to options. */
+  /**
+   * Single-owner queued-request dispatch: prevents duplicate handshakes for one queued request,
+   * tracks synchronous `onSocket` assignment so a failing replacement handshake never delivers an
+   * error to a request already sent over another socket, and prunes failed/aborted queue heads.
+   */
   createSocket(
     req: NodeHttp.ClientRequest,
     options: NodeHttps.RequestOptions,
     cb: (err: Error | null, socket?: NodeTls.TLSSocket) => void,
   ): void {
+    let targetReq = req;
+    if (!this.isRequestLiveInQueue(targetReq) || this.pendingHandshakeRequests.has(targetReq)) {
+      this.pruneRequests();
+      const replacement = this.findNextUnclaimedQueuedRequest(options);
+      if (replacement === undefined) {
+        this.checkDrained();
+        return;
+      }
+      targetReq = replacement;
+      const target = targetReq;
+      cb = (err, socket) => {
+        if (err !== null) {
+          this.failQueuedRequest(target, err);
+          return;
+        }
+        socket?.emit("free");
+      };
+    }
+
     const parentCreateSocket = (
       NodeHttps.Agent.prototype as unknown as {
         readonly createSocket: (
@@ -461,11 +562,79 @@ export class PinnedTailnetHttpsAgent extends NodeHttps.Agent {
         ) => void;
       }
     ).createSocket;
-    parentCreateSocket.call(this, req, { ...options, [PENDING_REQUEST_SYMBOL]: req }, cb);
+
+    this.pendingHandshakeRequests.add(targetReq);
+    const assignedRequests = this.assignedRequests;
+    const origOnSocket = targetReq.onSocket;
+    let onSocketRestored = false;
+    const restoreOnSocket = () => {
+      if (onSocketRestored) return;
+      onSocketRestored = true;
+      targetReq.onSocket = origOnSocket;
+    };
+    const assignedListeners: Array<() => void> = [];
+    // Intercept `onSocket` synchronously (Node emits `"socket"` only on nextTick) so `free` taking
+    // ownership of `targetReq` immediately fences out any error from this replacement handshake.
+    targetReq.onSocket = function (
+      socket: NodeNet.Socket,
+      err?: Error,
+    ): ReturnType<NodeHttp.ClientRequest["onSocket"]> {
+      if (socket !== null && socket !== undefined && err === undefined) {
+        assignedRequests.add(targetReq);
+        for (const notify of assignedListeners.splice(0)) {
+          notify();
+        }
+      }
+      return (
+        origOnSocket as unknown as (
+          this: NodeHttp.ClientRequest,
+          s: NodeNet.Socket,
+          e?: Error,
+        ) => ReturnType<NodeHttp.ClientRequest["onSocket"]>
+      ).call(this, socket, err);
+    };
+
+    const guardedCb = (err: Error | null, socket?: NodeTls.TLSSocket) => {
+      this.pendingHandshakeRequests.delete(targetReq);
+      restoreOnSocket();
+      if (err !== null) {
+        if (assignedRequests.has(targetReq) || targetReq.socket !== null || targetReq.destroyed) {
+          this.pruneRequests();
+          this.dispatchNextQueued(options);
+          this.checkDrained();
+          return;
+        }
+        this.removeQueuedRequest(targetReq);
+        cb(err);
+        this.pruneRequests();
+        this.dispatchNextQueued(options);
+        this.checkDrained();
+        return;
+      }
+      this.pruneRequests();
+      cb(null, socket);
+      this.checkDrained();
+    };
+
+    parentCreateSocket.call(
+      this,
+      targetReq,
+      {
+        ...options,
+        [PENDING_REQUEST_SYMBOL]: {
+          req: targetReq,
+          onAssignedOtherSocket: (listener: () => void) => {
+            assignedListeners.push(listener);
+          },
+        },
+      },
+      guardedCb,
+    );
   }
 
-  /** Node's internal Agent hook: runs after `this.sockets` is updated so drain checks see 0. */
+  /** Node's internal Agent hook: prunes dead queue heads first, then checks drain after removal. */
   removeSocket(s: NodeNet.Socket, options: NodeHttps.RequestOptions): void {
+    this.pruneRequests();
     const parentRemoveSocket = (
       NodeHttps.Agent.prototype as unknown as {
         readonly removeSocket: (
@@ -475,6 +644,7 @@ export class PinnedTailnetHttpsAgent extends NodeHttps.Agent {
       }
     ).removeSocket;
     parentRemoveSocket.call(this, s, options);
+    this.pruneRequests();
     this.checkDrained();
   }
 
@@ -489,7 +659,8 @@ export class PinnedTailnetHttpsAgent extends NodeHttps.Agent {
       }
       throw error;
     };
-    const req = options[PENDING_REQUEST_SYMBOL];
+    const pendingBinding = options[PENDING_REQUEST_SYMBOL];
+    const req = pendingBinding?.req;
     if (this.isDestroyed) {
       return failImmediate(
         Object.assign(new Error("Peer Tailscale TLS agent is closed."), {
@@ -497,7 +668,7 @@ export class PinnedTailnetHttpsAgent extends NodeHttps.Agent {
         }),
       );
     }
-    if (req?.destroyed === true) {
+    if (req !== undefined && (req.destroyed || this.assignedRequests.has(req))) {
       return failImmediate(
         Object.assign(new Error("Peer Tailscale TLS request was cancelled before connect."), {
           code: "ERR_T4_TAILNET_ABORTED",
@@ -523,9 +694,18 @@ export class PinnedTailnetHttpsAgent extends NodeHttps.Agent {
     this.pendingSockets.add(socket);
 
     let settled = false;
+    let reqDetached = false;
     const origDestroy = req?.destroy;
+    const detachRequest = () => {
+      if (req === undefined || reqDetached) return;
+      reqDetached = true;
+      req.off("close", onReqClose);
+      if (origDestroy !== undefined) {
+        req.destroy = origDestroy;
+      }
+    };
     const onReqClose = () => {
-      if (settled) return;
+      if (settled || reqDetached) return;
       const error = Object.assign(
         new Error("Peer Tailscale TLS request cancelled during handshake."),
         {
@@ -550,15 +730,23 @@ export class PinnedTailnetHttpsAgent extends NodeHttps.Agent {
       settled = true;
       clearTimeout(handshakeTimer);
       this.pendingSockets.delete(socket);
-      if (req !== undefined) {
-        req.off("close", onReqClose);
-        if (origDestroy !== undefined) {
-          req.destroy = origDestroy;
-        }
-      }
+      detachRequest();
       callback?.(error, verified);
       this.checkDrained();
     };
+
+    pendingBinding?.onAssignedOtherSocket(() => {
+      detachRequest();
+      // If nobody else is waiting in queue, tear down this redundant replacement handshake now.
+      if (!settled && this.queuedRequestCount() === 0) {
+        const error = Object.assign(
+          new Error("Peer Tailscale TLS replacement handshake superseded."),
+          { code: "ERR_T4_TAILNET_ABORTED" },
+        );
+        socket.destroy(error);
+        finish(error);
+      }
+    });
 
     if (req !== undefined) {
       req.once("close", onReqClose);
@@ -573,7 +761,11 @@ export class PinnedTailnetHttpsAgent extends NodeHttps.Agent {
     // Defer passing `socket` to `http.ClientRequest` until pin verification succeeds so zero
     // HTTP bytes (including Bearer tokens) can be written on a mismatched or MITM certificate.
     socket.once("secureConnect", () => {
-      if (this.isDestroyed || req?.destroyed === true) {
+      if (
+        this.isDestroyed ||
+        (!reqDetached && req?.destroyed === true) ||
+        (reqDetached && this.queuedRequestCount() === 0)
+      ) {
         socket.destroy();
         finish(
           Object.assign(new Error("Peer Tailscale TLS handshake aborted."), {

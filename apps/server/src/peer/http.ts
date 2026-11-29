@@ -125,7 +125,6 @@ export const layer = HttpApiBuilder.group(
             readInterfaces,
             allowStatusRead: true,
             ...(disabledEpoch === undefined ? {} : { disabledEpoch }),
-            ...(stateDir === undefined ? {} : { stateDir }),
           });
           if (Option.isNone(resolved)) {
             return { tailnet: null, known: false };
