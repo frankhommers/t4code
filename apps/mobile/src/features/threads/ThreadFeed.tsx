@@ -2367,7 +2367,7 @@ function renderFeedEntry(
           scheduledTaskId={presentation.scheduledTaskId}
           timestampLabel={timestampLabel}
           expanded={props.expandedWorkRows[rowId] ?? false}
-          onToggle={() => props.onToggleWorkRow(rowId, entry.id)}
+          onToggle={() => props.onToggleUserMessage(rowId, entry.id)}
           bubbleColor={userBubbleColor}
           bubbleMaxWidth={props.duoColumns ? "85%" : props.userBubbleMaxWidth}
           contentMaxWidth={props.userBubbleMaxWidth - USER_BUBBLE_HORIZONTAL_PADDING * 2}
@@ -2522,7 +2522,7 @@ function renderFeedEntry(
                       ?.trim() ?? ""
                   }
                   expanded={foldExpanded}
-                  onToggle={() => props.onToggleWorkRow(foldRowId, entry.id)}
+                  onToggle={() => props.onToggleUserMessage(foldRowId, entry.id)}
                   iconSubtleColor={iconSubtleColor}
                 />
               ) : null}
@@ -4095,13 +4095,41 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     });
   };
 
-  const preserveDisclosurePosition = (anchorKey: string | null) => {
+  const clearDisclosureMotion = () => {
+    if (disclosureMotionTimer.current !== null) {
+      clearTimeout(disclosureMotionTimer.current);
+      disclosureMotionTimer.current = null;
+    }
+    if (disclosureSettleFrameRef.current !== null) {
+      cancelAnimationFrame(disclosureSettleFrameRef.current);
+      disclosureSettleFrameRef.current = null;
+    }
+    if (disclosureSettleSecondFrameRef.current !== null) {
+      cancelAnimationFrame(disclosureSettleSecondFrameRef.current);
+      disclosureSettleSecondFrameRef.current = null;
+    }
+    if (disclosureMotionRef.current !== null) {
+      disclosureMotionRef.current = null;
+      setDisclosureLayout(null);
+    }
+  };
+
+  const preserveDisclosurePosition = (
+    anchorKey: string | null,
+    options?: { readonly animateSiblings?: boolean },
+  ) => {
     const list = listRef.current;
     const working = props.activeWorkStartedAt !== null || props.runlessWorkActive === true;
     // An anchor ends end-follow until the reader scrolls, so a streaming turn keeps the live end.
     if (anchorKey !== null && list && !(working && list.getState().isFollowingEnd)) {
       list.cancelScroll();
       list.anchorVisibleContent({ key: anchorKey });
+    }
+    // In-place message expansions grow immediately inside an existing row; holding sibling rows
+    // at their previous translateY paints them on top of the newly revealed text until layout settles.
+    if (options?.animateSiblings === false) {
+      clearDisclosureMotion();
+      return;
     }
     if (list && anchorKey && !reduceMotion) {
       const state = list.getState();
@@ -4187,6 +4215,17 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     });
   };
 
+  const toggleInPlaceMessageRow = (rowId: string, anchorKey: string) => {
+    preserveDisclosurePosition(anchorKey, { animateSiblings: false });
+    setInteractionState((current) => ({
+      ...current,
+      expandedWorkRows: {
+        ...current.expandedWorkRows,
+        [rowId]: !(current.expandedWorkRows[rowId] ?? false),
+      },
+    }));
+  };
+
   const onToggleUserMessage = (rowId: string, anchorKey: string) => {
     const list = listRef.current;
     if (expandedWorkRows[rowId] && list) {
@@ -4194,11 +4233,11 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
       const nextKey = groupedFeed[groupedFeed.findIndex((item) => item.id === anchorKey) + 1]?.id;
       // Once the message top is scrolled away, collapse toward it like the web: what follows stays put.
       if (anchor && anchor.offset > 0 && nextKey) {
-        onToggleWorkRow(rowId, nextKey);
+        toggleInPlaceMessageRow(rowId, nextKey);
         return;
       }
     }
-    onToggleWorkRow(rowId, anchorKey);
+    toggleInPlaceMessageRow(rowId, anchorKey);
   };
 
   const onToggleTurnFold = (runId: RunId) => {
