@@ -543,7 +543,7 @@ it.effect("applies configured agentMessageSenderNote modes when steering an agen
 
     assert.equal(
       yield* runSteer({ mode: "default", customPrefix: "" }),
-      '[T3 Code: the agent in T3 thread "thread:steer-sender" sent this message, not the user.]\n\nCheck status',
+      '[T4 Code: the agent in T3 thread "thread:steer-sender" sent this message, not the user.]\n\nCheck status',
     );
     assert.equal(
       yield* runSteer({ mode: "custom", customPrefix: "[Delegated]" }),

@@ -724,7 +724,7 @@ describe("withMessageSenderNote", () => {
   const remoteUser = {
     createdBy: "user",
     creationSource: "mobile",
-    sentFrom: "User sent this message from T3 Code mobile on iOS via T3 Connect.",
+    sentFrom: "User sent this message from T4 Code mobile on iOS via T4 Connect.",
   } as const;
 
   it.each([
@@ -744,7 +744,7 @@ describe("withMessageSenderNote", () => {
     [
       remoteUser,
       "Hi",
-      "[T3 Code: User sent this message from T3 Code mobile on iOS via T3 Connect.]\n\nHi",
+      "[T4 Code: User sent this message from T4 Code mobile on iOS via T4 Connect.]\n\nHi",
     ],
     [remoteUser, "/compact", "/compact"],
     [{ createdBy: "system", creationSource: "server", sentFrom: "ignored for system" }, "Hi", "Hi"],
@@ -759,34 +759,34 @@ describe("withMessageSenderNote", () => {
   );
 
   it.each([
-    [thread, "Hi", '[T3 Code: the agent in T3 thread "t" sent this message, not the user.]\n\nHi'],
-    [thread, "", '[T3 Code: the agent in T3 thread "t" sent this message, not the user.]'],
+    [thread, "Hi", '[T4 Code: the agent in T3 thread "t" sent this message, not the user.]\n\nHi'],
+    [thread, "", '[T4 Code: the agent in T3 thread "t" sent this message, not the user.]'],
     [thread, " /git/review staged", " /git/review staged"],
     [thread, "$deploy ship it", "$deploy ship it"],
     [
       thread,
       "$25 left",
-      '[T3 Code: the agent in T3 thread "t" sent this message, not the user.]\n\n$25 left',
+      '[T4 Code: the agent in T3 thread "t" sent this message, not the user.]\n\n$25 left',
     ],
     [
       linked,
       "Hi",
-      '[T3 Code: the agent in T3 thread "r" on linked environment "e" sent this message, not the user.]\n\nHi',
+      '[T4 Code: the agent in T3 thread "r" on linked environment "e" sent this message, not the user.]\n\nHi',
     ],
     [
       scheduled,
       "Hi",
-      '[T3 Code: scheduled task "s" sent this prompt, not the user typing in this chat.]\n\nHi',
+      '[T4 Code: scheduled task "s" sent this prompt, not the user typing in this chat.]\n\nHi',
     ],
     [
       mcp,
       "Hi",
-      "[T3 Code: this message came through T3 Code's tools, not from the user typing in this chat.]\n\nHi",
+      "[T4 Code: this message came through T4 Code's tools, not from the user typing in this chat.]\n\nHi",
     ],
     [
       remoteUser,
       "Hi",
-      "[T3 Code: User sent this message from T3 Code mobile on iOS via T3 Connect.]\n\nHi",
+      "[T4 Code: User sent this message from T4 Code mobile on iOS via T4 Connect.]\n\nHi",
     ],
     [remoteUser, "/compact", "/compact"],
     [
@@ -795,7 +795,7 @@ describe("withMessageSenderNote", () => {
         sentFrom: "ignored for scheduled tasks",
       },
       "Hi",
-      '[T3 Code: scheduled task "s" sent this prompt, not the user typing in this chat.]\n\nHi',
+      '[T4 Code: scheduled task "s" sent this prompt, not the user typing in this chat.]\n\nHi',
     ],
     [{ createdBy: "system", creationSource: "server", sentFrom: "ignored for system" }, "Hi", "Hi"],
     [{ createdBy: "user", creationSource: "web" }, "Hi", "Hi"],
@@ -820,7 +820,7 @@ describe("withMessageSenderNote", () => {
       remoteUser,
       "Hi",
       "[Automation]",
-      "[T3 Code: User sent this message from T3 Code mobile on iOS via T3 Connect.]\n\nHi",
+      "[T4 Code: User sent this message from T4 Code mobile on iOS via T4 Connect.]\n\nHi",
     ],
     [{ createdBy: "user", creationSource: "web" }, "Hi", "[Automation]", "Hi"],
     [{ createdBy: "system", creationSource: "server" }, "Hi", "[Automation]", "Hi"],

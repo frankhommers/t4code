@@ -3,7 +3,7 @@
 > **CRITICAL — T4 Code Locked Customizations Protection:**
 > Read [T4_CUSTOMIZATIONS.md](T4_CUSTOMIZATIONS.md) **before** merging/porting any upstream PR, refactoring shared UI/server modules, or cutting a release.
 > - **Never silently overwrite or regress any `Locked` T4 feature** (especially user-confirmed UI such as the redesigned Web/Mobile model selector, Task Board `/board`, Project Todos `/todos`, synced drafts, mobile tab dock & Nowdex widgets, usage limits, T4 branding, zero-telemetry, and self-hosted relay).
-> - Run `vp run check:t4-locks` (or `vp run check:t4-locks <base>..HEAD`) whenever porting upstream PRs to audit every locked module touched.
+> - Run `vp run check:t4-locks` (or `vp run check:t4-locks <base>..HEAD`) and `vp run check:t4-branding` whenever porting upstream PRs to audit locked modules and prevent `T3 Code` / `T3 Connect` UI/agent copy regressions.
 > - If an upstream change looks genuinely better than a locked T4 customization, **stop and ask the user with a clear comparison before replacing our implementation**.
 > - **Release rule:** Always cut macOS Desktop and Mobile releases from the latest `main` branch after all user-confirmed changes are landed and verified on `main`.
 > - **GPT delegation routing:** When delegating tasks to GPT (`codex`), choose dynamically by complexity—default to **`gpt-6.2-astra`** for most tasks (upstream PR porting, conflict resolution, pre-merge blind reviews, complex debugging/refactors), and use **`gpt-6.2-sol`** for lighter/routine tasks.

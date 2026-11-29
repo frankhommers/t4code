@@ -743,14 +743,14 @@ export function withMessageSenderNote(
           ? customPrefix
           : undefined
         : agent && message.linkedSender !== undefined
-          ? `[T3 Code: the agent in T3 thread ${JSON.stringify(message.linkedSender.threadId)} on linked environment ${JSON.stringify(message.linkedSender.environmentId)} sent this message, not the user.]`
+          ? `[T4 Code: the agent in T3 thread ${JSON.stringify(message.linkedSender.threadId)} on linked environment ${JSON.stringify(message.linkedSender.environmentId)} sent this message, not the user.]`
           : agent && message.senderThreadId !== undefined
-            ? `[T3 Code: the agent in T3 thread ${JSON.stringify(message.senderThreadId)} sent this message, not the user.]`
+            ? `[T4 Code: the agent in T3 thread ${JSON.stringify(message.senderThreadId)} sent this message, not the user.]`
             : message.scheduledTaskId !== undefined
-              ? `[T3 Code: scheduled task ${JSON.stringify(message.scheduledTaskId)} sent this prompt, not the user typing in this chat.]`
-              : "[T3 Code: this message came through T3 Code's tools, not from the user typing in this chat.]"
+              ? `[T4 Code: scheduled task ${JSON.stringify(message.scheduledTaskId)} sent this prompt, not the user typing in this chat.]`
+              : "[T4 Code: this message came through T4 Code's tools, not from the user typing in this chat.]"
     : message.createdBy === "user" && message.sentFrom !== undefined
-      ? `[T3 Code: ${message.sentFrom}]`
+      ? `[T4 Code: ${message.sentFrom}]`
       : undefined;
   if (note === undefined || LEADING_COMMAND.test(text)) return text;
   return text === "" ? note : `${note}\n\n${text}`;

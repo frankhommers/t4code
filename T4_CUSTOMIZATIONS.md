@@ -205,8 +205,9 @@ Each entry uses `<!-- t4-lock: <id> -->` and explicit path prefixes/files so `sc
   - `apps/server/src/peer/PeerTailnetTlsServer.ts`
   - `apps/server/src/peer/tailnetRoute.ts`
   - `apps/web/src/components/settings/TailscaleDirectRow.tsx`
+  - `scripts/check-t4-branding.ts`
 - **Non-Negotiable Invariants**:
-  - **T4 Code / T4 Connect branding** (`com.frameflowtech.t4code`, `imetn/t4code` GitHub Releases auto-update feed, sticky update floor fix, and default `t4` worktree branch/folder prefix in `packages/shared/src/git.ts` & `packages/contracts/src/settings.ts` with full backward compatibility for legacy `t3/` & `t3-` worktrees and `~/.t3` data dir).
+  - **T4 Code / T4 Connect branding** (`com.frameflowtech.t4code`, `imetn/t4code` GitHub Releases auto-update feed, sticky update floor fix, unified `T4 Code` / `T4 Connect` copy across Web/Mobile/Desktop UI, i18n catalogs, and agent instructions guarded by `vp run check:t4-branding`, and default `t4` worktree branch/folder prefix in `packages/shared/src/git.ts` & `packages/contracts/src/settings.ts` with full backward compatibility for legacy `t3/` & `t3-` worktrees and `~/.t3` data dir).
   - **Automatic Desktop Updates (`autoUpdateMode`, default `"auto"`)**: 30-minute poll + wake-from-sleep check, immediate background auto-download, fine-grained 1%/500ms download progress with live speed & byte totals, immediate connecting/restarting states (`installing: true`), idle direct restart + inline progress bar in Settings → About, active in-app & OS notifications with 1-minute countdown warning, seamless silent install on screen-lock or 10-minute idle, and 2-hour forced deadline fallback (guarded by `notAppliedVersion` loop prevention), configurable in Settings → About (`Automatic` / `Download & notify` / `Manual`).
   - **Zero telemetry / analytics** — never re-enable upstream OTLP/analytics/telemetry endpoints or PostHog/Sentry reporting.
   - **Self-hosted Relay & Reverse Proxy**: custom relay URL + custom Clerk publishable key / CLI OAuth client ID + live latency verification + `https` reverse-proxy issuer normalization + private-network HTTP peer linking + fail-closed relay allowlist.

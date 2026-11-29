@@ -788,7 +788,7 @@ export function tailscaleIssueHeadline(
     case "starting":
       return `Tailscale on ${host} is starting`;
     case "unreadable":
-      return `T3 Code could not read the Tailscale status on ${host}`;
+      return `T4 Code could not read the Tailscale status on ${host}`;
     case "key_expired":
       return `The Tailscale node key on ${host} has expired`;
     case "key_expiring": {
