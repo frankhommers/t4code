@@ -332,8 +332,12 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
   const sessions = yield* Effect.serviceOption(SessionStore.SessionStore);
   const tlsEndpoint = yield* Effect.serviceOption(PeerTailnetTlsServer.PeerTailnetTlsEndpoint);
   const tailscaleHost = yield* Effect.serviceOption(TailscaleHost.TailscaleHost);
+  const serverConfig = yield* Effect.serviceOption(ServerConfig.ServerConfig);
+  const stateDir = Option.isSome(serverConfig) ? serverConfig.value.stateDir : undefined;
   const readInterfaces = yield* PeerNetworkInterfaces;
-  const disabledEpoch = PeerTailnetTlsServer.nextPeerTailnetRouteEpoch();
+  const disabledEpoch = Option.isNone(tlsEndpoint)
+    ? PeerTailnetTlsServer.tryNextPeerTailnetRouteEpoch(stateDir)
+    : undefined;
   // Auth runs once per request, so a response that streams on ends when the outside client's
   // session is revoked or expires. `events/stream` ends itself first with
   // `notifications/events/terminated`, which cutting the body here would lose.
@@ -457,7 +461,8 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
             tlsEndpoint,
             tailscaleHost,
             readInterfaces,
-            disabledEpoch,
+            ...(disabledEpoch === undefined ? {} : { disabledEpoch }),
+            ...(stateDir === undefined ? {} : { stateDir }),
           })
         : Option.none();
     let next =

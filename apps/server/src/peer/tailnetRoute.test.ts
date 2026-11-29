@@ -10,6 +10,7 @@ import * as NodeTls from "node:tls";
 import { describe, expect, it } from "@effect/vitest";
 import { PeerLinkSummary } from "@t3tools/contracts";
 import { parseTailscaleStatus } from "@t3tools/tailscale";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
@@ -17,7 +18,10 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import {
   generateEphemeralTailnetTlsIdentity,
   isAllowedPeerTailnetTlsRequest,
+  makePeerTailnetTlsEndpoint,
   nextPeerTailnetRouteEpoch,
+  startPeerTailnetTlsServer,
+  tryNextPeerTailnetRouteEpoch,
 } from "./PeerTailnetTlsServer.ts";
 import {
   classifyPeerLinkTransport,
@@ -34,6 +38,7 @@ import {
 const CERT_SHA_A = "a".repeat(64);
 const CERT_SHA_B = "b".repeat(64);
 const decodePeerLinkSummaryJson = Schema.decodeUnknownSync(Schema.toCodecJson(PeerLinkSummary));
+const makeAbortController = () => new AbortController();
 
 const makeStatus = (overrides?: Record<string, unknown>) =>
   parseTailscaleStatus(
@@ -137,9 +142,27 @@ describe("tailnetRoute", () => {
     expect(isAllowedPeerTailnetTlsRequest("POST", "/api/attachments/upload/a;b")).toBe(false);
   });
 
-  it("persists monotonic tailnet route epochs across restarts even if wall clock moves backward", () => {
+  it("persists monotonic tailnet route epochs atomically and refuses to publish on read/write failures", () => {
     const tempDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t4-tailnet-epoch-"));
     try {
+      // Corrupted epoch file fails closed instead of silently resetting to 0.
+      NodeFS.writeFileSync(NodePath.join(tempDir, "tailnet-route-epoch"), "corrupted\n", "utf8");
+      expect(() => nextPeerTailnetRouteEpoch(tempDir)).toThrow();
+      expect(tryNextPeerTailnetRouteEpoch(tempDir)).toBeNull();
+      const brokenEndpoint = makePeerTailnetTlsEndpoint({
+        port: 0,
+        certSha256: "",
+        stateDir: tempDir,
+      });
+      expect(brokenEndpoint.epochForRouteKey(null)).toBeNull();
+
+      // Unwritable stateDir (a regular file path) also refuses to publish an unpersisted epoch.
+      const blockingFile = NodePath.join(tempDir, "not-a-dir");
+      NodeFS.writeFileSync(blockingFile, "x", "utf8");
+      expect(() => nextPeerTailnetRouteEpoch(blockingFile)).toThrow();
+      expect(tryNextPeerTailnetRouteEpoch(blockingFile)).toBeNull();
+
+      // Valid persisted future epoch advances strictly monotonically with atomic temp cleanup.
       const futureEpoch = 4_000_000_000_000;
       NodeFS.writeFileSync(
         NodePath.join(tempDir, "tailnet-route-epoch"),
@@ -153,6 +176,7 @@ describe("tailnetRoute", () => {
       expect(
         Number(NodeFS.readFileSync(NodePath.join(tempDir, "tailnet-route-epoch"), "utf8").trim()),
       ).toBe(second);
+      expect(NodeFS.readdirSync(tempDir).filter((name) => name.endsWith(".tmp"))).toEqual([]);
     } finally {
       NodeFS.rmSync(tempDir, { recursive: true, force: true });
     }
@@ -552,7 +576,7 @@ describe("tailnetRoute", () => {
           const timeoutError = (yield* Effect.promise(() => sendRequest(timeoutAgent))) as Error & {
             readonly code?: string;
           };
-          expect(timeoutError.code).toBe("ETIMEDOUT");
+          expect(timeoutError.code).toBe("ERR_T4_TAILNET_HANDSHAKE_TIMEOUT");
           expect(timeoutAgent.pendingHandshakeCount).toBe(0);
           timeoutAgent.destroy();
 
@@ -563,7 +587,7 @@ describe("tailnetRoute", () => {
           const controllers: Array<AbortController> = [];
           const pendingErrors: Array<Promise<Error>> = [];
           for (let index = 0; index < MAX_SOCKETS_PER_AGENT; index += 1) {
-            const controller = new AbortController();
+            const controller = makeAbortController();
             controllers.push(controller);
             pendingErrors.push(sendRequest(cappedAgent, controller.signal));
           }
@@ -588,6 +612,196 @@ describe("tailnetRoute", () => {
           yield* Effect.promise(() => Promise.all(pendingErrors));
           expect(cappedAgent.pendingHandshakeCount).toBe(0);
           expect(drained).toBe(true);
+        }),
+      ),
+  );
+
+  it.live(
+    "destroys pre-handshake TCP sockets on PeerTailnetTlsServer shutdown without hanging",
+    () =>
+      Effect.gen(function* () {
+        let clientSocket: NodeNet.Socket | undefined;
+        let clientClosed = false;
+        const connected = Promise.withResolvers<void>();
+        const closeDone = Promise.withResolvers<void>();
+
+        const shutdownFinished = yield* Effect.scoped(
+          Effect.gen(function* () {
+            const endpoint = yield* startPeerTailnetTlsServer({
+              bindHost: "127.0.0.1",
+              acceptsConnection: () => true,
+              onRequest: (_req, res) => {
+                res.writeHead(200);
+                res.end("ok");
+              },
+            });
+            // Open a raw TCP socket and intentionally send zero TLS ClientHello bytes.
+            clientSocket = NodeNet.connect({ host: "127.0.0.1", port: endpoint.port }, () => {
+              connected.resolve();
+            });
+            clientSocket.once("close", () => {
+              clientClosed = true;
+              closeDone.resolve();
+            });
+            clientSocket.on("error", () => undefined);
+            yield* Effect.promise(() => connected.promise);
+          }),
+        ).pipe(Effect.timeoutOption(Duration.seconds(1)));
+
+        expect(shutdownFinished._tag).toBe("Some");
+        yield* Effect.promise(() => closeDone.promise).pipe(
+          Effect.timeoutOption(Duration.seconds(1)),
+        );
+        expect(clientClosed).toBe(true);
+        clientSocket?.destroy();
+      }),
+  );
+
+  it.live(
+    "drains retired agent after active verified request finishes and serves queued requests when a full pool frees a slot",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const identity = generateEphemeralTailnetTlsIdentity();
+          const heldResponses: Array<() => void> = [];
+          let arrivals = 0;
+          const waitForArrivals = (target: number) =>
+            Effect.callback<void>((resume) => {
+              const check = () => {
+                if (arrivals >= target) {
+                  resume(Effect.void);
+                } else {
+                  arrivalWaiters.push({ target, resolve: () => resume(Effect.void) });
+                }
+              };
+              check();
+            });
+          const arrivalWaiters: Array<{ readonly target: number; readonly resolve: () => void }> =
+            [];
+
+          const server = NodeHttps.createServer(
+            { key: identity.keyPem, cert: identity.certPem, minVersion: "TLSv1.2" },
+            (req, res) => {
+              if (req.url === "/hold") {
+                res.writeHead(200, { "content-type": "text/plain" });
+                res.flushHeaders();
+                heldResponses.push(() => {
+                  if (!res.writableEnded) res.end("released");
+                });
+              } else {
+                res.writeHead(200, { "content-type": "text/plain" });
+                res.end("ok");
+              }
+              arrivals += 1;
+              for (let index = arrivalWaiters.length - 1; index >= 0; index -= 1) {
+                const waiter = arrivalWaiters[index]!;
+                if (arrivals >= waiter.target) {
+                  arrivalWaiters.splice(index, 1);
+                  waiter.resolve();
+                }
+              }
+            },
+          );
+          yield* Effect.acquireRelease(
+            Effect.callback<void>((resume) => {
+              server.listen(0, "127.0.0.1", () => resume(Effect.void));
+            }),
+            () =>
+              Effect.callback<void>((resume) => {
+                for (const release of heldResponses) release();
+                server.closeAllConnections?.();
+                server.close(() => resume(Effect.void));
+              }),
+          );
+          const addr = server.address();
+          if (addr === null || typeof addr === "string") {
+            throw new Error("Expected TCP server address");
+          }
+
+          const runHttps = (
+            agent: PinnedTailnetHttpsAgent,
+            path: string,
+            signal?: AbortSignal,
+          ): Promise<{ readonly status: number; readonly body: string }> =>
+            new Promise((resolve, reject) => {
+              const req = NodeHttps.request(
+                `https://127.0.0.1:${addr.port}${path}`,
+                { agent, ...(signal === undefined ? {} : { signal }) },
+                (res) => {
+                  const chunks: Array<Buffer> = [];
+                  res.on("data", (chunk: Buffer) => chunks.push(chunk));
+                  res.on("error", reject);
+                  res.on("close", () => {
+                    if (!res.complete) reject(new Error("aborted"));
+                  });
+                  res.on("end", () =>
+                    resolve({
+                      status: res.statusCode ?? 0,
+                      body: Buffer.concat(chunks).toString("utf8"),
+                    }),
+                  );
+                },
+              );
+              req.on("error", reject);
+              req.end();
+            });
+
+          // 1. Retiring while a verified request is active waits for response completion, then drains.
+          const retireAgent = new PinnedTailnetHttpsAgent(identity.certSha256, "127.0.0.1");
+          const drainedSignal = Promise.withResolvers<void>();
+          let drained = false;
+          const activePromise = runHttps(retireAgent, "/hold");
+          yield* waitForArrivals(1);
+          retireAgent.retire(() => {
+            drained = true;
+            drainedSignal.resolve();
+          });
+          expect(drained).toBe(false);
+          heldResponses.shift()?.();
+          expect(yield* Effect.promise(() => activePromise)).toEqual({
+            status: 200,
+            body: "released",
+          });
+          const drainResult = yield* Effect.promise(() => drainedSignal.promise).pipe(
+            Effect.timeoutOption(Duration.seconds(1)),
+          );
+          expect(drainResult._tag).toBe("Some");
+          expect(drained).toBe(true);
+
+          // 2. Full pool (16 active sockets) + 17th queued request: aborting socket #1 lets #17 succeed.
+          const poolAgent = new PinnedTailnetHttpsAgent(identity.certSha256, "127.0.0.1");
+          const baselineArrivals = arrivals;
+          const abortFirst = makeAbortController();
+          const activeRequests: Array<Promise<unknown>> = [];
+          for (let index = 0; index < MAX_SOCKETS_PER_AGENT; index += 1) {
+            const p = runHttps(
+              poolAgent,
+              "/hold",
+              index === 0 ? abortFirst.signal : undefined,
+            ).catch((error: unknown) => error);
+            activeRequests.push(p);
+          }
+          yield* waitForArrivals(baselineArrivals + MAX_SOCKETS_PER_AGENT);
+
+          // Queue 17th request while all 16 sockets are occupied, then destroy request #1.
+          const queued17 = runHttps(poolAgent, "/fast");
+          abortFirst.abort();
+          expect(yield* Effect.promise(() => queued17)).toEqual({ status: 200, body: "ok" });
+
+          // Release the remaining 15 active responses and verify clean retire/drain.
+          while (heldResponses.length > 0) {
+            heldResponses.shift()?.();
+          }
+          yield* Effect.promise(() => Promise.all(activeRequests));
+          const poolDrained = Promise.withResolvers<void>();
+          poolAgent.retire(() => {
+            poolDrained.resolve();
+          });
+          expect(
+            (yield* Effect.promise(() => poolDrained.promise).pipe(
+              Effect.timeoutOption(Duration.seconds(1)),
+            ))._tag,
+          ).toBe("Some");
         }),
       ),
   );

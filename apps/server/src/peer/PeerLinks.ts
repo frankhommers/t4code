@@ -1329,12 +1329,9 @@ const make = Effect.gen(function* () {
               DELETE FROM peer_environment_links WHERE environment_id = ${environmentId}
               RETURNING secret_name, urls_json
             `;
-            for (const row of rows) {
-              yield* sql`
-                DELETE FROM t4_peer_link_tailnet
-                WHERE environment_id = ${environmentId} AND secret_name = ${row.secret_name}
-              `.pipe(Effect.asVoid, Effect.ignoreCause({ log: true }));
-            }
+            yield* sql`
+              DELETE FROM t4_peer_link_tailnet WHERE environment_id = ${environmentId}
+            `.pipe(Effect.asVoid, Effect.ignoreCause({ log: true }));
             return rows;
           }),
         )

@@ -2,6 +2,7 @@
 import * as NodeCrypto from "node:crypto";
 import * as NodeHttp from "node:http";
 import * as NodeHttps from "node:https";
+import type * as NodeNet from "node:net";
 import * as NodeOS from "node:os";
 import * as NodeTls from "node:tls";
 
@@ -22,7 +23,10 @@ import * as HttpClient from "effect/http/HttpClient";
 
 import { tailscaleInterfaceIpv4Addresses } from "../startupAccess.ts";
 import type * as TailscaleHost from "../tailscale/TailscaleHost.ts";
-import { nextPeerTailnetRouteEpoch, type PeerTailnetTlsEndpoint } from "./PeerTailnetTlsServer.ts";
+import {
+  type PeerTailnetTlsEndpoint,
+  tryNextPeerTailnetRouteEpoch,
+} from "./PeerTailnetTlsServer.ts";
 
 type NetworkInterfacesMap = ReturnType<typeof NodeOS.networkInterfaces>;
 
@@ -30,7 +34,7 @@ const IPV4_ADDRESS = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/u;
 const TAILNET_NODE_ID = /^\S{1,128}$/u;
 const CERT_SHA256_HEX = /^[a-f0-9]{64}$/u;
 const ROUTE_EPOCH = /^\d{1,15}$/u;
-const MAX_CACHED_TAILNET_AGENTS = 8;
+const MAX_CACHED_TAILNET_AGENTS = 32;
 const TAILNET_AGENT_CACHE_TTL_MS = 30 * 60_000;
 export const MAX_SOCKETS_PER_AGENT = 16;
 const TLS_HANDSHAKE_TIMEOUT_MS = 10_000;
@@ -256,18 +260,22 @@ export const resolveSelfPeerTailnetRoute = Effect.fn("peer.resolveSelfPeerTailne
     readonly tlsEndpoint: Option.Option<PeerTailnetTlsEndpoint["Service"]>;
     readonly tailscaleHost: Option.Option<TailscaleHost.TailscaleHost["Service"]>;
     readonly allowStatusRead?: boolean;
-    readonly disabledEpoch?: number;
+    readonly disabledEpoch?: number | null;
+    readonly stateDir?: string;
     readonly readInterfaces?: () => NetworkInterfacesMap;
   }): Effect.fn.Return<Option.Option<SelfPeerTailnetRouteState>> {
+    const clearWithEpoch = (epoch: number | null) =>
+      epoch === null ? Option.none() : Option.some({ route: null, epoch });
     if (Option.isNone(input.tlsEndpoint)) {
-      return Option.some({
-        route: null,
-        epoch: input.disabledEpoch ?? nextPeerTailnetRouteEpoch(),
-      });
+      const epoch =
+        input.disabledEpoch !== undefined
+          ? input.disabledEpoch
+          : tryNextPeerTailnetRouteEpoch(input.stateDir);
+      return clearWithEpoch(epoch);
     }
     const endpoint = input.tlsEndpoint.value;
     if (endpoint.port <= 0 || !isValidCertSha256(endpoint.certSha256)) {
-      return Option.some({ route: null, epoch: endpoint.epochForRouteKey(null) });
+      return clearWithEpoch(endpoint.epochForRouteKey(null));
     }
     if (Option.isNone(input.tailscaleHost)) return Option.none();
     const host = input.tailscaleHost.value;
@@ -275,14 +283,14 @@ export const resolveSelfPeerTailnetRoute = Effect.fn("peer.resolveSelfPeerTailne
     if (status === null) {
       const active = yield* host.inUse;
       if (!active) {
-        return Option.some({ route: null, epoch: endpoint.epochForRouteKey(null) });
+        return clearWithEpoch(endpoint.epochForRouteKey(null));
       }
       if (input.allowStatusRead !== true) return Option.none();
       status = yield* host.status.pipe(Effect.orElseSucceed(() => null));
       if (status === null) return Option.none();
     }
     if (status.backendState !== "Running" || status.selfNodeId === null) {
-      return Option.some({ route: null, epoch: endpoint.epochForRouteKey(null) });
+      return clearWithEpoch(endpoint.epochForRouteKey(null));
     }
     const statusLocalIps = new Set(status.tailnetIpv4Addresses);
     const readInterfaces = input.readInterfaces ?? (yield* PeerNetworkInterfaces);
@@ -290,11 +298,12 @@ export const resolveSelfPeerTailnetRoute = Effect.fn("peer.resolveSelfPeerTailne
     const activeLocalIps = tailscaleInterfaceIpv4Addresses(interfaces, statusLocalIps);
     const localIpv4 = status.tailnetIpv4Addresses.find((ip) => activeLocalIps.has(ip));
     if (localIpv4 === undefined) {
-      return Option.some({ route: null, epoch: endpoint.epochForRouteKey(null) });
+      return clearWithEpoch(endpoint.epochForRouteKey(null));
     }
     const url = `https://${localIpv4}:${endpoint.port}`;
     const routeKey = `${status.selfNodeId} ${url} ${endpoint.certSha256}`;
     const epoch = endpoint.epochForRouteKey(routeKey);
+    if (epoch === null) return Option.none();
     return Option.some({
       epoch,
       route: {
@@ -370,12 +379,6 @@ export class PinnedTailnetHttpsAgent extends NodeHttps.Agent {
     });
     this.expectedSha256 = Buffer.from(expectedCertSha256, "hex");
     this.handshakeTimeoutMs = options?.handshakeTimeoutMs ?? TLS_HANDSHAKE_TIMEOUT_MS;
-    this.on("free", (socket: NodeTls.TLSSocket) => {
-      if (this.isRetired) {
-        socket.destroy();
-        this.checkDrained();
-      }
-    });
   }
 
   /** Number of TLS sockets currently awaiting certificate pin verification. */
@@ -391,9 +394,21 @@ export class PinnedTailnetHttpsAgent extends NodeHttps.Agent {
     return count;
   }
 
+  private queuedRequestCount(): number {
+    let count = 0;
+    for (const requests of Object.values(this.requests)) {
+      count += requests?.length ?? 0;
+    }
+    return count;
+  }
+
   private checkDrained(): void {
     if (!this.isRetired || this.isDestroyed) return;
-    if (this.pendingSockets.size === 0 && this.activeSocketCount() === 0) {
+    if (
+      this.pendingSockets.size === 0 &&
+      this.activeSocketCount() === 0 &&
+      this.queuedRequestCount() === 0
+    ) {
       this.destroy();
       const cb = this.onDrainedCallback;
       this.onDrainedCallback = undefined;
@@ -402,8 +417,8 @@ export class PinnedTailnetHttpsAgent extends NodeHttps.Agent {
   }
 
   /**
-   * Stops reusing idle sockets while allowing active requests to finish, then destroys the agent
-   * and invokes `onDrained` once all pending handshakes and active sockets have closed.
+   * Stops reusing idle sockets while allowing active/queued requests to finish, then destroys the
+   * agent and invokes `onDrained` once all pending handshakes, active sockets, and queues drain.
    */
   retire(onDrained: () => void): void {
     if (this.isDestroyed) {
@@ -431,17 +446,36 @@ export class PinnedTailnetHttpsAgent extends NodeHttps.Agent {
     super.destroy();
   }
 
-  /** Node's internal Agent hook: attach the ClientRequest so cancellations destroy pending TLS sockets. */
-  addRequest(req: NodeHttp.ClientRequest, options: NodeHttps.RequestOptions): void {
-    const parentAddRequest = (
+  /** Node's internal Agent hook: binds the actual request (including dequeued ones) to options. */
+  createSocket(
+    req: NodeHttp.ClientRequest,
+    options: NodeHttps.RequestOptions,
+    cb: (err: Error | null, socket?: NodeTls.TLSSocket) => void,
+  ): void {
+    const parentCreateSocket = (
       NodeHttps.Agent.prototype as unknown as {
-        readonly addRequest: (
+        readonly createSocket: (
           request: NodeHttp.ClientRequest,
           requestOptions: PinnedConnectionOptions,
+          callback: (err: Error | null, socket?: NodeTls.TLSSocket) => void,
         ) => void;
       }
-    ).addRequest;
-    parentAddRequest.call(this, req, { ...options, [PENDING_REQUEST_SYMBOL]: req });
+    ).createSocket;
+    parentCreateSocket.call(this, req, { ...options, [PENDING_REQUEST_SYMBOL]: req }, cb);
+  }
+
+  /** Node's internal Agent hook: runs after `this.sockets` is updated so drain checks see 0. */
+  removeSocket(s: NodeNet.Socket, options: NodeHttps.RequestOptions): void {
+    const parentRemoveSocket = (
+      NodeHttps.Agent.prototype as unknown as {
+        readonly removeSocket: (
+          socket: NodeNet.Socket,
+          requestOptions: NodeHttps.RequestOptions,
+        ) => void;
+      }
+    ).removeSocket;
+    parentRemoveSocket.call(this, s, options);
+    this.checkDrained();
   }
 
   override createConnection(
@@ -456,7 +490,7 @@ export class PinnedTailnetHttpsAgent extends NodeHttps.Agent {
       throw error;
     };
     const req = options[PENDING_REQUEST_SYMBOL];
-    if (this.isDestroyed || this.isRetired) {
+    if (this.isDestroyed) {
       return failImmediate(
         Object.assign(new Error("Peer Tailscale TLS agent is closed."), {
           code: "ERR_T4_TAILNET_AGENT_CLOSED",
@@ -504,7 +538,7 @@ export class PinnedTailnetHttpsAgent extends NodeHttps.Agent {
     const handshakeTimer = setTimeout(() => {
       if (settled) return;
       const error = Object.assign(new Error("Peer Tailscale TLS handshake timed out."), {
-        code: "ETIMEDOUT",
+        code: "ERR_T4_TAILNET_HANDSHAKE_TIMEOUT",
       });
       socket.destroy(error);
       finish(error);
@@ -521,9 +555,6 @@ export class PinnedTailnetHttpsAgent extends NodeHttps.Agent {
         if (origDestroy !== undefined) {
           req.destroy = origDestroy;
         }
-      }
-      if (verified !== undefined) {
-        verified.once("close", () => this.checkDrained());
       }
       callback?.(error, verified);
       this.checkDrained();

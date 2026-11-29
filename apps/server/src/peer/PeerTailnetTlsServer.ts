@@ -6,6 +6,7 @@ import * as NodeHttps from "node:https";
 import type * as NodeNet from "node:net";
 import * as NodePath from "node:path";
 
+import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 
@@ -67,7 +68,7 @@ const derUtcTime = (date: Date): Buffer => {
 };
 
 /** Generates an in-memory self-signed ECDSA P-256 certificate for pinned peer-link TLS. */
-export function generateEphemeralTailnetTlsIdentity(): EphemeralTailnetTlsIdentity {
+export function generateEphemeralTailnetTlsIdentity(nowMs?: number): EphemeralTailnetTlsIdentity {
   const { publicKey, privateKey } = NodeCrypto.generateKeyPairSync("ec", {
     namedCurve: "prime256v1",
   });
@@ -81,7 +82,8 @@ export function generateEphemeralTailnetTlsIdentity(): EphemeralTailnetTlsIdenti
   const commonName = derSequence(
     derSet(derSequence(derOid([0x55, 0x04, 0x03]), derUtf8("t4-peer-tailnet"))),
   );
-  const now = Date.now();
+  // @effect-diagnostics-next-line globalDate:off -- Synchronous fallback for direct unit calls.
+  const now = nowMs ?? Date.now();
   const notBefore = new Date(now - 60_000);
   const notAfter = new Date(now + 365 * 24 * 60 * 60 * 1_000);
   const tbsCertificate = derSequence(
@@ -153,67 +155,143 @@ export class PeerTailnetTlsEndpoint extends Context.Service<
   {
     readonly port: number;
     readonly certSha256: string;
-    /** Advances monotonically whenever this server's advertised tailnet route changes. */
-    readonly epochForRouteKey: (routeKey: string | null) => number;
+    /** Advances monotonically whenever this server's advertised tailnet route changes, or null if persistence failed. */
+    readonly epochForRouteKey: (routeKey: string | null) => number | null;
   }
 >()("t3/peer/PeerTailnetTlsEndpoint") {}
 
 const monotonicRouteEpochByDir = new Map<string, number>();
 
-const readPersistedEpoch = (stateDir: string): number => {
+type PersistedEpochRead =
+  | { readonly kind: "missing" }
+  | { readonly kind: "ok"; readonly epoch: number }
+  | { readonly kind: "error"; readonly cause: unknown };
+
+const readPersistedEpoch = (stateDir: string): PersistedEpochRead => {
   try {
     const raw = NodeFS.readFileSync(NodePath.join(stateDir, EPOCH_FILE_NAME), "utf8").trim();
-    if (!/^\d{1,15}$/u.test(raw)) return 0;
+    if (!/^\d{1,15}$/u.test(raw)) {
+      return { kind: "error", cause: new Error("Corrupted tailnet route epoch file.") };
+    }
     const parsed = Number(raw);
-    return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : 0;
-  } catch {
-    return 0;
+    return Number.isSafeInteger(parsed) && parsed > 0
+      ? { kind: "ok", epoch: parsed }
+      : { kind: "error", cause: new Error("Out-of-range tailnet route epoch.") };
+  } catch (cause) {
+    if ((cause as NodeJS.ErrnoException | null)?.code === "ENOENT") {
+      return { kind: "missing" };
+    }
+    return { kind: "error", cause };
   }
 };
 
-const writePersistedEpoch = (stateDir: string, epoch: number): void => {
+const writePersistedEpochAtomic = (stateDir: string, epoch: number): void => {
+  NodeFS.mkdirSync(stateDir, { recursive: true });
+  const targetPath = NodePath.join(stateDir, EPOCH_FILE_NAME);
+  const tmpPath = NodePath.join(
+    stateDir,
+    `${EPOCH_FILE_NAME}.${process.pid}.${NodeCrypto.randomBytes(6).toString("hex")}.tmp`,
+  );
+  let fd: number | undefined;
   try {
-    NodeFS.mkdirSync(stateDir, { recursive: true });
-    NodeFS.writeFileSync(NodePath.join(stateDir, EPOCH_FILE_NAME), `${epoch}\n`, "utf8");
-  } catch {
-    // Best effort on read-only filesystems; in-memory monotonic floor still applies.
+    fd = NodeFS.openSync(tmpPath, "wx", 0o600);
+    NodeFS.writeFileSync(fd, `${epoch}\n`, "utf8");
+    NodeFS.fsyncSync(fd);
+    NodeFS.closeSync(fd);
+    fd = undefined;
+    NodeFS.renameSync(tmpPath, targetPath);
+    // Best-effort directory fsync so the rename survives power loss on POSIX filesystems.
+    try {
+      const dirFd = NodeFS.openSync(stateDir, "r");
+      try {
+        NodeFS.fsyncSync(dirFd);
+      } finally {
+        NodeFS.closeSync(dirFd);
+      }
+    } catch {
+      // Windows does not allow opening a directory with openSync("r").
+    }
+  } catch (cause) {
+    if (fd !== undefined) {
+      try {
+        NodeFS.closeSync(fd);
+      } catch {
+        // Ignore secondary close errors during rollback.
+      }
+    }
+    try {
+      NodeFS.rmSync(tmpPath, { force: true });
+    } catch {
+      // Ignore secondary temp cleanup errors during rollback.
+    }
+    throw cause;
   }
 };
 
 /**
- * Strictly monotonic epoch persisted under `stateDir` when provided so peer restarts
- * supersede prior bindings even across NTP backward clock jumps.
+ * Strictly monotonic epoch persisted atomically (write + fsync + rename) under `stateDir`
+ * before publishing so peer restarts supersede prior bindings even across NTP clock rollbacks.
+ * Throws without advancing the floor when `stateDir` is unreadable/corrupted or cannot be persisted.
  */
 export const nextPeerTailnetRouteEpoch = (stateDir?: string): number => {
   const floorKey = stateDir ?? "";
   const inMemoryFloor = monotonicRouteEpochByDir.get(floorKey) ?? 0;
-  const persisted = stateDir === undefined ? 0 : readPersistedEpoch(stateDir);
-  const next = Math.max(inMemoryFloor + 1, persisted + 1, Date.now());
-  monotonicRouteEpochByDir.set(floorKey, next);
+  let persisted = 0;
   if (stateDir !== undefined) {
-    writePersistedEpoch(stateDir, next);
+    const read = readPersistedEpoch(stateDir);
+    if (read.kind === "error") {
+      throw new Error("Could not read persisted tailnet route epoch.", { cause: read.cause });
+    }
+    persisted = read.kind === "ok" ? read.epoch : 0;
   }
+  const next = Math.max(inMemoryFloor + 1, persisted + 1, Date.now());
+  if (stateDir !== undefined) {
+    writePersistedEpochAtomic(stateDir, next);
+  }
+  monotonicRouteEpochByDir.set(floorKey, next);
   return next;
+};
+
+/** Best-effort wrapper returning `null` instead of throwing when durable persistence fails. */
+export const tryNextPeerTailnetRouteEpoch = (stateDir?: string): number | null => {
+  try {
+    return nextPeerTailnetRouteEpoch(stateDir);
+  } catch {
+    return null;
+  }
 };
 
 export function makePeerTailnetTlsEndpoint(input: {
   readonly port: number;
   readonly certSha256: string;
   readonly stateDir?: string;
+  readonly initialEpoch?: number | null;
 }): PeerTailnetTlsEndpoint["Service"] {
-  let epoch = nextPeerTailnetRouteEpoch(input.stateDir);
+  let epoch =
+    input.initialEpoch !== undefined
+      ? input.initialEpoch
+      : tryNextPeerTailnetRouteEpoch(input.stateDir);
   let lastKey: string | null | undefined = undefined;
   return PeerTailnetTlsEndpoint.of({
     port: input.port,
     certSha256: input.certSha256,
     epochForRouteKey: (routeKey) => {
+      if (epoch === null) {
+        epoch = tryNextPeerTailnetRouteEpoch(input.stateDir);
+        if (epoch !== null) {
+          lastKey = routeKey;
+        }
+        return epoch;
+      }
       if (lastKey === undefined) {
         lastKey = routeKey;
         return epoch;
       }
       if (lastKey !== routeKey) {
+        const next = tryNextPeerTailnetRouteEpoch(input.stateDir);
+        if (next === null) return null;
         lastKey = routeKey;
-        epoch = nextPeerTailnetRouteEpoch(input.stateDir);
+        epoch = next;
       }
       return epoch;
     },
@@ -222,8 +300,8 @@ export function makePeerTailnetTlsEndpoint(input: {
 
 /**
  * Starts the dedicated certificate-pinned TLS listener for authenticated peer links.
- * Rejects non-tailnet TCP sockets before TLS handshake, enforces the strict peer-link route
- * allowlist, and marks forwarded requests so `/mcp` only admits peer-link sessions.
+ * Rejects non-tailnet TCP sockets before TLS handshake, tracks all open TCP sockets so shutdown
+ * never hangs on pre-handshake connections, and marks forwarded requests for `/mcp` auth.
  */
 export const startPeerTailnetTlsServer = Effect.fn("peer.startPeerTailnetTlsServer")(
   function* (input: {
@@ -233,12 +311,21 @@ export const startPeerTailnetTlsServer = Effect.fn("peer.startPeerTailnetTlsServ
     readonly acceptsConnection: (socket: NodeNet.Socket) => boolean;
     readonly onRequest: (req: NodeHttp.IncomingMessage, res: NodeHttp.ServerResponse) => void;
   }) {
-    const identity = generateEphemeralTailnetTlsIdentity();
+    // Persist the initial epoch before binding so we never publish unpersisted epochs.
+    const initialEpoch = yield* Effect.try({
+      try: () => nextPeerTailnetRouteEpoch(input.stateDir),
+      catch: (cause) =>
+        cause instanceof Error ? cause : new Error("Could not persist tailnet route epoch."),
+    });
+    const nowMs = yield* Clock.currentTimeMillis;
+    const identity = generateEphemeralTailnetTlsIdentity(nowMs);
+    const openSockets = new Set<NodeNet.Socket>();
     const server = NodeHttps.createServer(
       {
         key: identity.keyPem,
         cert: identity.certPem,
         minVersion: "TLSv1.2",
+        handshakeTimeout: 10_000,
       },
       (req, res) => {
         if (!isAllowedPeerTailnetTlsRequest(req.method, req.url)) {
@@ -253,7 +340,12 @@ export const startPeerTailnetTlsServer = Effect.fn("peer.startPeerTailnetTlsServ
     server.on("connection", (socket) => {
       if (!input.acceptsConnection(socket)) {
         socket.destroy();
+        return;
       }
+      openSockets.add(socket);
+      socket.once("close", () => {
+        openSockets.delete(socket);
+      });
     });
 
     const listenPort = yield* Effect.acquireRelease(
@@ -281,12 +373,18 @@ export const startPeerTailnetTlsServer = Effect.fn("peer.startPeerTailnetTlsServ
         Effect.callback<void>((resume) => {
           server.close(() => resume(Effect.void));
           server.closeAllConnections?.();
+          // Destroy pre-handshake TCP sockets too; closeAllConnections only covers HTTP-upgraded ones.
+          for (const socket of Array.from(openSockets)) {
+            socket.destroy();
+          }
+          openSockets.clear();
         }),
     );
 
     return makePeerTailnetTlsEndpoint({
       port: listenPort,
       certSha256: identity.certSha256,
+      initialEpoch,
       ...(input.stateDir === undefined ? {} : { stateDir: input.stateDir }),
     });
   },

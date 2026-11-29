@@ -11,6 +11,7 @@ import * as HttpEffect from "effect/http/HttpEffect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
+import * as ServerConfig from "../config.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as TailscaleHost from "../tailscale/TailscaleHost.ts";
 import * as PeerClientPairing from "./PeerClientPairing.ts";
@@ -38,7 +39,11 @@ export const layer = HttpApiBuilder.group(
     const tailscaleHost = yield* Effect.serviceOption(TailscaleHost.TailscaleHost);
     const readInterfaces = yield* PeerNetworkInterfaces;
     const serverSettings = yield* Effect.serviceOption(ServerSettings.ServerSettingsService);
-    const disabledEpoch = PeerTailnetTlsServer.nextPeerTailnetRouteEpoch();
+    const serverConfig = yield* Effect.serviceOption(ServerConfig.ServerConfig);
+    const stateDir = Option.isSome(serverConfig) ? serverConfig.value.stateDir : undefined;
+    const disabledEpoch = Option.isNone(tlsEndpoint)
+      ? PeerTailnetTlsServer.tryNextPeerTailnetRouteEpoch(stateDir)
+      : undefined;
 
     const authenticatePeerLink = Effect.fnUntraced(function* (
       request: HttpServerRequest.HttpServerRequest,
@@ -119,7 +124,8 @@ export const layer = HttpApiBuilder.group(
             tailscaleHost,
             readInterfaces,
             allowStatusRead: true,
-            disabledEpoch,
+            ...(disabledEpoch === undefined ? {} : { disabledEpoch }),
+            ...(stateDir === undefined ? {} : { stateDir }),
           });
           if (Option.isNone(resolved)) {
             return { tailnet: null, known: false };

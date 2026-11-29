@@ -7,7 +7,6 @@ import {
 } from "@t3tools/contracts";
 import * as Console from "effect/Console";
 import * as DateTime from "effect/DateTime";
-import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -49,7 +48,8 @@ const runWithPeerLinks = Effect.fn("environment.runWithPeerLinks")(function* <A,
   return yield* Effect.gen(function* () {
     const tailscaleHost = yield* TailscaleHost.TailscaleHost;
     if (yield* tailscaleHost.inUse) {
-      yield* tailscaleHost.status.pipe(Effect.timeoutOption(Duration.millis(500)), Effect.ignore);
+      // Bounded by readTailscaleStatus's built-in CLI timeout (3.5s + 500ms kill grace).
+      yield* tailscaleHost.status.pipe(Effect.ignore);
     }
     const links = yield* PeerLinks.PeerLinks;
     return yield* run(links);

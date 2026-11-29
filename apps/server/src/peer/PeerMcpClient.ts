@@ -124,6 +124,9 @@ const PRE_CONNECT_ERROR_CODES = new Set([
   "ENETUNREACH",
   "EHOSTUNREACH",
   "ERR_T4_TLS_PIN_MISMATCH",
+  "ERR_T4_TAILNET_HANDSHAKE_TIMEOUT",
+  "ERR_T4_TAILNET_HANDSHAKE_LIMIT",
+  "ERR_T4_TAILNET_AGENT_CLOSED",
 ]);
 
 const isPreConnectTransportError = (error: unknown): boolean => {
