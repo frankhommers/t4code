@@ -34,6 +34,7 @@ import {
 import { isMicrophoneKind, type MicrophoneEntry } from "../lib/microphonePriority";
 import { MOBILE_THEME_IDS, type MobileThemeId, type MobileThemeMode } from "../lib/mobileTheme";
 import * as MobileDatabase from "./mobile-database";
+import { icloudBackup } from "./icloud-backup";
 import * as MobileSecureStorage from "./mobile-secure-storage";
 import { MobileStorageDecodeError, MobileStorageEncodeError } from "./mobile-storage";
 
@@ -611,10 +612,14 @@ const make = Effect.fn("MobilePreferencesStore.make")(function* () {
   const saveJson = Effect.fn("MobilePreferencesStore.saveJson")(function* (
     payload: string,
     updatedAt?: number,
+    options?: { readonly syncToICloud?: boolean },
   ) {
     const timestamp = updatedAt ?? (yield* nextUpdatedAt);
     yield* Ref.update(lastUpdatedAt, (last) => Math.max(last, timestamp));
     const databaseResult = yield* Effect.result(database.savePreferencesJson(payload, timestamp));
+    if (options?.syncToICloud !== false) {
+      icloudBackup.writePreferencesBackup(payload, timestamp);
+    }
     if (databaseResult._tag === "Failure") {
       yield* Effect.logWarning("Database unavailable; saving preferences to secure storage.").pipe(
         Effect.annotateLogs({ cause: databaseResult.failure }),
@@ -703,6 +708,18 @@ const make = Effect.fn("MobilePreferencesStore.make")(function* () {
               ),
             ),
           );
+      }
+    }
+
+    if (parsed === null) {
+      const remoteBackup = icloudBackup.readPreferencesBackup();
+      const restoredPreferences = remoteBackup ? parsePayload(remoteBackup.payload) : null;
+      if (remoteBackup && restoredPreferences !== null) {
+        parsed = restoredPreferences;
+        yield* Ref.update(lastUpdatedAt, (last) => Math.max(last, remoteBackup.updatedAt));
+        if (databaseAvailable) {
+          yield* saveJson(remoteBackup.payload, remoteBackup.updatedAt, { syncToICloud: false });
+        }
       }
     }
 

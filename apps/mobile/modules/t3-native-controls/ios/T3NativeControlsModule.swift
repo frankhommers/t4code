@@ -77,6 +77,26 @@ public final class T3NativeControlsModule: Module {
       try T3DpopKeys.sign(privateKey: privateKey, signingInput: signingInput)
     }
 
+    Function("icloudBackupStatus") { () -> [String: Any] in
+      T3ICloudBackupStore.status()
+    }
+
+    Function("icloudBackupGetItem") { (key: String) -> String? in
+      T3ICloudBackupStore.getItem(key: key)
+    }
+
+    Function("icloudBackupSetItem") { (key: String, value: String) -> Bool in
+      T3ICloudBackupStore.setItem(key: key, value: value)
+    }
+
+    Function("icloudBackupRemoveItem") { (key: String) -> Bool in
+      T3ICloudBackupStore.removeItem(key: key)
+    }
+
+    Function("icloudBackupClearAll") { () -> Bool in
+      T3ICloudBackupStore.clearAll()
+    }
+
     AsyncFunction("presentVideo") { (url: URL, title: String, sourceIdentifier: String, identifier: String, promise: Promise) in
       try self.presentVideo(
         url: url,

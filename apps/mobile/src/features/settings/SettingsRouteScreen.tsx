@@ -26,6 +26,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ListDivider } from "../../components/ui/ListDivider";
 import type { SettingsIconTileTone } from "../../components/ui/SettingsIconTile";
+import { icloudBackup } from "../../persistence/icloud-backup";
 import { hasCloudPublicConfig } from "../cloud/publicConfig";
 import { useAppearancePreferences } from "./appearance/AppearancePreferencesProvider";
 import { useAdaptiveWorkspaceLayout } from "../layout/adaptive-workspace-context";
@@ -139,6 +140,18 @@ function ConfiguredSettingsRouteScreen() {
           onPress: () => navigation.navigate("SettingsAuth"),
         },
         environmentsRow(gt("Environments"), Object.keys(savedConnectionsById).length),
+        ...(Platform.OS === "ios"
+          ? [
+              {
+                id: "SettingsICloudBackup",
+                icon: "cloud" as const,
+                iconTileTone: "blue" as const,
+                label: gt("iCloud Backup"),
+                value: icloudBackup.readConfig().enabled ? gt("On") : gt("Off"),
+                target: "SettingsICloudBackup" as const,
+              },
+            ]
+          : []),
         {
           id: "SettingsNotifications",
           icon: "bell.badge",
@@ -156,7 +169,21 @@ function LocalSettingsRouteScreen() {
   const { savedConnectionsById } = useSavedRemoteConnections();
   return (
     <SettingsList
-      connections={[environmentsRow(gt("Environments"), Object.keys(savedConnectionsById).length)]}
+      connections={[
+        environmentsRow(gt("Environments"), Object.keys(savedConnectionsById).length),
+        ...(Platform.OS === "ios"
+          ? [
+              {
+                id: "SettingsICloudBackup",
+                icon: "cloud" as const,
+                iconTileTone: "blue" as const,
+                label: gt("iCloud Backup"),
+                value: icloudBackup.readConfig().enabled ? gt("On") : gt("Off"),
+                target: "SettingsICloudBackup" as const,
+              },
+            ]
+          : []),
+      ]}
     />
   );
 }

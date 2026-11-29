@@ -28,6 +28,13 @@ const SETTINGS_SEARCH_TERMS = {
     msg("live activity", { $context: "settings search keyword" }),
     msg("agent activity", { $context: "settings search keyword" }),
   ],
+  SettingsICloudBackup: [
+    "icloud",
+    msg("backup", { $context: "settings search keyword" }),
+    msg("restore", { $context: "settings search keyword" }),
+    msg("sync", { $context: "settings search keyword" }),
+    msg("keychain", { $context: "settings search keyword" }),
+  ],
   SettingsAppearance: [
     msg("theme", { $context: "settings search keyword" }),
     msg("dark mode", { $context: "settings search keyword" }),
