@@ -262,6 +262,29 @@ describe("makeTailnetConnectionFilter", () => {
     now = 10_000;
     expect(acceptsLater(peer)).toBe(false);
   });
+
+  it("accepts IPv4-only macOS utun via statusLocalIpv4 intersection while rejecting other VPNs", () => {
+    const interfaces: Record<string, Array<NodeOS.NetworkInterfaceInfo>> = {
+      utun4: [ipv4("100.101.102.103")],
+      utun5: [ipv4("100.96.0.2")],
+      en0: [ipv4("192.168.1.20")],
+    };
+    const statusIps = new Set(["100.101.102.103"]);
+    const acceptsIpv4Only = makeTailnetConnectionFilter({
+      now: () => 0,
+      readInterfaces: () => interfaces,
+      readStatusLocalIpv4: () => statusIps,
+    });
+    expect(acceptsIpv4Only({ localAddress: "100.101.102.103", remoteAddress: "100.90.1.2" })).toBe(
+      true,
+    );
+    expect(acceptsIpv4Only({ localAddress: "100.96.0.2", remoteAddress: "100.90.1.2" })).toBe(
+      false,
+    );
+    expect(acceptsIpv4Only({ localAddress: "192.168.1.20", remoteAddress: "192.168.1.31" })).toBe(
+      false,
+    );
+  });
 });
 
 // regression: #25348 - the startup pairing link pointed at localhost after Serve published the server.

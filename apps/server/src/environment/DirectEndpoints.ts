@@ -28,10 +28,11 @@ import * as ServerEnvironment from "./ServerEnvironment.ts";
 import {
   isLoopbackHost,
   isPrivateNetworkAddress,
-  isTailscaleInterface,
   isVirtualInterface,
+  tailscaleInterfaceIpv4Addresses,
   WINDOWS_HOST_ADAPTER_MAC,
 } from "../startupAccess.ts";
+import * as TailscaleHost from "../tailscale/TailscaleHost.ts";
 
 type NetworkInterfacesMap = ReturnType<typeof NodeOS.networkInterfaces>;
 
@@ -61,13 +62,16 @@ export function resolveBoundEndpoints(input: {
   readonly isolatedBridges?: ReadonlySet<string>;
   /** The listener refuses LAN peers, so a LAN route would never answer. */
   readonly tailscaleOnly?: boolean;
+  /** Running Tailscale self IPv4 addresses, intersected with `interfaces` for IPv4-only utun hosts. */
+  readonly statusLocalTailscaleIpv4?: ReadonlySet<string>;
 }): ReadonlyArray<ServerDirectEndpoint> {
   if (isLoopbackHost(input.host)) return [];
-  const tailscaleAddresses = new Set(
-    Object.entries(input.interfaces).flatMap(([name, entries = []]) =>
-      isTailscaleInterface(name, entries) ? entries.map((entry) => entry.address) : [],
-    ),
+  const tailscaleIpv4 = tailscaleInterfaceIpv4Addresses(
+    input.interfaces,
+    input.statusLocalTailscaleIpv4,
   );
+  const isTailscaleAddress = (address: string) =>
+    tailscaleIpv4.has(address) || (NodeNet.isIPv6(address) && isTailnetHost(address));
   const addresses = isWildcardHost(input.host)
     ? Object.entries(input.interfaces)
         .flatMap(([name, entries]) =>
@@ -88,11 +92,9 @@ export function resolveBoundEndpoints(input: {
           isAdvertisableAddress(address) || (NodeNet.isIPv6(address) && isTailnetHost(address)),
       );
   return [...new Set(addresses)]
-    .filter(
-      (address) => !(input.onCloudVm || input.tailscaleOnly) || tailscaleAddresses.has(address),
-    )
+    .filter((address) => !(input.onCloudVm || input.tailscaleOnly) || isTailscaleAddress(address))
     .map((address) => ({
-      kind: tailscaleAddresses.has(address) ? "tailnet" : "lan",
+      kind: isTailscaleAddress(address) ? "tailnet" : "lan",
       httpBaseUrl: `http://${formatHostForUrl(address)}:${input.port}/`,
     }));
 }
@@ -173,6 +175,7 @@ export const make = Effect.gen(function* () {
   const platform = yield* HostProcess.Platform;
   const fileSystem = yield* FileSystem.FileSystem;
   const serverEnvironment = yield* ServerEnvironment.ServerEnvironmentIdentity;
+  const tailscaleHost = yield* Effect.serviceOption(TailscaleHost.TailscaleHost);
   // Only the service default listens on every interface without being asked,
   // so only it checks once whether it runs in a cloud. The check starts now so
   // the first client does not wait for its timeout.
@@ -184,6 +187,11 @@ export const make = Effect.gen(function* () {
   const servedEndpoint = yield* Ref.make<Option.Option<string>>(Option.none());
   const resolveAvailable = Effect.fn("DirectEndpoints.resolveAvailable")(function* () {
     const interfaces = NodeOS.networkInterfaces();
+    const statusLocalTailscaleIpv4 = Option.isSome(tailscaleHost)
+      ? yield* tailscaleHost.value.snapshot.pipe(
+          Effect.map(() => tailscaleHost.value.currentLocalIpv4Addresses()),
+        )
+      : undefined;
     const isolatedBridges =
       platform === "linux" && isWildcardHost(config.host)
         ? yield* readIsolatedLinuxBridges(Object.keys(interfaces)).pipe(
@@ -203,6 +211,7 @@ export const make = Effect.gen(function* () {
         onCloudVm: yield* onCloudVm,
         ...(isolatedBridges === undefined ? {} : { isolatedBridges }),
         tailscaleOnly: config.tailscaleOnly === true,
+        ...(statusLocalTailscaleIpv4 === undefined ? {} : { statusLocalTailscaleIpv4 }),
       }),
     ];
     const servedUrl = yield* Ref.get(servedEndpoint);

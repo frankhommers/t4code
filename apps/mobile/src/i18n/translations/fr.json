@@ -2202,6 +2202,11 @@
   "13d91e967cd9065c": "Ne répond pas pour le moment.",
   "fbf8bb81dfce9662": "{count, plural, one {Expire dans {count} jour} other {Expire dans {count} jours}}",
   "8971602c42718d72": "Joignable",
+  "0d65f1d68f4aab80": "Tailscale direct",
+  "f24660b189c549c7": "Relais Tailscale",
+  "3998364af19d38f9": "Tunnel CF",
+  "aae31cf2017dab5b": "Public",
+  "d515ef28c2cc430a": "{ms} ms",
   "4c6b2d924da2c94d": "Aucun environnement connecté pour l’instant.",
   "28494052dfb4647a": [
     "Touchez ",

@@ -28,6 +28,7 @@ import type * as HttpClientResponse from "effect/http/HttpClientResponse";
 
 import * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
 import * as PeerLinks from "./PeerLinks.ts";
+import { noRedirectHttpClient, parseTailnetRouteHeader } from "./tailnetRoute.ts";
 
 /**
  * The linked environment sends a heartbeat every 20 seconds, so a stream this quiet has lost its
@@ -121,7 +122,7 @@ const fromStatus = (status: number, code: string | undefined, label: string) => 
 
 const make = Effect.gen(function* () {
   const links = yield* PeerLinks.PeerLinks;
-  const httpClient = yield* HttpClient.HttpClient;
+  const httpClient = noRedirectHttpClient(yield* HttpClient.HttpClient);
 
   /**
    * Asks the linked environment for `route` of the thread. The response stays open until the
@@ -167,26 +168,48 @@ const make = Effect.gen(function* () {
       });
     }
     const { label } = link.value;
-    const resolved = yield* links
+    let resolved = yield* links
       .resolve(input.environmentId)
       .pipe(Effect.mapError((error) => fromLinkError(error, label)));
     if (resolved.capabilities.linkThreadStream !== true) {
       return yield* fromStatus(404, undefined, label);
     }
-    const timeout = PeerLinks.probeTimeout(resolved.url);
     const query = new URLSearchParams({ thread: input.threadId, ...params });
-    const response = yield* HttpClient.withScope(httpClient)
-      .execute(
-        HttpClientRequest.get(`${resolved.url}${route}?${query}`).pipe(
-          HttpClientRequest.setHeaders({ authorization: `Bearer ${resolved.token}` }),
-        ),
-      )
-      .pipe(
-        // Bounds the headers only: an open stream stays quiet for as long as the thread does.
-        Effect.timeout(timeout),
-        // Not recorded: listing checks again whether the peer answers.
-        Effect.mapError((error) => unreachable(label, error)),
-      );
+    const executeOn = (target: PeerLinks.ResolvedPeerLink) => {
+      const targetTimeout = PeerLinks.probeTimeout(target.url);
+      return HttpClient.withScope(target.httpClient ?? httpClient)
+        .execute(
+          HttpClientRequest.get(`${target.url}${route}?${query}`).pipe(
+            HttpClientRequest.setHeaders({ authorization: `Bearer ${target.token}` }),
+          ),
+        )
+        .pipe(
+          // Bounds the headers only: an open stream stays quiet for as long as the thread does.
+          Effect.timeout(targetTimeout),
+          Effect.map((response) => ({ response, timeout: targetTimeout })),
+        );
+    };
+    const { response, timeout } = yield* executeOn(resolved).pipe(
+      Effect.catch((firstError) =>
+        resolved.hasAlternateUrls === true
+          ? Effect.gen(function* () {
+              const fallback = yield* links
+                .resolve(input.environmentId, { excludeUrls: new Set([resolved.url]) })
+                .pipe(Effect.option);
+              if (
+                Option.isNone(fallback) ||
+                fallback.value.capabilities.linkThreadStream !== true
+              ) {
+                return yield* firstError;
+              }
+              resolved = fallback.value;
+              return yield* executeOn(resolved);
+            })
+          : Effect.fail(firstError),
+      ),
+      // Not recorded: listing checks again whether the peer answers.
+      Effect.mapError((error) => unreachable(label, error)),
+    );
     if (response.status !== 200) {
       // A refusal whose body never arrives is still the refusal its status names.
       const refusal = yield* response.json.pipe(
@@ -208,6 +231,15 @@ const make = Effect.gen(function* () {
       DateTime.make,
     );
     if (Option.isSome(renewed)) yield* links.recordExpiry(input.environmentId, renewed.value);
+    const parsedRoute = parseTailnetRouteHeader(
+      response.headers[McpInvocationContext.LINK_TAILNET_ROUTE_HEADER],
+    );
+    if (parsedRoute !== null && links.recordTailnetRoute !== undefined) {
+      yield* links.recordTailnetRoute(
+        input.environmentId,
+        parsedRoute.kind === "clear" ? null : parsedRoute.route,
+      );
+    }
     return { label, response, timeout };
   });
 

@@ -43,6 +43,8 @@ const layerTest = (
         inUse: Effect.succeed(true),
         status,
         freshStatus: status,
+        snapshot: status.pipe(Effect.orElseSucceed(() => null)),
+        currentLocalIpv4Addresses: () => new Set(),
         whois: () => Effect.die("whois is not used for discovery"),
       }),
     ),

@@ -387,6 +387,8 @@ const layerRelayClient = Layer.unwrap(
 
 // NodeServices and NodeHttpServer each output Node's own spawner, so each is followed by this one.
 const layerSpawner = SpawnWorker.layerServer.pipe(Layer.provide(NodeServices.layer));
+// Shared across the socket filter, DirectEndpoints, PeerLinks, and MCP/link route headers.
+const layerTailscaleHost = TailscaleHost.layer.pipe(Layer.provide(layerSpawner));
 
 const layerHttpServer = Layer.unwrap(
   Effect.gen(function* () {
@@ -399,10 +401,15 @@ const layerHttpServer = Layer.unwrap(
       host: config.host,
       tailscaleServeEnabled: config.tailscaleServeEnabled,
       advertisedUrls: config.advertisedUrls,
+      tailscaleOnly: config.tailscaleOnly === true,
       tailscaleSignInEnabled: config.tailscaleSignInEnabled === true,
       privateNetworkOnly: config.privateNetworkOnly,
     });
     yield* ManagedLimits.closeTailscaleServeTo(policy, { host: bindHost, port: config.port });
+    const tailscaleHost = yield* TailscaleHost.TailscaleHost;
+    if (config.tailscaleOnly) {
+      yield* tailscaleHost.snapshot;
+    }
     const runSync = Effect.runSyncWith(yield* Effect.context<never>());
     const clock = yield* Clock.Clock;
     return NodeHttpServer.layer(
@@ -414,6 +421,7 @@ const layerHttpServer = Layer.unwrap(
         if (config.tailscaleOnly) {
           const acceptsConnection = makeTailnetConnectionFilter({
             now: () => clock.currentTimeMillisUnsafe(),
+            readStatusLocalIpv4: tailscaleHost.currentLocalIpv4Addresses,
           });
           server.on("connection", (socket) => {
             if (!acceptsConnection(socket)) {
@@ -439,6 +447,7 @@ const layerHttpServer = Layer.unwrap(
   }),
 ).pipe(
   Layer.provide(ManagedPolicy.layer),
+  Layer.provide(layerTailscaleHost),
   // NodeHttpServer.layer also outputs NodeServices, whose spawner would shadow the wrapped one.
   (layer) => ProcessLauncher.layerServer.pipe(Layer.provideMerge(layer)),
 );
@@ -616,7 +625,7 @@ const layerProjectFaviconResolver = ProjectFaviconResolver.layer.pipe(
 
 const layerServerEnvironment = ServerEnvironment.layer.pipe(
   Layer.provide(ServerSecretStore.layer),
-  Layer.provide(TailscaleHost.layer),
+  Layer.provide(layerTailscaleHost),
 );
 
 const layerAuth = EnvironmentAuth.layer.pipe(
@@ -913,8 +922,13 @@ const layerRuntimeDependencies = layerRuntimeCoreDependencies.pipe(
   Layer.provideMerge(AnalyticsService.layer.pipe(Layer.provide(ManagedPolicy.layer))),
   Layer.provideMerge(ExternalLauncher.layer),
   Layer.provideMerge(RemoteOpenTargets.layer),
-  Layer.provideMerge(DirectEndpoints.layer.pipe(Layer.provide(layerServerEnvironment))),
-  Layer.provideMerge(TailscaleHealth.layer.pipe(Layer.provide(TailscaleHost.layer))),
+  Layer.provideMerge(
+    DirectEndpoints.layer.pipe(
+      Layer.provide(layerServerEnvironment),
+      Layer.provide(layerTailscaleHost),
+    ),
+  ),
+  Layer.provideMerge(TailscaleHealth.layer.pipe(Layer.provide(layerTailscaleHost))),
   Layer.provideMerge(ServerLifecycleEvents.layer),
   // GitVcsDriver.layer is memoized and some of its build sites live outside this file, so the
   // fetch interval goes in context here, before the first build captures it.
@@ -973,62 +987,65 @@ const layerMakeRoutes = Layer.mergeAll(
   Layer.effectDiscard(
     ThreadHandoff.ThreadHandoff.pipe(Effect.flatMap((handoff) => handoff.start_())),
   ),
-).pipe(
-  Layer.provide(
-    PullRequestReviewGuideService.layer.pipe(Layer.provide(PullRequestReviewGuides.layer)),
-  ),
-  // delegate_task to a linked environment, from /mcp and the follower above.
-  Layer.provide(RemoteDelegation.layer.pipe(Layer.provide(ProjectionStoreV2.layer))),
-  // Links agents ask for: shown in a thread from /mcp, answered over WebSocket.
-  Layer.provide(PeerLinkRequests.layer),
-  // Moving a thread to a linked environment, from Settings, menus and agents,
-  // and applying one moved here (t3_thread_import).
-  Layer.provide(
-    Layer.merge(
-      ThreadHandoff.layer.pipe(Layer.provide(ProjectionStoreV2.layer)),
-      HandoffImport.layer,
-    ).pipe(Layer.provideMerge(HandoffGit.layer)),
-  ),
-  // Share the service so HTTP/WS clients single-flight reads and invalidate each other's cached patches.
-  Layer.provide(layerPullRequestService),
-  Layer.provide(layerThreadIssueService),
-  Layer.provide(layerIssueService),
-  Layer.provide(layerT4Services),
-  // The same activity instance RunExecutionService reports to, by layer memoization.
-  Layer.provide(
-    ServerBrowser.layer.pipe(
-      Layer.provide(Layer.merge(DesktopBrowserChannel.layer, PreviewAgentActivity.layer)),
+)
+  .pipe(
+    Layer.provide(
+      PullRequestReviewGuideService.layer.pipe(Layer.provide(PullRequestReviewGuides.layer)),
     ),
-  ),
-  Layer.provide(PreviewBrowser.layer),
-  // Links to other environments, shared by clients (WebSocket) and agents (/mcp).
-  Layer.provide(
-    Layer.mergeAll(PeerForwarding.layer, PeerThreadRelay.layer, PeerClientPairing.layer).pipe(
-      Layer.provideMerge(PeerMcpClient.layer),
-      Layer.provideMerge(PeerLinks.layer),
+    // delegate_task to a linked environment, from /mcp and the follower above.
+    Layer.provide(RemoteDelegation.layer.pipe(Layer.provide(ProjectionStoreV2.layer))),
+    // Links agents ask for: shown in a thread from /mcp, answered over WebSocket.
+    Layer.provide(PeerLinkRequests.layer),
+    // Moving a thread to a linked environment, from Settings, menus and agents,
+    // and applying one moved here (t3_thread_import).
+    Layer.provide(
+      Layer.merge(
+        ThreadHandoff.layer.pipe(Layer.provide(ProjectionStoreV2.layer)),
+        HandoffImport.layer,
+      ).pipe(Layer.provideMerge(HandoffGit.layer)),
     ),
-  ),
-  Layer.provide(
-    SpeechService.layer.pipe(
-      Layer.provide(layerServerSettings),
-      Layer.provide(SpeechModelStore.layer),
+    // Share the service so HTTP/WS clients single-flight reads and invalidate each other's cached patches.
+    Layer.provide(layerPullRequestService),
+    Layer.provide(layerThreadIssueService),
+    Layer.provide(layerIssueService),
+    Layer.provide(layerT4Services),
+    // The same activity instance RunExecutionService reports to, by layer memoization.
+    Layer.provide(
+      ServerBrowser.layer.pipe(
+        Layer.provide(Layer.merge(DesktopBrowserChannel.layer, PreviewAgentActivity.layer)),
+      ),
     ),
-  ),
-  Layer.provide(CloudSpeech.layer.pipe(Layer.provide(SecretResolver.layer))),
-  Layer.provide(layerServerSettings),
-  Layer.provide(PreviewAutomationBroker.layer),
-  // Tailscale sign-in (HTTP) and its device list and peer list (WebSocket).
-  Layer.provide(
-    Layer.mergeAll(TailnetSignIn.layer, TailnetPeers.layer).pipe(
-      Layer.provide(TailscaleHost.layer),
+    Layer.provide(PreviewBrowser.layer),
+    // Links to other environments, shared by clients (WebSocket) and agents (/mcp).
+    Layer.provide(
+      Layer.mergeAll(PeerForwarding.layer, PeerThreadRelay.layer, PeerClientPairing.layer).pipe(
+        Layer.provideMerge(PeerMcpClient.layer),
+        Layer.provideMerge(PeerLinks.layer),
+      ),
     ),
-  ),
-  Layer.provide(ServerSelfUpdate.layer.pipe(Layer.provide(layerDesktopAppUpdate))),
-  Layer.provide(ProviderMaintenanceRunner.layer),
-  Layer.provide(layerCommandReadiness),
-  Layer.provide(ServerHttp.layerBrowserApiCors),
-  Layer.provide(ServerHttp.layerHttpCompression),
-);
+    Layer.provide(
+      SpeechService.layer.pipe(
+        Layer.provide(layerServerSettings),
+        Layer.provide(SpeechModelStore.layer),
+      ),
+    ),
+    Layer.provide(CloudSpeech.layer.pipe(Layer.provide(SecretResolver.layer))),
+    Layer.provide(layerServerSettings),
+    Layer.provide(PreviewAutomationBroker.layer),
+    // Tailscale sign-in (HTTP), its device/peer lists (WebSocket), and peer-link tailnet routing.
+    Layer.provide(
+      Layer.mergeAll(TailnetSignIn.layer, TailnetPeers.layer).pipe(
+        Layer.provideMerge(layerTailscaleHost),
+      ),
+    ),
+    Layer.provide(ServerSelfUpdate.layer.pipe(Layer.provide(layerDesktopAppUpdate))),
+    Layer.provide(ProviderMaintenanceRunner.layer),
+    Layer.provide(layerCommandReadiness),
+  )
+  .pipe(
+    Layer.provide(ServerHttp.layerBrowserApiCors),
+    Layer.provide(ServerHttp.layerHttpCompression),
+  );
 
 const layerMakeServer = Layer.unwrap(
   Effect.gen(function* () {

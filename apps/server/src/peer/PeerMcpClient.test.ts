@@ -19,7 +19,7 @@ import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import { Tool, Toolkit } from "effect/ai";
 import * as TestClock from "effect/testing/TestClock";
-import { HttpClient, HttpClientResponse } from "effect/http";
+import { HttpClient, HttpClientError, HttpClientResponse } from "effect/http";
 
 import * as McpHttpServer from "../mcp/McpHttpServer.ts";
 import * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
@@ -446,4 +446,136 @@ it.effect("bounds the session handshake, not a tool call that waits longer", () 
     yield* Deferred.succeed(answer, undefined);
     expect(yield* Fiber.join(waiting)).toEqual({ modes: "approval-required/plan" });
   }),
+);
+
+it.effect(
+  "falls back to an alternate URL on pre-dispatch handshake failure and records tailnet route header, without replaying tools/call",
+  () =>
+    Effect.gen(function* () {
+      const box = descriptorOf("environment-box", "Box");
+      const urlsTried: Array<string> = [];
+      const recordedRoutes: Array<{ readonly nodeId: string; readonly url: string } | null> = [];
+      let failToolCallAfterDispatch = false;
+      let toolCallCount = 0;
+
+      const http = HttpClient.make((request) =>
+        Effect.suspend(() => {
+          urlsTried.push(request.url);
+          if (request.url.startsWith("http://100.64.0.20:3773")) {
+            return Effect.fail(
+              new HttpClientError.HttpClientError({
+                reason: new HttpClientError.TransportError({
+                  request,
+                  cause: Object.assign(new Error("connect ECONNREFUSED"), {
+                    code: "ECONNREFUSED",
+                  }),
+                }),
+              }),
+            );
+          }
+          const rawBody =
+            request.body._tag === "Uint8Array" ? new TextDecoder().decode(request.body.body) : "";
+          if (rawBody.includes('"tools/call"')) {
+            toolCallCount += 1;
+            if (failToolCallAfterDispatch) {
+              return Effect.fail(
+                new HttpClientError.HttpClientError({
+                  reason: new HttpClientError.TransportError({
+                    request,
+                    cause: Object.assign(new Error("socket hang up"), { code: "ECONNRESET" }),
+                  }),
+                }),
+              );
+            }
+            return Effect.succeed(
+              HttpClientResponse.fromWeb(
+                request,
+                new Response(probeResult, {
+                  status: 200,
+                  headers: {
+                    [McpInvocationContext.LINK_TAILNET_ROUTE_HEADER]:
+                      "nBox http://100.64.0.20:3773",
+                  },
+                }),
+              ),
+            );
+          }
+          return Effect.succeed(
+            HttpClientResponse.fromWeb(
+              request,
+              new Response("", {
+                status: rawBody.includes("notifications/initialized") ? 202 : 200,
+                headers: { "mcp-session-id": "fallback-session" },
+              }),
+            ),
+          );
+        }),
+      );
+
+      const context = yield* Layer.build(
+        PeerMcpClient.layer.pipe(
+          Layer.provide(
+            Layer.mergeAll(
+              Layer.succeed(HttpClient.HttpClient, http),
+              Layer.mock(PeerLinks.PeerLinks)({
+                resolve: (_envId, options) => {
+                  const useFallback = options?.excludeUrls?.has("http://100.64.0.20:3773") === true;
+                  return Effect.succeed({
+                    link: {
+                      environmentId: box.environmentId,
+                      label: box.label,
+                      urls: ["https://fallback.example", "http://100.64.0.20:3773"],
+                      access: "auto",
+                      linkedAt: DateTime.makeUnsafe(0),
+                      expiresAt: DateTime.makeUnsafe(1),
+                      lastReachedAt: null,
+                      lastError: null,
+                    },
+                    url: useFallback ? "https://fallback.example" : "http://100.64.0.20:3773",
+                    token: "fixture",
+                    capabilities: box.capabilities,
+                    hasAlternateUrls: !useFallback,
+                  });
+                },
+                recordOutcome: () => Effect.void,
+                recordExpiry: () => Effect.void,
+                recordTailnetRoute: (_envId, route) =>
+                  Effect.sync(() => {
+                    recordedRoutes.push(route);
+                  }),
+              }),
+            ),
+          ),
+        ),
+      );
+      const client = Context.get(context, PeerMcpClient.PeerMcpClient);
+
+      // Handshake fails on 100.x -> seamlessly falls back to https://fallback.example.
+      const res = yield* client.call({
+        environmentId: box.environmentId,
+        tool: "probe",
+        arguments: {},
+        limits: { runtimeMode: "approval-required", interactionMode: "plan" },
+        success: Result,
+      });
+      expect(res).toEqual({ modes: "approval-required/plan" });
+      expect(urlsTried[0]).toBe("http://100.64.0.20:3773/mcp");
+      expect(urlsTried).toContain("https://fallback.example/mcp");
+      expect(recordedRoutes).toEqual([{ nodeId: "nBox", url: "http://100.64.0.20:3773" }]);
+
+      // Post-dispatch ECONNRESET on tools/call must NOT replay the call.
+      failToolCallAfterDispatch = true;
+      const before = toolCallCount;
+      const err = yield* client
+        .call({
+          environmentId: box.environmentId,
+          tool: "probe",
+          arguments: {},
+          limits: { runtimeMode: "approval-required", interactionMode: "plan" },
+          success: Result,
+        })
+        .pipe(Effect.flip);
+      expect(err.message).toBe("The linked environment stopped answering.");
+      expect(toolCallCount).toBe(before + 1);
+    }),
 );

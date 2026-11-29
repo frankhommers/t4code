@@ -28,6 +28,7 @@ import {
   discoverTailnetEnvironments,
   getTailscaleStatus,
   setServerExposureMode,
+  setTailscaleDirectEnabled,
   setTailscaleServeEnabled,
   setTailscaleSignInEnabled,
 } from "./methods/serverExposure.ts";
@@ -168,6 +169,7 @@ export const installDesktopIpcHandlers = Effect.fn("desktop.ipc.installHandlers"
   yield* ipc.handle(setTailscaleServeEnabled);
   yield* ipc.handle(getAdvertisedEndpoints);
   yield* ipc.handle(getTailscaleStatus);
+  yield* ipc.handle(setTailscaleDirectEnabled);
   yield* ipc.handle(setTailscaleSignInEnabled);
   yield* ipc.handle(discoverTailnetEnvironments);
 

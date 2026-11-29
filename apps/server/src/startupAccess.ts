@@ -149,22 +149,35 @@ const isLoopbackAddress = (address: string): boolean =>
   address === "::1" || plainIpv4(address)?.startsWith("127.") === true;
 
 // macOS utun names need Tailscale's IPv6 range to identify them; WARP shares its IPv4 range.
-export const isTailscaleInterface = (
+const isTailscaleInterface = (
   name: string,
   entries: ReadonlyArray<{ readonly family: string | number; readonly address: string }>,
 ): boolean =>
   /^tailscale/i.test(name) ||
   entries.some((entry) => isIpv6Family(entry.family) && isTailnetHost(entry.address));
 
-const tailscaleInterfaceIpv4Addresses = (interfaces: NetworkInterfacesMap): ReadonlySet<string> =>
+/**
+ * IPv4 addresses bound to a Tailscale interface on this machine. When Tailscale IPv6 is disabled
+ * on macOS, `utun` cannot be identified by its IPv6 prefix alone, so any 100.64/10 interface IP
+ * that also appears in `statusLocalIpv4` (running `tailscale status`) is accepted as well.
+ */
+export const tailscaleInterfaceIpv4Addresses = (
+  interfaces: NetworkInterfacesMap,
+  statusLocalIpv4?: ReadonlySet<string>,
+): ReadonlySet<string> =>
   new Set(
-    Object.entries(interfaces).flatMap(([name, entries = []]) =>
-      isTailscaleInterface(name, entries)
-        ? entries
-            .filter((entry) => isIpv4Family(entry.family) && isTailscaleIpv4Address(entry.address))
-            .map((entry) => entry.address)
-        : [],
-    ),
+    Object.entries(interfaces).flatMap(([name, entries = []]) => {
+      const byInterface = isTailscaleInterface(name, entries);
+      return entries
+        .filter(
+          (entry) =>
+            !entry.internal &&
+            isIpv4Family(entry.family) &&
+            isTailscaleIpv4Address(entry.address) &&
+            (byInterface || statusLocalIpv4?.has(entry.address) === true),
+        )
+        .map((entry) => entry.address);
+    }),
   );
 
 /**
@@ -197,13 +210,16 @@ const TAILSCALE_ADDRESS_REFRESH_MS = 5_000;
 export const makeTailnetConnectionFilter = (options: {
   readonly now: () => number;
   readonly readInterfaces?: () => NetworkInterfacesMap;
+  readonly readStatusLocalIpv4?: () => ReadonlySet<string>;
 }) => {
   const readInterfaces = options.readInterfaces ?? NodeOS.networkInterfaces;
-  let addresses = tailscaleInterfaceIpv4Addresses(readInterfaces());
+  const readAddresses = () =>
+    tailscaleInterfaceIpv4Addresses(readInterfaces(), options.readStatusLocalIpv4?.());
+  let addresses = readAddresses();
   let readAt = options.now();
   return (socket: Parameters<typeof acceptsTailnetConnection>[0]): boolean => {
     if (options.now() - readAt >= TAILSCALE_ADDRESS_REFRESH_MS) {
-      addresses = tailscaleInterfaceIpv4Addresses(readInterfaces());
+      addresses = readAddresses();
       readAt = options.now();
     }
     return acceptsTailnetConnection(socket, addresses);

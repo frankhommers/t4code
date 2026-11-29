@@ -73,6 +73,13 @@ export const MODE_LIMIT_HEADER = "t3-mode-limit";
 export const LINK_EXPIRES_AT_HEADER = "t3-link-expires-at";
 
 /**
+ * `T3-Link-Tailnet-Route: <nodeId> <origin>` advertises this peer's verified
+ * Tailscale IPv4 origin over an authenticated link response, or `none` when
+ * direct tailnet reachability is disabled.
+ */
+export const LINK_TAILNET_ROUTE_HEADER = "t3-link-tailnet-route";
+
+/**
  * `T3-Sender-Thread: <environmentId>/<threadId>/<title>`, each URI-encoded: the
  * thread another environment makes a request for, so what it sends here can name
  * it. Read only from a linked client.

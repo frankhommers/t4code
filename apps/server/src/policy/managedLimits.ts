@@ -215,6 +215,7 @@ export const checkServerReachability = Effect.fn("managedLimits.checkServerReach
       readonly host: string | undefined;
       readonly tailscaleServeEnabled: boolean;
       readonly advertisedUrls?: ReadonlyArray<string> | undefined;
+      readonly tailscaleOnly?: boolean | undefined;
       readonly tailscaleSignInEnabled?: boolean | undefined;
       /** The background service chose `host` to reach private networks; the user did not. */
       readonly privateNetworkOnly?: boolean | undefined;
@@ -229,6 +230,9 @@ export const checkServerReachability = Effect.fn("managedLimits.checkServerReach
       );
     if (input.tailscaleSignInEnabled === true && !allowsRemoteClients(policy)) {
       return yield* refuseRemoteClients(policy, "so Tailscale sign-in cannot be turned on");
+    }
+    if (input.tailscaleOnly === true && !allowsRemoteClients(policy)) {
+      return yield* refuseRemoteClients(policy, "so Tailscale direct access cannot be turned on");
     }
     if (!allowsAuthPolicy(policy, input.authPolicy)) {
       return yield* input.authPolicy === "remote-reachable"

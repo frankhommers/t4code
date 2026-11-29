@@ -43,6 +43,7 @@ export interface DesktopSettings {
   readonly serverExposureMode: DesktopServerExposureMode;
   readonly tailscaleServeEnabled: boolean;
   readonly tailscaleServePort: number;
+  readonly tailscaleDirectEnabled: boolean;
   readonly tailscaleSignInEnabled: boolean;
   readonly updateChannel: DesktopUpdateChannel;
   readonly updateChannelConfiguredByUser: boolean;
@@ -89,6 +90,7 @@ export const DEFAULT_DESKTOP_SETTINGS: DesktopSettings = {
   serverExposureMode: "local-only",
   tailscaleServeEnabled: false,
   tailscaleServePort: DEFAULT_TAILSCALE_SERVE_PORT,
+  tailscaleDirectEnabled: false,
   tailscaleSignInEnabled: false,
   updateChannel: "latest",
   updateChannelConfiguredByUser: false,
@@ -121,6 +123,7 @@ const DesktopSettingsDocument = Schema.Struct({
   serverExposureMode: optionalReadableKey(DesktopServerExposureModeSchema),
   tailscaleServeEnabled: optionalReadableKey(Schema.Boolean),
   tailscaleServePort: optionalReadableKey(Schema.Number),
+  tailscaleDirectEnabled: optionalReadableKey(Schema.Boolean),
   tailscaleSignInEnabled: optionalReadableKey(Schema.Boolean),
   updateChannel: optionalReadableKey(DesktopUpdateChannelSchema),
   updateChannelConfiguredByUser: optionalReadableKey(Schema.Boolean),
@@ -191,6 +194,9 @@ export class DesktopAppSettings extends Context.Service<
       readonly enabled: boolean;
       readonly port: Option.Option<number>;
     }) => Effect.Effect<DesktopSettingsChange, DesktopSettingsWriteError>;
+    readonly setTailscaleDirect: (
+      enabled: boolean,
+    ) => Effect.Effect<DesktopSettingsChange, DesktopSettingsWriteError>;
     readonly setTailscaleSignIn: (
       enabled: boolean,
     ) => Effect.Effect<DesktopSettingsChange, DesktopSettingsWriteError>;
@@ -289,6 +295,7 @@ function normalizeDesktopSettingsDocument(
       parsed.serverExposureMode === "network-accessible" ? "network-accessible" : "local-only",
     tailscaleServeEnabled: parsed.tailscaleServeEnabled === true,
     tailscaleServePort: normalizeTailscaleServePort(parsed.tailscaleServePort),
+    tailscaleDirectEnabled: parsed.tailscaleDirectEnabled === true,
     tailscaleSignInEnabled: parsed.tailscaleSignInEnabled === true,
     updateChannel: updateChannelConfiguredByUser
       ? Option.getOrElse(parsedUpdateChannel, () => defaultSettings.updateChannel)
@@ -340,6 +347,9 @@ function toDesktopSettingsDocument(
   }
   if (settings.tailscaleServePort !== defaults.tailscaleServePort) {
     document.tailscaleServePort = settings.tailscaleServePort;
+  }
+  if (settings.tailscaleDirectEnabled !== defaults.tailscaleDirectEnabled) {
+    document.tailscaleDirectEnabled = settings.tailscaleDirectEnabled;
   }
   if (settings.tailscaleSignInEnabled !== defaults.tailscaleSignInEnabled) {
     document.tailscaleSignInEnabled = settings.tailscaleSignInEnabled;
@@ -406,6 +416,12 @@ function setTailscaleServe(
         tailscaleServeEnabled: input.enabled,
         tailscaleServePort: port,
       };
+}
+
+function setTailscaleDirect(settings: DesktopSettings, enabled: boolean): DesktopSettings {
+  return settings.tailscaleDirectEnabled === enabled
+    ? settings
+    : { ...settings, tailscaleDirectEnabled: enabled };
 }
 
 function setTailscaleSignIn(settings: DesktopSettings, enabled: boolean): DesktopSettings {
@@ -686,6 +702,11 @@ export const make = Effect.gen(function* () {
 
       return yield* persist((settings) => setTailscaleServe(settings, input));
     }),
+    setTailscaleDirect: Effect.fn("desktop.settings.setTailscaleDirect")(function* (enabled) {
+      yield* Effect.annotateCurrentSpan({ enabled });
+
+      return yield* persist((settings) => setTailscaleDirect(settings, enabled));
+    }),
     setTailscaleSignIn: Effect.fn("desktop.settings.setTailscaleSignIn")(function* (enabled) {
       yield* Effect.annotateCurrentSpan({ enabled });
 
@@ -774,6 +795,9 @@ export const layerTest = (initialSettings: DesktopSettings = DEFAULT_DESKTOP_SET
         ),
         setTailscaleServe: Effect.fn("DesktopAppSettings.setTailscaleServe")(function (input) {
           return update((settings) => setTailscaleServe(settings, input));
+        }),
+        setTailscaleDirect: Effect.fn("DesktopAppSettings.setTailscaleDirect")(function (enabled) {
+          return update((settings) => setTailscaleDirect(settings, enabled));
         }),
         setTailscaleSignIn: Effect.fn("DesktopAppSettings.setTailscaleSignIn")(function (enabled) {
           return update((settings) => setTailscaleSignIn(settings, enabled));

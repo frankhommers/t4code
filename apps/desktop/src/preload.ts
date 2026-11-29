@@ -269,6 +269,8 @@ contextBridge.exposeInMainWorld("desktopBridge", {
     ipcRenderer.invoke(IpcChannels.SET_TAILSCALE_SERVE_ENABLED_CHANNEL, input),
   getAdvertisedEndpoints: () => ipcRenderer.invoke(IpcChannels.GET_ADVERTISED_ENDPOINTS_CHANNEL),
   getTailscaleStatus: () => ipcRenderer.invoke(IpcChannels.GET_TAILSCALE_STATUS_CHANNEL),
+  setTailscaleDirectEnabled: (enabled) =>
+    ipcRenderer.invoke(IpcChannels.SET_TAILSCALE_DIRECT_ENABLED_CHANNEL, enabled),
   setTailscaleSignInEnabled: (enabled) =>
     ipcRenderer.invoke(IpcChannels.SET_TAILSCALE_SIGN_IN_ENABLED_CHANNEL, enabled),
   discoverTailnetEnvironments: () =>

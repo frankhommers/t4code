@@ -2202,6 +2202,11 @@
   "13d91e967cd9065c": "Svarar inte just nu.",
   "fbf8bb81dfce9662": "{count, plural, one {Går ut om {count} dag} other {Går ut om {count} dagar}}",
   "8971602c42718d72": "Nåbar",
+  "0d65f1d68f4aab80": "Tailscale direkt",
+  "f24660b189c549c7": "Tailscale-relä",
+  "3998364af19d38f9": "CF-tunnel",
+  "aae31cf2017dab5b": "Publik",
+  "d515ef28c2cc430a": "{ms} ms",
   "4c6b2d924da2c94d": "Inga miljöer anslutna än.",
   "28494052dfb4647a": [
     "Tryck på ",

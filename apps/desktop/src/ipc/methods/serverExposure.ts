@@ -71,6 +71,21 @@ export const getTailscaleStatus = DesktopIpc.makeIpcMethod({
   }),
 });
 
+export const setTailscaleDirectEnabled = DesktopIpc.makeIpcMethod({
+  channel: IpcChannels.SET_TAILSCALE_DIRECT_ENABLED_CHANNEL,
+  payload: Schema.Boolean,
+  result: DesktopServerExposureStateSchema,
+  handler: Effect.fn("desktop.ipc.serverExposure.setTailscaleDirectEnabled")(function* (enabled) {
+    const lifecycle = yield* DesktopLifecycle.DesktopLifecycle;
+    const serverExposure = yield* DesktopServerExposure.DesktopServerExposure;
+    const change = yield* serverExposure.setTailscaleDirectEnabled(enabled);
+    if (change.requiresRelaunch) {
+      yield* lifecycle.relaunch(enabled ? "tailscale-direct-enabled" : "tailscale-direct-disabled");
+    }
+    return change.state;
+  }),
+});
+
 export const setTailscaleSignInEnabled = DesktopIpc.makeIpcMethod({
   channel: IpcChannels.SET_TAILSCALE_SIGN_IN_ENABLED_CHANNEL,
   payload: Schema.Boolean,

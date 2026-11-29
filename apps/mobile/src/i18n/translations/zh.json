@@ -2204,6 +2204,11 @@
   "13d91e967cd9065c": "暂时没有响应。",
   "fbf8bb81dfce9662": "{count, plural, other {{count} 天后过期}}",
   "8971602c42718d72": "可访问",
+  "0d65f1d68f4aab80": "Tailscale 直连",
+  "f24660b189c549c7": "Tailscale 中继",
+  "3998364af19d38f9": "CF 隧道",
+  "aae31cf2017dab5b": "公网",
+  "d515ef28c2cc430a": "{ms} ms",
   "4c6b2d924da2c94d": "尚未连接任何环境。",
   "28494052dfb4647a": [
     "轻点 ",

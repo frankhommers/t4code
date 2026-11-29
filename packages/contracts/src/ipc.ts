@@ -581,6 +581,7 @@ export interface DesktopServerExposureState {
   advertisedHost: string | null;
   tailscaleServeEnabled: boolean;
   tailscaleServePort: number;
+  tailscaleDirectEnabled?: boolean;
   tailscaleSignInEnabled?: boolean;
   port?: number;
 }
@@ -591,6 +592,8 @@ export const DesktopServerExposureStateSchema = Schema.Struct({
   advertisedHost: Schema.NullOr(Schema.String),
   tailscaleServeEnabled: Schema.Boolean,
   tailscaleServePort: Schema.Number,
+  /** The backend listens on the tailnet interface for authenticated peer and device connections without LAN exposure. */
+  tailscaleDirectEnabled: Schema.optionalKey(Schema.Boolean),
   /** Your own Tailscale devices sign in with no code; the backend listens on the tailnet. */
   tailscaleSignInEnabled: Schema.optionalKey(Schema.Boolean),
   /** The backend's port. Other devices find this machine on 3773 only. */
@@ -1290,6 +1293,7 @@ export interface DesktopBridge {
   }) => Promise<DesktopServerExposureState>;
   getAdvertisedEndpoints: () => Promise<readonly AdvertisedEndpoint[]>;
   getTailscaleStatus: () => Promise<DesktopTailscaleStatus>;
+  setTailscaleDirectEnabled: (enabled: boolean) => Promise<DesktopServerExposureState>;
   setTailscaleSignInEnabled: (enabled: boolean) => Promise<DesktopServerExposureState>;
   /** T3 Code machines on this device's tailnet, probed from the main process. */
   discoverTailnetEnvironments: () => Promise<ReadonlyArray<TailnetPeerEnvironment>>;

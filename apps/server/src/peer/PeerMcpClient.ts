@@ -11,15 +11,18 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Ref from "effect/Ref";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as HttpBody from "effect/http/HttpBody";
 import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientError from "effect/http/HttpClientError";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 
 import * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
 import * as PeerLinks from "./PeerLinks.ts";
+import { noRedirectHttpClient, parseTailnetRouteHeader } from "./tailnetRoute.ts";
 
 /** The only MCP protocol version a T3 Code `/mcp` registers. */
 const PROTOCOL_VERSION = "2025-06-18";
@@ -107,52 +110,85 @@ const responseJson = (contentType: string | undefined, text: string) =>
         .join("")
     : text;
 
+/** Socket errors proving TCP never connected, so no request bytes reached the peer. */
+const PRE_CONNECT_ERROR_CODES = new Set([
+  "ECONNREFUSED",
+  "EADDRNOTAVAIL",
+  "ENETUNREACH",
+  "EHOSTUNREACH",
+]);
+
+const isPreConnectTransportError = (error: unknown): boolean => {
+  if (!HttpClientError.isHttpClientError(error) || error.reason._tag !== "TransportError") {
+    return false;
+  }
+  let current: unknown = error.reason.cause;
+  for (let depth = 0; depth < 6 && Predicate.isObject(current); depth++) {
+    if (
+      Predicate.hasProperty(current, "code") &&
+      typeof current.code === "string" &&
+      PRE_CONNECT_ERROR_CODES.has(current.code)
+    ) {
+      return true;
+    }
+    current = Predicate.hasProperty(current, "cause") ? current.cause : undefined;
+  }
+  return false;
+};
+
 const make = Effect.gen(function* () {
   const links = yield* PeerLinks.PeerLinks;
-  const httpClient = yield* HttpClient.HttpClient;
+  const httpClient = noRedirectHttpClient(yield* HttpClient.HttpClient);
   // One MCP session per peer and address, reused across calls. The peer keeps
   // sessions in memory, so a restart there answers 404 and we start a new one.
   const sessions = yield* Ref.make<ReadonlyMap<string, string>>(new Map());
 
-  const post = (url: string, token: string, body: unknown, headers: Record<string, string>) =>
-    httpClient.execute(
-      HttpClientRequest.post(`${url}/mcp`).pipe(
+  const post = (
+    resolved: PeerLinks.ResolvedPeerLink,
+    body: unknown,
+    headers: Record<string, string>,
+  ) =>
+    (resolved.httpClient ?? httpClient).execute(
+      HttpClientRequest.post(`${resolved.url}/mcp`).pipe(
         HttpClientRequest.setHeaders({
           accept: "application/json, text/event-stream",
-          authorization: `Bearer ${token}`,
+          authorization: `Bearer ${resolved.token}`,
           ...headers,
         }),
         HttpClientRequest.setBody(HttpBody.text(JSON.stringify(body), "application/json")),
       ),
     );
 
-  // A peer that renews a used link says when it now ends; one that does not sends nothing.
-  const recordLinkExpiry = (
+  // A peer that renews a used link says when it now ends, and may advertise its Tailscale route.
+  const recordLinkHeaders = Effect.fn("PeerMcpClient.recordLinkHeaders")(function* (
     link: PeerLinks.ResolvedPeerLink["link"],
     headers: Readonly<Record<string, string>>,
-  ) =>
-    Option.match(
-      Option.filter(
-        Option.flatMap(
-          Option.fromNullishOr(headers[McpInvocationContext.LINK_EXPIRES_AT_HEADER]),
-          DateTime.make,
-        ),
-        (expiresAt) => !DateTime.Equivalence(expiresAt, link.expiresAt),
+  ) {
+    const renewed = Option.filter(
+      Option.flatMap(
+        Option.fromNullishOr(headers[McpInvocationContext.LINK_EXPIRES_AT_HEADER]),
+        DateTime.make,
       ),
-      {
-        onNone: () => Effect.void,
-        onSome: (expiresAt) => links.recordExpiry(link.environmentId, expiresAt),
-      },
+      (expiresAt) => !DateTime.Equivalence(expiresAt, link.expiresAt),
     );
+    if (Option.isSome(renewed)) {
+      yield* links.recordExpiry(link.environmentId, renewed.value);
+    }
+    const parsedRoute = parseTailnetRouteHeader(
+      headers[McpInvocationContext.LINK_TAILNET_ROUTE_HEADER],
+    );
+    if (parsedRoute !== null && links.recordTailnetRoute !== undefined) {
+      yield* links.recordTailnetRoute(
+        link.environmentId,
+        parsedRoute.kind === "clear" ? null : parsedRoute.route,
+      );
+    }
+  });
 
   const openSession = Effect.fn("PeerMcpClient.openSession")(
-    function* (
-      { link, url, token }: PeerLinks.ResolvedPeerLink,
-      limitHeader: Record<string, string>,
-    ) {
+    function* (resolved: PeerLinks.ResolvedPeerLink, limitHeader: Record<string, string>) {
       const initialized = yield* post(
-        url,
-        token,
+        resolved,
         {
           jsonrpc: "2.0",
           id: 0,
@@ -176,22 +212,21 @@ const make = Effect.gen(function* () {
               : `The linked environment refused to start an MCP session (HTTP ${initialized.status}).`,
         });
       }
-      yield* recordLinkExpiry(link, initialized.headers);
+      yield* recordLinkHeaders(resolved.link, initialized.headers);
       yield* post(
-        url,
-        token,
+        resolved,
         { jsonrpc: "2.0", method: "notifications/initialized" },
         { ...limitHeader, "mcp-session-id": sessionId, "mcp-protocol-version": PROTOCOL_VERSION },
       );
       return sessionId;
     },
     // Only the handshake is bounded: a forwarded tool call may wait for minutes.
-    (effect, { url }) => Effect.timeout(effect, PeerLinks.probeTimeout(url)),
+    (effect, resolved) => Effect.timeout(effect, PeerLinks.probeTimeout(resolved.url)),
   );
 
   const call: PeerMcpClient["Service"]["call"] = Effect.fn("PeerMcpClient.call")(
     function* (input) {
-      const resolved = yield* links.resolve(input.environmentId);
+      let resolved = yield* links.resolve(input.environmentId);
       const limitHeader = {
         [McpInvocationContext.MODE_LIMIT_HEADER]: `${input.limits.runtimeMode}/${input.limits.interactionMode}`,
       };
@@ -209,11 +244,11 @@ const make = Effect.gen(function* () {
                 .map((part) => encodeURIComponent(part.toWellFormed()))
                 .join("/"),
             };
-      const sessionKey = `${input.environmentId} ${resolved.url}`;
-      const callOnce = (sessionId: string) =>
+      const sessionKeyFor = (target: PeerLinks.ResolvedPeerLink) =>
+        `${input.environmentId} ${target.url}`;
+      const callOnce = (target: PeerLinks.ResolvedPeerLink, sessionId: string) =>
         post(
-          resolved.url,
-          resolved.token,
+          target,
           {
             jsonrpc: "2.0",
             id: 1,
@@ -227,17 +262,64 @@ const make = Effect.gen(function* () {
             "mcp-protocol-version": PROTOCOL_VERSION,
           },
         );
-      const existing = (yield* Ref.get(sessions)).get(sessionKey);
-      const sessionId = existing ?? (yield* openSession(resolved, limitHeader));
-      // The initialized session outlives a tool request, including a long wait or cancellation.
-      if (existing === undefined) {
-        yield* Ref.update(sessions, (current) => new Map(current).set(sessionKey, sessionId));
-      }
-      let response = yield* callOnce(sessionId);
+      const ensureSession = Effect.fn("PeerMcpClient.ensureSession")(function* (
+        target: PeerLinks.ResolvedPeerLink,
+      ) {
+        const key = sessionKeyFor(target);
+        const existing = (yield* Ref.get(sessions)).get(key);
+        if (existing !== undefined) return existing;
+        const opened = yield* openSession(target, limitHeader);
+        // The initialized session outlives a tool request, including a long wait or cancellation.
+        yield* Ref.update(sessions, (current) => new Map(current).set(key, opened));
+        return opened;
+      });
+
+      const resolveFallback = (failed: PeerLinks.ResolvedPeerLink) =>
+        failed.hasAlternateUrls === true
+          ? links
+              .resolve(input.environmentId, { excludeUrls: new Set([failed.url]) })
+              .pipe(Effect.option)
+          : Effect.succeedNone;
+
+      let sessionId = yield* ensureSession(resolved).pipe(
+        Effect.catchIf(
+          (error) =>
+            (error._tag === "HttpClientError" || error._tag === "TimeoutError") &&
+            resolved.hasAlternateUrls === true,
+          (error) =>
+            Effect.gen(function* () {
+              const fallback = yield* resolveFallback(resolved);
+              if (Option.isNone(fallback)) return yield* error;
+              resolved = fallback.value;
+              return yield* ensureSession(resolved);
+            }),
+        ),
+      );
+      let response = yield* callOnce(resolved, sessionId).pipe(
+        Effect.catchIf(
+          (error) => isPreConnectTransportError(error) && resolved.hasAlternateUrls === true,
+          (error) =>
+            Effect.gen(function* () {
+              const failedKey = sessionKeyFor(resolved);
+              yield* Ref.update(sessions, (current) => {
+                const next = new Map(current);
+                next.delete(failedKey);
+                return next;
+              });
+              const fallback = yield* resolveFallback(resolved);
+              if (Option.isNone(fallback)) return yield* error;
+              resolved = fallback.value;
+              sessionId = yield* ensureSession(resolved);
+              return yield* callOnce(resolved, sessionId);
+            }),
+        ),
+      );
       if (response.status === 404) {
         const renewed = yield* openSession(resolved, limitHeader);
-        yield* Ref.update(sessions, (current) => new Map(current).set(sessionKey, renewed));
-        response = yield* callOnce(renewed);
+        yield* Ref.update(sessions, (current) =>
+          new Map(current).set(sessionKeyFor(resolved), renewed),
+        );
+        response = yield* callOnce(resolved, renewed);
       }
       if (response.status === 401) {
         return yield* new OrchestratorMcpFailure({
@@ -253,7 +335,7 @@ const make = Effect.gen(function* () {
           message: `The linked environment answered HTTP ${response.status}.`,
         });
       }
-      yield* recordLinkExpiry(resolved.link, response.headers);
+      yield* recordLinkHeaders(resolved.link, response.headers);
       const body = yield* decodeToolCallResponse(
         responseJson(response.headers["content-type"], yield* response.text),
       ).pipe(

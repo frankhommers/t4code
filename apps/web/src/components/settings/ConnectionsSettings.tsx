@@ -161,6 +161,7 @@ import {
   RevokeConnectDeviceDialog,
 } from "./RevokeConnectDeviceDialog";
 import { TailnetDevicesSettings } from "./TailnetDevicesSettings";
+import { TailscaleDirectRow } from "./TailscaleDirectRow";
 import { TailscaleSignInRow } from "./TailscaleSignInRow";
 
 // Sessions T3 Connect minted for a device signed in to the linked account.
@@ -1418,6 +1419,12 @@ function ConnectionsSettingsContent({
                 {renderNetworkAccessRow()}
                 {renderEndpointRows()}
                 {renderTailscaleRow()}
+                <TailscaleDirectRow
+                  state={desktopServerExposureState}
+                  advertisedEndpoints={desktopAdvertisedEndpoints}
+                  wslOnly={desktopWslState?.enabled === true && desktopWslState.wslOnly}
+                  managed={remoteClientsDenial}
+                />
                 <TailscaleSignInRow
                   state={desktopServerExposureState}
                   wslOnly={desktopWslState?.enabled === true && desktopWslState.wslOnly}

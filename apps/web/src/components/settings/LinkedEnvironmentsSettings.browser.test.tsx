@@ -125,4 +125,45 @@ describe("LinkedEnvironmentsSettings", () => {
     await expect.element(screen.getByRole("heading", { name: "boat-task" })).toBeVisible();
     expect(server).toMatchObject({ started: 1, interrupted: 0 });
   });
+
+  it("shows server-reported active channel badge, latency, and active URL", async () => {
+    setup();
+    const channelHostId = EnvironmentId.make("mac-channel");
+    server.links = [
+      {
+        ...vmLink,
+        label: "Home",
+        urls: ["https://t4-home.relay.example"],
+        activeUrl: "http://100.64.0.20:3773",
+        activeTransport: "tailscale-direct",
+        latencyMs: 22,
+      },
+      {
+        ...vmLink,
+        environmentId: EnvironmentId.make("us4"),
+        label: "US4",
+        urls: ["https://t4-us4.relay.example"],
+        activeUrl: "https://t4-us4.relay.example",
+        activeTransport: "cloudflare-tunnel",
+        latencyMs: 210,
+      },
+    ];
+    const registry = AtomRegistry.make();
+    using _registry = { [Symbol.dispose]: () => registry.dispose() };
+    await using screen = await render(
+      <RegistryContext.Provider value={registry}>
+        <LinkedEnvironmentsSettings
+          environmentId={channelHostId}
+          environmentLabel={null}
+          isSearchTarget={false}
+        />
+      </RegistryContext.Provider>,
+    );
+
+    await expect.element(screen.getByText("Tailscale direct")).toBeVisible();
+    await expect.element(screen.getByText("22 ms")).toBeVisible();
+    await expect.element(screen.getByText(/http:\/\/100\.64\.0\.20:3773/)).toBeVisible();
+    await expect.element(screen.getByText("CF Tunnel")).toBeVisible();
+    await expect.element(screen.getByText("210 ms")).toBeVisible();
+  });
 });

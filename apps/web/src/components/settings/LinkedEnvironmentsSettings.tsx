@@ -5,11 +5,13 @@ import {
   linkWithMintedCode,
 } from "@t3tools/client-runtime/link-batch";
 import { ANOTHER_ADDRESS, linkRequestFailureMessage } from "@t3tools/client-runtime/link-request";
+import { addressTransportKind } from "@t3tools/client-runtime/connection";
 import {
   AuthAccessWriteScope,
   type AuthMcpClientAccess,
   type EnvironmentId,
   type PeerLinkSummary,
+  type PeerLinkTransport,
 } from "@t3tools/contracts";
 import {
   isAtomCommandInterrupted,
@@ -118,7 +120,11 @@ export function LinkedEnvironmentsSettings({
             aria-label={gt("Refresh linked environments")}
             onClick={() => links.refresh()}
           >
-            {links.isPending ? <Spinner size="xs" /> : <RefreshCwIcon className="size-3" />}
+            {links.isPending ? (
+              <Spinner size="xs" aria-hidden="true" role={undefined} />
+            ) : (
+              <RefreshCwIcon className="size-3" />
+            )}
             {gt("Refresh", { $context: "button: re-probe linked environments status and latency" })}
           </Button>
           {canLink ? (
@@ -156,6 +162,61 @@ export function LinkedEnvironmentsSettings({
   );
 }
 
+function resolvedPeerLinkTransport(link: PeerLinkSummary): PeerLinkTransport | null {
+  if (link.activeTransport != null) return link.activeTransport;
+  const url = link.activeUrl ?? link.urls[0];
+  if (url === undefined) return null;
+  const fallback = addressTransportKind(url);
+  switch (fallback) {
+    case "tailscale":
+    case "lan":
+    case "cloudflare-tunnel":
+    case "loopback":
+    case "public":
+      return fallback;
+    default:
+      return "public";
+  }
+}
+
+export function peerLinkTransportLabel(
+  transport: PeerLinkTransport,
+  gt: ReturnType<typeof useGT>,
+): string {
+  switch (transport) {
+    case "tailscale-direct":
+      return gt("Tailscale direct");
+    case "tailscale-relay":
+      return gt("Tailscale relay");
+    case "tailscale":
+      return "Tailscale";
+    case "lan":
+      return "LAN";
+    case "cloudflare-tunnel":
+      return gt("CF Tunnel");
+    case "loopback":
+      return gt("This device");
+    case "public":
+      return gt("Public", { $context: "kind of network route: a public internet address" });
+  }
+}
+
+function peerLinkTransportPillClassName(transport: PeerLinkTransport): string {
+  switch (transport) {
+    case "tailscale-direct":
+    case "tailscale":
+    case "lan":
+    case "loopback":
+      return "bg-success/10 text-success border-success/20";
+    case "tailscale-relay":
+      return "bg-info/10 text-info border-info/20";
+    case "cloudflare-tunnel":
+      return "bg-warning/10 text-warning border-warning/20";
+    case "public":
+      return "bg-muted text-muted-foreground border-border";
+  }
+}
+
 function LinkedEnvironmentRow({
   environmentId,
   link,
@@ -170,6 +231,11 @@ function LinkedEnvironmentRow({
   const canUnlink = useAtomValue(peerLinkEnvironment.unlink.permissionAtom(environmentId));
   const { busy, forget } = useForgetPeerLink(environmentId, link);
   const status = peerLinkStatusText(health, gt);
+  const activeTransport = health.kind === "reachable" ? resolvedPeerLinkTransport(link) : null;
+  const displayUrls =
+    link.activeUrl != null
+      ? [link.activeUrl, ...link.urls.filter((url) => url !== link.activeUrl)]
+      : link.urls;
   return (
     <div className={ITEM_ROW_CLASSNAME}>
       <div className={ITEM_ROW_INNER_CLASSNAME}>
@@ -189,6 +255,16 @@ function LinkedEnvironmentRow({
               pingClassName={null}
             />
             <h3 className="text-sm font-medium text-foreground">{link.label}</h3>
+            {activeTransport !== null ? (
+              <span
+                className={cn(
+                  "inline-flex items-center rounded-full border px-1.5 py-0.5 text-2xs leading-none font-medium",
+                  peerLinkTransportPillClassName(activeTransport),
+                )}
+              >
+                {peerLinkTransportLabel(activeTransport, gt)}
+              </span>
+            ) : null}
           </div>
           <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
             <span>{m(accessConfig[link.access].label)}</span>
@@ -205,7 +281,9 @@ function LinkedEnvironmentRow({
               </>
             ) : null}
           </p>
-          <p className="truncate text-xs text-muted-foreground/80">{link.urls.join(", ")}</p>
+          <p className="truncate font-mono text-xs text-muted-foreground/80">
+            {displayUrls.join(", ")}
+          </p>
         </div>
         {canUnlink ? (
           <div className="flex w-full shrink-0 items-center gap-2 sm:w-auto sm:justify-end">

@@ -39,6 +39,7 @@ import * as PeerLinks from "./PeerLinks.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as PeerMcpClient from "./PeerMcpClient.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
+import type * as TailscaleHost from "../tailscale/TailscaleHost.ts";
 
 class PeerTestApi extends HttpApi.make("environment")
   .add(EnvironmentHttpApi.groups.metadata)
@@ -93,6 +94,11 @@ export const servePeer = <E, R, E2 = never, R2 = never>(
   base?: Context.Context<
     ServerConfig.ServerConfig | ServerSecretStore.ServerSecretStore | AssetSigner.AssetSigner
   >,
+  machine: Layer.Layer<
+    ServerConfig.ServerConfig | TailscaleHost.TailscaleHost,
+    never,
+    ServerConfig.ServerConfig
+  > = Layer.empty,
 ) =>
   Effect.gen(function* () {
     const descriptor = yield* Ref.make(initial);
@@ -173,6 +179,7 @@ export const servePeer = <E, R, E2 = never, R2 = never>(
     ).pipe(
       Layer.provide(layerRecordBearers),
       Layer.provide(layerEnvironment),
+      Layer.provide(machine),
       Layer.provide(Layer.succeedContext(authContext)),
     );
     // Fresh, so the peer never shares a toolkit or MCP server with the

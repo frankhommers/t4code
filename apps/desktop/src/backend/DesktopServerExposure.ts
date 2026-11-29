@@ -245,6 +245,18 @@ export class DesktopTailscaleServePersistenceError extends Schema.TaggedError<De
   }
 }
 
+export class DesktopTailscaleDirectPersistenceError extends Schema.TaggedError<DesktopTailscaleDirectPersistenceError>()(
+  "DesktopTailscaleDirectPersistenceError",
+  {
+    enabled: Schema.Boolean,
+    cause: Schema.instanceOf(DesktopAppSettings.DesktopSettingsWriteError),
+  },
+) {
+  override get message(): string {
+    return `Failed to persist desktop Tailscale direct access (enabled: ${this.enabled}).`;
+  }
+}
+
 export class DesktopTailscaleSignInPersistenceError extends Schema.TaggedError<DesktopTailscaleSignInPersistenceError>()(
   "DesktopTailscaleSignInPersistenceError",
   {
@@ -267,6 +279,7 @@ export const DesktopServerExposureError = Schema.Union([
   DesktopServerExposureNoNetworkAddressError,
   DesktopServerExposureModePersistenceError,
   DesktopTailscaleServePersistenceError,
+  DesktopTailscaleDirectPersistenceError,
   DesktopTailscaleSignInPersistenceError,
 ]);
 export type DesktopServerExposureError = typeof DesktopServerExposureError.Type;
@@ -278,7 +291,7 @@ export interface DesktopServerExposureBackendConfig {
   readonly tailscaleServeEnabled: boolean;
   readonly tailscaleServePort: number;
   readonly tailscaleSignInEnabled: boolean;
-  /** Sign-in on with Network access off: listen on every interface, accept only tailnet peers. */
+  /** Tailscale direct or sign-in on with Network access off: listen on every interface, accept only tailnet peers. */
   readonly tailscaleOnly: boolean;
 }
 
@@ -302,6 +315,9 @@ export class DesktopServerExposure extends Context.Service<
       readonly enabled: boolean;
       readonly port?: number;
     }) => Effect.Effect<DesktopServerExposureChange, DesktopTailscaleServePersistenceError>;
+    readonly setTailscaleDirectEnabled: (
+      enabled: boolean,
+    ) => Effect.Effect<DesktopServerExposureChange, DesktopTailscaleDirectPersistenceError>;
     readonly setTailscaleSignInEnabled: (
       enabled: boolean,
     ) => Effect.Effect<DesktopServerExposureChange, DesktopTailscaleSignInPersistenceError>;
@@ -321,6 +337,7 @@ interface RuntimeState {
   readonly advertisedHost: Option.Option<string>;
   readonly tailscaleServeEnabled: boolean;
   readonly tailscaleServePort: number;
+  readonly tailscaleDirectEnabled: boolean;
   readonly tailscaleSignInEnabled: boolean;
   readonly tailscaleOnly: boolean;
 }
@@ -348,6 +365,7 @@ const toContractState = (state: RuntimeState): DesktopServerExposureState => ({
   advertisedHost: Option.getOrNull(state.advertisedHost),
   tailscaleServeEnabled: state.tailscaleServeEnabled,
   tailscaleServePort: state.tailscaleServePort,
+  tailscaleDirectEnabled: state.tailscaleDirectEnabled,
   tailscaleSignInEnabled: state.tailscaleSignInEnabled,
   port: state.port,
 });
@@ -377,10 +395,11 @@ function runtimeStateFromResolvedExposure(input: {
   readonly exposure: ResolvedDesktopServerExposure;
   readonly port: number;
 }): RuntimeState {
-  // Other tailnet devices sign in at the tailnet address, so a local-only backend
+  // Other tailnet peers connect at the tailnet address, so a local-only backend
   // listens on every interface and the server accepts only loopback and tailnet peers.
   const tailscaleOnly =
-    input.settings.tailscaleSignInEnabled && input.exposure.mode === "local-only";
+    (input.settings.tailscaleDirectEnabled || input.settings.tailscaleSignInEnabled) &&
+    input.exposure.mode === "local-only";
   return {
     requestedMode: input.requestedMode,
     mode: input.exposure.mode,
@@ -393,6 +412,7 @@ function runtimeStateFromResolvedExposure(input: {
     advertisedHost: Option.fromNullishOr(input.exposure.advertisedHost),
     tailscaleServeEnabled: input.settings.tailscaleServeEnabled,
     tailscaleServePort: input.settings.tailscaleServePort,
+    tailscaleDirectEnabled: input.settings.tailscaleDirectEnabled,
     tailscaleSignInEnabled: input.settings.tailscaleSignInEnabled,
     tailscaleOnly,
   };
@@ -512,6 +532,7 @@ export const make = Effect.gen(function* () {
           ...settings,
           serverExposureMode: "local-only" as const,
           tailscaleServeEnabled: false,
+          tailscaleDirectEnabled: false,
           tailscaleSignInEnabled: false,
         };
 
@@ -621,6 +642,33 @@ export const make = Effect.gen(function* () {
     changePermit.withPermit,
   );
 
+  const setTailscaleDirectEnabled = Effect.fn("desktop.serverExposure.setTailscaleDirectEnabled")(
+    function* (enabled: boolean) {
+      yield* Effect.annotateCurrentSpan({ enabled });
+      const previous = yield* Ref.get(stateRef);
+      const result = yield* desktopSettings
+        .setTailscaleDirect(enabled)
+        .pipe(
+          Effect.mapError(
+            (cause) => new DesktopTailscaleDirectPersistenceError({ enabled, cause }),
+          ),
+        );
+      const resolved = resolveRuntimeState({
+        requestedMode: withinPolicy(result.settings).serverExposureMode,
+        settings: withinPolicy(result.settings),
+        port: previous.port,
+        networkInterfaces: yield* readNetworkInterfaces,
+        advertisedHostOverride: config.desktopLanHostOverride,
+      });
+      yield* Ref.set(stateRef, resolved.state);
+      return {
+        state: toContractState(resolved.state),
+        requiresRelaunch: requiresBackendRelaunch(previous, resolved.state),
+      };
+    },
+    changePermit.withPermit,
+  );
+
   const setTailscaleSignInEnabled = Effect.fn("desktop.serverExposure.setTailscaleSignInEnabled")(
     function* (enabled: boolean) {
       yield* Effect.annotateCurrentSpan({ enabled });
@@ -687,6 +735,7 @@ export const make = Effect.gen(function* () {
     configureFromSettings,
     setMode,
     setTailscaleServeEnabled,
+    setTailscaleDirectEnabled,
     setTailscaleSignInEnabled,
     getAdvertisedEndpoints,
   });

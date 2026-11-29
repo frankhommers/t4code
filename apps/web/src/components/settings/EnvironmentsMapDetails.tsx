@@ -41,7 +41,11 @@ import {
   linkNeedsAttention,
   linkTroubleRank,
 } from "./environmentsMap.logic";
-import { peerLinkStatusText, useForgetPeerLink } from "./LinkedEnvironmentsSettings";
+import {
+  peerLinkStatusText,
+  peerLinkTransportLabel,
+  useForgetPeerLink,
+} from "./LinkedEnvironmentsSettings";
 import { savedBackendStatus } from "./SavedEnvironmentRows";
 
 type GT = ReturnType<typeof useGT>;
@@ -931,19 +935,31 @@ function LinkDetails({
             <dt className={term}>
               {gt("Connected via", { $context: "label before the network a link goes over" })}
             </dt>
-            <dd className="font-medium text-foreground">{transportLabel(edge.transport, gt)}</dd>
+            <dd className="font-medium text-foreground">
+              {link.activeTransport != null
+                ? peerLinkTransportLabel(link.activeTransport, gt)
+                : transportLabel(edge.transport, gt)}
+            </dd>
           </>
         )}
         <dt className={term}>{gt("Addresses")}</dt>
         <dd className="min-w-0 text-2xs text-foreground">
-          {link.urls.map((url) => (
-            <span key={url} className="flex flex-wrap items-baseline gap-x-2">
-              <span className="font-mono break-all">{url}</span>
-              <span className="text-muted-foreground">
-                {transportLabel(addressTransportKind(url), gt)}
+          {(link.activeUrl != null
+            ? [link.activeUrl, ...link.urls.filter((url) => url !== link.activeUrl)]
+            : link.urls
+          ).map((url) => {
+            const isActive = link.activeUrl === url;
+            return (
+              <span key={url} className="flex flex-wrap items-baseline gap-x-2">
+                <span className={cn("font-mono break-all", isActive && "font-medium")}>{url}</span>
+                <span className="text-muted-foreground">
+                  {isActive && link.activeTransport != null
+                    ? peerLinkTransportLabel(link.activeTransport, gt)
+                    : transportLabel(addressTransportKind(url), gt)}
+                </span>
               </span>
-            </span>
-          ))}
+            );
+          })}
         </dd>
         <dt className={term}>
           {gt("Linked", { $context: "label before the date a link was made" })}

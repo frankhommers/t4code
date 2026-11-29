@@ -1483,6 +1483,15 @@ export const SETTINGS_SEARCH_ITEMS = [
     localBackendManagementOnly: true,
   },
   {
+    id: "tailscale-direct",
+    title: msg("Tailscale direct access"),
+    to: "/settings/access",
+    targetId: "connections-environment",
+    searchTerms: [msg("tailnet direct ipv4 low latency linked environments peer fallback")],
+    desktopOnly: true,
+    localBackendManagementOnly: true,
+  },
+  {
     id: "tailscale-sign-in",
     title: msg("Tailscale sign-in"),
     to: "/settings/access",

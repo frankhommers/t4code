@@ -7,6 +7,7 @@ import * as NodeHttps from "node:https";
 import { NodeHttpClient, NodeHttpServer } from "@effect/platform-node";
 import * as Undici from "@effect/platform-node/Undici";
 import { type ExecutionEnvironmentDescriptor, OrchestratorMcpFailure } from "@t3tools/contracts";
+import { parseTailscaleStatus } from "@t3tools/tailscale";
 import { expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -26,16 +27,20 @@ import { Tool, Toolkit } from "effect/ai";
 import {
   FetchHttpClient,
   HttpClient,
+  HttpClientRequest,
   HttpServer,
   HttpServerRequest,
   HttpServerResponse,
 } from "effect/http";
 
+import * as ServerConfig from "../config.ts";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as McpHttpServer from "../mcp/McpHttpServer.ts";
 import * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
 import * as McpToolAccess from "../mcp/McpToolAccess.ts";
 import * as PeerLinks from "./PeerLinks.ts";
+import { PeerNetworkInterfaces, PeerTailnetHttpClientFactory } from "./tailnetRoute.ts";
+import * as TailscaleHost from "../tailscale/TailscaleHost.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import {
   descriptorOf,
@@ -1146,4 +1151,357 @@ it.effect("reports probe latencyMs when reachable and null when unreachable or e
       expect(expired?.latencyMs).toBeNull();
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.effect(
+  "routes verified bound 100.x tailnet peers via localAddress-bound client and fails closed on mismatch or drop",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const b = yield* serveB(box);
+        const port = new URL(b.url).port;
+        const tailnetUrl = `http://100.64.0.20:${port}`;
+        const lanUrl = `http://192.168.1.20:${port}`;
+        const boundLocalAddresses: Array<string> = [];
+        let tailscaleRunning = true;
+        let peerNodeId = "nBox";
+
+        const currentStatus = Effect.suspend(() =>
+          parseTailscaleStatus(
+            JSON.stringify({
+              Version: "1.102.2",
+              BackendState: tailscaleRunning ? "Running" : "Stopped",
+              TUN: true,
+              Self: { ID: "nLaptop", UserID: 7, TailscaleIPs: ["100.64.0.10"] },
+              Peer: {
+                boxPeer: {
+                  ID: peerNodeId,
+                  UserID: 7,
+                  TailscaleIPs: ["100.64.0.20"],
+                  Online: true,
+                  Active: true,
+                  CurAddr: "192.168.1.50:41641",
+                },
+              },
+            }),
+          ).pipe(Effect.orDie),
+        );
+
+        let localInterfacePresent = true;
+        const loopbackHttp = yield* FetchHttpClient.layer.pipe(
+          Layer.build,
+          Effect.map((ctx) => Context.get(ctx, HttpClient.HttpClient)),
+        );
+        const rewriteTailnetClient = HttpClient.make((request) =>
+          loopbackHttp.execute(
+            request.url.includes("100.64.0.20")
+              ? HttpClientRequest.setUrl(request, request.url.replace("100.64.0.20", "127.0.0.1"))
+              : request,
+          ),
+        );
+
+        const tailscaleLayers = Layer.mergeAll(
+          Layer.succeed(PeerNetworkInterfaces, () =>
+            localInterfacePresent
+              ? {
+                  utun4: [
+                    {
+                      address: "100.64.0.10",
+                      netmask: "255.192.0.0",
+                      family: "IPv4",
+                      mac: "00:00:00:00:00:00",
+                      internal: false,
+                      cidr: "100.64.0.10/10",
+                    },
+                  ],
+                }
+              : {},
+          ),
+          Layer.succeed(
+            TailscaleHost.TailscaleHost,
+            TailscaleHost.TailscaleHost.of({
+              inUse: Effect.succeed(true),
+              status: currentStatus,
+              freshStatus: currentStatus,
+              snapshot: currentStatus,
+              currentLocalIpv4Addresses: () =>
+                tailscaleRunning ? new Set(["100.64.0.10"]) : new Set(),
+              whois: () => Effect.die("unused"),
+            }),
+          ),
+          Layer.succeed(
+            PeerTailnetHttpClientFactory,
+            PeerTailnetHttpClientFactory.of({
+              clientForLocalAddress: (localAddress) =>
+                Effect.sync(() => {
+                  boundLocalAddresses.push(localAddress);
+                  return rewriteTailnetClient;
+                }),
+            }),
+          ),
+        );
+
+        const linking = yield* layerLinkingEnvironment(laptop).pipe(
+          Layer.provide(tailscaleLayers),
+          Layer.build,
+        );
+        const links = Context.get(linking, PeerLinks.PeerLinks);
+
+        // Linking over encrypted/loopback primary keeps 100.x alternate while still stripping plain LAN.
+        const pairing = yield* b.auth.issuePairingCredential({
+          access: "auto",
+          purpose: "peer-link",
+        });
+        const linked = yield* links.link({
+          url: b.url,
+          alternateUrls: [tailnetUrl, lanUrl],
+          pairingCode: pairing.credential,
+          access: "auto",
+        });
+        expect(linked.urls).toEqual([b.url, tailnetUrl]);
+
+        // Unbound 100.x candidate (no authenticated stableNodeId yet) must never receive probes/tokens.
+        const resolvedBeforeBind = yield* links.resolve(box.environmentId);
+        expect(resolvedBeforeBind.url).toBe(b.url);
+        expect(boundLocalAddresses).toEqual([]);
+
+        // Once authenticated route binds stableNodeId, 100.x is dialed via localAddress-bound client.
+        yield* links.recordTailnetRoute!(box.environmentId, {
+          nodeId: "nBox",
+          url: tailnetUrl,
+        });
+        const [listedDirect] = yield* links.list;
+        expect(listedDirect?.status).toBe("reachable");
+        expect(boundLocalAddresses).toContain("100.64.0.10");
+
+        // Force only tailnetUrl to verify direct resolution + transport classification.
+        const resolvedDirect = yield* links.resolve(box.environmentId, {
+          excludeUrls: new Set([b.url]),
+        });
+        expect(resolvedDirect.url).toBe(tailnetUrl);
+        expect(resolvedDirect.transport).toBe("tailscale-direct");
+        expect(resolvedDirect.httpClient).toBeDefined();
+
+        // Dropping local interface IP fails closed immediately without dialing 100.x.
+        const callsBeforeDrop = boundLocalAddresses.length;
+        localInterfacePresent = false;
+        const resolvedAfterIfaceDrop = yield* links.resolve(box.environmentId);
+        expect(resolvedAfterIfaceDrop.url).toBe(b.url);
+        expect(boundLocalAddresses.length).toBe(callsBeforeDrop);
+
+        // Switching tailnet (nodeId mismatch) also fails closed without dialing 100.x.
+        localInterfacePresent = true;
+        peerNodeId = "nOtherTailnetNode";
+        const resolvedAfterNodeMismatch = yield* links.resolve(box.environmentId);
+        expect(resolvedAfterNodeMismatch.url).toBe(b.url);
+        expect(boundLocalAddresses.length).toBe(callsBeforeDrop);
+
+        // Stopping Tailscale also fails closed and falls back cleanly.
+        peerNodeId = "nBox";
+        tailscaleRunning = false;
+        const resolvedAfterStop = yield* links.resolve(box.environmentId);
+        expect(resolvedAfterStop.url).toBe(b.url);
+        expect(boundLocalAddresses.length).toBe(callsBeforeDrop);
+      }),
+    ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.effect(
+  "auto-syncs authenticated GET /api/peer-link/routes on existing links and enforces browser/auth guards",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        let peerTailscaleRunning = true;
+        const peerStatus = Effect.suspend(() =>
+          parseTailscaleStatus(
+            JSON.stringify({
+              Version: "1.102.2",
+              BackendState: peerTailscaleRunning ? "Running" : "Stopped",
+              TUN: true,
+              Self: { ID: "nBox", UserID: 7, TailscaleIPs: ["100.64.0.20"] },
+              Peer: {
+                laptopPeer: {
+                  ID: "nLaptop",
+                  UserID: 7,
+                  TailscaleIPs: ["100.64.0.10"],
+                  Online: true,
+                },
+              },
+            }),
+          ).pipe(Effect.orDie),
+        );
+        const testAddress = (yield* HttpServer.HttpServer).address;
+        if (testAddress._tag === "UnixPathAddress") {
+          return yield* Effect.die("expected TCP address");
+        }
+        const peerMachine = Layer.mergeAll(
+          Layer.effect(
+            ServerConfig.ServerConfig,
+            Effect.map(ServerConfig.ServerConfig, (config) => ({
+              ...config,
+              host: "0.0.0.0",
+              port: testAddress.port,
+            })),
+          ),
+          Layer.succeed(PeerNetworkInterfaces, () => ({
+            utun7: [
+              {
+                address: "100.64.0.20",
+                netmask: "255.192.0.0",
+                family: "IPv4",
+                mac: "00:00:00:00:00:00",
+                internal: false,
+                cidr: "100.64.0.20/10",
+              },
+            ],
+          })),
+          Layer.succeed(
+            TailscaleHost.TailscaleHost,
+            TailscaleHost.TailscaleHost.of({
+              inUse: Effect.succeed(true),
+              status: peerStatus,
+              freshStatus: peerStatus,
+              snapshot: peerStatus,
+              currentLocalIpv4Addresses: () =>
+                peerTailscaleRunning ? new Set(["100.64.0.20"]) : new Set(),
+              whois: () => Effect.die("unused"),
+            }),
+          ),
+        );
+
+        const b = yield* servePeer(
+          box,
+          McpHttpServer.toolkitRegistration(ProbeToolkit, probeHandlers),
+          Layer.empty,
+          undefined,
+          peerMachine,
+        );
+        const port = new URL(b.url).port;
+        const expectedTailnetUrl = `http://100.64.0.20:${port}`;
+
+        const loopbackHttp = yield* FetchHttpClient.layer.pipe(
+          Layer.build,
+          Effect.map((ctx) => Context.get(ctx, HttpClient.HttpClient)),
+        );
+
+        // Unauthenticated and browser-Origin requests to GET /api/peer-link/routes are refused.
+        const unauthRes = yield* loopbackHttp.execute(
+          HttpClientRequest.get(`${b.url}/api/peer-link/routes`),
+        );
+        expect(unauthRes.status).toBe(401);
+        const browserRes = yield* loopbackHttp.execute(
+          HttpClientRequest.get(`${b.url}/api/peer-link/routes`).pipe(
+            HttpClientRequest.setHeader("origin", "https://evil.example"),
+          ),
+        );
+        expect(browserRes.status).toBe(403);
+
+        let localTailscaleRunning = false;
+        const localStatus = Effect.suspend(() =>
+          parseTailscaleStatus(
+            JSON.stringify({
+              Version: "1.102.2",
+              BackendState: localTailscaleRunning ? "Running" : "Stopped",
+              TUN: true,
+              Self: { ID: "nLaptop", UserID: 7, TailscaleIPs: ["100.64.0.10"] },
+              Peer: {
+                boxPeer: {
+                  ID: "nBox",
+                  UserID: 7,
+                  TailscaleIPs: ["100.64.0.20"],
+                  Online: true,
+                  Active: true,
+                  CurAddr: "192.168.1.50:41641",
+                },
+              },
+            }),
+          ).pipe(Effect.orDie),
+        );
+        const boundLocalAddresses: Array<string> = [];
+        const rewriteTailnetClient = HttpClient.make((request) =>
+          loopbackHttp.execute(
+            request.url.includes("100.64.0.20")
+              ? HttpClientRequest.setUrl(request, request.url.replace("100.64.0.20", "127.0.0.1"))
+              : request,
+          ),
+        );
+
+        const localMachine = Layer.mergeAll(
+          Layer.succeed(PeerNetworkInterfaces, () => ({
+            utun4: [
+              {
+                address: "100.64.0.10",
+                netmask: "255.192.0.0",
+                family: "IPv4",
+                mac: "00:00:00:00:00:00",
+                internal: false,
+                cidr: "100.64.0.10/10",
+              },
+            ],
+          })),
+          Layer.succeed(
+            TailscaleHost.TailscaleHost,
+            TailscaleHost.TailscaleHost.of({
+              inUse: Effect.succeed(true),
+              status: localStatus,
+              freshStatus: localStatus,
+              snapshot: localStatus,
+              currentLocalIpv4Addresses: () =>
+                localTailscaleRunning ? new Set(["100.64.0.10"]) : new Set(),
+              whois: () => Effect.die("unused"),
+            }),
+          ),
+          Layer.succeed(
+            PeerTailnetHttpClientFactory,
+            PeerTailnetHttpClientFactory.of({
+              clientForLocalAddress: (localAddress) =>
+                Effect.sync(() => {
+                  boundLocalAddresses.push(localAddress);
+                  return rewriteTailnetClient;
+                }),
+            }),
+          ),
+        );
+
+        const a = yield* makeA(laptop, undefined, localMachine);
+        const pairing = yield* b.auth.issuePairingCredential({
+          access: "auto",
+          purpose: "peer-link",
+        });
+        // Paired before Tailscale came up on laptop: only primary URL stored, no tailnet binding yet.
+        yield* a.links.link({ url: b.url, pairingCode: pairing.credential, access: "auto" });
+        expect(boundLocalAddresses).toEqual([]);
+
+        // Authenticated GET /api/peer-link/routes returns the peer's Tailscale route with no-store.
+        const initialResolved = yield* a.links.resolve(box.environmentId);
+        const authedRoutesRes = yield* loopbackHttp.execute(
+          HttpClientRequest.get(`${b.url}/api/peer-link/routes`).pipe(
+            HttpClientRequest.setHeader("authorization", `Bearer ${initialResolved.token}`),
+          ),
+        );
+        expect(authedRoutesRes.status).toBe(200);
+        expect(authedRoutesRes.headers["cache-control"]).toContain("no-store");
+        expect(yield* authedRoutesRes.json).toEqual({
+          tailnet: { nodeId: "nBox", url: expectedTailnetUrl },
+        });
+
+        // Once Tailscale starts on laptop, listing syncs GET /api/peer-link/routes and upgrades to direct.
+        localTailscaleRunning = true;
+        const [upgraded] = yield* a.links.list;
+        expect(upgraded?.status).toBe("reachable");
+        expect(upgraded?.activeUrl).toBe(expectedTailnetUrl);
+        expect(upgraded?.activeTransport).toBe("tailscale-direct");
+        expect(boundLocalAddresses).toContain("100.64.0.10");
+
+        // When B stops Tailscale, an authenticated MCP call observes `T3-Link-Tailnet-Route: none`
+        // and clears the binding automatically.
+        peerTailscaleRunning = false;
+        const callResult = yield* probe(a);
+        expect(callResult.caller).toBe("T3 Code · Laptop");
+        const callsAfterClear = boundLocalAddresses.length;
+        const resolvedAfterClear = yield* a.links.resolve(box.environmentId);
+        expect(resolvedAfterClear.url).toBe(b.url);
+        expect(boundLocalAddresses.length).toBe(callsAfterClear);
+      }),
+    ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );

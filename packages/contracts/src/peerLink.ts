@@ -26,10 +26,41 @@ export type PeerLink = typeof PeerLink.Type;
 export const PeerLinkStatus = Schema.Literals(["reachable", "unreachable", "expired"]);
 export type PeerLinkStatus = typeof PeerLinkStatus.Type;
 
+/** How this environment currently reaches a linked peer, determined server-side. */
+export const PeerLinkTransport = Schema.Literals([
+  "tailscale-direct",
+  "tailscale-relay",
+  "tailscale",
+  "lan",
+  "cloudflare-tunnel",
+  "public",
+  "loopback",
+]);
+export type PeerLinkTransport = typeof PeerLinkTransport.Type;
+
+/** Tailscale IPv4 endpoint advertised by an authenticated peer for direct routing. */
+export const PeerLinkTailnetRoute = Schema.Struct({
+  /** `http://100.x.x.x:<port>` origin advertised by the peer. */
+  url: TrimmedNonEmptyString,
+  /** The peer's stable Tailscale node ID (`Self.ID`), bound to this link. */
+  nodeId: TrimmedNonEmptyString,
+});
+export type PeerLinkTailnetRoute = typeof PeerLinkTailnetRoute.Type;
+
+/** Authenticated peer response advertising optional direct routes. */
+export const PeerLinkRoutesResponse = Schema.Struct({
+  tailnet: Schema.NullOr(PeerLinkTailnetRoute),
+});
+export type PeerLinkRoutesResponse = typeof PeerLinkRoutesResponse.Type;
+
 export const PeerLinkSummary = Schema.Struct({
   ...PeerLink.fields,
   status: PeerLinkStatus,
   latencyMs: Schema.optional(Schema.NullOr(Schema.Number)),
+  /** The origin that answered this status check, when reachable. */
+  activeUrl: Schema.optional(Schema.NullOr(TrimmedNonEmptyString)),
+  /** Transport of `activeUrl`, classified server-side with local Tailscale state. */
+  activeTransport: Schema.optional(Schema.NullOr(PeerLinkTransport)),
 });
 export type PeerLinkSummary = typeof PeerLinkSummary.Type;
 

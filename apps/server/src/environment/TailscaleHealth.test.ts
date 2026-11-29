@@ -181,6 +181,8 @@ describe("TailscaleHealth", () => {
                 inUse: Effect.succeed(false),
                 status: Effect.die("must not read Tailscale"),
                 freshStatus: Effect.die("must not read Tailscale"),
+                snapshot: Effect.succeed(null),
+                currentLocalIpv4Addresses: () => new Set(),
                 whois: () => Effect.die("must not read Tailscale"),
               }),
             ),

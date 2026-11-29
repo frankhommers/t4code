@@ -2203,6 +2203,11 @@
   "13d91e967cd9065c": "지금 응답하지 않습니다.",
   "fbf8bb81dfce9662": "{count, plural, other {{count}일 후 만료}}",
   "8971602c42718d72": "연결 가능",
+  "0d65f1d68f4aab80": "Tailscale 직접 연결",
+  "f24660b189c549c7": "Tailscale 릴레이",
+  "3998364af19d38f9": "CF 터널",
+  "aae31cf2017dab5b": "공용",
+  "d515ef28c2cc430a": "{ms} ms",
   "4c6b2d924da2c94d": "아직 연결된 환경이 없습니다.",
   "28494052dfb4647a": [
     {

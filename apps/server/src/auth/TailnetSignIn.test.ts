@@ -166,6 +166,12 @@ const layerTailscaleHost = (tailnet: Tailnet) =>
           ? parseTailscaleStatus("not json")
           : parseTailscaleStatus(tailscaleJson(withCaller(tailnet, tailnet.status)));
       }),
+      snapshot: Effect.suspend(() =>
+        parseTailscaleStatus(
+          tailscaleJson(withCaller(tailnet, tailnet.staleStatus ?? tailnet.status)),
+        ).pipe(Effect.orElseSucceed(() => null)),
+      ),
+      currentLocalIpv4Addresses: () => new Set(),
       whois: (address, options) =>
         Effect.gen(function* () {
           if (tailnet.rateLimited === true && options?.fromServer !== true) {

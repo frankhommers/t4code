@@ -204,6 +204,7 @@ const layerDesktopServerExposure = Layer.succeed(DesktopServerExposure.DesktopSe
   configureFromSettings: () => Effect.die("unexpected configureFromSettings"),
   setMode: () => Effect.die("unexpected setMode"),
   setTailscaleServeEnabled: () => Effect.die("unexpected setTailscaleServeEnabled"),
+  setTailscaleDirectEnabled: () => Effect.die("unexpected setTailscaleDirectEnabled"),
   setTailscaleSignInEnabled: () => Effect.die("unexpected setTailscaleSignInEnabled"),
   getAdvertisedEndpoints: Effect.die("unexpected getAdvertisedEndpoints"),
 } satisfies DesktopServerExposure.DesktopServerExposure["Service"]);
@@ -295,6 +296,7 @@ function layerTest(input: {
       }),
     setServerExposureMode: () => Effect.die("unexpected server exposure update"),
     setTailscaleServe: () => Effect.die("unexpected Tailscale Serve update"),
+    setTailscaleDirect: () => Effect.die("unexpected Tailscale direct update"),
     setTailscaleSignIn: () => Effect.die("unexpected Tailscale sign-in update"),
     setAutoUpdateMode: () => Effect.die("unexpected auto update mode change"),
     setUpdateChannel: () => Effect.die("unexpected update channel change"),

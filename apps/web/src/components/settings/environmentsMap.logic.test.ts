@@ -1500,4 +1500,26 @@ describe("how machines are connected", () => {
     expect(fleetTransports(build([environment("desk")]))).toEqual(["tailscale"]);
     expect(fleetTransports(build([]))).toEqual([]);
   });
+
+  it("uses server-reported activeTransport instead of urls[0] on link edges", () => {
+    const graph = build([
+      environment("desk", [
+        link("home", {
+          urls: ["https://t4-home.relay.example"],
+          activeUrl: "http://100.64.0.20:3773",
+          activeTransport: "tailscale-direct",
+        }),
+        link("us4", {
+          urls: ["https://t4-us4.relay.example"],
+          activeUrl: "https://t4-us4.relay.example",
+          activeTransport: "cloudflare-tunnel",
+        }),
+      ]),
+    ]);
+    const links = graph.edges.filter(isLinkEdge);
+    expect(Object.fromEntries(links.map((edge) => [edge.to, edge.transport]))).toEqual({
+      [node("home")]: "tailscale",
+      [node("us4")]: "cloudflare-tunnel",
+    });
+  });
 });

@@ -34,6 +34,8 @@ const layerTailscaleHost = (statusJson: string) =>
       inUse: Effect.succeed(true),
       status: parseTailscaleStatus(statusJson),
       freshStatus: parseTailscaleStatus(statusJson),
+      snapshot: parseTailscaleStatus(statusJson).pipe(Effect.orElseSucceed(() => null)),
+      currentLocalIpv4Addresses: () => new Set(),
       whois: () => Effect.die("whois is not read by the descriptor"),
     }),
   );

@@ -11,6 +11,7 @@ import {
   type EnvironmentId,
   type EnvironmentMachineKind,
   type PeerLinkSummary,
+  type PeerLinkTransport,
 } from "@t3tools/contracts";
 import type * as DateTime from "effect/DateTime";
 
@@ -290,7 +291,7 @@ export function buildFleetGraph(input: {
         sourceEnvironmentId: environment.environmentId,
         link,
         health: peerLinkHealth(link, input.now),
-        transport: link.urls[0] === undefined ? null : addressTransportKind(link.urls[0]),
+        transport: peerLinkEdgeTransport(link),
       });
     }
   }
@@ -298,6 +299,26 @@ export function buildFleetGraph(input: {
 }
 
 export const isLinkEdge = (edge: FleetEdge): edge is FleetLinkEdge => edge.kind === "link";
+
+function mapPeerLinkTransport(transport: PeerLinkTransport): ConnectionRouteTransport {
+  switch (transport) {
+    case "tailscale-direct":
+    case "tailscale-relay":
+    case "tailscale":
+      return "tailscale";
+    case "lan":
+    case "cloudflare-tunnel":
+    case "loopback":
+    case "public":
+      return transport;
+  }
+}
+
+const peerLinkEdgeTransport = (link: PeerLinkSummary): ConnectionRouteTransport | null => {
+  if (link.activeTransport != null) return mapPeerLinkTransport(link.activeTransport);
+  const url = link.activeUrl ?? link.urls[0];
+  return url === undefined ? null : addressTransportKind(url);
+};
 export const isRouteEdge = (edge: FleetEdge): edge is FleetRouteEdge => edge.kind === "route";
 
 /** Two machines linked to each other at the same access: two links the map draws as one line. */

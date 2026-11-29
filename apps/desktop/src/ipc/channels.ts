@@ -88,6 +88,7 @@ export const SET_SERVER_EXPOSURE_MODE_CHANNEL = "desktop:set-server-exposure-mod
 export const SET_TAILSCALE_SERVE_ENABLED_CHANNEL = "desktop:set-tailscale-serve-enabled";
 export const GET_ADVERTISED_ENDPOINTS_CHANNEL = "desktop:get-advertised-endpoints";
 export const GET_TAILSCALE_STATUS_CHANNEL = "desktop:get-tailscale-status";
+export const SET_TAILSCALE_DIRECT_ENABLED_CHANNEL = "desktop:set-tailscale-direct-enabled";
 export const SET_TAILSCALE_SIGN_IN_ENABLED_CHANNEL = "desktop:set-tailscale-sign-in-enabled";
 export const DISCOVER_TAILNET_ENVIRONMENTS_CHANNEL = "desktop:discover-tailnet-environments";
 export const GET_WSL_STATE_CHANNEL = "desktop:get-wsl-state";

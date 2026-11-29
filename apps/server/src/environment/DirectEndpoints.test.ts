@@ -269,6 +269,51 @@ describe("resolveBoundEndpoints", () => {
     ).toEqual([{ kind: "tailnet", httpBaseUrl: "http://[fd7a:115c:a1e0::1]:3773/" }]);
   });
 
+  it("identifies IPv4-only macOS utun via statusLocalTailscaleIpv4 while excluding other 100.64/10 VPNs", () => {
+    const interfaces: ReturnType<typeof NodeOS.networkInterfaces> = {
+      en0: [
+        {
+          address: "192.168.1.20",
+          netmask: "255.255.255.0",
+          family: "IPv4",
+          mac: "00:00:00:00:00:01",
+          internal: false,
+          cidr: "192.168.1.20/24",
+        },
+      ],
+      utun4: [
+        {
+          address: "100.101.102.103",
+          netmask: "255.192.0.0",
+          family: "IPv4",
+          mac: "00:00:00:00:00:00",
+          internal: false,
+          cidr: "100.101.102.103/10",
+        },
+      ],
+      utun5: [
+        {
+          address: "100.96.0.2",
+          netmask: "255.192.0.0",
+          family: "IPv4",
+          mac: "00:00:00:00:00:00",
+          internal: false,
+          cidr: "100.96.0.2/10",
+        },
+      ],
+    };
+    expect(
+      resolveBoundEndpoints({
+        platform: "darwin",
+        host: "0.0.0.0",
+        port: 3773,
+        interfaces,
+        tailscaleOnly: true,
+        statusLocalTailscaleIpv4: new Set(["100.101.102.103"]),
+      }),
+    ).toEqual([{ kind: "tailnet", httpBaseUrl: "http://100.101.102.103:3773/" }]);
+  });
+
   it("never reports an IPv4-mapped host, which can name the client's own loopback", () => {
     expect(
       resolveBoundEndpoints({

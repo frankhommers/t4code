@@ -3,7 +3,11 @@ import { RegistryContext } from "@effect/atom-react";
 import { offersLinkedEnvironments } from "@t3tools/client-runtime/link-request";
 import { peerLinkHealth } from "@t3tools/client-runtime/state/peerLinks";
 import { useFocusEffect } from "@react-navigation/native";
-import { AuthAccessReadScope, type EnvironmentId } from "@t3tools/contracts";
+import {
+  AuthAccessReadScope,
+  type EnvironmentId,
+  type PeerLinkTransport,
+} from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import { useCallback, useContext, useState } from "react";
 import { AppState, View } from "react-native";
@@ -14,6 +18,28 @@ import { peerLinkEnvironment } from "../../state/peerLinks";
 import { useEnvironmentQuery } from "../../state/query";
 import { useEnvironmentScope } from "../../state/session";
 import { SettingsSection } from "../settings/components/SettingsSection";
+
+function peerLinkTransportLabel(
+  transport: PeerLinkTransport,
+  gt: ReturnType<typeof useGT>,
+): string {
+  switch (transport) {
+    case "tailscale-direct":
+      return gt("Tailscale direct");
+    case "tailscale-relay":
+      return gt("Tailscale relay");
+    case "tailscale":
+      return "Tailscale";
+    case "lan":
+      return "LAN";
+    case "cloudflare-tunnel":
+      return gt("CF Tunnel");
+    case "loopback":
+      return gt("This device");
+    case "public":
+      return gt("Public", { $context: "kind of network route: a public internet address" });
+  }
+}
 
 export function LinkedEnvironmentsSection(props: {
   readonly environmentId: EnvironmentId;
@@ -82,6 +108,17 @@ export function LinkedEnvironmentsSection(props: {
                         { count: health.expiresInDays },
                       )
                     : gt("Reachable");
+          const channelParts: string[] = [];
+          if (health.kind === "reachable") {
+            if (link.activeTransport != null) {
+              channelParts.push(peerLinkTransportLabel(link.activeTransport, gt));
+            }
+            if (link.latencyMs != null) {
+              channelParts.push(gt("{ms} ms", { ms: link.latencyMs }));
+            }
+          }
+          const subtitle =
+            channelParts.length > 0 ? `${status} · ${channelParts.join(" · ")}` : status;
           return (
             <View key={link.environmentId} className="gap-0.5 p-4">
               <Text className="text-base font-t3-bold text-foreground">{link.label}</Text>
@@ -93,7 +130,7 @@ export function LinkedEnvironmentsSection(props: {
                 }
                 numberOfLines={2}
               >
-                {status}
+                {subtitle}
               </Text>
             </View>
           );

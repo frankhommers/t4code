@@ -268,6 +268,7 @@ describe("DesktopServerExposure", () => {
           advertisedHost: "192.168.1.20",
           tailscaleServeEnabled: false,
           tailscaleServePort: 443,
+          tailscaleDirectEnabled: false,
           tailscaleSignInEnabled: false,
           port: 4173,
         });
@@ -393,6 +394,45 @@ describe("DesktopServerExposure", () => {
           assert.deepInclude(yield* serverExposure.backendConfig, {
             bindHost: "127.0.0.1",
             tailscaleSignInEnabled: false,
+            tailscaleOnly: false,
+          });
+        }),
+      ),
+  );
+
+  it.effect(
+    "listens on the tailnet only while Tailscale direct access is on and Network access is off",
+    () =>
+      withHarness(
+        { ...tailnetNetworkInterfaces, ...lanNetworkInterfaces },
+        Effect.gen(function* () {
+          const serverExposure = yield* DesktopServerExposure.DesktopServerExposure;
+          yield* (yield* DesktopAppSettings.DesktopAppSettings).load;
+          yield* serverExposure.configureFromSettings({ port: 3773 });
+
+          const enabled = yield* serverExposure.setTailscaleDirectEnabled(true);
+          assert.equal(enabled.requiresRelaunch, true);
+          assert.equal(enabled.state.tailscaleDirectEnabled, true);
+          assert.equal(enabled.state.tailscaleSignInEnabled, false);
+          assert.deepInclude(yield* serverExposure.backendConfig, {
+            bindHost: "0.0.0.0",
+            tailscaleSignInEnabled: false,
+            tailscaleOnly: true,
+          });
+          assert.deepEqual(
+            (yield* serverExposure.getAdvertisedEndpoints).map((endpoint) => endpoint.httpBaseUrl),
+            ["http://127.0.0.1:3773/", "http://100.90.1.2:3773/"],
+          );
+
+          // Already network-accessible: toggling Tailscale direct does not force a relaunch.
+          yield* serverExposure.setMode("network-accessible");
+          const toggledOff = yield* serverExposure.setTailscaleDirectEnabled(false);
+          assert.equal(toggledOff.requiresRelaunch, false);
+          assert.equal(toggledOff.state.tailscaleDirectEnabled, false);
+
+          yield* serverExposure.setMode("local-only");
+          assert.deepInclude(yield* serverExposure.backendConfig, {
+            bindHost: "127.0.0.1",
             tailscaleOnly: false,
           });
         }),

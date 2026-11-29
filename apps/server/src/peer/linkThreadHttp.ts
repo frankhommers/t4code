@@ -12,17 +12,21 @@ import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
+import * as ServerConfig from "../config.ts";
 import { eventStreamResponse } from "../eventStreamResponse.ts";
 import * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import * as TailscaleHost from "../tailscale/TailscaleHost.ts";
 import { subscribeOrchestrationV2Thread } from "../ws.ts";
+import { formatTailnetRouteHeader, resolveSelfPeerTailnetRoute } from "./tailnetRoute.ts";
 
 /** How soon an open stream ends after its link is revoked here or the beta is turned off. */
 const ACCESS_RECHECK_INTERVAL = Duration.seconds(30);
@@ -66,10 +70,21 @@ const admitLink = Effect.gen(function* () {
   if (shell.value === null || shell.value.deletedAt !== null) {
     return refusal(404, "thread_not_found");
   }
+  const serverConfig = yield* Effect.serviceOption(ServerConfig.ServerConfig);
+  const tailscaleHost = yield* Effect.serviceOption(TailscaleHost.TailscaleHost);
+  const tailnetRoute = Option.isSome(serverConfig)
+    ? yield* resolveSelfPeerTailnetRoute({
+        config: serverConfig.value,
+        tailscaleHost,
+      })
+    : Option.none();
   return {
     threadId: shell.value.id,
     params,
     linkExpiresAt: client.value.linkExpiresAt,
+    tailnetRouteHeader: Option.isSome(tailnetRoute)
+      ? formatTailnetRouteHeader(tailnetRoute.value)
+      : undefined,
     /** Completes once the link's session or the beta no longer admits it. */
     revoked: Effect.all([verify, linksEnabled]).pipe(
       Effect.repeat({
@@ -80,17 +95,28 @@ const admitLink = Effect.gen(function* () {
   };
 });
 
-const withLinkExpiry = (
+const withLinkHeaders = (
   response: HttpServerResponse.HttpServerResponse,
   linkExpiresAt: DateTime.Utc | undefined,
-) =>
-  linkExpiresAt === undefined
-    ? response
-    : HttpServerResponse.setHeader(
-        response,
-        McpInvocationContext.LINK_EXPIRES_AT_HEADER,
-        DateTime.formatIso(linkExpiresAt),
-      );
+  tailnetRouteHeader: string | undefined,
+) => {
+  let next =
+    linkExpiresAt === undefined
+      ? response
+      : HttpServerResponse.setHeader(
+          response,
+          McpInvocationContext.LINK_EXPIRES_AT_HEADER,
+          DateTime.formatIso(linkExpiresAt),
+        );
+  if (tailnetRouteHeader !== undefined) {
+    next = HttpServerResponse.setHeader(
+      next,
+      McpInvocationContext.LINK_TAILNET_ROUTE_HEADER,
+      tailnetRouteHeader,
+    );
+  }
+  return next;
+};
 
 // The owner's thread subscription with a bounded snapshot: the same items, in the same order.
 const streamRoute = HttpRouter.add(
@@ -104,7 +130,7 @@ const streamRoute = HttpRouter.add(
       acceptBoundedSnapshot: true,
     }).pipe(Effect.option);
     if (items._tag === "None") return refusal(500, "thread_read_failed");
-    return withLinkExpiry(
+    return withLinkHeaders(
       eventStreamResponse(
         items.value.pipe(
           // A failed read closes the response; the linking environment reports it and reconnects.
@@ -114,6 +140,7 @@ const streamRoute = HttpRouter.add(
         encodeStreamItem,
       ),
       admitted.linkExpiresAt,
+      admitted.tailnetRouteHeader,
     );
   }),
 );
@@ -131,9 +158,10 @@ const historyRoute = HttpRouter.add(
       .getThreadHistoryPage(admitted.threadId, cursor)
       .pipe(Effect.flatMap(encodeHistoryPage), Effect.option);
     if (body._tag === "None") return refusal(500, "thread_read_failed");
-    return withLinkExpiry(
+    return withLinkHeaders(
       HttpServerResponse.jsonUnsafe(body.value, { headers: NO_STORE }),
       admitted.linkExpiresAt,
+      admitted.tailnetRouteHeader,
     );
   }),
 );
@@ -151,9 +179,10 @@ const itemRoute = HttpRouter.add(
       .getTurnItem({ threadId: admitted.threadId, itemId: TurnItemId.make(itemId) })
       .pipe(Effect.flatMap(encodeItem), Effect.option);
     if (body._tag === "None") return refusal(500, "thread_read_failed");
-    return withLinkExpiry(
+    return withLinkHeaders(
       HttpServerResponse.jsonUnsafe(body.value, { headers: NO_STORE }),
       admitted.linkExpiresAt,
+      admitted.tailnetRouteHeader,
     );
   }),
 );

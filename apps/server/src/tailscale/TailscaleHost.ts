@@ -22,6 +22,8 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as ServerConfig from "../config.ts";
 
 const STATUS_TTL = Duration.seconds(5);
+const SNAPSHOT_TTL_MS = 15_000;
+const EMPTY_IPV4_SET: ReadonlySet<string> = new Set();
 // Lookups per address from sign-in requests. Each one spawns the CLI.
 const WHOIS_LOOKUPS_PER_WINDOW = 10;
 const WHOIS_WINDOW_MS = 60_000;
@@ -57,6 +59,16 @@ export class TailscaleHost extends Context.Service<
      * a switch to another Tailscale account names the old tailnet's policy and owner.
      */
     readonly freshStatus: Effect.Effect<TailscaleStatus, TailscaleStatusError>;
+    /**
+     * Latest cached `tailscale status`, returned immediately without waiting on the CLI.
+     * Triggers a single-flight background refresh when stale and `inUse` is true.
+     */
+    readonly snapshot: Effect.Effect<TailscaleStatus | null>;
+    /**
+     * Synchronous snapshot of this host's IPv4 addresses reported by the latest running
+     * `tailscale status`, for synchronous socket filters and endpoint discovery.
+     */
+    readonly currentLocalIpv4Addresses: () => ReadonlySet<string>;
     /**
      * Who owns a tailnet address, read now and rate limited per address. Policy scans and
      * rechecks (`fromServer`) skip the limit; their callers bound how often they run.
@@ -109,11 +121,67 @@ const make = Effect.gen(function* () {
           entries?.some((entry) => !entry.internal && isTailscaleIpv4Address(entry.address)),
         ),
       );
+  let nextReadSeq = 0;
+  let appliedReadSeq = 0;
+  let cachedSnapshot: TailscaleStatus | null = null;
+  let cachedLocalIpv4: ReadonlySet<string> = EMPTY_IPV4_SET;
+  let snapshotUpdatedAtMs: number | null = null;
+  let snapshotRefreshing = false;
+
+  const recordSnapshot = (seq: number, value: TailscaleStatus | null, nowMs: number) => {
+    if (seq < appliedReadSeq) return;
+    appliedReadSeq = seq;
+    cachedSnapshot = value;
+    cachedLocalIpv4 =
+      value !== null && value.backendState === "Running"
+        ? new Set(value.tailnetIpv4Addresses)
+        : EMPTY_IPV4_SET;
+    snapshotUpdatedAtMs = nowMs;
+  };
+
   // Its own read every time: joining one already running could answer from before a switch.
-  const freshStatus = readTailscaleStatus(featureOn ? "active" : "passive").pipe(
-    Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
-  );
+  const freshStatus = Effect.gen(function* () {
+    const seq = ++nextReadSeq;
+    const result = yield* readTailscaleStatus(featureOn ? "active" : "passive").pipe(
+      Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+      Effect.result,
+    );
+    const nowMs = yield* Clock.currentTimeMillis;
+    if (result._tag === "Success") {
+      recordSnapshot(seq, result.success, nowMs);
+      return result.success;
+    }
+    recordSnapshot(seq, null, nowMs);
+    return yield* result.failure;
+  });
   const status = yield* Effect.cachedWithTTL(freshStatus, STATUS_TTL);
+
+  const snapshot: TailscaleHost["Service"]["snapshot"] = Effect.gen(function* () {
+    const nowMs = yield* Clock.currentTimeMillis;
+    const stale = snapshotUpdatedAtMs === null || nowMs - snapshotUpdatedAtMs >= SNAPSHOT_TTL_MS;
+    if (stale && !snapshotRefreshing) {
+      const active = yield* inUse;
+      if (active) {
+        snapshotRefreshing = true;
+        yield* freshStatus.pipe(
+          Effect.ignore,
+          Effect.ensuring(
+            Effect.sync(() => {
+              snapshotRefreshing = false;
+            }),
+          ),
+          Effect.forkDetach,
+        );
+      } else {
+        cachedSnapshot = null;
+        cachedLocalIpv4 = EMPTY_IPV4_SET;
+        snapshotUpdatedAtMs = nowMs;
+      }
+    }
+    return cachedSnapshot;
+  });
+
+  const currentLocalIpv4Addresses = () => cachedLocalIpv4;
 
   const lookupsByAddress = yield* Ref.make(new Map<string, ReadonlyArray<number>>());
   const takeLookup = Effect.fnUntraced(function* (address: string) {
@@ -144,7 +212,14 @@ const make = Effect.gen(function* () {
     },
   );
 
-  return TailscaleHost.of({ inUse, status, freshStatus, whois });
+  return TailscaleHost.of({
+    inUse,
+    status,
+    freshStatus,
+    snapshot,
+    currentLocalIpv4Addresses,
+    whois,
+  });
 });
 
 export const layer = Layer.effect(TailscaleHost, make);

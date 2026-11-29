@@ -103,6 +103,16 @@ it.effect("refuses Tailscale Serve and Tailscale sign-in when remote clients are
       signIn.message,
       "Example Corp's policy does not allow remote clients, so Tailscale sign-in cannot be turned on.",
     );
+    const tailscaleDirect = yield* ManagedLimits.checkServerReachability(desktopAndLocal, {
+      authPolicy: "remote-reachable",
+      host: "0.0.0.0",
+      tailscaleServeEnabled: false,
+      tailscaleOnly: true,
+    }).pipe(Effect.flip);
+    assert.equal(
+      tailscaleDirect.message,
+      "Example Corp's policy does not allow remote clients, so Tailscale direct access cannot be turned on.",
+    );
   }),
 );
 

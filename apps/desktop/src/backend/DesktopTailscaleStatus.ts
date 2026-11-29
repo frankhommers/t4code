@@ -114,7 +114,11 @@ export const make = Effect.gen(function* () {
   const readCached = (use: TailscaleCliUse, addresses: string) =>
     Cache.get(statusCaches[use], addresses);
   const passiveUse = Effect.map(desktopSettings.get, (settings): TailscaleCliUse =>
-    settings.tailscaleServeEnabled || settings.tailscaleSignInEnabled ? "active" : "passive",
+    settings.tailscaleServeEnabled ||
+    settings.tailscaleDirectEnabled ||
+    settings.tailscaleSignInEnabled
+      ? "active"
+      : "passive",
   );
   const addressKey = Effect.map(networkInterfaces.read, tailscaleIpv4AddressKey);
 
