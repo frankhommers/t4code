@@ -23,6 +23,7 @@ import {
   environmentMcpUrl,
 } from "@t3tools/client-runtime/connection";
 import * as Option from "effect/Option";
+import { useNavigate } from "@tanstack/react-router";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { m, type MessageResolver } from "../../i18n/messages";
 
@@ -614,6 +615,7 @@ function ConfiguredCloudLinkRow({
     reconcileCloudState,
   } = useCloudLinkController(environmentId);
   const { openAuthPrompt } = useT3ConnectAuthPrompt();
+  const navigate = useNavigate();
   // The server unlinks and refuses relay changes under such a policy; unlinking stays possible.
   const messages = useMessages();
   const connectDenial = managedCapabilityDenial(
@@ -780,7 +782,19 @@ function ConfiguredCloudLinkRow({
           managed={managedTunnelActive ? undefined : connectDenial}
           control={
             signedOut ? (
-              signInButton
+              <div className="flex items-center gap-1.5">
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="ghost"
+                  onClick={() =>
+                    void navigate({ to: "/settings/connections", hash: "custom-relay-url" })
+                  }
+                >
+                  {gt("Self-hosted relay")}
+                </Button>
+                {signInButton}
+              </div>
             ) : (
               <CloudLinkSwitch
                 checked={managedTunnelActive}
@@ -896,7 +910,27 @@ export function CloudLinkRow({
   readonly connectDeviceApproval: ConnectDeviceApprovalControl | null;
 }) {
   const gt = useGT();
-  if (!hasCloudPublicConfig()) return null;
+  const navigate = useNavigate();
+  if (!hasCloudPublicConfig()) {
+    return (
+      <SettingsRow
+        title={gt("T4 Connect")}
+        description={gt(
+          "Configure a self-hosted relay and Clerk key in Environments to enable T4 Connect.",
+        )}
+        control={
+          <Button
+            type="button"
+            size="xs"
+            variant="outline"
+            onClick={() => void navigate({ to: "/settings/connections", hash: "custom-relay-url" })}
+          >
+            {gt("Set up relay")}
+          </Button>
+        }
+      />
+    );
+  }
   if (!canReadRelay) {
     return (
       <SettingsRow

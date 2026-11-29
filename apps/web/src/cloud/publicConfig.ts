@@ -40,6 +40,13 @@ export function resolveDefaultRelayUrl(): string | null {
   );
 }
 
+export function hasBuiltInCloudPublicConfig(): boolean {
+  return Boolean(
+    resolveDefaultRelayUrl() &&
+    trimNonEmpty(import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as string | undefined),
+  );
+}
+
 export function normalizeClerkPublishableKey(value: string): string | null {
   const trimmed = value.trim();
   if (!trimmed) return null;

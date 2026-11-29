@@ -15,6 +15,8 @@ import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { usePrimaryCloudLinkState } from "~/cloud/cloudLinkState";
 import { unlinkEnvironment as unlinkEnvironmentAtom } from "~/cloud/linkEnvironmentAtoms";
 import {
+  hasBuiltInCloudPublicConfig,
+  hasCloudPublicConfig,
   normalizeClerkPublishableKey,
   readCustomClerkCliOAuthClientIdOverride,
   readCustomClerkPublishableKeyOverride,
@@ -38,8 +40,6 @@ import {
 } from "./CustomRelayUrlSetting.logic";
 import { SettingsRow, SettingsSection } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
-
-const OFFICIAL_RELAY_FALLBACK = "https://relay.t3.codes";
 
 type ProbeState =
   | { readonly status: "idle" }
@@ -75,6 +75,7 @@ export function CustomRelayUrlSetting() {
   const search = searchableSetting("custom-relay-url");
   const gt = useGT();
   const defaultRelayUrl = resolveDefaultRelayUrl();
+  const hasBuiltInCloudConfig = hasBuiltInCloudPublicConfig();
   const isDesktop = typeof window !== "undefined" && window.desktopBridge !== undefined;
   const setDesktopCustomCloudConfig = window.desktopBridge?.setCustomCloudConfig;
   const desktopProbeRelay = window.desktopBridge?.probeRelay;
@@ -97,7 +98,8 @@ export function CustomRelayUrlSetting() {
   const [unlinkError, setUnlinkError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [probeState, setProbeState] = useState<ProbeState>({ status: "idle" });
-  const [isExpanded, setIsExpanded] = useState(false);
+  // Auto-expand when no built-in or saved cloud relay config is active so setup is immediate.
+  const [isExpanded, setIsExpanded] = useState(() => !hasCloudPublicConfig());
   const probeSerialRef = useRef(0);
 
   const relayInputId = useId();
@@ -110,7 +112,6 @@ export function CustomRelayUrlSetting() {
     AuthRelayWriteScope,
   );
   const unlinkEnvironment = useAtomCommand(unlinkEnvironmentAtom);
-  const effectiveDefaultRelayUrl = defaultRelayUrl ?? OFFICIAL_RELAY_FALLBACK;
 
   const trimmedRelay = relayDraft.trim();
   const normalizedRelay = trimmedRelay === "" ? null : normalizeSecureRelayUrl(trimmedRelay);
@@ -132,27 +133,24 @@ export function CustomRelayUrlSetting() {
 
   const verification = resolveRelayVerificationState({
     savedRelayUrl,
-    defaultRelayUrl: effectiveDefaultRelayUrl,
+    defaultRelayUrl,
+    hasBuiltInCloudConfig,
     savedClerkKey,
     savedCliClientId,
     isDesktop,
     cloudLink: cloudLinkState.data,
   });
 
-  const draftNeedsClerkKey =
-    normalizedRelay !== null &&
-    normalizedRelay !== effectiveDefaultRelayUrl &&
-    normalizedClerkKey === null;
-
-  // A non-default relay must bring its own Clerk key; the official one is never sent elsewhere.
-  const clerkKeyRequired = normalizedRelay !== null && normalizedRelay !== effectiveDefaultRelayUrl;
+  // A non-default relay (or any relay on a build without a built-in Clerk key) must bring its own
+  // Clerk publishable key so official tokens are never sent elsewhere and T4 Connect can activate.
+  const clerkKeyRequired =
+    normalizedRelay !== null && (!hasBuiltInCloudConfig || normalizedRelay !== defaultRelayUrl);
+  const draftNeedsClerkKey = clerkKeyRequired && normalizedClerkKey === null;
 
   // Keep the fields visible while a save error is shown.
   const showFields = isExpanded || error !== null;
 
-  const probeTargetUrl = !isRelayInvalid
-    ? (normalizedRelay ?? verification.activeRelayUrl ?? effectiveDefaultRelayUrl)
-    : null;
+  const probeTargetUrl = !isRelayInvalid ? (normalizedRelay ?? verification.activeRelayUrl) : null;
 
   const runProbe = async (targetUrl: string) => {
     const serial = probeSerialRef.current + 1;
@@ -244,7 +242,7 @@ export function CustomRelayUrlSetting() {
   const headerHost =
     probeState.status !== "idle" && probeState.targetHost
       ? probeState.targetHost
-      : (verification.activeHost ?? "relay.t3.codes");
+      : (verification.activeHost ?? null);
   const statusDotClassName =
     probeState.status === "done" && !probeState.result.ok
       ? "bg-destructive"
@@ -267,7 +265,7 @@ export function CustomRelayUrlSetting() {
               "This machine is still linked to {linkedHost}. Unlink it before reconnecting to {activeHost}.",
               {
                 linkedHost: verification.linkedHost ?? gt("another relay"),
-                activeHost: verification.activeHost ?? "relay.t3.codes",
+                activeHost: verification.activeHost ?? gt("your new relay"),
               },
             )}
           </span>
@@ -330,6 +328,8 @@ export function CustomRelayUrlSetting() {
           )}
         </span>
       </span>
+    ) : verification.activeRelayUrl === null ? (
+      gt("Enter your self-hosted relay URL and Clerk publishable key to enable T4 Connect.")
     ) : (
       gt("Route T4 Connect through your own relay and Clerk instance.")
     );
@@ -357,11 +357,11 @@ export function CustomRelayUrlSetting() {
     <span className="text-xs font-normal text-muted-foreground">
       <T>Custom</T>
     </span>
-  ) : (
+  ) : verification.activeRelayUrl !== null ? (
     <span className="text-xs font-normal text-muted-foreground">
       <T>Default</T>
     </span>
-  );
+  ) : null;
 
   return (
     <SettingsSection id={search.id} title={search.title} variant="grouped">
@@ -369,11 +369,21 @@ export function CustomRelayUrlSetting() {
         title={
           <span className="inline-flex min-w-0 flex-wrap items-center gap-2">
             <span aria-hidden className={cn("size-2 shrink-0 rounded-full", statusDotClassName)} />
-            <span className="truncate font-mono">{headerHost}</span>
-            <span aria-hidden className="text-xs font-normal text-muted-foreground">
-              ·
-            </span>
-            {latencyReadout}
+            {headerHost ? (
+              <span className="truncate font-mono">{headerHost}</span>
+            ) : (
+              <span className="truncate text-muted-foreground">
+                <T>Not configured</T>
+              </span>
+            )}
+            {latencyReadout ? (
+              <>
+                <span aria-hidden className="text-xs font-normal text-muted-foreground">
+                  ·
+                </span>
+                {latencyReadout}
+              </>
+            ) : null}
           </span>
         }
         description={statusDescription}
@@ -420,9 +430,13 @@ export function CustomRelayUrlSetting() {
                 <T>Relay URL</T>
               </label>
               <p className="text-xs text-muted-foreground">
-                {gt("HTTPS origin for your T4 Connect relay. Leave empty to use {url}.", {
-                  url: effectiveDefaultRelayUrl,
-                })}
+                {defaultRelayUrl !== null
+                  ? gt("HTTPS origin for your T4 Connect relay. Leave empty to use {url}.", {
+                      url: defaultRelayUrl,
+                    })
+                  : gt(
+                      "HTTPS origin for your T4 Connect relay (for example, https://relay.example.com).",
+                    )}
               </p>
             </div>
             <Input
@@ -556,7 +570,7 @@ export function CustomRelayUrlSetting() {
                     })
                   }
                 >
-                  <T>Reset to official</T>
+                  {defaultRelayUrl !== null ? <T>Reset to official</T> : <T>Clear custom relay</T>}
                 </Button>
               ) : null}
               <Button

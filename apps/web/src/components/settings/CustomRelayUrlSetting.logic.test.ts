@@ -104,6 +104,37 @@ describe("CustomRelayUrlSetting.logic", () => {
       },
     });
     expect(revoked.linkAlignment).toBe("revoked");
+
+    const unconfigured = resolveRelayVerificationState({
+      savedRelayUrl: null,
+      defaultRelayUrl: null,
+      hasBuiltInCloudConfig: false,
+      savedClerkKey: null,
+      savedCliClientId: null,
+      isDesktop: true,
+      cloudLink: null,
+    });
+    expect(unconfigured).toMatchObject({
+      isCustomRelay: false,
+      activeRelayUrl: null,
+      activeHost: null,
+      missingClerkKeyWarning: false,
+    });
+
+    const customWithoutDefault = resolveRelayVerificationState({
+      savedRelayUrl: "https://relay.t3.codes",
+      defaultRelayUrl: null,
+      hasBuiltInCloudConfig: false,
+      savedClerkKey: null,
+      savedCliClientId: null,
+      isDesktop: true,
+      cloudLink: null,
+    });
+    expect(customWithoutDefault).toMatchObject({
+      isCustomRelay: true,
+      activeRelayUrl: "https://relay.t3.codes",
+      missingClerkKeyWarning: true,
+    });
   });
 
   it("probes relay health via desktop bridge when available and falls back to fetch on web", async () => {

@@ -585,6 +585,7 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
             url: "http://localhost:4321",
           },
         ]);
+        assert.strictEqual(release.copyright, "Copyright © 2026 FrameFlow Tech");
       }).pipe(Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: {} })))),
   );
 

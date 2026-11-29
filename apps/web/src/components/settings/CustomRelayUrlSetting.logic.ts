@@ -48,6 +48,7 @@ export function latencyToneClassName(latencyMs: number): string {
 export function resolveRelayVerificationState(input: {
   readonly savedRelayUrl: string | null;
   readonly defaultRelayUrl: string | null;
+  readonly hasBuiltInCloudConfig?: boolean;
   readonly savedClerkKey: string | null;
   readonly savedCliClientId: string | null;
   readonly isDesktop: boolean;
@@ -62,9 +63,11 @@ export function resolveRelayVerificationState(input: {
   const normalizedDefaultRelay = input.defaultRelayUrl
     ? normalizeSecureRelayUrl(input.defaultRelayUrl)
     : null;
+  const hasBuiltInCloudConfig = input.hasBuiltInCloudConfig ?? normalizedDefaultRelay !== null;
   const activeRelayUrl = normalizedSavedRelay ?? normalizedDefaultRelay;
   const isCustomRelay =
-    normalizedSavedRelay !== null && normalizedSavedRelay !== normalizedDefaultRelay;
+    normalizedSavedRelay !== null &&
+    (!hasBuiltInCloudConfig || normalizedSavedRelay !== normalizedDefaultRelay);
   const linkedRelayUrl =
     input.cloudLink?.linked && input.cloudLink.relayUrl
       ? normalizeSecureRelayUrl(input.cloudLink.relayUrl)
