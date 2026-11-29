@@ -134,7 +134,7 @@ describe("LinkedEnvironmentsSettings", () => {
         ...vmLink,
         label: "Home",
         urls: ["https://t4-home.relay.example"],
-        activeUrl: "http://100.64.0.20:3773",
+        activeUrl: "https://100.64.0.20:54321",
         activeTransport: "tailscale-direct",
         latencyMs: 22,
       },
@@ -162,8 +162,8 @@ describe("LinkedEnvironmentsSettings", () => {
 
     await expect.element(screen.getByText("Tailscale direct")).toBeVisible();
     await expect.element(screen.getByText("22 ms")).toBeVisible();
-    await expect.element(screen.getByText(/http:\/\/100\.64\.0\.20:3773/)).toBeVisible();
-    await expect.element(screen.getByText("CF Tunnel")).toBeVisible();
+    await expect.element(screen.getByText(/https:\/\/100\.64\.0\.20:54321/)).toBeVisible();
+    await expect.element(screen.getByText("Cloudflare Tunnel")).toBeVisible();
     await expect.element(screen.getByText("210 ms")).toBeVisible();
   });
 });

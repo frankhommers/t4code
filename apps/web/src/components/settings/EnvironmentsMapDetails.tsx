@@ -933,7 +933,9 @@ function LinkDetails({
         {edge.transport === null ? null : (
           <>
             <dt className={term}>
-              {gt("Connected via", { $context: "label before the network a link goes over" })}
+              {gt("Last probed via", {
+                $context: "label before the network a link last answered over",
+              })}
             </dt>
             <dd className="font-medium text-foreground">
               {link.activeTransport != null

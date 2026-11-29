@@ -401,7 +401,7 @@ describe("DesktopServerExposure", () => {
   );
 
   it.effect(
-    "listens on the tailnet only while Tailscale direct access is on and Network access is off",
+    "enables Tailscale direct for peer links without exposing the main local-only HTTP server or LAN endpoints",
     () =>
       withHarness(
         { ...tailnetNetworkInterfaces, ...lanNetworkInterfaces },
@@ -415,13 +415,15 @@ describe("DesktopServerExposure", () => {
           assert.equal(enabled.state.tailscaleDirectEnabled, true);
           assert.equal(enabled.state.tailscaleSignInEnabled, false);
           assert.deepInclude(yield* serverExposure.backendConfig, {
-            bindHost: "0.0.0.0",
+            bindHost: "127.0.0.1",
+            tailscaleDirectEnabled: true,
             tailscaleSignInEnabled: false,
-            tailscaleOnly: true,
+            tailscaleOnly: false,
           });
+          // Does not advertise plain HTTP 100.x into general client discovery.
           assert.deepEqual(
             (yield* serverExposure.getAdvertisedEndpoints).map((endpoint) => endpoint.httpBaseUrl),
-            ["http://127.0.0.1:3773/", "http://100.90.1.2:3773/"],
+            ["http://127.0.0.1:3773/"],
           );
 
           // Already network-accessible: toggling Tailscale direct does not force a relaunch.
@@ -430,13 +432,42 @@ describe("DesktopServerExposure", () => {
           assert.equal(toggledOff.requiresRelaunch, false);
           assert.equal(toggledOff.state.tailscaleDirectEnabled, false);
 
+          // Already using Tailscale sign-in: toggling Tailscale direct also avoids relaunch.
           yield* serverExposure.setMode("local-only");
-          assert.deepInclude(yield* serverExposure.backendConfig, {
-            bindHost: "127.0.0.1",
-            tailscaleOnly: false,
-          });
+          yield* serverExposure.setTailscaleSignInEnabled(true);
+          const directWithSignIn = yield* serverExposure.setTailscaleDirectEnabled(true);
+          assert.equal(directWithSignIn.requiresRelaunch, false);
+          assert.equal(directWithSignIn.state.tailscaleDirectEnabled, true);
         }),
       ),
+  );
+
+  it.effect("keeps tailscaleDirectEnabled off when managed policy disables remote clients", () =>
+    withHarness(
+      tailnetNetworkInterfaces,
+      Effect.gen(function* () {
+        const serverExposure = yield* DesktopServerExposure.DesktopServerExposure;
+        yield* (yield* DesktopAppSettings.DesktopAppSettings).load;
+        yield* serverExposure.configureFromSettings({ port: 3773 });
+
+        const change = yield* serverExposure.setTailscaleDirectEnabled(true);
+        assert.equal(change.requiresRelaunch, false);
+        assert.equal(change.state.tailscaleDirectEnabled, false);
+        assert.deepInclude(yield* serverExposure.backendConfig, {
+          bindHost: "127.0.0.1",
+          tailscaleDirectEnabled: false,
+          tailscaleOnly: false,
+        });
+      }),
+      {},
+      undefined,
+      undefined,
+      DesktopManagedPolicy.layerTest({
+        schemaVersion: 1,
+        organization: "Example Corp",
+        limits: { clients: ["desktop"] },
+      }),
+    ),
   );
 
   it.effect("keeps a Tailscale Serve change made while a mode change is saving", () =>

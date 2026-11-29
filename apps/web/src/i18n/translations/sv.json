@@ -3369,7 +3369,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "på datorn som öppnade den här sidan"]
+      "c": [
+        " ",
+        "på datorn som öppnade den här sidan"
+      ]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3381,7 +3384,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "· den som kör den får den här åtkomsten"]
+      "c": [
+        " ",
+        "· den som kör den får den här åtkomsten"
+      ]
     }
   ],
   "c54cc9c75db9dc58": "Godkänn bara en inloggning som du själv precis har startat.",
@@ -9013,10 +9019,9 @@
   "13d91e967cd9065c": "Svarar inte just nu.",
   "42e613ac8acac777": "{days, plural, one {Går ut om {days} dag. Länka den igen för att förnya.} other {Går ut om {days} dagar. Länka den igen för att förnya.}}",
   "0990edee7035bcfe": "Går ut",
-  "682b80b738fd2008": "Connected via",
+  "fe142f0558e66e7e": "Senast kontrollerad via",
   "0d65f1d68f4aab80": "Tailscale direkt",
   "f24660b189c549c7": "Tailscale-relä",
-  "3998364af19d38f9": "CF-tunnel",
   "1c161c630d28d225": "Adresser",
   "7ee376c7db73ab57": "Länkad",
   "e9f7a62ecd609a46": "Senast nådd",
@@ -11654,26 +11659,23 @@
   "1553f52f3159e90f": "{count, plural, one {{count} session} other {{count} sessions}}",
   "8f110e359657d322": "Block",
   "d69eb536d3194d8e": "Unblock",
-  "d82f1539025deaa4": "Slå på Tailscale-direktåtkomst?\n{app} lyssnar på ditt Tailscale-gränssnitt för autentiserade enheter och länkade miljöer samtidigt som LAN-anslutningar avvisas. Fjärråtkomstautentisering aktiveras, brandväggen kan fråga om inkommande anslutningar och {app} startas om.",
-  "03f2672ea6ef0a6c": "Slå på Tailscale-direktåtkomst?\n{app} fortsätter att ta emot autentiserade tailnet-anslutningar även om nätverksåtkomst eller Tailscale-inloggning stängs av senare.",
-  "b2cfd34441af24b3": "Stänga av Tailscale-direktåtkomst?\nLänkade miljöer faller tillbaka till din tunnel eller HTTPS-adress. {app} startas om.",
-  "73c15d439fb470a2": "Stänga av Tailscale-direktåtkomst?",
+  "9d44acfae557ad92": "Aktivera Tailscale-direktåtkomst?\n{app} startar en certifikatfäst TLS-lyssnare på ditt Tailscale-gränssnitt för länkade miljöer samtidigt som den lokala appen hålls borta från ditt LAN. Brandväggen kan be om tillåtelse för inkommande anslutningar och {app} startar om.",
+  "5733f61179ea3d41": "Aktivera Tailscale-direktåtkomst?\n{app} behåller sin certifikatfästa Tailscale-direktlyssnare igång för länkade miljöer även om Nätverksåtkomst eller Tailscale-inloggning stängs av senare.",
+  "8da455f245c60e16": "Stäng av Tailscale-direktåtkomst?\nLänkade miljöer återgår till din tunnel- eller HTTPS-adress och {app} startar om.",
+  "f1d4185abbaa0199": "Stäng av Tailscale-direktåtkomst?\nNätverksåtkomst och Tailscale-inloggning är fortfarande på, så länkade miljöer kan fortsätta använda Tailscale direkt tills båda stängs av.",
+  "965f51ba9661366c": "Stäng av Tailscale-direktåtkomst?\nNätverksåtkomst är fortfarande på, så länkade miljöer kan fortsätta använda Tailscale direkt tills Nätverksåtkomst stängs av.",
+  "4c80109ce9c4b6bb": "Stäng av Tailscale-direktåtkomst?\nTailscale-inloggning är fortfarande på, så länkade miljöer kan fortsätta använda Tailscale direkt tills Tailscale-inloggning stängs av.",
   "b6f29f0300919585": "Det gick inte att ändra Tailscale-direktåtkomst",
   "55ed49fe71ad82d5": "The setting was not saved.",
   "900b4e308ac1e7f6": "Tailscale CLI är inte tillgängligt på den här datorn. Installera eller aktivera Tailscale CLI så att länkade miljöer kan verifiera tailnet-rutter.",
   "53b88af887a80a36": "Tailscale är inte anslutet just nu. Länkade miljöer använder din tunnel eller HTTPS-adress tills Tailscale körs.",
+  "5ead72bc9c02c5da": "Redo för certifikatfästa Tailscale-direktlänkar.",
   "2e17f026425110f9": "Not available while WSL only is on. Turn off WSL only to use it.",
-  "fffb92587c4717d6": "Tar emot autentiserade anslutningar från dina enheter och länkade miljöer via Tailscale IPv4 och avvisar LAN-anslutningar.",
-  "4f1871dce4786916": "Låter länkade miljöer och dina enheter ansluta direkt via Tailscale IPv4 med låg latens utan att exponera datorn på ditt LAN.",
+  "1addc10a7524d1e1": "Accepterar certifikatfästa TLS-anslutningar från länkade miljöer över Tailscale IPv4 tillsammans med Nätverksåtkomst.",
+  "132f56b5a07f0f82": "Accepterar certifikatfästa TLS-anslutningar från länkade miljöer över Tailscale IPv4 samtidigt som den lokala appen hålls borta från ditt LAN.",
+  "f717aa4fca256adf": "Håll certifikatfästa Tailscale IPv4-anslutningar öppna för länkade miljöer även om Nätverksåtkomst eller Tailscale-inloggning stängs av.",
+  "4a5250d4bd8844aa": "Låt länkade miljöer ansluta direkt över Tailscale IPv4 med certifikatfäst TLS utan att exponera den här datorn för ditt LAN.",
   "f17c617cc0e14df4": "Aktivera Tailscale-direktåtkomst",
-  "4b389cb63a31d346": [
-    "Lyssnar på ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
   "8962e3a588c8db23": "Turn on Tailscale sign-in?\nYour own untagged Tailscale devices get full access with no pairing code. Once your tailnet policy grants {capability} here, or grants are required, only the devices it grants get in. {app} will restart.",
   "715cc0051d6890ec": "Turn on Tailscale sign-in?\nYour own untagged Tailscale devices get full access with no pairing code. Once your tailnet policy grants {capability} here, or grants are required, only the devices it grants get in. {app} accepts tailnet connections and refuses LAN connections. {app} will restart.",
   "75ce6fedcffda77d": "Turn off Tailscale sign-in?\nDevices that signed in through Tailscale disconnect. {app} will restart.",

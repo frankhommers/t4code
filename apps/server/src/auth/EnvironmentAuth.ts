@@ -643,6 +643,7 @@ export class EnvironmentAuth extends Context.Service<
     ) => Effect.Effect<string, ServerAuthInternalError>;
     readonly authenticateMcpClient: (
       request: HttpServerRequest.HttpServerRequest,
+      options?: { readonly renew?: boolean },
     ) => Effect.Effect<McpClientSession, ServerAuthCredentialError | ServerAuthInternalError>;
     /** Ends the MCP client session `token` belongs to. False when it is no live MCP client token. */
     readonly revokeMcpClientToken: (
@@ -1679,7 +1680,10 @@ export const make = Effect.gen(function* () {
     return current.value;
   });
 
-  const authenticateMcpClient: EnvironmentAuth["Service"]["authenticateMcpClient"] = (request) => {
+  const authenticateMcpClient: EnvironmentAuth["Service"]["authenticateMcpClient"] = (
+    request,
+    options,
+  ) => {
     const token = parseBearerToken(request);
     if (token === null) return Effect.fail(new ServerAuthMissingCredentialError({}));
     return sessions.verify(token).pipe(
@@ -1699,7 +1703,13 @@ export const make = Effect.gen(function* () {
               : "read-only",
             peerLink: session.peerLink === true,
           } satisfies McpClientSession;
-          if (session.peerLink !== true || session.expiresAt === undefined) return client;
+          if (
+            options?.renew === false ||
+            session.peerLink !== true ||
+            session.expiresAt === undefined
+          ) {
+            return client;
+          }
           return {
             ...client,
             linkExpiresAt: yield* renewPeerLinkSession(session.sessionId, session.expiresAt),

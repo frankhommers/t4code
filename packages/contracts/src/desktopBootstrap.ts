@@ -23,6 +23,7 @@ export const DesktopBackendBootstrap = Schema.Struct({
   shellEnvironmentPrepared: Schema.optionalKey(Schema.Boolean),
   tailscaleServeEnabled: Schema.Boolean,
   tailscaleServePort: PortSchema,
+  tailscaleDirectEnabled: Schema.optionalKey(Schema.Boolean),
   tailscaleSignInEnabled: Schema.optionalKey(Schema.Boolean),
   // Accept only loopback and tailnet peers on a wildcard listener.
   tailscaleOnly: Schema.optionalKey(Schema.Boolean),

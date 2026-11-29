@@ -453,28 +453,59 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const box = descriptorOf("environment-box", "Box");
+      const certSha = "c".repeat(64);
+      const pinnedUrl = "https://100.64.0.20:54321";
       const urlsTried: Array<string> = [];
-      const recordedRoutes: Array<{ readonly nodeId: string; readonly url: string } | null> = [];
+      const failedUrls: Array<string> = [];
+      const recordedRoutes: Array<{
+        readonly route: {
+          readonly nodeId: string;
+          readonly url: string;
+          readonly certSha256: string;
+          readonly epoch?: number;
+        } | null;
+        readonly secretName: string | undefined;
+        readonly epoch: number | undefined;
+        readonly sourceUrl: string | undefined;
+      }> = [];
+      let failPinnedHandshake = true;
+      let failPinnedToolCallWithPinMismatch = false;
       let failToolCallAfterDispatch = false;
       let toolCallCount = 0;
 
       const http = HttpClient.make((request) =>
         Effect.suspend(() => {
           urlsTried.push(request.url);
-          if (request.url.startsWith("http://100.64.0.20:3773")) {
-            return Effect.fail(
-              new HttpClientError.HttpClientError({
-                reason: new HttpClientError.TransportError({
-                  request,
-                  cause: Object.assign(new Error("connect ECONNREFUSED"), {
-                    code: "ECONNREFUSED",
-                  }),
-                }),
-              }),
-            );
-          }
           const rawBody =
             request.body._tag === "Uint8Array" ? new TextDecoder().decode(request.body.body) : "";
+          if (request.url.startsWith(pinnedUrl)) {
+            if (
+              failPinnedHandshake ||
+              (rawBody.includes('"tools/call"') && failPinnedToolCallWithPinMismatch)
+            ) {
+              return Effect.fail(
+                new HttpClientError.HttpClientError({
+                  reason: new HttpClientError.TransportError({
+                    request,
+                    cause: Object.assign(new Error("pin mismatch"), {
+                      code: "ERR_T4_TLS_PIN_MISMATCH",
+                    }),
+                  }),
+                }),
+              );
+            }
+            if (!rawBody.includes('"tools/call"')) {
+              return Effect.succeed(
+                HttpClientResponse.fromWeb(
+                  request,
+                  new Response("", {
+                    status: rawBody.includes("notifications/initialized") ? 202 : 200,
+                    headers: { "mcp-session-id": "pinned-session" },
+                  }),
+                ),
+              );
+            }
+          }
           if (rawBody.includes('"tools/call"')) {
             toolCallCount += 1;
             if (failToolCallAfterDispatch) {
@@ -493,8 +524,7 @@ it.effect(
                 new Response(probeResult, {
                   status: 200,
                   headers: {
-                    [McpInvocationContext.LINK_TAILNET_ROUTE_HEADER]:
-                      "nBox http://100.64.0.20:3773",
+                    [McpInvocationContext.LINK_TAILNET_ROUTE_HEADER]: `77 nBox ${pinnedUrl} ${certSha}`,
                   },
                 }),
               ),
@@ -519,29 +549,39 @@ it.effect(
               Layer.succeed(HttpClient.HttpClient, http),
               Layer.mock(PeerLinks.PeerLinks)({
                 resolve: (_envId, options) => {
-                  const useFallback = options?.excludeUrls?.has("http://100.64.0.20:3773") === true;
+                  const useFallback = options?.excludeUrls?.has(pinnedUrl) === true;
                   return Effect.succeed({
                     link: {
                       environmentId: box.environmentId,
                       label: box.label,
-                      urls: ["https://fallback.example", "http://100.64.0.20:3773"],
+                      urls: ["https://fallback.example"],
                       access: "auto",
                       linkedAt: DateTime.makeUnsafe(0),
                       expiresAt: DateTime.makeUnsafe(1),
                       lastReachedAt: null,
                       lastError: null,
                     },
-                    url: useFallback ? "https://fallback.example" : "http://100.64.0.20:3773",
+                    url: useFallback ? "https://fallback.example" : pinnedUrl,
                     token: "fixture",
                     capabilities: box.capabilities,
                     hasAlternateUrls: !useFallback,
+                    secretName: "peer-link-gen1",
                   });
                 },
                 recordOutcome: () => Effect.void,
                 recordExpiry: () => Effect.void,
-                recordTailnetRoute: (_envId, route) =>
+                recordRouteFailure: (_envId, url) =>
                   Effect.sync(() => {
-                    recordedRoutes.push(route);
+                    failedUrls.push(url);
+                  }),
+                recordTailnetRoute: (_envId, route, options) =>
+                  Effect.sync(() => {
+                    recordedRoutes.push({
+                      route,
+                      secretName: options?.secretName,
+                      epoch: options?.epoch,
+                      sourceUrl: options?.sourceUrl,
+                    });
                   }),
               }),
             ),
@@ -550,7 +590,7 @@ it.effect(
       );
       const client = Context.get(context, PeerMcpClient.PeerMcpClient);
 
-      // Handshake fails on 100.x -> seamlessly falls back to https://fallback.example.
+      // Pin mismatch on 100.x handshake records failure backoff and falls back seamlessly to HTTPS.
       const res = yield* client.call({
         environmentId: box.environmentId,
         tool: "probe",
@@ -559,11 +599,35 @@ it.effect(
         success: Result,
       });
       expect(res).toEqual({ modes: "approval-required/plan" });
-      expect(urlsTried[0]).toBe("http://100.64.0.20:3773/mcp");
+      expect(urlsTried[0]).toBe(`${pinnedUrl}/mcp`);
       expect(urlsTried).toContain("https://fallback.example/mcp");
-      expect(recordedRoutes).toEqual([{ nodeId: "nBox", url: "http://100.64.0.20:3773" }]);
+      expect(failedUrls).toEqual([pinnedUrl]);
+      expect(recordedRoutes).toEqual([
+        {
+          route: { nodeId: "nBox", url: pinnedUrl, certSha256: certSha, epoch: 77 },
+          secretName: "peer-link-gen1",
+          epoch: 77,
+          sourceUrl: "https://fallback.example",
+        },
+      ]);
+
+      // Mid-session cert rotation: handshake on pinned URL succeeded, then tools/call hits
+      // ERR_T4_TLS_PIN_MISMATCH (0 bytes sent) -> falls back safely to HTTPS and records failure.
+      failPinnedHandshake = false;
+      failPinnedToolCallWithPinMismatch = true;
+      const resAfterRotation = yield* client.call({
+        environmentId: box.environmentId,
+        tool: "probe",
+        arguments: {},
+        limits: { runtimeMode: "approval-required", interactionMode: "plan" },
+        success: Result,
+      });
+      expect(resAfterRotation).toEqual({ modes: "approval-required/plan" });
+      expect(failedUrls).toEqual([pinnedUrl, pinnedUrl]);
 
       // Post-dispatch ECONNRESET on tools/call must NOT replay the call.
+      failPinnedHandshake = true;
+      failPinnedToolCallWithPinMismatch = false;
       failToolCallAfterDispatch = true;
       const before = toolCallCount;
       const err = yield* client

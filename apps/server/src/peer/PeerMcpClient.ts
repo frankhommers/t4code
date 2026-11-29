@@ -110,12 +110,13 @@ const responseJson = (contentType: string | undefined, text: string) =>
         .join("")
     : text;
 
-/** Socket errors proving TCP never connected, so no request bytes reached the peer. */
+/** Socket/TLS errors proving no HTTP request bytes reached the peer. */
 const PRE_CONNECT_ERROR_CODES = new Set([
   "ECONNREFUSED",
   "EADDRNOTAVAIL",
   "ENETUNREACH",
   "EHOSTUNREACH",
+  "ERR_T4_TLS_PIN_MISMATCH",
 ]);
 
 const isPreConnectTransportError = (error: unknown): boolean => {
@@ -161,9 +162,10 @@ const make = Effect.gen(function* () {
 
   // A peer that renews a used link says when it now ends, and may advertise its Tailscale route.
   const recordLinkHeaders = Effect.fn("PeerMcpClient.recordLinkHeaders")(function* (
-    link: PeerLinks.ResolvedPeerLink["link"],
+    resolved: PeerLinks.ResolvedPeerLink,
     headers: Readonly<Record<string, string>>,
   ) {
+    const { link } = resolved;
     const renewed = Option.filter(
       Option.flatMap(
         Option.fromNullishOr(headers[McpInvocationContext.LINK_EXPIRES_AT_HEADER]),
@@ -181,6 +183,11 @@ const make = Effect.gen(function* () {
       yield* links.recordTailnetRoute(
         link.environmentId,
         parsedRoute.kind === "clear" ? null : parsedRoute.route,
+        {
+          secretName: resolved.secretName,
+          epoch: parsedRoute.epoch,
+          sourceUrl: resolved.url,
+        },
       );
     }
   });
@@ -201,6 +208,8 @@ const make = Effect.gen(function* () {
         },
         limitHeader,
       );
+      // Drain unused response bodies so pooled Node keep-alive sockets are always released cleanly.
+      yield* initialized.text.pipe(Effect.ignore);
       const sessionId = initialized.headers["mcp-session-id"];
       if (initialized.status === 403) return yield* linkedEnvironmentsOffThere;
       if (initialized.status !== 200 || sessionId === undefined) {
@@ -212,12 +221,13 @@ const make = Effect.gen(function* () {
               : `The linked environment refused to start an MCP session (HTTP ${initialized.status}).`,
         });
       }
-      yield* recordLinkHeaders(resolved.link, initialized.headers);
-      yield* post(
+      yield* recordLinkHeaders(resolved, initialized.headers);
+      const notified = yield* post(
         resolved,
         { jsonrpc: "2.0", method: "notifications/initialized" },
         { ...limitHeader, "mcp-session-id": sessionId, "mcp-protocol-version": PROTOCOL_VERSION },
       );
+      yield* notified.text.pipe(Effect.ignore);
       return sessionId;
     },
     // Only the handshake is bounded: a forwarded tool call may wait for minutes.
@@ -274,12 +284,17 @@ const make = Effect.gen(function* () {
         return opened;
       });
 
-      const resolveFallback = (failed: PeerLinks.ResolvedPeerLink) =>
-        failed.hasAlternateUrls === true
-          ? links
-              .resolve(input.environmentId, { excludeUrls: new Set([failed.url]) })
-              .pipe(Effect.option)
-          : Effect.succeedNone;
+      const resolveFallback = Effect.fn("PeerMcpClient.resolveFallback")(function* (
+        failed: PeerLinks.ResolvedPeerLink,
+      ) {
+        if (links.recordRouteFailure !== undefined) {
+          yield* links.recordRouteFailure(input.environmentId, failed.url);
+        }
+        if (failed.hasAlternateUrls !== true) return Option.none<PeerLinks.ResolvedPeerLink>();
+        return yield* links
+          .resolve(input.environmentId, { excludeUrls: new Set([failed.url]) })
+          .pipe(Effect.option);
+      });
 
       let sessionId = yield* ensureSession(resolved).pipe(
         Effect.catchIf(
@@ -315,6 +330,7 @@ const make = Effect.gen(function* () {
         ),
       );
       if (response.status === 404) {
+        yield* response.text.pipe(Effect.ignore);
         const renewed = yield* openSession(resolved, limitHeader);
         yield* Ref.update(sessions, (current) =>
           new Map(current).set(sessionKeyFor(resolved), renewed),
@@ -322,20 +338,25 @@ const make = Effect.gen(function* () {
         response = yield* callOnce(resolved, renewed);
       }
       if (response.status === 401) {
+        yield* response.text.pipe(Effect.ignore);
         return yield* new OrchestratorMcpFailure({
           code: "capability_denied",
           message:
             "The linked environment no longer accepts this link. It may have been revoked there; link it again.",
         });
       }
-      if (response.status === 403) return yield* linkedEnvironmentsOffThere;
+      if (response.status === 403) {
+        yield* response.text.pipe(Effect.ignore);
+        return yield* linkedEnvironmentsOffThere;
+      }
       if (response.status !== 200) {
+        yield* response.text.pipe(Effect.ignore);
         return yield* new OrchestratorMcpFailure({
           code: "orchestration_error",
           message: `The linked environment answered HTTP ${response.status}.`,
         });
       }
-      yield* recordLinkHeaders(resolved.link, response.headers);
+      yield* recordLinkHeaders(resolved, response.headers);
       const body = yield* decodeToolCallResponse(
         responseJson(response.headers["content-type"], yield* response.text),
       ).pipe(

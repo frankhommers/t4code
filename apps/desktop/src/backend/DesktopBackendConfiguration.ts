@@ -557,6 +557,7 @@ const resolvePrimaryStartConfig = Effect.fn("desktop.backendConfiguration.resolv
       shellEnvironmentPrepared: input.shellEnvironmentPrepared,
       tailscaleServeEnabled: backendExposure.tailscaleServeEnabled,
       tailscaleServePort: backendExposure.tailscaleServePort,
+      ...(backendExposure.tailscaleDirectEnabled ? { tailscaleDirectEnabled: true } : {}),
       ...(backendExposure.tailscaleSignInEnabled ? { tailscaleSignInEnabled: true } : {}),
       ...(backendExposure.tailscaleOnly ? { tailscaleOnly: true } : {}),
       desktopTelemetryFd: 4,

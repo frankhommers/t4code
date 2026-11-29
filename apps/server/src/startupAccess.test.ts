@@ -270,10 +270,15 @@ describe("makeTailnetConnectionFilter", () => {
       en0: [ipv4("192.168.1.20")],
     };
     const statusIps = new Set(["100.101.102.103"]);
+    let now = 0;
+    let onReadCalls = 0;
     const acceptsIpv4Only = makeTailnetConnectionFilter({
-      now: () => 0,
+      now: () => now,
       readInterfaces: () => interfaces,
       readStatusLocalIpv4: () => statusIps,
+      onRead: () => {
+        onReadCalls += 1;
+      },
     });
     expect(acceptsIpv4Only({ localAddress: "100.101.102.103", remoteAddress: "100.90.1.2" })).toBe(
       true,
@@ -284,6 +289,12 @@ describe("makeTailnetConnectionFilter", () => {
     expect(acceptsIpv4Only({ localAddress: "192.168.1.20", remoteAddress: "192.168.1.31" })).toBe(
       false,
     );
+    expect(onReadCalls).toBe(1);
+    now = 5_000;
+    expect(acceptsIpv4Only({ localAddress: "100.101.102.103", remoteAddress: "100.90.1.2" })).toBe(
+      true,
+    );
+    expect(onReadCalls).toBe(2);
   });
 });
 

@@ -44,6 +44,7 @@ const runWithPeerLinks = Effect.fn("environment.runWithPeerLinks")(function* <A,
 ) {
   const logLevel = yield* GlobalFlag.LogLevel;
   const config = yield* resolveCliAuthConfig(flags, logLevel, options);
+  const tailscaleHostLayer = TailscaleHost.layer;
   return yield* PeerLinks.PeerLinks.pipe(
     Effect.flatMap(run),
     // A refused or unreachable link is an expected outcome: print its message, not a stack.
@@ -57,12 +58,13 @@ const runWithPeerLinks = Effect.fn("environment.runWithPeerLinks")(function* <A,
             ServerSecretStore.layer,
             SqlitePersistence.layerCliConfig,
             FetchHttpClient.layer,
+            tailscaleHostLayer,
           ),
         ),
         Layer.provide(
           ServerEnvironment.layer.pipe(
             Layer.provide(ServerSecretStore.layer),
-            Layer.provide(TailscaleHost.layer),
+            Layer.provide(tailscaleHostLayer),
           ),
         ),
         Layer.provide(

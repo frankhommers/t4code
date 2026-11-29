@@ -40,6 +40,7 @@ import * as ServerSettings from "../serverSettings.ts";
 import * as PeerMcpClient from "./PeerMcpClient.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import type * as TailscaleHost from "../tailscale/TailscaleHost.ts";
+import type * as PeerTailnetTlsServer from "./PeerTailnetTlsServer.ts";
 
 class PeerTestApi extends HttpApi.make("environment")
   .add(EnvironmentHttpApi.groups.metadata)
@@ -95,7 +96,9 @@ export const servePeer = <E, R, E2 = never, R2 = never>(
     ServerConfig.ServerConfig | ServerSecretStore.ServerSecretStore | AssetSigner.AssetSigner
   >,
   machine: Layer.Layer<
-    ServerConfig.ServerConfig | TailscaleHost.TailscaleHost,
+    | ServerConfig.ServerConfig
+    | TailscaleHost.TailscaleHost
+    | PeerTailnetTlsServer.PeerTailnetTlsEndpoint,
     never,
     ServerConfig.ServerConfig
   > = Layer.empty,

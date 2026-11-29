@@ -1,6 +1,8 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off - Verifies raw socket localAddress binding against a local listener.
-import * as NodeHttp from "node:http";
+// @effect-diagnostics nodeBuiltinImport:off - Verifies pinned-TLS handshake, zero-byte pin mismatch, and localAddress binding against local listeners.
+import * as NodeCrypto from "node:crypto";
+import * as NodeHttps from "node:https";
 import type * as NodeOS from "node:os";
+import * as NodeTls from "node:tls";
 
 import { describe, expect, it } from "@effect/vitest";
 import { parseTailscaleStatus } from "@t3tools/tailscale";
@@ -8,13 +10,21 @@ import * as Effect from "effect/Effect";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 
 import {
+  generateEphemeralTailnetTlsIdentity,
+  isAllowedPeerTailnetTlsRequest,
+} from "./PeerTailnetTlsServer.ts";
+import {
   classifyPeerLinkTransport,
   formatTailnetRouteHeader,
+  isTrustedTailnetSyncSource,
   makeLiveTailnetHttpClientFactory,
-  parseTailnetIpv4Origin,
   parseTailnetRouteHeader,
+  parseTailnetTlsOrigin,
   verifyOutboundTailnetRoute,
 } from "./tailnetRoute.ts";
+
+const CERT_SHA_A = "a".repeat(64);
+const CERT_SHA_B = "b".repeat(64);
 
 const makeStatus = (overrides?: Record<string, unknown>) =>
   parseTailscaleStatus(
@@ -72,103 +82,199 @@ const ipv4OnlyUtunInterfaces = (
 });
 
 describe("tailnetRoute", () => {
-  it("parses strict http 100.64/10 origins and rejects malformed or non-tailnet URLs", () => {
-    expect(parseTailnetIpv4Origin("http://100.64.0.20:3773")).toEqual({
-      origin: "http://100.64.0.20:3773",
-      ip: "100.64.0.20",
-    });
-    expect(parseTailnetIpv4Origin("http://100.64.0.20:3773/")).toEqual({
-      origin: "http://100.64.0.20:3773",
-      ip: "100.64.0.20",
-    });
-    expect(parseTailnetIpv4Origin("https://100.64.0.20:3773")).toBeNull();
-    expect(parseTailnetIpv4Origin("http://100.64.0.20:3773/mcp")).toBeNull();
-    expect(parseTailnetIpv4Origin("http://user:pass@100.64.0.20:3773")).toBeNull();
-    expect(parseTailnetIpv4Origin("http://192.168.1.20:3773")).toBeNull();
-    expect(parseTailnetIpv4Origin("http://box.tailnet.ts.net:3773")).toBeNull();
+  it("generates a valid ephemeral ECDSA P-256 certificate with matching SHA-256 fingerprint", () => {
+    const identity = generateEphemeralTailnetTlsIdentity();
+    const x509 = new NodeCrypto.X509Certificate(identity.certPem);
+    const actualSha = NodeCrypto.createHash("sha256").update(x509.raw).digest("hex");
+    expect(identity.certSha256).toBe(actualSha);
+    expect(identity.certSha256).toMatch(/^[a-f0-9]{64}$/u);
+    expect(x509.subject).toContain("t4-peer-tailnet");
   });
 
-  it("formats and parses authenticated tailnet route headers", () => {
-    const header = formatTailnetRouteHeader({
-      nodeId: "nHome",
-      url: "http://100.64.0.20:3773",
+  it("enforces the strict peer-link HTTP route allowlist on the dedicated TLS listener", () => {
+    expect(isAllowedPeerTailnetTlsRequest("GET", "/.well-known/t3/environment")).toBe(true);
+    expect(isAllowedPeerTailnetTlsRequest("POST", "/mcp")).toBe(true);
+    expect(isAllowedPeerTailnetTlsRequest("GET", "/api/peer-link/routes")).toBe(true);
+    expect(isAllowedPeerTailnetTlsRequest("POST", "/api/peer-link/client-pairing")).toBe(true);
+    expect(isAllowedPeerTailnetTlsRequest("GET", "/api/links/thread/stream?thread=t1")).toBe(true);
+    expect(isAllowedPeerTailnetTlsRequest("GET", "/api/links/thread/history?thread=t1")).toBe(true);
+    expect(isAllowedPeerTailnetTlsRequest("GET", "/api/links/thread/item?thread=t1")).toBe(true);
+    expect(isAllowedPeerTailnetTlsRequest("POST", "/oauth/mcp/revoke")).toBe(true);
+    expect(isAllowedPeerTailnetTlsRequest("POST", "/api/attachments/upload/tok_abc123")).toBe(true);
+
+    // Browser UI, WS, auth, and arbitrary paths are rejected on the peer-only TLS listener.
+    expect(isAllowedPeerTailnetTlsRequest("GET", "/")).toBe(false);
+    expect(isAllowedPeerTailnetTlsRequest("GET", "/ws")).toBe(false);
+    expect(isAllowedPeerTailnetTlsRequest("POST", "/api/auth/bootstrap")).toBe(false);
+    expect(isAllowedPeerTailnetTlsRequest("POST", "/oauth/mcp/token")).toBe(false);
+    expect(isAllowedPeerTailnetTlsRequest("GET", "/api/attachments/upload/tok_abc123")).toBe(false);
+    expect(isAllowedPeerTailnetTlsRequest("POST", "/api/attachments/upload/a/b")).toBe(false);
+    expect(isAllowedPeerTailnetTlsRequest("POST", "/api/attachments/upload/")).toBe(false);
+  });
+
+  it("parses strict https 100.64/10 origins and rejects plain http or malformed URLs", () => {
+    expect(parseTailnetTlsOrigin("https://100.64.0.20:54321")).toEqual({
+      origin: "https://100.64.0.20:54321",
+      ip: "100.64.0.20",
     });
-    expect(header).toBe("nHome http://100.64.0.20:3773");
+    expect(parseTailnetTlsOrigin("https://100.64.0.20:54321/")).toEqual({
+      origin: "https://100.64.0.20:54321",
+      ip: "100.64.0.20",
+    });
+    expect(parseTailnetTlsOrigin("http://100.64.0.20:3773")).toBeNull();
+    expect(parseTailnetTlsOrigin("https://100.64.0.20:54321/mcp")).toBeNull();
+    expect(parseTailnetTlsOrigin("https://user:pass@100.64.0.20:54321")).toBeNull();
+    expect(parseTailnetTlsOrigin("https://192.168.1.20:54321")).toBeNull();
+    expect(parseTailnetTlsOrigin("https://box.tailnet.ts.net:54321")).toBeNull();
+  });
+
+  it("restricts trusted tailnet sync sources to non-100.x HTTPS (or loopback in tests)", () => {
+    expect(isTrustedTailnetSyncSource("https://t4-home.relay.example")).toBe(true);
+    expect(isTrustedTailnetSyncSource("https://box.tailnet.ts.net")).toBe(true);
+    expect(isTrustedTailnetSyncSource("http://127.0.0.1:3773")).toBe(true);
+    expect(isTrustedTailnetSyncSource("http://192.168.1.20:3773")).toBe(false);
+    expect(isTrustedTailnetSyncSource("http://10.0.0.5:3773")).toBe(false);
+    expect(isTrustedTailnetSyncSource("https://100.64.0.20:54321")).toBe(false);
+    expect(isTrustedTailnetSyncSource("http://100.64.0.20:3773")).toBe(false);
+  });
+
+  it("formats and parses authenticated pinned-TLS tailnet route headers with epochs", () => {
+    const header = formatTailnetRouteHeader({
+      epoch: 42,
+      route: {
+        nodeId: "nHome",
+        url: "https://100.64.0.20:54321",
+        certSha256: CERT_SHA_A,
+      },
+    });
+    expect(header).toBe(`42 nHome https://100.64.0.20:54321 ${CERT_SHA_A}`);
     expect(parseTailnetRouteHeader(header)).toEqual({
       kind: "route",
-      route: { nodeId: "nHome", url: "http://100.64.0.20:3773" },
+      epoch: 42,
+      route: {
+        nodeId: "nHome",
+        url: "https://100.64.0.20:54321",
+        certSha256: CERT_SHA_A,
+        epoch: 42,
+      },
     });
-    expect(parseTailnetRouteHeader(formatTailnetRouteHeader(null))).toEqual({ kind: "clear" });
-    expect(parseTailnetRouteHeader("nHome http://192.168.1.20:3773")).toBeNull();
+    expect(parseTailnetRouteHeader(formatTailnetRouteHeader({ epoch: 43, route: null }))).toEqual({
+      kind: "clear",
+      epoch: 43,
+    });
+    expect(parseTailnetRouteHeader(`42 nHome http://100.64.0.20:3773 ${CERT_SHA_A}`)).toBeNull();
+    expect(parseTailnetRouteHeader(`42 nHome https://192.168.1.20:54321 ${CERT_SHA_A}`)).toBeNull();
+    expect(parseTailnetRouteHeader("42 nHome https://100.64.0.20:54321 nothex")).toBeNull();
+    expect(parseTailnetRouteHeader("nHome https://100.64.0.20:54321")).toBeNull();
     expect(parseTailnetRouteHeader("invalid")).toBeNull();
   });
 
-  it.effect("enforces fail-closed send-time verification for outbound 100.x routes", () =>
-    Effect.gen(function* () {
-      const status = yield* makeStatus();
-      const interfaces = ipv4OnlyUtunInterfaces("100.64.0.10");
+  it.effect(
+    "enforces fail-closed send-time verification for outbound pinned-TLS 100.x routes",
+    () =>
+      Effect.gen(function* () {
+        const status = yield* makeStatus();
+        const interfaces = ipv4OnlyUtunInterfaces("100.64.0.10");
 
-      // Passes when Running + non-shared peer + matching stableNodeId + local interface present (even IPv4-only utun).
-      const verified = verifyOutboundTailnetRoute({
-        url: "http://100.64.0.20:3773",
-        expectedNodeId: "nHome",
-        status,
-        interfaces,
-      });
-      expect(verified).not.toBeNull();
-      expect(verified?.localIpv4).toBe("100.64.0.10");
-      expect(verified?.peer.stableNodeId).toBe("nHome");
-
-      // Refuses when local interface dropped the tailnet IP (even if cached status still says Running).
-      expect(
-        verifyOutboundTailnetRoute({
-          url: "http://100.64.0.20:3773",
+        // Passes when Running + non-shared peer + matching stableNodeId + valid certSha256 + active local IP.
+        const verified = verifyOutboundTailnetRoute({
+          url: "https://100.64.0.20:54321",
           expectedNodeId: "nHome",
-          status,
-          interfaces: {},
-        }),
-      ).toBeNull();
-
-      // Refuses unauthenticated / unbound candidate with no expectedNodeId.
-      expect(
-        verifyOutboundTailnetRoute({
-          url: "http://100.64.0.20:3773",
-          expectedNodeId: null,
+          expectedCertSha256: CERT_SHA_A,
           status,
           interfaces,
-        }),
-      ).toBeNull();
+        });
+        expect(verified).not.toBeNull();
+        expect(verified?.localIpv4).toBe("100.64.0.10");
+        expect(verified?.peer.stableNodeId).toBe("nHome");
+        expect(verified?.certSha256).toBe(CERT_SHA_A);
 
-      // Refuses after switching tailnets when stableNodeId no longer matches.
-      expect(
-        verifyOutboundTailnetRoute({
-          url: "http://100.64.0.20:3773",
-          expectedNodeId: "nDifferentAccountNode",
-          status,
-          interfaces,
-        }),
-      ).toBeNull();
+        // Refuses plain http even with matching nodeId and certSha256.
+        expect(
+          verifyOutboundTailnetRoute({
+            url: "http://100.64.0.20:3773",
+            expectedNodeId: "nHome",
+            expectedCertSha256: CERT_SHA_A,
+            status,
+            interfaces,
+          }),
+        ).toBeNull();
 
-      // Refuses shared-in peer from another tailnet.
-      expect(
-        verifyOutboundTailnetRoute({
-          url: "http://100.64.0.40:3773",
-          expectedNodeId: "nShared",
-          status,
-          interfaces,
-        }),
-      ).toBeNull();
+        // Refuses missing or malformed certSha256 pin.
+        expect(
+          verifyOutboundTailnetRoute({
+            url: "https://100.64.0.20:54321",
+            expectedNodeId: "nHome",
+            expectedCertSha256: null,
+            status,
+            interfaces,
+          }),
+        ).toBeNull();
+        expect(
+          verifyOutboundTailnetRoute({
+            url: "https://100.64.0.20:54321",
+            expectedNodeId: "nHome",
+            expectedCertSha256: "short",
+            status,
+            interfaces,
+          }),
+        ).toBeNull();
 
-      // Refuses when Tailscale backend is Stopped.
-      expect(
-        verifyOutboundTailnetRoute({
-          url: "http://100.64.0.20:3773",
-          expectedNodeId: "nHome",
-          status: yield* makeStatus({ BackendState: "Stopped" }),
-          interfaces,
-        }),
-      ).toBeNull();
-    }),
+        // Refuses when local interface dropped the tailnet IP.
+        expect(
+          verifyOutboundTailnetRoute({
+            url: "https://100.64.0.20:54321",
+            expectedNodeId: "nHome",
+            expectedCertSha256: CERT_SHA_A,
+            status,
+            interfaces: {},
+          }),
+        ).toBeNull();
+
+        // Refuses unbound candidate with no expectedNodeId.
+        expect(
+          verifyOutboundTailnetRoute({
+            url: "https://100.64.0.20:54321",
+            expectedNodeId: null,
+            expectedCertSha256: CERT_SHA_A,
+            status,
+            interfaces,
+          }),
+        ).toBeNull();
+
+        // Refuses after switching tailnets when stableNodeId no longer matches.
+        expect(
+          verifyOutboundTailnetRoute({
+            url: "https://100.64.0.20:54321",
+            expectedNodeId: "nDifferentAccountNode",
+            expectedCertSha256: CERT_SHA_A,
+            status,
+            interfaces,
+          }),
+        ).toBeNull();
+
+        // Refuses shared-in peer from another tailnet.
+        expect(
+          verifyOutboundTailnetRoute({
+            url: "https://100.64.0.40:54321",
+            expectedNodeId: "nShared",
+            expectedCertSha256: CERT_SHA_A,
+            status,
+            interfaces,
+          }),
+        ).toBeNull();
+
+        // Refuses when Tailscale backend is Stopped.
+        expect(
+          verifyOutboundTailnetRoute({
+            url: "https://100.64.0.20:54321",
+            expectedNodeId: "nHome",
+            expectedCertSha256: CERT_SHA_A,
+            status: yield* makeStatus({ BackendState: "Stopped" }),
+            interfaces,
+          }),
+        ).toBeNull();
+      }),
   );
 
   it.effect(
@@ -178,13 +284,13 @@ describe("tailnetRoute", () => {
         const status = yield* makeStatus();
         expect(
           classifyPeerLinkTransport({
-            url: "http://100.64.0.20:3773",
+            url: "https://100.64.0.20:54321",
             tailscaleStatus: status,
           }),
         ).toBe("tailscale-direct");
         expect(
           classifyPeerLinkTransport({
-            url: "http://100.64.0.30:3773",
+            url: "https://100.64.0.30:54321",
             tailscaleStatus: status,
           }),
         ).toBe("tailscale-relay");
@@ -218,20 +324,24 @@ describe("tailnetRoute", () => {
   );
 
   it.effect(
-    "pins outbound TCP source localAddress via NodeHttpClient and never follows redirects",
+    "verifies exact TLS certificate pin before writing any HTTP/Bearer bytes and refuses plain HTTP or bad localAddress",
     () =>
       Effect.scoped(
         Effect.gen(function* () {
+          const identity = generateEphemeralTailnetTlsIdentity();
           let hitCount = 0;
-          const server = NodeHttp.createServer((req, res) => {
-            hitCount += 1;
-            if (req.url === "/redirect") {
-              res.writeHead(302, { location: "/target" });
-              res.end();
-              return;
-            }
-            res.end(`ok:${req.socket.remoteAddress}`);
-          });
+          const server = NodeHttps.createServer(
+            { key: identity.keyPem, cert: identity.certPem, minVersion: "TLSv1.2" },
+            (req, res) => {
+              hitCount += 1;
+              if (req.url === "/redirect") {
+                res.writeHead(302, { location: "/target" });
+                res.end();
+                return;
+              }
+              res.end(`ok:${req.socket.remoteAddress}`);
+            },
+          );
           yield* Effect.acquireRelease(
             Effect.callback<void>((resume) => {
               server.listen(0, "127.0.0.1", () => resume(Effect.void));
@@ -239,32 +349,89 @@ describe("tailnetRoute", () => {
             () =>
               Effect.callback<void>((resume) => {
                 server.close(() => resume(Effect.void));
+                server.closeAllConnections?.();
               }),
           );
           const address = server.address();
           if (address === null || typeof address === "string") {
             throw new Error("Expected TCP server address");
           }
+
+          // Separate raw TLS listener to verify literally 0 decrypted application bytes arrive on pin mismatch.
+          let rawMitmAppBytes = 0;
+          const mitmIdentity = generateEphemeralTailnetTlsIdentity();
+          const mitmServer = NodeTls.createServer(
+            { key: mitmIdentity.keyPem, cert: mitmIdentity.certPem, minVersion: "TLSv1.2" },
+            (socket) => {
+              socket.on("data", (chunk) => {
+                rawMitmAppBytes += chunk.length;
+              });
+            },
+          );
+          yield* Effect.acquireRelease(
+            Effect.callback<void>((resume) => {
+              mitmServer.listen(0, "127.0.0.1", () => resume(Effect.void));
+            }),
+            () =>
+              Effect.callback<void>((resume) => {
+                mitmServer.close(() => resume(Effect.void));
+              }),
+          );
+          const mitmAddress = mitmServer.address();
+          if (mitmAddress === null || typeof mitmAddress === "string") {
+            throw new Error("Expected MITM TCP address");
+          }
+
           const factory = yield* makeLiveTailnetHttpClientFactory;
 
-          const okClient = yield* factory.clientForLocalAddress("127.0.0.1");
+          // Matching pin succeeds and does not follow 302 redirects.
+          const okClient = yield* factory.clientForPinnedTailnet({
+            localAddress: "127.0.0.1",
+            certSha256: identity.certSha256,
+          });
           const okRes = yield* okClient.execute(
-            HttpClientRequest.get(`http://127.0.0.1:${address.port}/`),
+            HttpClientRequest.get(`https://127.0.0.1:${address.port}/`),
           );
           expect(okRes.status).toBe(200);
           expect(yield* okRes.text).toBe("ok:127.0.0.1");
 
           const redirRes = yield* okClient.execute(
-            HttpClientRequest.get(`http://127.0.0.1:${address.port}/redirect`),
+            HttpClientRequest.get(`https://127.0.0.1:${address.port}/redirect`),
           );
           expect(redirRes.status).toBe(302);
+          yield* redirRes.text.pipe(Effect.ignore);
 
-          const hitsBeforeBadBind = hitCount;
-          const badClient = yield* factory.clientForLocalAddress("100.64.250.251");
-          const badResult = yield* badClient
+          // Pin mismatch aborts TLS before writing any HTTP request line or Bearer token.
+          const mismatchResult = yield* okClient
+            .execute(
+              HttpClientRequest.get(`https://127.0.0.1:${mitmAddress.port}/mcp`).pipe(
+                HttpClientRequest.setHeader("authorization", "Bearer top-secret-token"),
+              ),
+            )
+            .pipe(Effect.flip);
+          expect(mismatchResult._tag).toBe("HttpClientError");
+          expect(mismatchResult.reason._tag).toBe("TransportError");
+          expect(
+            (mismatchResult.reason.cause as { readonly code?: string } | undefined)?.code,
+          ).toBe("ERR_T4_TLS_PIN_MISMATCH");
+          expect(rawMitmAppBytes).toBe(0);
+
+          // Plain HTTP URL is refused before dialing.
+          const plainHttpResult = yield* okClient
             .execute(HttpClientRequest.get(`http://127.0.0.1:${address.port}/`))
             .pipe(Effect.flip);
-          expect(badResult._tag).toBe("HttpClientError");
+          expect(plainHttpResult._tag).toBe("HttpClientError");
+
+          // Unowned localAddress fails before reaching the server.
+          const hitsBeforeBadBind = hitCount;
+          const badBindClient = yield* factory.clientForPinnedTailnet({
+            localAddress: "100.64.250.251",
+            certSha256: CERT_SHA_B,
+          });
+          const badBindResult = yield* badBindClient
+            .execute(HttpClientRequest.get(`https://127.0.0.1:${address.port}/`))
+            .pipe(Effect.flip);
+          expect(badBindResult._tag).toBe("HttpClientError");
           expect(hitCount).toBe(hitsBeforeBadBind);
         }),
       ),

@@ -38,18 +38,26 @@ export const PeerLinkTransport = Schema.Literals([
 ]);
 export type PeerLinkTransport = typeof PeerLinkTransport.Type;
 
-/** Tailscale IPv4 endpoint advertised by an authenticated peer for direct routing. */
+/** Pinned-TLS Tailscale IPv4 endpoint advertised by an authenticated peer for direct routing. */
 export const PeerLinkTailnetRoute = Schema.Struct({
-  /** `http://100.x.x.x:<port>` origin advertised by the peer. */
+  /** `https://100.x.x.x:<port>` pinned-TLS origin advertised by the peer. */
   url: TrimmedNonEmptyString,
   /** The peer's stable Tailscale node ID (`Self.ID`), bound to this link. */
   nodeId: TrimmedNonEmptyString,
+  /** Lowercase 64-char hex SHA-256 fingerprint of the peer's direct TLS certificate. */
+  certSha256: TrimmedNonEmptyString,
+  /** Monotonic server-side epoch so stale or out-of-order updates are dropped. */
+  epoch: Schema.optionalKey(Schema.Number),
 });
 export type PeerLinkTailnetRoute = typeof PeerLinkTailnetRoute.Type;
 
 /** Authenticated peer response advertising optional direct routes. */
 export const PeerLinkRoutesResponse = Schema.Struct({
   tailnet: Schema.NullOr(PeerLinkTailnetRoute),
+  /** False when the peer's Tailscale snapshot is not ready yet; clients keep existing bindings. */
+  known: Schema.optionalKey(Schema.Boolean),
+  /** Monotonic server-side epoch for this route state. */
+  epoch: Schema.optionalKey(Schema.Number),
 });
 export type PeerLinkRoutesResponse = typeof PeerLinkRoutesResponse.Type;
 

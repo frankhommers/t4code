@@ -193,6 +193,9 @@ const make = Effect.gen(function* () {
       Effect.catch((firstError) =>
         resolved.hasAlternateUrls === true
           ? Effect.gen(function* () {
+              if (links.recordRouteFailure !== undefined) {
+                yield* links.recordRouteFailure(input.environmentId, resolved.url);
+              }
               const fallback = yield* links
                 .resolve(input.environmentId, { excludeUrls: new Set([resolved.url]) })
                 .pipe(Effect.option);
@@ -238,6 +241,11 @@ const make = Effect.gen(function* () {
       yield* links.recordTailnetRoute(
         input.environmentId,
         parsedRoute.kind === "clear" ? null : parsedRoute.route,
+        {
+          secretName: resolved.secretName,
+          epoch: parsedRoute.epoch,
+          sourceUrl: resolved.url,
+        },
       );
     }
     return { label, response, timeout };

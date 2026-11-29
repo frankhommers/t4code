@@ -114,6 +114,8 @@ export class ServerConfig extends Context.Service<
     readonly tailscaleServePort: number;
     /** https origins that reach this server from outside, most preferred first. */
     readonly advertisedUrls?: ReadonlyArray<string>;
+    /** Run a certificate-pinned TLS listener on Tailscale exclusively for authenticated peer links. */
+    readonly tailscaleDirectEnabled?: boolean | undefined;
     /** Tailscale devices may sign in with no pairing code: by grant, else the owner's own devices. */
     readonly tailscaleSignInEnabled?: boolean | undefined;
     /** The owner's Tailscale user ID on a tagged host, which has no user of its own. */

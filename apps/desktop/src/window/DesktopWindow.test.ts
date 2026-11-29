@@ -198,6 +198,7 @@ const layerDesktopServerExposure = Layer.succeed(DesktopServerExposure.DesktopSe
     httpBaseUrl: new URL("http://127.0.0.1:3773"),
     tailscaleServeEnabled: false,
     tailscaleServePort: 443,
+    tailscaleDirectEnabled: false,
     tailscaleSignInEnabled: false,
     tailscaleOnly: false,
   }),

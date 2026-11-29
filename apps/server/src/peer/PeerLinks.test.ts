@@ -39,6 +39,7 @@ import * as McpHttpServer from "../mcp/McpHttpServer.ts";
 import * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
 import * as McpToolAccess from "../mcp/McpToolAccess.ts";
 import * as PeerLinks from "./PeerLinks.ts";
+import * as PeerTailnetTlsServer from "./PeerTailnetTlsServer.ts";
 import { PeerNetworkInterfaces, PeerTailnetHttpClientFactory } from "./tailnetRoute.ts";
 import * as TailscaleHost from "../tailscale/TailscaleHost.ts";
 import * as ServerSettings from "../serverSettings.ts";
@@ -1154,15 +1155,18 @@ it.effect("reports probe latencyMs when reachable and null when unreachable or e
 );
 
 it.effect(
-  "routes verified bound 100.x tailnet peers via localAddress-bound client and fails closed on mismatch or drop",
+  "routes verified pinned-TLS 100.x tailnet peers via pinned client and fails closed on plain http, mismatch, or drop",
   () =>
     Effect.scoped(
       Effect.gen(function* () {
         const b = yield* serveB(box);
         const port = new URL(b.url).port;
-        const tailnetUrl = `http://100.64.0.20:${port}`;
+        const plainTailnetUrl = `http://100.64.0.20:${port}`;
+        const pinnedTailnetUrl = `https://100.64.0.20:${port}`;
         const lanUrl = `http://192.168.1.20:${port}`;
-        const boundLocalAddresses: Array<string> = [];
+        const certShaA = "a".repeat(64);
+        const pinnedDials: Array<{ readonly localAddress: string; readonly certSha256: string }> =
+          [];
         let tailscaleRunning = true;
         let peerNodeId = "nBox";
 
@@ -1194,8 +1198,8 @@ it.effect(
         );
         const rewriteTailnetClient = HttpClient.make((request) =>
           loopbackHttp.execute(
-            request.url.includes("100.64.0.20")
-              ? HttpClientRequest.setUrl(request, request.url.replace("100.64.0.20", "127.0.0.1"))
+            request.url.startsWith(pinnedTailnetUrl)
+              ? HttpClientRequest.setUrl(request, request.url.replace(pinnedTailnetUrl, b.url))
               : request,
           ),
         );
@@ -1232,9 +1236,9 @@ it.effect(
           Layer.succeed(
             PeerTailnetHttpClientFactory,
             PeerTailnetHttpClientFactory.of({
-              clientForLocalAddress: (localAddress) =>
+              clientForPinnedTailnet: (input) =>
                 Effect.sync(() => {
-                  boundLocalAddresses.push(localAddress);
+                  pinnedDials.push(input);
                   return rewriteTailnetClient;
                 }),
             }),
@@ -1247,67 +1251,109 @@ it.effect(
         );
         const links = Context.get(linking, PeerLinks.PeerLinks);
 
-        // Linking over encrypted/loopback primary keeps 100.x alternate while still stripping plain LAN.
+        // Plain http://100.x is rejected at pairing time (never paired without pinned TLS).
+        const rejectedPlain = yield* links
+          .link({ url: plainTailnetUrl, pairingCode: "unused", access: "auto" })
+          .pipe(Effect.flip);
+        expect(rejectedPlain.reason).toBe("unreachable");
+
+        // Linking over encrypted/loopback primary strips plain LAN alternate; never trusts unauthenticated 100.x.
         const pairing = yield* b.auth.issuePairingCredential({
           access: "auto",
           purpose: "peer-link",
         });
         const linked = yield* links.link({
           url: b.url,
-          alternateUrls: [tailnetUrl, lanUrl],
+          alternateUrls: [lanUrl],
           pairingCode: pairing.credential,
           access: "auto",
         });
-        expect(linked.urls).toEqual([b.url, tailnetUrl]);
+        expect(linked.urls).toEqual([b.url]);
 
-        // Unbound 100.x candidate (no authenticated stableNodeId yet) must never receive probes/tokens.
+        // Unbound peer (no authenticated certSha256 + stableNodeId yet) never dials 100.x.
         const resolvedBeforeBind = yield* links.resolve(box.environmentId);
         expect(resolvedBeforeBind.url).toBe(b.url);
-        expect(boundLocalAddresses).toEqual([]);
+        expect(pinnedDials).toEqual([]);
 
-        // Once authenticated route binds stableNodeId, 100.x is dialed via localAddress-bound client.
-        yield* links.recordTailnetRoute!(box.environmentId, {
-          nodeId: "nBox",
-          url: tailnetUrl,
-        });
+        // Plain LAN HTTP is rejected as a sync source and cannot establish a tailnet binding.
+        const nextEpoch = PeerTailnetTlsServer.nextPeerTailnetRouteEpoch();
+        yield* links.recordTailnetRoute!(
+          box.environmentId,
+          { nodeId: "nBox", url: pinnedTailnetUrl, certSha256: certShaA, epoch: nextEpoch },
+          { secretName: resolvedBeforeBind.secretName, epoch: nextEpoch, sourceUrl: lanUrl },
+        );
+        expect((yield* links.resolve(box.environmentId)).url).toBe(b.url);
+        expect(pinnedDials).toEqual([]);
+
+        // Once an authenticated trusted response binds nodeId + certSha256, 100.x is dialed via pinned client.
+        yield* links.recordTailnetRoute!(
+          box.environmentId,
+          { nodeId: "nBox", url: pinnedTailnetUrl, certSha256: certShaA, epoch: nextEpoch },
+          { secretName: resolvedBeforeBind.secretName, epoch: nextEpoch, sourceUrl: b.url },
+        );
         const [listedDirect] = yield* links.list;
         expect(listedDirect?.status).toBe("reachable");
-        expect(boundLocalAddresses).toContain("100.64.0.10");
+        expect(pinnedDials).toContainEqual({ localAddress: "100.64.0.10", certSha256: certShaA });
 
-        // Force only tailnetUrl to verify direct resolution + transport classification.
+        // Force only pinnedTailnetUrl to verify direct resolution + transport classification.
         const resolvedDirect = yield* links.resolve(box.environmentId, {
           excludeUrls: new Set([b.url]),
         });
-        expect(resolvedDirect.url).toBe(tailnetUrl);
+        expect(resolvedDirect.url).toBe(pinnedTailnetUrl);
         expect(resolvedDirect.transport).toBe("tailscale-direct");
         expect(resolvedDirect.httpClient).toBeDefined();
 
+        // Contradictory `none` arriving over the tailnet URL itself does not clear the binding.
+        yield* links.recordTailnetRoute!(box.environmentId, null, {
+          secretName: resolvedBeforeBind.secretName,
+          epoch: nextEpoch + 1,
+          sourceUrl: pinnedTailnetUrl,
+        });
+        const stillDirect = yield* links.resolve(box.environmentId, {
+          excludeUrls: new Set([b.url]),
+        });
+        expect(stillDirect.url).toBe(pinnedTailnetUrl);
+
+        // Short-lived failure backoff skips the failed pinned-TLS route while alternate exists.
+        const dialsBeforeBackoff = pinnedDials.length;
+        yield* links.recordRouteFailure!(box.environmentId, pinnedTailnetUrl);
+        const resolvedBackedOff = yield* links.resolve(box.environmentId);
+        expect(resolvedBackedOff.url).toBe(b.url);
+        expect(pinnedDials.length).toBe(dialsBeforeBackoff);
+
+        // Advancing past 30s backoff restores pinned-TLS eligibility.
+        yield* TestClock.adjust("31 seconds");
+        const resolvedAfterBackoff = yield* links.resolve(box.environmentId, {
+          excludeUrls: new Set([b.url]),
+        });
+        expect(resolvedAfterBackoff.url).toBe(pinnedTailnetUrl);
+
         // Dropping local interface IP fails closed immediately without dialing 100.x.
-        const callsBeforeDrop = boundLocalAddresses.length;
+        const callsBeforeDrop = pinnedDials.length;
         localInterfacePresent = false;
         const resolvedAfterIfaceDrop = yield* links.resolve(box.environmentId);
         expect(resolvedAfterIfaceDrop.url).toBe(b.url);
-        expect(boundLocalAddresses.length).toBe(callsBeforeDrop);
+        expect(pinnedDials.length).toBe(callsBeforeDrop);
 
         // Switching tailnet (nodeId mismatch) also fails closed without dialing 100.x.
         localInterfacePresent = true;
         peerNodeId = "nOtherTailnetNode";
         const resolvedAfterNodeMismatch = yield* links.resolve(box.environmentId);
         expect(resolvedAfterNodeMismatch.url).toBe(b.url);
-        expect(boundLocalAddresses.length).toBe(callsBeforeDrop);
+        expect(pinnedDials.length).toBe(callsBeforeDrop);
 
         // Stopping Tailscale also fails closed and falls back cleanly.
         peerNodeId = "nBox";
         tailscaleRunning = false;
         const resolvedAfterStop = yield* links.resolve(box.environmentId);
         expect(resolvedAfterStop.url).toBe(b.url);
-        expect(boundLocalAddresses.length).toBe(callsBeforeDrop);
+        expect(pinnedDials.length).toBe(callsBeforeDrop);
       }),
     ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );
 
 it.effect(
-  "auto-syncs authenticated GET /api/peer-link/routes on existing links and enforces browser/auth guards",
+  "auto-syncs pinned-TLS GET /api/peer-link/routes without renewing session, enforces fencing, and handles cert rotation",
   () =>
     Effect.scoped(
       Effect.gen(function* () {
@@ -1334,15 +1380,22 @@ it.effect(
         if (testAddress._tag === "UnixPathAddress") {
           return yield* Effect.die("expected TCP address");
         }
+        const certSha1 = "1".repeat(64);
+        const tlsEndpoint = PeerTailnetTlsServer.makePeerTailnetTlsEndpoint({
+          port: testAddress.port,
+          certSha256: certSha1,
+        });
         const peerMachine = Layer.mergeAll(
           Layer.effect(
             ServerConfig.ServerConfig,
             Effect.map(ServerConfig.ServerConfig, (config) => ({
               ...config,
-              host: "0.0.0.0",
+              host: "127.0.0.1",
               port: testAddress.port,
+              tailscaleDirectEnabled: true,
             })),
           ),
+          Layer.succeed(PeerTailnetTlsServer.PeerTailnetTlsEndpoint, tlsEndpoint),
           Layer.succeed(PeerNetworkInterfaces, () => ({
             utun7: [
               {
@@ -1377,7 +1430,7 @@ it.effect(
           peerMachine,
         );
         const port = new URL(b.url).port;
-        const expectedTailnetUrl = `http://100.64.0.20:${port}`;
+        const expectedTailnetUrl = `https://100.64.0.20:${port}`;
 
         const loopbackHttp = yield* FetchHttpClient.layer.pipe(
           Layer.build,
@@ -1417,11 +1470,12 @@ it.effect(
             }),
           ).pipe(Effect.orDie),
         );
-        const boundLocalAddresses: Array<string> = [];
+        const pinnedDials: Array<{ readonly localAddress: string; readonly certSha256: string }> =
+          [];
         const rewriteTailnetClient = HttpClient.make((request) =>
           loopbackHttp.execute(
-            request.url.includes("100.64.0.20")
-              ? HttpClientRequest.setUrl(request, request.url.replace("100.64.0.20", "127.0.0.1"))
+            request.url.startsWith(expectedTailnetUrl)
+              ? HttpClientRequest.setUrl(request, request.url.replace(expectedTailnetUrl, b.url))
               : request,
           ),
         );
@@ -1454,9 +1508,9 @@ it.effect(
           Layer.succeed(
             PeerTailnetHttpClientFactory,
             PeerTailnetHttpClientFactory.of({
-              clientForLocalAddress: (localAddress) =>
+              clientForPinnedTailnet: (input) =>
                 Effect.sync(() => {
-                  boundLocalAddresses.push(localAddress);
+                  pinnedDials.push(input);
                   return rewriteTailnetClient;
                 }),
             }),
@@ -1470,10 +1524,13 @@ it.effect(
         });
         // Paired before Tailscale came up on laptop: only primary URL stored, no tailnet binding yet.
         yield* a.links.link({ url: b.url, pairingCode: pairing.credential, access: "auto" });
-        expect(boundLocalAddresses).toEqual([]);
+        expect(pinnedDials).toEqual([]);
 
-        // Authenticated GET /api/peer-link/routes returns the peer's Tailscale route with no-store.
+        // Authenticated GET /api/peer-link/routes returns pinned certSha256 + epoch with no-store
+        // AND does not renew the peer session's expiry.
+        const [sessionBefore] = yield* b.linkedSessions;
         const initialResolved = yield* a.links.resolve(box.environmentId);
+        yield* TestClock.adjust("2 minutes");
         const authedRoutesRes = yield* loopbackHttp.execute(
           HttpClientRequest.get(`${b.url}/api/peer-link/routes`).pipe(
             HttpClientRequest.setHeader("authorization", `Bearer ${initialResolved.token}`),
@@ -1481,27 +1538,112 @@ it.effect(
         );
         expect(authedRoutesRes.status).toBe(200);
         expect(authedRoutesRes.headers["cache-control"]).toContain("no-store");
-        expect(yield* authedRoutesRes.json).toEqual({
-          tailnet: { nodeId: "nBox", url: expectedTailnetUrl },
-        });
+        const routesPayload = (yield* authedRoutesRes.json) as {
+          readonly known?: boolean;
+          readonly epoch?: number;
+          readonly tailnet: {
+            readonly nodeId: string;
+            readonly url: string;
+            readonly certSha256: string;
+            readonly epoch?: number;
+          } | null;
+        };
+        expect(routesPayload.known).toBe(true);
+        expect(routesPayload.tailnet?.nodeId).toBe("nBox");
+        expect(routesPayload.tailnet?.url).toBe(expectedTailnetUrl);
+        expect(routesPayload.tailnet?.certSha256).toBe(certSha1);
+        expect(typeof routesPayload.epoch).toBe("number");
+        const [sessionAfter] = yield* b.linkedSessions;
+        expect(sessionAfter?.expiresAt).toEqual(sessionBefore?.expiresAt);
 
-        // Once Tailscale starts on laptop, listing syncs GET /api/peer-link/routes and upgrades to direct.
+        // Once Tailscale starts on laptop, `list` triggers non-blocking background route sync;
+        // once that sync settles, `resolve` upgrades to pinned-TLS direct.
         localTailscaleRunning = true;
-        const [upgraded] = yield* a.links.list;
-        expect(upgraded?.status).toBe("reachable");
-        expect(upgraded?.activeUrl).toBe(expectedTailnetUrl);
-        expect(upgraded?.activeTransport).toBe("tailscale-direct");
-        expect(boundLocalAddresses).toContain("100.64.0.10");
+        const [firstList] = yield* a.links.list;
+        expect(firstList?.status).toBe("reachable");
+        yield* a.links.awaitRouteSync!;
+        const upgraded = yield* a.links.resolve(box.environmentId, {
+          excludeUrls: new Set([b.url]),
+        });
+        expect(upgraded.url).toBe(expectedTailnetUrl);
+        expect(pinnedDials).toContainEqual({ localAddress: "100.64.0.10", certSha256: certSha1 });
 
-        // When B stops Tailscale, an authenticated MCP call observes `T3-Link-Tailnet-Route: none`
-        // and clears the binding automatically.
+        // When B stops Tailscale, an authenticated MCP call observes `<epoch> none`
+        // and records a tombstone so stale lower-epoch responses cannot resurrect the binding.
         peerTailscaleRunning = false;
         const callResult = yield* probe(a);
         expect(callResult.caller).toBe("T3 Code · Laptop");
-        const callsAfterClear = boundLocalAddresses.length;
-        const resolvedAfterClear = yield* a.links.resolve(box.environmentId);
-        expect(resolvedAfterClear.url).toBe(b.url);
-        expect(boundLocalAddresses.length).toBe(callsAfterClear);
+
+        // Trigger another call over primary URL directly so `<epoch> none` arrives over trusted non-tailnet URL.
+        const resolvedPrimary = yield* a.links.resolve(box.environmentId, {
+          excludeUrls: new Set([expectedTailnetUrl]),
+        });
+        expect(resolvedPrimary.url).toBe(b.url);
+        yield* a.links.recordTailnetRoute!(box.environmentId, null, {
+          secretName: resolvedPrimary.secretName,
+          epoch: (routesPayload.epoch ?? 1) + 100,
+          sourceUrl: b.url,
+        });
+
+        // Stale lower-epoch route response cannot overwrite the newer `none` tombstone.
+        yield* a.links.recordTailnetRoute!(
+          box.environmentId,
+          {
+            nodeId: "nBox",
+            url: expectedTailnetUrl,
+            certSha256: certSha1,
+            epoch: routesPayload.epoch,
+          },
+          {
+            secretName: resolvedPrimary.secretName,
+            epoch: routesPayload.epoch,
+            sourceUrl: b.url,
+          },
+        );
+        const callsAfterTombstone = pinnedDials.length;
+        expect((yield* a.links.resolve(box.environmentId)).url).toBe(b.url);
+        expect(pinnedDials.length).toBe(callsAfterTombstone);
+
+        // Stale in-flight write with an unlinked link's secretName cannot resurrect a row.
+        const oldSecretName = resolvedPrimary.secretName;
+        yield* a.links.unlink(box.environmentId);
+        yield* a.links.recordTailnetRoute!(
+          box.environmentId,
+          {
+            nodeId: "nBox",
+            url: expectedTailnetUrl,
+            certSha256: certSha1,
+            epoch: (routesPayload.epoch ?? 1) + 500,
+          },
+          {
+            secretName: oldSecretName,
+            epoch: (routesPayload.epoch ?? 1) + 500,
+            sourceUrl: b.url,
+          },
+        );
+        // Re-link under a new secretName; oldSecretName must not affect the new link generation.
+        const pairing2 = yield* b.auth.issuePairingCredential({
+          access: "auto",
+          purpose: "peer-link",
+        });
+        yield* a.links.link({ url: b.url, pairingCode: pairing2.credential, access: "auto" });
+        yield* a.links.recordTailnetRoute!(
+          box.environmentId,
+          {
+            nodeId: "nBox",
+            url: expectedTailnetUrl,
+            certSha256: certSha1,
+            epoch: (routesPayload.epoch ?? 1) + 999,
+          },
+          {
+            secretName: oldSecretName,
+            epoch: (routesPayload.epoch ?? 1) + 999,
+            sourceUrl: b.url,
+          },
+        );
+        const callsAfterRelink = pinnedDials.length;
+        expect((yield* a.links.resolve(box.environmentId)).url).toBe(b.url);
+        expect(pinnedDials.length).toBe(callsAfterRelink);
       }),
     ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );

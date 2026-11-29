@@ -256,8 +256,10 @@ import * as RunFinalizationService from "./orchestration-v2/RunFinalizationServi
 import * as ProjectionMaintenance from "./orchestration-v2/ProjectionMaintenance.ts";
 import * as ProjectionStoreV2 from "./orchestration-v2/ProjectionStore.ts";
 import { makePersistedServerRuntimeState } from "./serverRuntimeState.ts";
+import * as PeerTailnetTlsServer from "./peer/PeerTailnetTlsServer.ts";
 import {
   closeNonPrivateNetworkConnections,
+  isLoopbackHost,
   loopbackUrlHostForAddress,
   makeTailnetConnectionFilter,
 } from "./startupAccess.ts";
@@ -401,28 +403,39 @@ const layerHttpServer = Layer.unwrap(
       host: config.host,
       tailscaleServeEnabled: config.tailscaleServeEnabled,
       advertisedUrls: config.advertisedUrls,
+      tailscaleDirectEnabled: config.tailscaleDirectEnabled === true,
       tailscaleOnly: config.tailscaleOnly === true,
       tailscaleSignInEnabled: config.tailscaleSignInEnabled === true,
       privateNetworkOnly: config.privateNetworkOnly,
     });
     yield* ManagedLimits.closeTailscaleServeTo(policy, { host: bindHost, port: config.port });
     const tailscaleHost = yield* TailscaleHost.TailscaleHost;
-    if (config.tailscaleOnly) {
+    const peerTailnetTlsEnabled =
+      config.tailscaleDirectEnabled === true ||
+      (!isLoopbackHost(bindHost) && ManagedLimits.allowsRemoteClients(policy));
+    if (config.tailscaleOnly || peerTailnetTlsEnabled) {
       yield* tailscaleHost.snapshot;
     }
     const runSync = Effect.runSyncWith(yield* Effect.context<never>());
     const clock = yield* Clock.Clock;
-    return NodeHttpServer.layer(
+    const makeFilter = () =>
+      makeTailnetConnectionFilter({
+        now: () => clock.currentTimeMillisUnsafe(),
+        readStatusLocalIpv4: tailscaleHost.currentLocalIpv4Addresses,
+        onRead: () => {
+          runSync(tailscaleHost.snapshot);
+        },
+      });
+    let primaryHttpServer: NodeHttp.Server | undefined;
+    const httpLayer = NodeHttpServer.layer(
       () => {
         const server = rejectRequestsUntilServing(
           keepIdleConnections(guardHttpResponseWriteErrors(NodeHttp.createServer())),
           () => Ref.getUnsafe(migrationProgress.current),
         );
+        primaryHttpServer = server;
         if (config.tailscaleOnly) {
-          const acceptsConnection = makeTailnetConnectionFilter({
-            now: () => clock.currentTimeMillisUnsafe(),
-            readStatusLocalIpv4: tailscaleHost.currentLocalIpv4Addresses,
-          });
+          const acceptsConnection = makeFilter();
           server.on("connection", (socket) => {
             if (!acceptsConnection(socket)) {
               socket.destroy();
@@ -443,7 +456,36 @@ const layerHttpServer = Layer.unwrap(
         // `threshold` when context takeover is disabled).
         websocket: { perMessageDeflate: true },
       },
-    ).pipe(Layer.merge(layerSpawner));
+    );
+    const layerPeerTailnetTls = Layer.effect(
+      PeerTailnetTlsServer.PeerTailnetTlsEndpoint,
+      peerTailnetTlsEnabled
+        ? PeerTailnetTlsServer.startPeerTailnetTlsServer({
+            acceptsConnection: makeFilter(),
+            onRequest: (req, res) => {
+              if (primaryHttpServer !== undefined) {
+                primaryHttpServer.emit("request", req, res);
+              } else {
+                res.writeHead(503, { "cache-control": "no-store" });
+                res.end();
+              }
+            },
+          }).pipe(
+            Effect.catch((cause) =>
+              Effect.logWarning("Could not start peer-link Tailscale TLS listener.", {
+                cause,
+              }).pipe(
+                Effect.as(
+                  PeerTailnetTlsServer.makePeerTailnetTlsEndpoint({ port: 0, certSha256: "" }),
+                ),
+              ),
+            ),
+          )
+        : Effect.succeed(
+            PeerTailnetTlsServer.makePeerTailnetTlsEndpoint({ port: 0, certSha256: "" }),
+          ),
+    );
+    return Layer.mergeAll(httpLayer, layerSpawner, layerPeerTailnetTls);
   }),
 ).pipe(
   Layer.provide(ManagedPolicy.layer),

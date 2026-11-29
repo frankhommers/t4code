@@ -1,35 +1,38 @@
+// @effect-diagnostics nodeBuiltinImport:off - Pinned-TLS tailnet egress uses node:crypto, node:http, node:https, node:os, and node:tls directly.
+import * as NodeCrypto from "node:crypto";
+import * as NodeHttp from "node:http";
+import * as NodeHttps from "node:https";
 import * as NodeOS from "node:os";
+import * as NodeTls from "node:tls";
 
 import * as NodeHttpClient from "@effect/platform-node/NodeHttpClient";
 import type { PeerLinkTailnetRoute, PeerLinkTransport } from "@t3tools/contracts";
-import {
-  isLocalLoopbackHost,
-  isTailnetHost,
-  isWildcardHost,
-} from "@t3tools/shared/hostClassification";
+import { isLocalLoopbackHost, isTailnetHost } from "@t3tools/shared/hostClassification";
 import {
   isTailscaleIpv4Address,
   type TailscalePeer,
   type TailscaleStatus,
 } from "@t3tools/tailscale";
+import * as Cache from "effect/Cache";
 import * as Context from "effect/Context";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
-import * as Scope from "effect/Scope";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpClient from "effect/http/HttpClient";
-import * as HttpServer from "effect/http/HttpServer";
 
-import type * as ServerConfig from "../config.ts";
-import { isLoopbackHost, tailscaleInterfaceIpv4Addresses } from "../startupAccess.ts";
+import { tailscaleInterfaceIpv4Addresses } from "../startupAccess.ts";
 import type * as TailscaleHost from "../tailscale/TailscaleHost.ts";
+import { nextPeerTailnetRouteEpoch, type PeerTailnetTlsEndpoint } from "./PeerTailnetTlsServer.ts";
 
 type NetworkInterfacesMap = ReturnType<typeof NodeOS.networkInterfaces>;
 
 const IPV4_ADDRESS = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/u;
 const TAILNET_NODE_ID = /^\S{1,128}$/u;
-const MAX_CACHED_TAILNET_AGENTS = 4;
+const CERT_SHA256_HEX = /^[a-f0-9]{64}$/u;
+const ROUTE_EPOCH = /^\d{1,15}$/u;
+const MAX_CACHED_TAILNET_AGENTS = 8;
+const TAILNET_AGENT_CACHE_TTL = Duration.minutes(30);
 
 /**
  * An RFC 1918 address, as a home or office LAN hands out. Not the shared
@@ -47,19 +50,20 @@ export const isRfc1918LanAddress = (host: string): boolean => {
   );
 };
 
+export const isValidCertSha256 = (value: string): boolean => CERT_SHA256_HEX.test(value);
+
 /**
- * Parses a plain `http://100.x.x.x[:port]` origin in Tailscale's 100.64.0.0/10 range.
- * Rejects userinfo, paths, queries, fragments, and non-IPv4 hosts so stored and advertised
- * tailnet routes stay normalized origins.
+ * Parses a pinned-TLS `https://100.x.x.x:<port>` origin in Tailscale's 100.64.0.0/10 range.
+ * Rejects plain HTTP, userinfo, paths, queries, fragments, and non-IPv4 hosts.
  */
-export const parseTailnetIpv4Origin = (
+export const parseTailnetTlsOrigin = (
   raw: string,
 ): { readonly origin: string; readonly ip: string } | null => {
   const trimmed = raw.trim();
   const parsed = URL.parse(trimmed);
   if (
     parsed === null ||
-    parsed.protocol !== "http:" ||
+    parsed.protocol !== "https:" ||
     parsed.username !== "" ||
     parsed.password !== "" ||
     (parsed.pathname !== "/" && parsed.pathname !== "") ||
@@ -72,63 +76,92 @@ export const parseTailnetIpv4Origin = (
   return { origin: parsed.origin, ip: parsed.hostname };
 };
 
-export const isTailnetIpv4Origin = (raw: string): boolean => parseTailnetIpv4Origin(raw) !== null;
+export const isTailnetTlsOrigin = (raw: string): boolean => parseTailnetTlsOrigin(raw) !== null;
 
-export const formatTailnetRouteHeader = (route: PeerLinkTailnetRoute | null): string =>
-  route === null ? "none" : `${route.nodeId} ${route.url}`;
+/**
+ * Only the link's own encrypted non-100.x HTTPS origin (or loopback in tests) may establish
+ * or rotate a peer's pinned-TLS tailnet route. Plain LAN HTTP is never a trusted sync source.
+ */
+export const isTrustedTailnetSyncSource = (raw: string): boolean => {
+  const parsed = URL.parse(raw);
+  if (parsed === null) return false;
+  if (isLocalLoopbackHost(parsed.hostname)) return true;
+  return parsed.protocol === "https:" && !isTailscaleIpv4Address(parsed.hostname);
+};
+
+export const formatTailnetRouteHeader = (input: {
+  readonly route: PeerLinkTailnetRoute | null;
+  readonly epoch: number;
+}): string => {
+  const epoch = Math.max(0, Math.floor(input.epoch));
+  return input.route === null
+    ? `${epoch} none`
+    : `${epoch} ${input.route.nodeId} ${input.route.url} ${input.route.certSha256}`;
+};
 
 export type ParsedTailnetRouteHeader =
-  | { readonly kind: "clear" }
-  | { readonly kind: "route"; readonly route: PeerLinkTailnetRoute };
+  | { readonly kind: "clear"; readonly epoch: number }
+  | { readonly kind: "route"; readonly epoch: number; readonly route: PeerLinkTailnetRoute };
 
 export const parseTailnetRouteHeader = (
   header: string | undefined,
 ): ParsedTailnetRouteHeader | null => {
   if (header === undefined) return null;
-  const trimmed = header.trim();
-  if (trimmed === "none") return { kind: "clear" };
-  const spaceIndex = trimmed.indexOf(" ");
-  if (spaceIndex <= 0) return null;
-  const nodeId = trimmed.slice(0, spaceIndex).trim();
-  const rawUrl = trimmed.slice(spaceIndex + 1).trim();
-  if (!TAILNET_NODE_ID.test(nodeId)) return null;
-  const parsed = parseTailnetIpv4Origin(rawUrl);
+  const parts = header.trim().split(/\s+/u);
+  const rawEpoch = parts[0];
+  if (rawEpoch === undefined || !ROUTE_EPOCH.test(rawEpoch)) return null;
+  const epoch = Number(rawEpoch);
+  if (!Number.isSafeInteger(epoch)) return null;
+  if (parts.length === 2 && parts[1] === "none") {
+    return { kind: "clear", epoch };
+  }
+  if (parts.length !== 4) return null;
+  const [, nodeId, rawUrl, rawSha] = parts as [string, string, string, string];
+  const certSha256 = rawSha.toLowerCase();
+  if (!TAILNET_NODE_ID.test(nodeId) || !isValidCertSha256(certSha256)) return null;
+  const parsed = parseTailnetTlsOrigin(rawUrl);
   if (parsed === null) return null;
-  return { kind: "route", route: { nodeId, url: parsed.origin } };
+  return {
+    kind: "route",
+    epoch,
+    route: { nodeId, url: parsed.origin, certSha256, epoch },
+  };
 };
 
 export interface VerifiedOutboundTailnetRoute {
   readonly origin: string;
   readonly targetIp: string;
   readonly localIpv4: string;
+  readonly certSha256: string;
   readonly peer: TailscalePeer;
 }
 
 /**
- * Fail-closed send-time check for plain `http://100.x:<port>` peer links: requires a Running
- * tailnet, a non-shared peer owning that IP (matching `expectedNodeId` unless pairing), and
- * an active local Tailscale interface IP so credentials cannot leak onto a default route.
+ * Fail-closed send-time check for pinned-TLS `https://100.x:<port>` peer links: requires a
+ * Running tailnet, bound `stableNodeId` + `certSha256`, non-shared peer, and local Tailscale IP.
  */
 export const verifyOutboundTailnetRoute = (input: {
   readonly url: string;
-  readonly expectedNodeId?: string | null;
-  readonly allowUnboundPeer?: boolean;
+  readonly expectedNodeId: string | null | undefined;
+  readonly expectedCertSha256: string | null | undefined;
   readonly status: TailscaleStatus | null;
   readonly interfaces: NetworkInterfacesMap;
 }): VerifiedOutboundTailnetRoute | null => {
-  const parsed = parseTailnetIpv4Origin(input.url);
+  const parsed = parseTailnetTlsOrigin(input.url);
   if (parsed === null) return null;
+  const certSha256 = input.expectedCertSha256?.trim().toLowerCase() ?? "";
+  if (!isValidCertSha256(certSha256)) return null;
   const { status } = input;
   if (status === null || status.backendState !== "Running") return null;
 
   const expectedNodeId = input.expectedNodeId?.trim() ?? "";
-  if (expectedNodeId === "" && input.allowUnboundPeer !== true) return null;
+  if (expectedNodeId === "") return null;
 
   const peer = status.peers.find(
     (candidate) =>
       !candidate.sharedIn &&
       candidate.tailnetIpv4Addresses.includes(parsed.ip) &&
-      (expectedNodeId === "" || candidate.stableNodeId === expectedNodeId),
+      candidate.stableNodeId === expectedNodeId,
   );
   if (peer === undefined) return null;
 
@@ -141,6 +174,7 @@ export const verifyOutboundTailnetRoute = (input: {
     origin: parsed.origin,
     targetIp: parsed.ip,
     localIpv4,
+    certSha256,
     peer,
   };
 };
@@ -206,55 +240,67 @@ export const PeerNetworkInterfaces = Context.Reference<() => NetworkInterfacesMa
   { defaultValue: () => NodeOS.networkInterfaces },
 );
 
+export interface SelfPeerTailnetRouteState {
+  readonly route: PeerLinkTailnetRoute | null;
+  readonly epoch: number;
+}
+
 /**
- * Resolves this server's own Tailscale IPv4 route for authenticated peer-link headers.
- * `Option.some(null)` means definitely unavailable; `Option.none()` means snapshot is still cold.
+ * Resolves this server's pinned-TLS Tailscale route for authenticated peer-link headers.
+ * `Option.some({ route: null })` means definitely unavailable; `Option.none()` means cold snapshot.
  */
 export const resolveSelfPeerTailnetRoute = Effect.fn("peer.resolveSelfPeerTailnetRoute")(
   function* (input: {
-    readonly config: Pick<ServerConfig.ServerConfigShape, "host" | "port">;
+    readonly tlsEndpoint: Option.Option<PeerTailnetTlsEndpoint["Service"]>;
     readonly tailscaleHost: Option.Option<TailscaleHost.TailscaleHost["Service"]>;
-    readonly httpServer?: Option.Option<Pick<HttpServer.HttpServer, "address">> | undefined;
     readonly allowStatusRead?: boolean;
+    readonly disabledEpoch?: number;
     readonly readInterfaces?: () => NetworkInterfacesMap;
-  }): Effect.fn.Return<Option.Option<PeerLinkTailnetRoute | null>> {
-    if (isLoopbackHost(input.config.host)) return Option.some(null);
-    let port = input.config.port;
-    if (port <= 0) {
-      const httpServer = input.httpServer ?? (yield* Effect.serviceOption(HttpServer.HttpServer));
-      if (Option.isSome(httpServer) && httpServer.value.address._tag === "TcpAddress") {
-        port = httpServer.value.address.port;
-      }
+  }): Effect.fn.Return<Option.Option<SelfPeerTailnetRouteState>> {
+    if (Option.isNone(input.tlsEndpoint)) {
+      return Option.some({
+        route: null,
+        epoch: input.disabledEpoch ?? nextPeerTailnetRouteEpoch(),
+      });
     }
-    if (port <= 0) return Option.some(null);
+    const endpoint = input.tlsEndpoint.value;
+    if (endpoint.port <= 0 || !isValidCertSha256(endpoint.certSha256)) {
+      return Option.some({ route: null, epoch: endpoint.epochForRouteKey(null) });
+    }
     if (Option.isNone(input.tailscaleHost)) return Option.none();
     const host = input.tailscaleHost.value;
     let status = yield* host.snapshot;
     if (status === null) {
       const active = yield* host.inUse;
-      if (!active) return Option.some(null);
+      if (!active) {
+        return Option.some({ route: null, epoch: endpoint.epochForRouteKey(null) });
+      }
       if (input.allowStatusRead !== true) return Option.none();
       status = yield* host.status.pipe(Effect.orElseSucceed(() => null));
-      if (status === null) return Option.some(null);
+      if (status === null) return Option.none();
     }
     if (status.backendState !== "Running" || status.selfNodeId === null) {
-      return Option.some(null);
+      return Option.some({ route: null, epoch: endpoint.epochForRouteKey(null) });
     }
     const statusLocalIps = new Set(status.tailnetIpv4Addresses);
     const readInterfaces = input.readInterfaces ?? (yield* PeerNetworkInterfaces);
     const interfaces = readInterfaces();
     const activeLocalIps = tailscaleInterfaceIpv4Addresses(interfaces, statusLocalIps);
-    const boundHost =
-      input.config.host !== undefined && !isWildcardHost(input.config.host)
-        ? input.config.host.replace(/^\[(.*)\]$/u, "$1")
-        : null;
-    const localIpv4 = status.tailnetIpv4Addresses.find(
-      (ip) => activeLocalIps.has(ip) && (boundHost === null || boundHost === ip),
-    );
-    if (localIpv4 === undefined) return Option.some(null);
+    const localIpv4 = status.tailnetIpv4Addresses.find((ip) => activeLocalIps.has(ip));
+    if (localIpv4 === undefined) {
+      return Option.some({ route: null, epoch: endpoint.epochForRouteKey(null) });
+    }
+    const url = `https://${localIpv4}:${endpoint.port}`;
+    const routeKey = `${status.selfNodeId} ${url} ${endpoint.certSha256}`;
+    const epoch = endpoint.epochForRouteKey(routeKey);
     return Option.some({
-      nodeId: status.selfNodeId,
-      url: `http://${localIpv4}:${port}`,
+      epoch,
+      route: {
+        nodeId: status.selfNodeId,
+        url,
+        certSha256: endpoint.certSha256,
+        epoch,
+      },
     });
   },
 );
@@ -266,56 +312,145 @@ export const noRedirectHttpClient = (client: HttpClient.HttpClient): HttpClient.
   );
 
 /**
- * Produces an `HttpClient` whose outbound TCP sockets bind `localAddress` to this host's
- * active Tailscale IPv4. Overridden in tests that assert the bound source IP against a mock server.
+ * Produces an `HttpClient` pinned to the peer's exact TLS certificate SHA-256 and bound to
+ * this host's active Tailscale IPv4 source address. Overridden in tests that rewrite target host.
  */
 export class PeerTailnetHttpClientFactory extends Context.Service<
   PeerTailnetHttpClientFactory,
   {
-    readonly clientForLocalAddress: (localAddress: string) => Effect.Effect<HttpClient.HttpClient>;
+    readonly clientForPinnedTailnet: (input: {
+      readonly localAddress: string;
+      readonly certSha256: string;
+    }) => Effect.Effect<HttpClient.HttpClient>;
   }
 >()("t3/peer/PeerTailnetHttpClientFactory") {}
 
+class RefusingPlainHttpAgent extends NodeHttp.Agent {
+  override createConnection(
+    _options: NodeHttp.ClientRequestArgs,
+    callback?: (err: Error | null, socket?: NodeTls.TLSSocket) => void,
+  ): NodeTls.TLSSocket | undefined {
+    const error = Object.assign(
+      new Error("Pinned Tailscale peer-link client refuses plain HTTP."),
+      { code: "ERR_T4_TAILNET_HTTPS_REQUIRED" },
+    );
+    if (callback !== undefined) {
+      callback(error);
+      return undefined;
+    }
+    throw error;
+  }
+}
+
+class PinnedTailnetHttpsAgent extends NodeHttps.Agent {
+  private readonly expectedSha256: Buffer;
+
+  constructor(expectedCertSha256: string, localAddress: string) {
+    super({
+      localAddress,
+      keepAlive: true,
+      maxSockets: 16,
+      maxFreeSockets: 4,
+      keepAliveMsecs: 15_000,
+    });
+    this.expectedSha256 = Buffer.from(expectedCertSha256, "hex");
+  }
+
+  override createConnection(
+    options: NodeHttps.RequestOptions,
+    callback?: (err: Error | null, socket?: NodeTls.TLSSocket) => void,
+  ): NodeTls.TLSSocket | undefined {
+    const expectedSha256 = this.expectedSha256;
+    const socket = NodeTls.connect({
+      ...options,
+      // Certificate trust is enforced via exact SHA-256 leaf pinning below, never system CAs.
+      rejectUnauthorized: false,
+      checkServerIdentity: () => undefined,
+      minVersion: "TLSv1.2",
+    });
+    let settled = false;
+    const finish = (error: Error | null, verified?: NodeTls.TLSSocket) => {
+      if (settled) return;
+      settled = true;
+      callback?.(error, verified);
+    };
+    // Defer passing `socket` to `http.ClientRequest` until pin verification succeeds so zero
+    // HTTP bytes (including Bearer tokens) can be written on a mismatched or MITM certificate.
+    socket.once("secureConnect", () => {
+      const peerCert = socket.getPeerCertificate(false);
+      const raw = peerCert !== undefined && Buffer.isBuffer(peerCert.raw) ? peerCert.raw : null;
+      const actual = raw === null ? null : NodeCrypto.createHash("sha256").update(raw).digest();
+      if (
+        actual === null ||
+        actual.length !== expectedSha256.length ||
+        !NodeCrypto.timingSafeEqual(actual, expectedSha256)
+      ) {
+        const error = Object.assign(new Error("Peer Tailscale TLS certificate pin mismatch."), {
+          code: "ERR_T4_TLS_PIN_MISMATCH",
+        });
+        socket.destroy(error);
+        finish(error);
+        return;
+      }
+      finish(null, socket);
+    });
+    socket.once("error", (error) => finish(error));
+    socket.once("close", () =>
+      finish(
+        Object.assign(new Error("Peer Tailscale TLS socket closed before pin verification."), {
+          code: "ECONNRESET",
+        }),
+      ),
+    );
+    return undefined;
+  }
+}
+
 /**
- * Live factory backed by `@effect/platform-node/NodeHttpClient` (`node:http`).
- * Binding `localAddress` enforces kernel-level Tailscale egress (`EADDRNOTAVAIL` if the
- * Tailscale interface drops), avoids redirecting bearer tokens, and works in single-executable builds.
+ * Live factory backed by `node:https` (`@effect/platform-node/NodeHttpClient`).
+ * Pins source IP to local Tailscale IPv4 and verifies the peer's exact TLS certificate SHA-256
+ * before writing any HTTP bytes, so even a hijacked `100.64/10` TUN cannot read credentials.
  */
 export const makeLiveTailnetHttpClientFactory = Effect.gen(function* () {
-  const parentScope = yield* Effect.scope;
-  const cached = new Map<
-    string,
-    { readonly client: HttpClient.HttpClient; readonly scope: Scope.Closeable }
-  >();
-
-  const clientForLocalAddress = Effect.fn("PeerTailnetHttpClientFactory.clientForLocalAddress")(
-    function* (localAddress: string) {
-      const existing = cached.get(localAddress);
-      if (existing !== undefined) return existing.client;
-
-      const entryScope = yield* Scope.fork(parentScope);
-      const agent = yield* NodeHttpClient.makeAgent({ localAddress, keepAlive: true }).pipe(
-        Effect.provideService(Scope.Scope, entryScope),
-      );
-      const client = yield* NodeHttpClient.makeNodeHttp.pipe(
-        Effect.provideService(NodeHttpClient.HttpAgent, agent),
-      );
-
-      if (cached.size >= MAX_CACHED_TAILNET_AGENTS) {
-        const oldestKey = cached.keys().next().value;
-        if (oldestKey !== undefined) {
-          const oldest = cached.get(oldestKey);
-          cached.delete(oldestKey);
-          if (oldest !== undefined) {
-            yield* Scope.close(oldest.scope, Exit.void).pipe(Effect.ignore);
-          }
-        }
+  const createdAgents = new Set<NodeHttps.Agent>();
+  const refusingHttp = new RefusingPlainHttpAgent();
+  yield* Effect.addFinalizer(() =>
+    Effect.sync(() => {
+      refusingHttp.destroy();
+      for (const agent of createdAgents) {
+        agent.destroy();
       }
+      createdAgents.clear();
+    }),
+  );
 
-      cached.set(localAddress, { client, scope: entryScope });
-      return client;
+  // Atomic per-key lookup avoids duplicate agents on concurrent cold hits and never destroys
+  // an in-use agent on eviction (idle keep-alive sockets expire naturally and close at shutdown).
+  const cache = yield* Cache.make({
+    capacity: MAX_CACHED_TAILNET_AGENTS,
+    timeToLive: TAILNET_AGENT_CACHE_TTL,
+    lookup: Effect.fn("PeerTailnetHttpClientFactory.makeClient")(function* (key: string) {
+      const separator = key.indexOf("|");
+      const localAddress = key.slice(0, separator);
+      const certSha256 = key.slice(separator + 1);
+      const httpsAgent = new PinnedTailnetHttpsAgent(certSha256, localAddress);
+      createdAgents.add(httpsAgent);
+      const agentService = {
+        [NodeHttpClient.HttpAgentTypeId]: NodeHttpClient.HttpAgentTypeId,
+        http: refusingHttp,
+        https: httpsAgent,
+      } satisfies NodeHttpClient.HttpAgent["Service"];
+      return yield* NodeHttpClient.makeNodeHttp.pipe(
+        Effect.provideService(NodeHttpClient.HttpAgent, agentService),
+      );
+    }),
+  });
+
+  const clientForPinnedTailnet = Effect.fn("PeerTailnetHttpClientFactory.clientForPinnedTailnet")(
+    function* (input: { readonly localAddress: string; readonly certSha256: string }) {
+      return yield* Cache.get(cache, `${input.localAddress}|${input.certSha256.toLowerCase()}`);
     },
   );
 
-  return PeerTailnetHttpClientFactory.of({ clientForLocalAddress });
+  return PeerTailnetHttpClientFactory.of({ clientForPinnedTailnet });
 });

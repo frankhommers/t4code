@@ -33,6 +33,7 @@ import * as RepositoryIdentityResolver from "../../project/RepositoryIdentityRes
 import { forkParked } from "../../serverActivation.ts";
 import * as PeerForwarding from "../PeerForwarding.ts";
 import * as PeerLinks from "../PeerLinks.ts";
+import { noRedirectHttpClient } from "../tailnetRoute.ts";
 import * as HandoffGit from "./HandoffGit.ts";
 
 /** What the thread there starts with, unless the move names its own. */
@@ -258,7 +259,14 @@ const make = Effect.gen(function* () {
           }),
       ),
     );
-    const response = yield* httpClient
+    if (!prepared.relativeUrl.startsWith("/") || prepared.relativeUrl.startsWith("//")) {
+      return yield* new ThreadHandoffError({
+        reason: "failed",
+        message: "The linked environment returned an invalid upload path.",
+      });
+    }
+    const uploadClient = resolved.httpClient ?? noRedirectHttpClient(httpClient);
+    const response = yield* uploadClient
       .execute(
         HttpClientRequest.post(`${resolved.url}${prepared.relativeUrl}`).pipe(
           HttpClientRequest.setBody(HttpBody.uint8Array(bytes, "application/x-git-bundle")),
@@ -273,6 +281,7 @@ const make = Effect.gen(function* () {
             }),
         ),
       );
+    yield* response.text.pipe(Effect.ignore);
     if (response.status !== 204) {
       return yield* new ThreadHandoffError({
         reason: "failed",

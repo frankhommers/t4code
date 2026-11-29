@@ -240,6 +240,10 @@ const EnvServerConfig = Config.all({
     Config.option,
     Config.map(Option.getOrUndefined),
   ),
+  tailscaleDirectEnabled: Config.Boolean("T3CODE_TAILSCALE_DIRECT").pipe(
+    Config.option,
+    Config.map(Option.getOrUndefined),
+  ),
   tailscaleSignInEnabled: Config.Boolean("T3CODE_TAILSCALE_SIGN_IN").pipe(
     Config.option,
     Config.map(Option.getOrUndefined),
@@ -503,6 +507,13 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
     normalizedFlags.advertisedUrls.length > 0
       ? normalizedFlags.advertisedUrls
       : (env.advertisedUrls ?? []);
+  const tailscaleDirectEnabled = Option.getOrElse(
+    resolveOptionPrecedence(
+      Option.fromUndefinedOr(env.tailscaleDirectEnabled),
+      Option.fromUndefinedOr(bootstrap?.tailscaleDirectEnabled),
+    ),
+    () => false,
+  );
   const tailscaleSignInEnabled = Option.getOrElse(
     resolveOptionPrecedence(
       normalizedFlags.tailscaleSignInEnabled,
@@ -649,6 +660,7 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
     tailscaleServeEnabled,
     tailscaleServePort,
     ...(advertisedUrls.length > 0 ? { advertisedUrls } : {}),
+    ...(tailscaleDirectEnabled ? { tailscaleDirectEnabled } : {}),
     ...(tailscaleSignInEnabled ? { tailscaleSignInEnabled } : {}),
     ...(tailscaleOwnerUserId === undefined ? {} : { tailscaleOwnerUserId }),
     ...(tailscaleOnly ? { tailscaleOnly } : {}),

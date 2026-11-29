@@ -17,13 +17,7 @@ import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
 import type * as Types from "effect/Types";
 import { AiError, McpProtocol, McpSchema, McpServer, Tool, Toolkit } from "effect/ai";
-import {
-  HttpBody,
-  HttpRouter,
-  HttpServer,
-  HttpServerRequest,
-  HttpServerResponse,
-} from "effect/http";
+import { HttpBody, HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import {
   AuthSessionId,
   DeviceToolError,
@@ -42,6 +36,7 @@ import * as SessionStore from "../auth/SessionStore.ts";
 import * as ServerConfig from "../config.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as TailscaleHost from "../tailscale/TailscaleHost.ts";
+import * as PeerTailnetTlsServer from "../peer/PeerTailnetTlsServer.ts";
 import {
   formatTailnetRouteHeader,
   PeerNetworkInterfaces,
@@ -327,10 +322,10 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
   const pullRequests = yield* Effect.serviceOption(PullRequestService.PullRequestService);
   const projections = yield* Effect.serviceOption(ProjectionStore.ProjectionStoreV2);
   const sessions = yield* Effect.serviceOption(SessionStore.SessionStore);
-  const serverConfig = yield* Effect.serviceOption(ServerConfig.ServerConfig);
+  const tlsEndpoint = yield* Effect.serviceOption(PeerTailnetTlsServer.PeerTailnetTlsEndpoint);
   const tailscaleHost = yield* Effect.serviceOption(TailscaleHost.TailscaleHost);
-  const httpServer = yield* Effect.serviceOption(HttpServer.HttpServer);
   const readInterfaces = yield* PeerNetworkInterfaces;
+  const disabledEpoch = PeerTailnetTlsServer.nextPeerTailnetRouteEpoch();
   // Auth runs once per request, so a response that streams on ends when the outside client's
   // session is revoked or expires. `events/stream` ends itself first with
   // `notifications/events/terminated`, which cutting the body here would lose.
@@ -433,41 +428,37 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
     if (HttpServerResponse.isHttpServerResponse(admitted)) return admitted;
     if (yield* isUndefinedNotification(request)) return HttpServerResponse.empty({ status: 202 });
     const linkExpiresAt = admitted.client?.linkExpiresAt;
-    const tailnetRoute =
-      admitted.client?.linked === true && Option.isSome(serverConfig)
-        ? yield* resolveSelfPeerTailnetRoute({
-            config: serverConfig.value,
-            tailscaleHost,
-            httpServer,
-            readInterfaces,
-          })
-        : Option.none();
-    const tailnetRouteHeader = Option.isSome(tailnetRoute)
-      ? formatTailnetRouteHeader(tailnetRoute.value)
-      : undefined;
-    return yield* httpEffect.pipe(
+    const response = yield* httpEffect.pipe(
       Effect.provideService(McpInvocationContext.McpInvocationContext, admitted),
       Effect.map(normalizeMcpHttpResponse),
-      Effect.map((response) => endWithSession(response, request, admitted.client)),
-      Effect.map((response) => {
-        let next =
-          linkExpiresAt === undefined
-            ? response
-            : HttpServerResponse.setHeader(
-                response,
-                McpInvocationContext.LINK_EXPIRES_AT_HEADER,
-                DateTime.formatIso(linkExpiresAt),
-              );
-        if (tailnetRouteHeader !== undefined) {
-          next = HttpServerResponse.setHeader(
-            next,
-            McpInvocationContext.LINK_TAILNET_ROUTE_HEADER,
-            tailnetRouteHeader,
-          );
-        }
-        return next;
-      }),
+      Effect.map((res) => endWithSession(res, request, admitted.client)),
     );
+    // Compute the route header after tool execution so slow calls emit the current epoch/route.
+    const tailnetRoute =
+      admitted.client?.linked === true
+        ? yield* resolveSelfPeerTailnetRoute({
+            tlsEndpoint,
+            tailscaleHost,
+            readInterfaces,
+            disabledEpoch,
+          })
+        : Option.none();
+    let next =
+      linkExpiresAt === undefined
+        ? response
+        : HttpServerResponse.setHeader(
+            response,
+            McpInvocationContext.LINK_EXPIRES_AT_HEADER,
+            DateTime.formatIso(linkExpiresAt),
+          );
+    if (Option.isSome(tailnetRoute)) {
+      next = HttpServerResponse.setHeader(
+        next,
+        McpInvocationContext.LINK_TAILNET_ROUTE_HEADER,
+        formatTailnetRouteHeader(tailnetRoute.value),
+      );
+    }
+    return next;
   }) satisfies McpAuthMiddleware;
 }).pipe(Effect.withSpan("McpHttpServer.makeAuthMiddleware"));
 

@@ -25,6 +25,7 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
+import * as DesktopManagedPolicy from "../app/DesktopManagedPolicy.ts";
 import * as DesktopNetworkInterfaces from "./DesktopNetworkInterfaces.ts";
 
 const CACHE_TTL = Duration.seconds(60);
@@ -78,7 +79,7 @@ export class DesktopTailscaleStatus extends Context.Service<
     readonly read: Effect.Effect<DesktopTailscaleStatusResult>;
     /**
      * `tailscale status` for reads nobody asked for, or null when it fails.
-     * Skips the macOS app bundle unless Serve or sign-in is on.
+     * Skips the macOS app bundle unless Serve, direct access, or sign-in is on.
      */
     readonly status: Effect.Effect<TailscaleStatus | null>;
     /**
@@ -113,10 +114,18 @@ export const make = Effect.gen(function* () {
   };
   const readCached = (use: TailscaleCliUse, addresses: string) =>
     Cache.get(statusCaches[use], addresses);
+  const managedPolicy = yield* Effect.serviceOption(DesktopManagedPolicy.DesktopManagedPolicy);
+  const remoteAllowed = Option.isNone(managedPolicy)
+    ? true
+    : yield* managedPolicy.value.read.pipe(
+        Effect.map((found) => found?.document.limits?.clients?.includes("remote") ?? true),
+        Effect.orElseSucceed(() => false),
+      );
   const passiveUse = Effect.map(desktopSettings.get, (settings): TailscaleCliUse =>
-    settings.tailscaleServeEnabled ||
-    settings.tailscaleDirectEnabled ||
-    settings.tailscaleSignInEnabled
+    remoteAllowed &&
+    (settings.tailscaleServeEnabled ||
+      settings.tailscaleDirectEnabled ||
+      settings.tailscaleSignInEnabled)
       ? "active"
       : "passive",
   );

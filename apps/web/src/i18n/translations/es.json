@@ -3369,7 +3369,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "en el ordenador que abrió esta página"]
+      "c": [
+        " ",
+        "en el ordenador que abrió esta página"
+      ]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3381,7 +3384,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "· quien lo ejecute obtiene este acceso"]
+      "c": [
+        " ",
+        "· quien lo ejecute obtiene este acceso"
+      ]
     }
   ],
   "c54cc9c75db9dc58": "Aprueba solo un inicio de sesión que acabes de iniciar.",
@@ -9005,10 +9011,9 @@
   "13d91e967cd9065c": "No responde en este momento.",
   "42e613ac8acac777": "{days, plural, one {Caduca en {days} día. Vuelve a vincularlo para renovarlo.} other {Caduca en {days} días. Vuelve a vincularlo para renovarlo.}}",
   "0990edee7035bcfe": "Caduca",
-  "682b80b738fd2008": "Connected via",
+  "fe142f0558e66e7e": "Última sonda por",
   "0d65f1d68f4aab80": "Tailscale directo",
   "f24660b189c549c7": "Tailscale relé",
-  "3998364af19d38f9": "Túnel CF",
   "1c161c630d28d225": "Direcciones",
   "7ee376c7db73ab57": "Vinculado",
   "e9f7a62ecd609a46": "Último contacto",
@@ -11641,26 +11646,23 @@
   "1553f52f3159e90f": "{count, plural, one {{count} session} other {{count} sessions}}",
   "8f110e359657d322": "Block",
   "d69eb536d3194d8e": "Unblock",
-  "d82f1539025deaa4": "¿Activar el acceso directo por Tailscale?\n{app} escuchará en tu interfaz Tailscale para dispositivos y entornos vinculados autenticados, rechazando conexiones LAN. Se activará la autenticación remota, tu firewall puede pedir permiso para conexiones entrantes y {app} se reiniciará.",
-  "03f2672ea6ef0a6c": "¿Activar el acceso directo por Tailscale?\n{app} seguirá aceptando conexiones tailnet autenticadas aunque luego desactives el acceso de red o el inicio de sesión de Tailscale.",
-  "b2cfd34441af24b3": "¿Desactivar el acceso directo por Tailscale?\nLos entornos vinculados volverán a tu túnel o dirección HTTPS. {app} se reiniciará.",
-  "73c15d439fb470a2": "¿Desactivar el acceso directo por Tailscale?",
+  "9d44acfae557ad92": "¿Activar el acceso directo por Tailscale?\n{app} iniciará un oyente TLS con certificado fijado en tu interfaz de Tailscale para entornos vinculados, manteniendo la app local fuera de tu LAN. Tu firewall puede pedir permiso para conexiones entrantes y {app} se reiniciará.",
+  "5733f61179ea3d41": "¿Activar el acceso directo por Tailscale?\n{app} mantendrá activo su oyente directo de Tailscale con certificado fijado para entornos vinculados incluso si luego desactivas Acceso a la red o Inicio de sesión con Tailscale.",
+  "8da455f245c60e16": "¿Desactivar el acceso directo por Tailscale?\nLos entornos vinculados volverán a usar tu túnel o dirección HTTPS, y {app} se reiniciará.",
+  "f1d4185abbaa0199": "¿Desactivar el acceso directo por Tailscale?\nAcceso a la red e Inicio de sesión con Tailscale siguen activados, por lo que los entornos vinculados pueden seguir usando Tailscale directo hasta que ambos se desactiven.",
+  "965f51ba9661366c": "¿Desactivar el acceso directo por Tailscale?\nAcceso a la red sigue activado, por lo que los entornos vinculados pueden seguir usando Tailscale directo hasta que se desactive Acceso a la red.",
+  "4c80109ce9c4b6bb": "¿Desactivar el acceso directo por Tailscale?\nInicio de sesión con Tailscale sigue activado, por lo que los entornos vinculados pueden seguir usando Tailscale directo hasta que se desactive Inicio de sesión con Tailscale.",
   "b6f29f0300919585": "No se pudo cambiar el acceso directo por Tailscale",
   "55ed49fe71ad82d5": "The setting was not saved.",
   "900b4e308ac1e7f6": "La CLI de Tailscale no está disponible en este equipo. Instálala o actívala para que los entornos vinculados puedan verificar las rutas tailnet.",
   "53b88af887a80a36": "Tailscale no está conectado ahora mismo. Los entornos vinculados usarán tu túnel o dirección HTTPS hasta que Tailscale esté activo.",
+  "5ead72bc9c02c5da": "Listo para enlaces directos de Tailscale con certificado fijado.",
   "2e17f026425110f9": "Not available while WSL only is on. Turn off WSL only to use it.",
-  "fffb92587c4717d6": "Acepta conexiones autenticadas de tus dispositivos y entornos vinculados por Tailscale IPv4 rechazando conexiones LAN.",
-  "4f1871dce4786916": "Permite que entornos vinculados y tus dispositivos se conecten directamente por Tailscale IPv4 con baja latencia sin exponer este equipo en tu LAN.",
+  "1addc10a7524d1e1": "Acepta conexiones TLS con certificado fijado de entornos vinculados por Tailscale IPv4 junto con Acceso a la red.",
+  "132f56b5a07f0f82": "Acepta conexiones TLS con certificado fijado de entornos vinculados por Tailscale IPv4 manteniendo la app local fuera de tu LAN.",
+  "f717aa4fca256adf": "Mantiene abiertas las conexiones Tailscale IPv4 con certificado fijado para entornos vinculados incluso si se desactiva Acceso a la red o Inicio de sesión con Tailscale.",
+  "4a5250d4bd8844aa": "Permite que los entornos vinculados se conecten directamente por Tailscale IPv4 con TLS de certificado fijado sin exponer este equipo en tu LAN.",
   "f17c617cc0e14df4": "Activar acceso directo por Tailscale",
-  "4b389cb63a31d346": [
-    "Escuchando en ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
   "8962e3a588c8db23": "Turn on Tailscale sign-in?\nYour own untagged Tailscale devices get full access with no pairing code. Once your tailnet policy grants {capability} here, or grants are required, only the devices it grants get in. {app} will restart.",
   "715cc0051d6890ec": "Turn on Tailscale sign-in?\nYour own untagged Tailscale devices get full access with no pairing code. Once your tailnet policy grants {capability} here, or grants are required, only the devices it grants get in. {app} accepts tailnet connections and refuses LAN connections. {app} will restart.",
   "75ce6fedcffda77d": "Turn off Tailscale sign-in?\nDevices that signed in through Tailscale disconnect. {app} will restart.",

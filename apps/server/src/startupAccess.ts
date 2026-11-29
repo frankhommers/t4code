@@ -211,10 +211,13 @@ export const makeTailnetConnectionFilter = (options: {
   readonly now: () => number;
   readonly readInterfaces?: () => NetworkInterfacesMap;
   readonly readStatusLocalIpv4?: () => ReadonlySet<string>;
+  readonly onRead?: () => void;
 }) => {
   const readInterfaces = options.readInterfaces ?? NodeOS.networkInterfaces;
-  const readAddresses = () =>
-    tailscaleInterfaceIpv4Addresses(readInterfaces(), options.readStatusLocalIpv4?.());
+  const readAddresses = () => {
+    options.onRead?.();
+    return tailscaleInterfaceIpv4Addresses(readInterfaces(), options.readStatusLocalIpv4?.());
+  };
   let addresses = readAddresses();
   let readAt = options.now();
   return (socket: Parameters<typeof acceptsTailnetConnection>[0]): boolean => {
@@ -249,6 +252,7 @@ const resolveHeadlessConnectionHost = (
   privateNetworkOnly: boolean,
   platform: NodeJS.Platform,
   tailscaleOnly: boolean,
+  statusLocalTailscaleIpv4?: ReadonlySet<string>,
 ): string => {
   if (!host) {
     return loopbackAddressFor(host);
@@ -259,7 +263,7 @@ const resolveHeadlessConnectionHost = (
   }
 
   if (tailscaleOnly) {
-    const [tailnet] = tailscaleInterfaceIpv4Addresses(interfaces);
+    const [tailnet] = tailscaleInterfaceIpv4Addresses(interfaces, statusLocalTailscaleIpv4);
     return tailnet ?? "localhost";
   }
   const interfaceEntries = Object.entries(interfaces).flatMap(([name, entries]) =>

@@ -43,7 +43,10 @@ const layerTest = (whoisSpawns: Spawns) =>
               : 0;
             const gate = isStatus && read === 1 ? whoisSpawns.firstStatus : undefined;
             const stdout = isStatus
-              ? JSON.stringify({ BackendState: "Running", Self: { ID: `n${read}` } })
+              ? JSON.stringify({
+                  BackendState: "Running",
+                  Self: { ID: `n${read}`, TailscaleIPs: ["100.64.0.10"] },
+                })
               : WHOIS_JSON;
             return Effect.succeed(
               ChildProcessSpawner.makeHandle({
@@ -113,5 +116,17 @@ it.layer(NodeServices.layer)("TailscaleHost", (it) => {
       expect((yield* host.whois(address)).stableNodeId).toBe("nStudio");
       expect(whoisSpawns.count).toBe(12);
     }).pipe(Effect.provide(layerTest(whoisSpawns)));
+  });
+
+  it.effect("expires cached currentLocalIpv4Addresses when snapshot goes stale", () => {
+    const spawns = { count: 0 };
+    return Effect.gen(function* () {
+      const host = yield* TailscaleHost.TailscaleHost;
+      yield* host.freshStatus;
+      expect([...host.currentLocalIpv4Addresses()]).toEqual(["100.64.0.10"]);
+
+      yield* TestClock.adjust("61 seconds");
+      expect([...host.currentLocalIpv4Addresses()]).toEqual([]);
+    }).pipe(Effect.provide(layerTest(spawns)));
   });
 });

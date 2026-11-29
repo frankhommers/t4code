@@ -175,7 +175,7 @@ function resolvedPeerLinkTransport(link: PeerLinkSummary): PeerLinkTransport | n
     case "public":
       return fallback;
     default:
-      return "public";
+      return null;
   }
 }
 
@@ -193,7 +193,8 @@ export function peerLinkTransportLabel(
     case "lan":
       return "LAN";
     case "cloudflare-tunnel":
-      return gt("CF Tunnel");
+      // oxlint-disable-next-line t3code/no-untranslated-copy -- product name
+      return "Cloudflare Tunnel";
     case "loopback":
       return gt("This device");
     case "public":

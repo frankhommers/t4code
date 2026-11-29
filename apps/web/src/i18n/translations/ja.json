@@ -3367,7 +3367,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "(このページを開いたコンピューター上)"]
+      "c": [
+        " ",
+        "(このページを開いたコンピューター上)"
+      ]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3379,7 +3382,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "· 実行した人にこのアクセス権が付与されます"]
+      "c": [
+        " ",
+        "· 実行した人にこのアクセス権が付与されます"
+      ]
     }
   ],
   "c54cc9c75db9dc58": "自分で開始したばかりのサインインだけを承認してください。",
@@ -8964,10 +8970,9 @@
   "13d91e967cd9065c": "現在応答していません。",
   "42e613ac8acac777": "{days, plural, other {あと {days} 日で期限切れになります。更新するには再度リンクしてください。}}",
   "0990edee7035bcfe": "有効期限",
-  "682b80b738fd2008": "Connected via",
+  "fe142f0558e66e7e": "最終確認経路",
   "0d65f1d68f4aab80": "Tailscale 直接接続",
   "f24660b189c549c7": "Tailscale リレー",
-  "3998364af19d38f9": "CF トンネル",
   "1c161c630d28d225": "アドレス",
   "7ee376c7db73ab57": "リンク日時",
   "e9f7a62ecd609a46": "最終到達",
@@ -11598,26 +11603,23 @@
   "1553f52f3159e90f": "{count, plural, one {{count} session} other {{count} sessions}}",
   "8f110e359657d322": "Block",
   "d69eb536d3194d8e": "Unblock",
-  "d82f1539025deaa4": "Tailscale 直接アクセスを有効にしますか？\n{app} は LAN 接続を拒否しつつ、Tailscale インターフェース上で認証済みデバイスとリンク済み環境からの接続を受け付けます。リモートアクセス認証が有効になり、ファイアウォールの許可ダイアログが表示される場合があり、{app} は再起動します。",
-  "03f2672ea6ef0a6c": "Tailscale 直接アクセスを有効にしますか？\n後でネットワークアクセスや Tailscale サインインをオフにしても、{app} は認証済み tailnet 接続を引き続き受け付けます。",
-  "b2cfd34441af24b3": "Tailscale 直接アクセスを無効にしますか？\nリンク済み環境はトンネルまたは HTTPS アドレスにフォールバックします。{app} は再起動します。",
-  "73c15d439fb470a2": "Tailscale 直接アクセスを無効にしますか？",
+  "9d44acfae557ad92": "Tailscale 直接アクセスを有効にしますか？\n{app} はローカルアプリを LAN に公開しないまま、リンク済み環境向けに Tailscale インターフェース上で証明書ピン留め TLS リスナーを起動します。ファイアウォールが着信接続の許可を求める場合があり、{app} は再起動します。",
+  "5733f61179ea3d41": "Tailscale 直接アクセスを有効にしますか？\n後でネットワークアクセスや Tailscale サインインをオフにしても、{app} はリンク済み環境向けの証明書ピン留め Tailscale 直接リスナーを維持します。",
+  "8da455f245c60e16": "Tailscale 直接アクセスをオフにしますか？\nリンク済み環境はトンネルまたは HTTPS アドレスにフォールバックし、{app} は再起動します。",
+  "f1d4185abbaa0199": "Tailscale 直接アクセスをオフにしますか？\nネットワークアクセスと Tailscale サインインが有効なため、両方をオフにするまでリンク済み環境は Tailscale 直接接続を引き続き使用できます。",
+  "965f51ba9661366c": "Tailscale 直接アクセスをオフにしますか？\nネットワークアクセスが有効なため、ネットワークアクセスをオフにするまでリンク済み環境は Tailscale 直接接続を引き続き使用できます。",
+  "4c80109ce9c4b6bb": "Tailscale 直接アクセスをオフにしますか？\nTailscale サインインが有効なため、Tailscale サインインをオフにするまでリンク済み環境は Tailscale 直接接続を引き続き使用できます。",
   "b6f29f0300919585": "Tailscale 直接アクセスを変更できませんでした",
   "55ed49fe71ad82d5": "The setting was not saved.",
   "900b4e308ac1e7f6": "このマシンでは Tailscale CLI を利用できません。リンク済み環境が tailnet ルートを検証できるよう Tailscale CLI をインストールまたは有効にしてください。",
   "53b88af887a80a36": "現在 Tailscale は接続されていません。Tailscale が実行されるまで、リンク済み環境はトンネルまたは HTTPS アドレスにフォールバックします。",
+  "5ead72bc9c02c5da": "証明書ピン留め Tailscale 直接ピアルートの準備が完了しました。",
   "2e17f026425110f9": "Not available while WSL only is on. Turn off WSL only to use it.",
-  "fffb92587c4717d6": "LAN 接続を拒否しつつ、Tailscale IPv4 経由でデバイスとリンク済み環境からの認証済み接続を受け付けます。",
-  "4f1871dce4786916": "このマシンを LAN に公開せずに、リンク済み環境とデバイスが Tailscale IPv4 経由で低遅延に直接接続できるようにします。",
+  "1addc10a7524d1e1": "ネットワークアクセスと併用し、リンク済み環境からの Tailscale IPv4 証明書ピン留め TLS 接続を受け入れます。",
+  "132f56b5a07f0f82": "ローカルアプリを LAN に公開せず、リンク済み環境からの Tailscale IPv4 証明書ピン留め TLS 接続を受け入れます。",
+  "f717aa4fca256adf": "ネットワークアクセスや Tailscale サインインをオフにしても、リンク済み環境向けの証明書ピン留め Tailscale IPv4 接続を維持します。",
+  "4a5250d4bd8844aa": "このマシンを LAN に公開することなく、リンク済み環境から Tailscale IPv4 経由の証明書ピン留め TLS で直接接続できるようにします。",
   "f17c617cc0e14df4": "Tailscale 直接アクセスを有効にする",
-  "4b389cb63a31d346": [
-    "リッスン中: ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
   "8962e3a588c8db23": "Turn on Tailscale sign-in?\nYour own untagged Tailscale devices get full access with no pairing code. Once your tailnet policy grants {capability} here, or grants are required, only the devices it grants get in. {app} will restart.",
   "715cc0051d6890ec": "Turn on Tailscale sign-in?\nYour own untagged Tailscale devices get full access with no pairing code. Once your tailnet policy grants {capability} here, or grants are required, only the devices it grants get in. {app} accepts tailnet connections and refuses LAN connections. {app} will restart.",
   "75ce6fedcffda77d": "Turn off Tailscale sign-in?\nDevices that signed in through Tailscale disconnect. {app} will restart.",

@@ -20,7 +20,7 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
-import { FetchHttpClient } from "effect/http";
+import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 
 import * as AssetSigner from "../../assets/AssetSigner.ts";
 import * as ServerSecretStore from "../../auth/ServerSecretStore.ts";
@@ -612,6 +612,109 @@ it.live("an agent's own move waits for its turn to end, and a message before the
       yield* idle(b.orchestrator, moved.threadId);
       // The box's first turn is the agent's own continuation.
       expect((yield* Ref.get(turns)).at(-1)?.text).toContain("SELF_HANDOFF_CONTINUE");
+    }),
+  ).pipe(Effect.provide(layerTestHost)),
+);
+
+it.live("uploads handoff bundles through the resolved link's pinned httpClient", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { root, laptopRepo, boxRepo } = yield* makeRepos;
+      const path = yield* Path.Path;
+      const turns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
+      const b = yield* serveBox(boxRepo, path.join(root, "box-state"), turns);
+      const loopbackHttp = yield* FetchHttpClient.layer.pipe(
+        Layer.build,
+        Effect.map((ctx) => Context.get(ctx, HttpClient.HttpClient)),
+      );
+      const pinnedUrl = `https://100.64.0.20:${new URL(b.url).port}`;
+      const uploadUrls: Array<string> = [];
+      const pinnedUploadClient = HttpClient.make((request) => {
+        uploadUrls.push(request.url);
+        return loopbackHttp.execute(
+          request.url.startsWith(pinnedUrl)
+            ? HttpClientRequest.setUrl(request, request.url.replace(pinnedUrl, b.url))
+            : request,
+        );
+      });
+
+      const baseLinking = yield* layerLinkingEnvironment(laptop).pipe(Layer.build);
+      const baseLinks = Context.get(baseLinking, PeerLinks.PeerLinks);
+      yield* linkTo(baseLinks, b, "full-access");
+      const wrappedLinks = PeerLinks.PeerLinks.of({
+        ...baseLinks,
+        resolve: (environmentId, options) =>
+          baseLinks.resolve(environmentId, options).pipe(
+            Effect.map((resolved) => ({
+              ...resolved,
+              url: pinnedUrl,
+              httpClient: pinnedUploadClient,
+            })),
+          ),
+      });
+      const core = yield* layerOrchestration("laptop", laptopRepo, turns).pipe(
+        Layer.provideMerge(
+          ServerSecretStore.layer.pipe(
+            Layer.provideMerge(
+              ServerConfig.layerTest(process.cwd(), { prefix: "t3-handoff-pinned-" }),
+            ),
+          ),
+        ),
+        Layer.provideMerge(NodeServices.layer),
+        Layer.build,
+      );
+      const layerHere = ThreadHandoff.layer.pipe(
+        Layer.provideMerge(PeerForwarding.layer),
+        Layer.provide(HandoffGit.layer),
+        Layer.provide(
+          layerProjects(projectAt("project:laptop", laptopRepo)).pipe(
+            Layer.provideMerge(RepositoryIdentityResolver.layer),
+          ),
+        ),
+        Layer.provide(
+          Layer.succeed(ServerEnvironment.ServerEnvironment, {
+            getEnvironmentId: Effect.succeed(laptop.environmentId),
+            getDescriptor: Effect.succeed(laptop),
+          }),
+        ),
+        Layer.provide(Layer.succeed(PeerLinks.PeerLinks, wrappedLinks)),
+        Layer.provide(Layer.succeedContext(baseLinking)),
+        Layer.provide(Layer.succeedContext(core)),
+        Layer.provide(VcsProcess.layer),
+        Layer.provide(NodeCrypto.layer),
+        Layer.provide(FetchHttpClient.layer),
+      );
+      const here = yield* Layer.build(layerHere);
+      const handoff = Context.get(here, ThreadHandoff.ThreadHandoff);
+      const orchestrator = Context.get(core, Orchestrator.OrchestratorV2);
+      const pinnedThreadId = ThreadId.make("thread:pinned-handoff");
+      yield* orchestrator.dispatch({
+        type: "thread.create",
+        createdBy: "user",
+        creationSource: "web",
+        commandId: CommandId.make("command:create:pinned"),
+        threadId: pinnedThreadId,
+        projectId: ProjectId.make("project:laptop"),
+        title: "Pinned upload test",
+        modelSelection,
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        branch: null,
+        worktreePath: laptopRepo,
+      });
+      const fileSystem = yield* FileSystem.FileSystem;
+      yield* fileSystem.writeFileString(
+        path.join(laptopRepo, "app.ts"),
+        "export const version = 2;\n",
+      );
+      const moved = yield* handoff.start({
+        threadId: pinnedThreadId,
+        environmentId: box.environmentId,
+      });
+      expect(moved.state).toBe("departed");
+      expect(uploadUrls.some((url) => url.startsWith(`${pinnedUrl}/api/attachments/upload/`))).toBe(
+        true,
+      );
     }),
   ).pipe(Effect.provide(layerTestHost)),
 );

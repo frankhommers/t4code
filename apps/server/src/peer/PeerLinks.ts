@@ -23,6 +23,7 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as FiberSet from "effect/FiberSet";
 import * as Base64Url from "effect/encoding/Base64Url";
 import * as Hex from "effect/encoding/Hex";
 import * as Layer from "effect/Layer";
@@ -49,10 +50,12 @@ import * as TailscaleHost from "../tailscale/TailscaleHost.ts";
 import {
   classifyPeerLinkTransport,
   isRfc1918LanAddress,
-  isTailnetIpv4Origin,
+  isTailnetTlsOrigin,
+  isTrustedTailnetSyncSource,
+  isValidCertSha256,
   makeLiveTailnetHttpClientFactory,
   noRedirectHttpClient,
-  parseTailnetIpv4Origin,
+  parseTailnetTlsOrigin,
   PeerNetworkInterfaces,
   PeerTailnetHttpClientFactory,
   verifyOutboundTailnetRoute,
@@ -66,8 +69,13 @@ const PeerHttpApi = HttpApi.make(EnvironmentHttpApi.identifier)
 
 /** Cooldown between best-effort authenticated tailnet route syncs per peer during listing. */
 const TAILNET_ROUTE_SYNC_COOLDOWN_MS = 60_000;
+/** Longer cooldown once a peer confirms it has no active pinned-TLS tailnet route. */
+const TAILNET_ROUTE_NONE_COOLDOWN_MS = 300_000;
 const TAILNET_ROUTE_SYNC_TIMEOUT = Duration.seconds(2);
-const TAILNET_REPROBE_TIMEOUT = Duration.millis(1_200);
+/** Short-lived negative backoff after a candidate route fails pre-dispatch, while alternates exist. */
+const ROUTE_FAILURE_BACKOFF_MS = 30_000;
+/** Cache TTL for relay URLs read from config/secret store during link transport classification. */
+const RELAY_URL_CACHE_TTL_MS = 60_000;
 
 /** The redirect registered for a link. Nothing ever listens there: the code comes back in the response. */
 const LINK_REDIRECT_URI = "http://127.0.0.1/t3code-peer-link";
@@ -108,12 +116,14 @@ export interface ResolvedPeerLink {
   /** Transport of `url`, classified server-side. */
   readonly transport?: PeerLinkTransport;
   /**
-   * HTTP client bound for `url` (no-redirect for HTTPS/LAN; OS `localAddress`-bound
-   * `node:http` for verified Tailscale IPv4 origins).
+   * HTTP client bound for `url` (no-redirect for HTTPS/LAN; pinned-TLS + `localAddress`-bound
+   * `node:https` for verified Tailscale IPv4 origins).
    */
   readonly httpClient?: HttpClient.HttpClient;
   /** True when at least one other verified candidate URL exists for pre-dispatch fallback. */
   readonly hasAlternateUrls?: boolean;
+  /** Current link instance generation (`peer_environment_links.secret_name`) for fencing route writes. */
+  readonly secretName?: string;
 }
 
 export interface ResolvePeerLinkOptions {
@@ -173,13 +183,25 @@ export class PeerLinks extends Context.Service<
       expiresAt: DateTime.Utc,
     ) => Effect.Effect<void>;
     /**
-     * Persists or clears the authenticated peer's Tailscale IPv4 route + stable node ID
-     * learned over a trusted peer-link response.
+     * Persists or tombstones the authenticated peer's pinned-TLS Tailscale route learned over a
+     * trusted peer-link response, fenced by `secretName` and monotonic peer `epoch`.
      */
     readonly recordTailnetRoute?: (
       environmentId: EnvironmentId,
       route: PeerLinkTailnetRoute | null,
+      options?: {
+        readonly secretName?: string | undefined;
+        readonly epoch?: number | undefined;
+        readonly sourceUrl?: string | undefined;
+      },
     ) => Effect.Effect<void>;
+    /** Records a short-lived backoff for a candidate URL that failed before request dispatch. */
+    readonly recordRouteFailure?: (
+      environmentId: EnvironmentId,
+      url: string,
+    ) => Effect.Effect<void>;
+    /** Waits for any in-flight background tailnet route syncs to settle. */
+    readonly awaitRouteSync?: Effect.Effect<void>;
   }
 >()("t3/peer/PeerLinks") {}
 
@@ -198,8 +220,11 @@ interface PeerLinkRow {
 
 interface PeerLinkTailnetRow {
   readonly environment_id: string;
+  readonly secret_name: string;
   readonly tailnet_node_id: string;
   readonly tailnet_url: string;
+  readonly tailnet_cert_sha256: string;
+  readonly route_epoch: number;
 }
 
 const decodeUrls = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Array(Schema.String)));
@@ -229,9 +254,8 @@ const sendsInClear = (url: string | URL) => {
 
 /**
  * The base URL a peer is reached at, normalised to its origin. Plain http off this machine
- * and the tailnet is accepted only for RFC 1918 LAN addresses or 100.64/10 Tailscale IPv4
- * origins (which are stored as candidates and verified fail-closed against the local tailnet
- * before any probe or credential is ever sent).
+ * and the tailnet is accepted only for RFC 1918 LAN addresses; Tailscale IPv4 direct routes
+ * are never paired over plain HTTP and are upgraded only via authenticated pinned-TLS discovery.
  */
 const peerOrigin = (url: string) => {
   const parsed = URL.parse(url);
@@ -244,11 +268,7 @@ const peerOrigin = (url: string) => {
       }),
     );
   }
-  if (
-    sendsInClear(parsed) &&
-    !isRfc1918LanAddress(parsed.hostname) &&
-    parseTailnetIpv4Origin(parsed.href) === null
-  ) {
+  if (sendsInClear(parsed) && !isRfc1918LanAddress(parsed.hostname)) {
     return Effect.fail(
       new PeerLinkError({
         reason: "unreachable",
@@ -259,15 +279,9 @@ const peerOrigin = (url: string) => {
   return Effect.succeed(parsed.origin);
 };
 
-/**
- * The origins a link made over `primary` keeps. A link made over https, loopback, or tailnet
- * never downgrades to unencrypted LAN http, while 100.64/10 Tailscale IPv4 origins stay
- * eligible for fail-closed verified WireGuard routing.
- */
+/** The origins a link made over `primary` keeps: an encrypted link never drops to plain LAN http. */
 const keptOrigins = (primary: string, origins: ReadonlyArray<string>) =>
-  sendsInClear(primary) && !isTailnetIpv4Origin(primary)
-    ? origins
-    : origins.filter((origin) => !sendsInClear(origin) || isTailnetIpv4Origin(origin));
+  sendsInClear(primary) ? origins : origins.filter((origin) => !sendsInClear(origin));
 
 /** The system error under a failed connection, such as ECONNREFUSED or ENOTFOUND. */
 const connectionCode = (cause: unknown) =>
@@ -324,6 +338,7 @@ const make = Effect.gen(function* () {
   const tailnetClientFactory = Option.isSome(customTailnetClientFactory)
     ? customTailnetClientFactory.value
     : yield* makeLiveTailnetHttpClientFactory;
+  const backgroundSyncFibers = yield* FiberSet.make();
   const isOwnLoopback = yield* LoopbackHost;
   const readNetworkInterfaces = yield* PeerNetworkInterfaces;
   const enabled = serverSettings.getSettings.pipe(
@@ -332,16 +347,52 @@ const make = Effect.gen(function* () {
   );
 
   // Kept outside upstream `effect_sql_migrations` so upstream migration IDs never diverge.
-  yield* sql`
-    CREATE TABLE IF NOT EXISTS t4_peer_link_tailnet (
-      environment_id TEXT PRIMARY KEY,
-      tailnet_node_id TEXT NOT NULL,
-      tailnet_url TEXT NOT NULL,
-      updated_at TEXT NOT NULL
-    )
-  `.pipe(Effect.ignoreCause({ log: true }));
+  // Upgrade any pre-pinning dev table in place (purely a regenerable route cache).
+  yield* Effect.gen(function* () {
+    const columns = yield* sql<{ readonly name: string }>`
+      PRAGMA table_info(t4_peer_link_tailnet)
+    `;
+    if (columns.length > 0) {
+      const names = new Set(columns.map((column) => column.name));
+      if (
+        !names.has("secret_name") ||
+        !names.has("tailnet_cert_sha256") ||
+        !names.has("route_epoch")
+      ) {
+        yield* sql`DROP TABLE IF EXISTS t4_peer_link_tailnet`;
+      }
+    }
+    yield* sql`
+      CREATE TABLE IF NOT EXISTS t4_peer_link_tailnet (
+        environment_id TEXT PRIMARY KEY,
+        secret_name TEXT NOT NULL,
+        tailnet_node_id TEXT NOT NULL,
+        tailnet_url TEXT NOT NULL,
+        tailnet_cert_sha256 TEXT NOT NULL,
+        route_epoch INTEGER NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    `;
+  }).pipe(Effect.ignoreCause({ log: true }));
 
-  const routeSyncCooldownByEnv = new Map<string, number>();
+  const routeSyncNextAllowedByEnv = new Map<string, number>();
+  const inFlightSyncEnvs = new Set<string>();
+  const failedRouteBackoffUntil = new Map<string, number>();
+  const lastSavedTailnetByEnv = new Map<
+    string,
+    { readonly secretName: string; readonly key: string; readonly epoch: number }
+  >();
+  let relayUrlsCache: {
+    readonly urls: ReadonlyArray<string>;
+    readonly expiresAtMs: number;
+  } | null = null;
+
+  const clearRouteBackoffsForEnv = (environmentId: EnvironmentId) => {
+    const prefix = `${environmentId} `;
+    for (const key of failedRouteBackoffUntil.keys()) {
+      if (key.startsWith(prefix)) failedRouteBackoffUntil.delete(key);
+    }
+  };
 
   /** A fresh name for one link's token; the row records it. */
   const newSecretName = random.randomBytes(16).pipe(
@@ -369,6 +420,10 @@ const make = Effect.gen(function* () {
         });
 
   const readRelayUrls: Effect.Effect<ReadonlyArray<string>> = Effect.gen(function* () {
+    const nowMs = yield* Clock.currentTimeMillis;
+    if (relayUrlsCache !== null && nowMs < relayUrlsCache.expiresAtMs) {
+      return relayUrlsCache.urls;
+    }
     const urls = new Set<string>();
     const configured = yield* relayUrlConfig.pipe(Effect.option);
     if (Option.isSome(configured)) urls.add(configured.value);
@@ -377,12 +432,14 @@ const make = Effect.gen(function* () {
       const value = new TextDecoder().decode(stored.value).trim();
       if (value !== "") urls.add(value);
     }
-    return [...urls];
+    const resolved = [...urls];
+    relayUrlsCache = { urls: resolved, expiresAtMs: nowMs + RELAY_URL_CACHE_TTL_MS };
+    return resolved;
   });
 
   const readTailnetBinding = (environmentId: EnvironmentId) =>
     sql<PeerLinkTailnetRow>`
-      SELECT environment_id, tailnet_node_id, tailnet_url
+      SELECT environment_id, secret_name, tailnet_node_id, tailnet_url, tailnet_cert_sha256, route_epoch
       FROM t4_peer_link_tailnet
       WHERE environment_id = ${environmentId}
     `.pipe(
@@ -392,7 +449,7 @@ const make = Effect.gen(function* () {
     );
 
   const readAllTailnetBindings = sql<PeerLinkTailnetRow>`
-    SELECT environment_id, tailnet_node_id, tailnet_url
+    SELECT environment_id, secret_name, tailnet_node_id, tailnet_url, tailnet_cert_sha256, route_epoch
     FROM t4_peer_link_tailnet
   `.pipe(
     NodeSqliteClient.readOnly,
@@ -400,28 +457,94 @@ const make = Effect.gen(function* () {
     Effect.orElseSucceed(() => new Map<string, PeerLinkTailnetRow>()),
   );
 
-  const saveTailnetBinding = (environmentId: EnvironmentId, route: PeerLinkTailnetRoute | null) =>
-    route === null
-      ? sql`
-          DELETE FROM t4_peer_link_tailnet WHERE environment_id = ${environmentId}
-        `.pipe(Effect.asVoid, Effect.ignoreCause({ log: true }))
-      : Effect.gen(function* () {
-          const parsed = parseTailnetIpv4Origin(route.url);
-          const nodeId = route.nodeId.trim();
-          if (parsed === null || nodeId === "") return;
-          const now = yield* DateTime.now;
-          yield* sql`
-            INSERT INTO t4_peer_link_tailnet (
-              environment_id, tailnet_node_id, tailnet_url, updated_at
-            ) VALUES (
-              ${environmentId}, ${nodeId}, ${parsed.origin}, ${DateTime.formatIso(now)}
-            )
-            ON CONFLICT (environment_id) DO UPDATE SET
-              tailnet_node_id = excluded.tailnet_node_id,
-              tailnet_url = excluded.tailnet_url,
-              updated_at = excluded.updated_at
-          `;
-        }).pipe(Effect.asVoid, Effect.ignoreCause({ log: true }));
+  const saveTailnetBinding = Effect.fn("PeerLinks.saveTailnetBinding")(
+    function* (
+      environmentId: EnvironmentId,
+      route: PeerLinkTailnetRoute | null,
+      options?: {
+        readonly secretName?: string | undefined;
+        readonly epoch?: number | undefined;
+        readonly sourceUrl?: string | undefined;
+      },
+    ) {
+      if (options?.sourceUrl !== undefined) {
+        if (route === null) {
+          // Contradictory `none` arriving over the tailnet route itself, or over untrusted plain LAN HTTP, is ignored.
+          if (
+            isTailnetTlsOrigin(options.sourceUrl) ||
+            !isTrustedTailnetSyncSource(options.sourceUrl)
+          ) {
+            return;
+          }
+        } else if (
+          !isTrustedTailnetSyncSource(options.sourceUrl) &&
+          !isTailnetTlsOrigin(options.sourceUrl)
+        ) {
+          return;
+        }
+      }
+      let secretName = options?.secretName;
+      if (secretName === undefined) {
+        const currentRow = yield* readRow(environmentId).pipe(Effect.orElseSucceed(Option.none));
+        if (Option.isNone(currentRow)) return;
+        secretName = currentRow.value.secret_name;
+      }
+      const epoch = Math.max(0, Math.floor(options?.epoch ?? route?.epoch ?? 0));
+      let nodeId = "";
+      let origin = "";
+      let certSha256 = "";
+      if (route !== null) {
+        const parsed = parseTailnetTlsOrigin(route.url);
+        const trimmedNodeId = route.nodeId.trim();
+        const normalizedSha = route.certSha256.trim().toLowerCase();
+        if (parsed === null || trimmedNodeId === "" || !isValidCertSha256(normalizedSha)) {
+          return;
+        }
+        nodeId = trimmedNodeId;
+        origin = parsed.origin;
+        certSha256 = normalizedSha;
+      }
+      const dedupeKey = `${nodeId}|${origin}|${certSha256}`;
+      const cached = lastSavedTailnetByEnv.get(environmentId);
+      if (
+        cached !== undefined &&
+        cached.secretName === secretName &&
+        cached.key === dedupeKey &&
+        cached.epoch >= epoch
+      ) {
+        return;
+      }
+      const now = yield* DateTime.now;
+      const written = yield* sql<{ readonly secret_name: string }>`
+        INSERT INTO t4_peer_link_tailnet (
+          environment_id, secret_name, tailnet_node_id, tailnet_url, tailnet_cert_sha256, route_epoch, updated_at
+        )
+        SELECT
+          ${environmentId}, ${secretName}, ${nodeId}, ${origin}, ${certSha256}, ${epoch}, ${DateTime.formatIso(now)}
+        WHERE EXISTS (
+          SELECT 1 FROM peer_environment_links
+          WHERE environment_id = ${environmentId} AND secret_name = ${secretName}
+        )
+        ON CONFLICT (environment_id) DO UPDATE SET
+          secret_name = excluded.secret_name,
+          tailnet_node_id = excluded.tailnet_node_id,
+          tailnet_url = excluded.tailnet_url,
+          tailnet_cert_sha256 = excluded.tailnet_cert_sha256,
+          route_epoch = excluded.route_epoch,
+          updated_at = excluded.updated_at
+        WHERE
+          excluded.secret_name != t4_peer_link_tailnet.secret_name
+          OR excluded.route_epoch >= t4_peer_link_tailnet.route_epoch
+        RETURNING secret_name
+      `;
+      if (written.length === 0) return;
+      lastSavedTailnetByEnv.set(environmentId, { secretName, key: dedupeKey, epoch });
+      if (origin !== "" && (cached === undefined || cached.key !== dedupeKey)) {
+        clearRouteBackoffsForEnv(environmentId);
+      }
+    },
+    Effect.ignoreCause({ log: true }),
+  );
 
   interface VerifiedCandidate {
     readonly url: string;
@@ -431,45 +554,99 @@ const make = Effect.gen(function* () {
 
   /**
    * Filters a link's candidate origins for outbound probes or credentialed calls.
-   * Plain `http://100.x:<port>` origins are admitted only when fail-closed verification
-   * confirms a running Tailscale peer matching the link's bound `stableNodeId` and an
-   * active local Tailscale IPv4 to bind the socket's source address to.
+   * Pinned-TLS `https://100.x:<port>` origins are admitted only when fail-closed verification
+   * confirms a matching link generation (`secret_name`), running tailnet peer (`stableNodeId`),
+   * pinned `certSha256`, and active local Tailscale IPv4.
    */
   const eligibleCandidatesFor = Effect.fn("PeerLinks.eligibleCandidatesFor")(function* (input: {
+    readonly environmentId: EnvironmentId;
+    readonly secretName: string;
     readonly urls: ReadonlyArray<string>;
     readonly binding: PeerLinkTailnetRow | undefined;
     readonly status: TailscaleStatus | null;
+    readonly nowMs: number;
     readonly excludeUrls?: ReadonlySet<string>;
   }): Effect.fn.Return<ReadonlyArray<VerifiedCandidate>> {
     const interfaces = readNetworkInterfaces();
+    const activeBinding =
+      input.binding !== undefined &&
+      input.binding.secret_name === input.secretName &&
+      input.binding.tailnet_url !== "" &&
+      input.binding.tailnet_node_id !== "" &&
+      isValidCertSha256(input.binding.tailnet_cert_sha256)
+        ? input.binding
+        : undefined;
     const rawUrls = [
-      ...(input.binding === undefined ? [] : [input.binding.tailnet_url]),
+      ...(activeBinding === undefined ? [] : [activeBinding.tailnet_url]),
       ...input.urls,
     ];
     const seen = new Set<string>();
-    const candidates: Array<VerifiedCandidate> = [];
+    type PendingCandidate =
+      | {
+          readonly kind: "tailnet";
+          readonly url: string;
+          readonly localIpv4: string;
+          readonly certSha256: string;
+        }
+      | { readonly kind: "plain"; readonly url: string };
+    const activePending: Array<PendingCandidate> = [];
+    const backedOffPending: Array<PendingCandidate> = [];
     for (const url of rawUrls) {
       if (seen.has(url) || input.excludeUrls?.has(url) === true) continue;
       seen.add(url);
-      if (isTailnetIpv4Origin(url)) {
+      let pending: PendingCandidate | undefined;
+      if (isTailnetTlsOrigin(url)) {
         const verified = verifyOutboundTailnetRoute({
           url,
-          expectedNodeId: input.binding?.tailnet_node_id ?? null,
+          expectedNodeId: activeBinding?.tailnet_node_id ?? null,
+          expectedCertSha256: activeBinding?.tailnet_cert_sha256 ?? null,
           status: input.status,
           interfaces,
         });
         if (verified === null) continue;
+        pending = {
+          kind: "tailnet",
+          url: verified.origin,
+          localIpv4: verified.localIpv4,
+          certSha256: verified.certSha256,
+        };
+      } else {
+        const parsed = URL.parse(url);
+        if (parsed === null) continue;
+        if (sendsInClear(parsed) && !isRfc1918LanAddress(parsed.hostname)) continue;
+        pending = { kind: "plain", url };
+      }
+      const backoffKey = `${input.environmentId} ${pending.url}`;
+      const backoffUntil = failedRouteBackoffUntil.get(backoffKey);
+      if (backoffUntil !== undefined && input.nowMs < backoffUntil) {
+        backedOffPending.push(pending);
+      } else {
+        if (backoffUntil !== undefined) failedRouteBackoffUntil.delete(backoffKey);
+        activePending.push(pending);
+      }
+    }
+    const chosenPending = activePending.length > 0 ? activePending : backedOffPending;
+    const candidates: Array<VerifiedCandidate> = [];
+    for (const pending of chosenPending) {
+      if (pending.kind === "tailnet") {
         const boundClient = yield* tailnetClientFactory
-          .clientForLocalAddress(verified.localIpv4)
+          .clientForPinnedTailnet({
+            localAddress: pending.localIpv4,
+            certSha256: pending.certSha256,
+          })
           .pipe(Effect.option);
         if (Option.isNone(boundClient)) continue;
         candidates.push({
-          url: verified.origin,
+          url: pending.url,
           httpClient: boundClient.value,
           boundTailnetClient: boundClient.value,
         });
       } else {
-        candidates.push({ url, httpClient: peerHttpClient, boundTailnetClient: undefined });
+        candidates.push({
+          url: pending.url,
+          httpClient: peerHttpClient,
+          boundTailnetClient: undefined,
+        });
       }
     }
     return candidates;
@@ -477,10 +654,12 @@ const make = Effect.gen(function* () {
 
   const syncTailnetRouteOverLink = Effect.fn("PeerLinks.syncTailnetRouteOverLink")(function* (
     environmentId: EnvironmentId,
+    secretName: string,
     origin: string,
     token: string,
     client: HttpClient.HttpClient = peerHttpClient,
   ): Effect.fn.Return<Option.Option<PeerLinkTailnetRoute | null>> {
+    if (!isTrustedTailnetSyncSource(origin)) return Option.none();
     const fetched = yield* clientFor(origin, client).pipe(
       Effect.flatMap((api) =>
         api.peerLink.routes({ headers: { authorization: `Bearer ${token}` } }),
@@ -489,8 +668,15 @@ const make = Effect.gen(function* () {
       Effect.option,
     );
     if (Option.isNone(fetched)) return Option.none();
+    // A cold/transient snapshot on the peer reports `known: false`; preserve existing binding.
+    if (fetched.value.known === false) return Option.none();
     const route = fetched.value.tailnet;
-    yield* saveTailnetBinding(environmentId, route);
+    const epoch = fetched.value.epoch ?? route?.epoch;
+    yield* saveTailnetBinding(environmentId, route, {
+      secretName,
+      epoch,
+      sourceUrl: origin,
+    });
     return Option.some(route);
   });
 
@@ -673,44 +859,6 @@ const make = Effect.gen(function* () {
   );
 
   /**
-   * Resolves the HTTP client and optional Tailscale node ID for probing or signing in to `origin`
-   * during `link()`. Any `http://100.x:<port>` origin MUST match an owned peer on this machine's
-   * running tailnet and bind its socket to the local Tailscale IPv4; unverified 100.64/10 origins
-   * fail closed with a plain-http error.
-   */
-  const resolveLinkTarget = Effect.fn("PeerLinks.resolveLinkTarget")(function* (
-    origin: string,
-    status: TailscaleStatus | null,
-  ) {
-    if (!isTailnetIpv4Origin(origin)) {
-      return {
-        httpClient: peerHttpClient,
-        tailnetRoute: null as PeerLinkTailnetRoute | null,
-      };
-    }
-    const verified = verifyOutboundTailnetRoute({
-      url: origin,
-      allowUnboundPeer: true,
-      status,
-      interfaces: readNetworkInterfaces(),
-    });
-    if (verified === null) {
-      return yield* new PeerLinkError({
-        reason: "unreachable",
-        message: `${origin} is plain http to a 100.64/10 address that is not a verified peer on this machine's running tailnet, so credentials will not be sent there. Use its https address, connect Tailscale, or use its address on your LAN.`,
-      });
-    }
-    const boundClient = yield* tailnetClientFactory.clientForLocalAddress(verified.localIpv4);
-    return {
-      httpClient: boundClient,
-      tailnetRoute: {
-        nodeId: verified.peer.stableNodeId,
-        url: verified.origin,
-      } satisfies PeerLinkTailnetRoute,
-    };
-  });
-
-  /**
    * The addresses that answer as `environmentId`, in the order given, with
    * the one to link through and what it answered. Addresses this environment
    * would not send credentials to are skipped; when none answers as it, the
@@ -721,7 +869,6 @@ const make = Effect.gen(function* () {
     environmentId: EnvironmentId,
     name: string,
   ) {
-    const status = urls.some(isTailnetIpv4Origin) ? yield* readTailscaleSnapshot(true) : null;
     const checked = yield* Effect.forEach(
       urls,
       (url) =>
@@ -734,8 +881,7 @@ const make = Effect.gen(function* () {
               message: `${origin} is this machine, not ${name}.`,
             });
           }
-          const target = yield* resolveLinkTarget(origin, status);
-          const descriptor = yield* probe(origin, target.httpClient);
+          const descriptor = yield* probe(origin);
           if (descriptor.environmentId !== environmentId) {
             return yield* new PeerLinkError({
               reason: "unreachable",
@@ -743,23 +889,15 @@ const make = Effect.gen(function* () {
               answeredAs: descriptor.label,
             });
           }
-          return {
-            origin,
-            descriptor,
-            httpClient: target.httpClient,
-            tailnetRoute: target.tailnetRoute,
-          };
+          return { origin, descriptor };
         }).pipe(Effect.result),
       { concurrency: "unbounded" },
     );
     const matching = checked.flatMap((result) =>
       Result.isSuccess(result) ? [result.success] : [],
     );
-    // Prefer an encrypted/https origin for initial pairing, then verified Tailscale IPv4, then LAN.
-    const first =
-      matching.find((found) => !sendsInClear(found.origin)) ??
-      matching.find((found) => isTailnetIpv4Origin(found.origin)) ??
-      matching[0];
+    // An encrypted address beats a plain LAN one, whatever order they came in.
+    const first = matching.find((found) => !sendsInClear(found.origin)) ?? matching[0];
     if (first === undefined) {
       const failures = checked.flatMap((result) =>
         Result.isFailure(result) ? [result.failure] : [],
@@ -771,16 +909,12 @@ const make = Effect.gen(function* () {
         ...(answeredAs === undefined ? {} : { answeredAs }),
       });
     }
-    const verifiedTailnetRoute =
-      matching.find((found) => found.tailnetRoute !== null)?.tailnetRoute ?? null;
     // Each address is kept once, even when two spellings share an origin.
     const origins = keptOrigins(first.origin, [...new Set(matching.map((found) => found.origin))]);
     return {
       primary: first.origin,
-      primaryClient: first.httpClient,
       peer: first.descriptor,
       origins,
-      tailnetRoute: verifiedTailnetRoute,
     };
   });
 
@@ -788,18 +922,14 @@ const make = Effect.gen(function* () {
   const answeringAt = Effect.fn("PeerLinks.answeringAt")(function* (urls: ReadonlyArray<string>) {
     const origins = yield* Effect.forEach(urls, peerOrigin);
     const primary = origins[0]!;
-    const status = isTailnetIpv4Origin(primary) ? yield* readTailscaleSnapshot(true) : null;
-    const primaryTarget = yield* resolveLinkTarget(primary, status);
-    const peer = yield* probe(primary, primaryTarget.httpClient);
-    if (sendsInClear(primary) && !isTailnetIpv4Origin(primary) && origins.length > 1) {
+    const peer = yield* probe(primary);
+    if (sendsInClear(primary) && origins.length > 1) {
       return yield* answeringAs(origins, peer.environmentId, peer.label);
     }
     return {
       primary,
-      primaryClient: primaryTarget.httpClient,
       peer,
       origins: keptOrigins(primary, [...new Set(origins)]),
-      tailnetRoute: primaryTarget.tailnetRoute,
     };
   });
 
@@ -813,7 +943,7 @@ const make = Effect.gen(function* () {
     const urls = [input.url, ...(input.alternateUrls ?? [])];
     // The user picked a machine: link through the addresses that answer as
     // it, so one that now answers as another never receives the pairing code.
-    const { primary, primaryClient, peer, origins, tailnetRoute } =
+    const { primary, peer, origins } =
       input.expectedEnvironmentId === undefined
         ? yield* answeringAt(urls)
         : yield* answeringAs(
@@ -853,12 +983,7 @@ const make = Effect.gen(function* () {
         message: `${peer.label} runs a T3 Code version that cannot keep a linked agent's limits. Update it, then link again.`,
       });
     }
-    const issued = yield* signIn(
-      primary,
-      input,
-      `${LINK_CLIENT_NAME_PREFIX}${self.label}`,
-      primaryClient,
-    );
+    const issued = yield* signIn(primary, input, `${LINK_CLIENT_NAME_PREFIX}${self.label}`);
     const now = yield* DateTime.now;
     const linked: PeerLink = {
       environmentId: peer.environmentId,
@@ -902,22 +1027,26 @@ const make = Effect.gen(function* () {
       `.pipe(Effect.catch(failStorage));
       return previous;
     }).pipe(Effect.onError(() => secrets.remove(secretName).pipe(Effect.ignore)));
-    // Linking again replaces the old token. A racing link may leave its own
-    // behind; it is unused either way.
+    // Linking again replaces the old token and invalidates any binding from the prior generation.
     if (Option.isSome(previous) && previous.value.secret_name !== secretName) {
       yield* secrets.remove(previous.value.secret_name).pipe(Effect.ignore);
     }
-    if (tailnetRoute !== null) {
-      yield* saveTailnetBinding(peer.environmentId, tailnetRoute);
-    } else {
-      const localTailscale = yield* readTailscaleSnapshot(false);
+    yield* sql`
+      DELETE FROM t4_peer_link_tailnet
+      WHERE environment_id = ${peer.environmentId} AND secret_name != ${secretName}
+    `.pipe(Effect.asVoid, Effect.ignoreCause({ log: true }));
+    lastSavedTailnetByEnv.delete(peer.environmentId);
+    routeSyncNextAllowedByEnv.delete(peer.environmentId);
+    clearRouteBackoffsForEnv(peer.environmentId);
+    if (isTrustedTailnetSyncSource(primary)) {
+      const localTailscale = yield* readTailscaleSnapshot(true);
       if (localTailscale?.backendState === "Running") {
-        // Learn any authenticated Tailscale route right away over the trusted primary link.
+        // Learn any authenticated pinned-TLS Tailscale route right away over the trusted link.
         yield* syncTailnetRouteOverLink(
           peer.environmentId,
+          secretName,
           primary,
           issued.access_token,
-          primaryClient,
         );
       }
     }
@@ -938,11 +1067,59 @@ const make = Effect.gen(function* () {
           WHERE environment_id = ${link.environmentId}
         `.pipe(Effect.ignoreCause({ log: true }), Effect.as({ ...link, label }));
 
+  const scheduleBackgroundTailnetSync = Effect.fn("PeerLinks.scheduleBackgroundTailnetSync")(
+    function* (input: {
+      readonly environmentId: EnvironmentId;
+      readonly secretName: string;
+      readonly origin: string;
+      readonly httpClient: HttpClient.HttpClient;
+    }) {
+      if (!isTrustedTailnetSyncSource(input.origin)) return;
+      if (inFlightSyncEnvs.has(input.environmentId)) return;
+      const nowMs = yield* Clock.currentTimeMillis;
+      const nextAllowed = routeSyncNextAllowedByEnv.get(input.environmentId) ?? 0;
+      if (nowMs < nextAllowed) return;
+      inFlightSyncEnvs.add(input.environmentId);
+      routeSyncNextAllowedByEnv.set(input.environmentId, nowMs + TAILNET_ROUTE_SYNC_COOLDOWN_MS);
+      yield* FiberSet.run(
+        backgroundSyncFibers,
+        Effect.gen(function* () {
+          const tokenBytes = yield* secrets
+            .get(input.secretName)
+            .pipe(Effect.orElseSucceed(Option.none));
+          if (Option.isNone(tokenBytes)) return;
+          const synced = yield* syncTailnetRouteOverLink(
+            input.environmentId,
+            input.secretName,
+            input.origin,
+            new TextDecoder().decode(tokenBytes.value),
+            input.httpClient,
+          );
+          if (Option.isSome(synced) && synced.value === null) {
+            const finishedMs = yield* Clock.currentTimeMillis;
+            routeSyncNextAllowedByEnv.set(
+              input.environmentId,
+              finishedMs + TAILNET_ROUTE_NONE_COOLDOWN_MS,
+            );
+          }
+        }).pipe(
+          Effect.ensuring(
+            Effect.sync(() => {
+              inFlightSyncEnvs.delete(input.environmentId);
+            }),
+          ),
+          Effect.ignoreCause({ log: true }),
+        ),
+      );
+    },
+  );
+
   const statusOf = Effect.fn("PeerLinks.statusOf")(function* (
     row: PeerLinkRow,
     link: PeerLink,
     now: DateTime.Utc,
     context: {
+      readonly nowMs: number;
       readonly binding: PeerLinkTailnetRow | undefined;
       readonly tailscaleStatus: TailscaleStatus | null;
       readonly relayUrls: ReadonlyArray<string>;
@@ -958,9 +1135,12 @@ const make = Effect.gen(function* () {
       };
     }
     const candidates = yield* eligibleCandidatesFor({
+      environmentId: link.environmentId,
+      secretName: row.secret_name,
       urls: link.urls,
       binding: context.binding,
       status: context.tailscaleStatus,
+      nowMs: context.nowMs,
     });
     // A race over no addresses never settles.
     if (candidates.length === 0) {
@@ -997,61 +1177,20 @@ const make = Effect.gen(function* () {
         activeTransport: null,
       };
     }
-    let winner = answered.value;
-    // Existing links paired before Tailscale direct was enabled learn the peer's bound
-    // Tailscale route over their already-trusted HTTPS link without manual re-pairing.
-    if (!isTailnetIpv4Origin(winner.url) && context.tailscaleStatus?.backendState === "Running") {
-      const nowMs = yield* Clock.currentTimeMillis;
-      const lastSyncMs = routeSyncCooldownByEnv.get(link.environmentId);
-      if (lastSyncMs === undefined || nowMs - lastSyncMs >= TAILNET_ROUTE_SYNC_COOLDOWN_MS) {
-        routeSyncCooldownByEnv.set(link.environmentId, nowMs);
-        const tokenBytes = yield* secrets
-          .get(row.secret_name)
-          .pipe(Effect.orElseSucceed(Option.none));
-        if (Option.isSome(tokenBytes)) {
-          const synced = yield* syncTailnetRouteOverLink(
-            link.environmentId,
-            winner.url,
-            new TextDecoder().decode(tokenBytes.value),
-            winner.httpClient,
-          );
-          if (Option.isSome(synced) && synced.value !== null) {
-            const verified = verifyOutboundTailnetRoute({
-              url: synced.value.url,
-              expectedNodeId: synced.value.nodeId,
-              status: context.tailscaleStatus,
-              interfaces: readNetworkInterfaces(),
-            });
-            if (verified !== null) {
-              const directClient = yield* tailnetClientFactory
-                .clientForLocalAddress(verified.localIpv4)
-                .pipe(Effect.option);
-              if (Option.isSome(directClient)) {
-                const directProbe = yield* Effect.gen(function* () {
-                  const startedAt = performance.now();
-                  const peer = yield* answersAs(
-                    verified.origin,
-                    link.environmentId,
-                    directClient.value,
-                  ).pipe(Effect.flatMap(Effect.fromOption));
-                  return {
-                    url: verified.origin,
-                    httpClient: directClient.value,
-                    peer,
-                    latencyMs: Math.max(0, Math.round(performance.now() - startedAt)),
-                  };
-                }).pipe(
-                  Effect.timeoutOption(TAILNET_REPROBE_TIMEOUT),
-                  Effect.orElseSucceed(Option.none),
-                );
-                if (Option.isSome(directProbe)) {
-                  winner = directProbe.value;
-                }
-              }
-            }
-          }
-        }
-      }
+    const winner = answered.value;
+    // Existing links paired before Tailscale direct was enabled learn or refresh the peer's
+    // pinned-TLS route in the background without blocking `links.list`.
+    if (
+      !isTailnetTlsOrigin(winner.url) &&
+      isTrustedTailnetSyncSource(winner.url) &&
+      context.tailscaleStatus?.backendState === "Running"
+    ) {
+      yield* scheduleBackgroundTailnetSync({
+        environmentId: link.environmentId,
+        secretName: row.secret_name,
+        origin: winner.url,
+        httpClient: winner.httpClient,
+      });
     }
     const activeTransport = classifyPeerLinkTransport({
       url: winner.url,
@@ -1070,8 +1209,9 @@ const make = Effect.gen(function* () {
   const list: PeerLinks["Service"]["list"] = Effect.gen(function* () {
     const rows = yield* readRows;
     const links = yield* Effect.forEach(rows, toLink);
-    const [now, bindings, tailscaleStatus, relayUrls] = yield* Effect.all([
+    const [now, nowMs, bindings, tailscaleStatus, relayUrls] = yield* Effect.all([
       DateTime.now,
+      Clock.currentTimeMillis,
       readAllTailnetBindings,
       readTailscaleSnapshot(false),
       readRelayUrls,
@@ -1080,6 +1220,7 @@ const make = Effect.gen(function* () {
       rows.map((row, index) => ({ row, link: links[index]! })),
       ({ row, link }) =>
         statusOf(row, link, now, {
+          nowMs,
           binding: bindings.get(row.environment_id),
           tailscaleStatus,
           relayUrls,
@@ -1112,16 +1253,23 @@ const make = Effect.gen(function* () {
   const revokeAtPeer = Effect.fn("PeerLinks.revokeAtPeer")(
     function* (
       environmentId: EnvironmentId,
+      secretName: string,
       urlsJson: string,
       token: string,
       binding: PeerLinkTailnetRow | undefined,
     ) {
       const urls = yield* decodeUrls(urlsJson);
-      const tailscaleStatus = yield* readTailscaleSnapshot(false);
+      const [nowMs, tailscaleStatus] = yield* Effect.all([
+        Clock.currentTimeMillis,
+        readTailscaleSnapshot(false),
+      ]);
       const candidates = yield* eligibleCandidatesFor({
+        environmentId,
+        secretName,
         urls,
         binding,
         status: tailscaleStatus,
+        nowMs,
       });
       // A race over no addresses never settles.
       if (candidates.length === 0) return false;
@@ -1155,8 +1303,12 @@ const make = Effect.gen(function* () {
         DELETE FROM peer_environment_links WHERE environment_id = ${environmentId}
         RETURNING secret_name, urls_json
       `.pipe(Effect.catch(failStorage));
-      yield* saveTailnetBinding(environmentId, null);
-      routeSyncCooldownByEnv.delete(environmentId);
+      yield* sql`
+        DELETE FROM t4_peer_link_tailnet WHERE environment_id = ${environmentId}
+      `.pipe(Effect.asVoid, Effect.ignoreCause({ log: true }));
+      lastSavedTailnetByEnv.delete(environmentId);
+      routeSyncNextAllowedByEnv.delete(environmentId);
+      clearRouteBackoffsForEnv(environmentId);
       let endedThere = false;
       for (const row of deleted) {
         // Unreadable only skips the revocation; the secret is still removed below.
@@ -1173,6 +1325,7 @@ const make = Effect.gen(function* () {
         if (Option.isSome(token)) {
           endedThere = yield* revokeAtPeer(
             environmentId,
+            row.secret_name,
             row.urls_json,
             new TextDecoder().decode(token.value),
             binding,
@@ -1207,15 +1360,19 @@ const make = Effect.gen(function* () {
           message: `The link to ${link.label} lost its credential. Link it again.`,
         });
       }
-      const [binding, tailscaleStatus, relayUrls] = yield* Effect.all([
+      const [nowMs, binding, tailscaleStatus, relayUrls] = yield* Effect.all([
+        Clock.currentTimeMillis,
         readTailnetBinding(environmentId),
         readTailscaleSnapshot(false),
         readRelayUrls,
       ]);
       const candidates = yield* eligibleCandidatesFor({
+        environmentId,
+        secretName: row.value.secret_name,
         urls: link.urls,
         binding: Option.getOrUndefined(binding),
         status: tailscaleStatus,
+        nowMs,
         ...(options?.excludeUrls === undefined ? {} : { excludeUrls: options.excludeUrls }),
       });
       // The token goes only to an address that still answers as this peer with compatible limits,
@@ -1259,6 +1416,7 @@ const make = Effect.gen(function* () {
         transport: classifyPeerLinkTransport({ url, tailscaleStatus, relayUrls }),
         ...(boundTailnetClient === undefined ? {} : { httpClient: boundTailnetClient }),
         hasAlternateUrls: candidates.length > 1,
+        secretName: row.value.secret_name,
       };
     },
   );
@@ -1290,7 +1448,21 @@ const make = Effect.gen(function* () {
   const recordTailnetRoute: NonNullable<PeerLinks["Service"]["recordTailnetRoute"]> = (
     environmentId,
     route,
-  ) => saveTailnetBinding(environmentId, route);
+    options,
+  ) => saveTailnetBinding(environmentId, route, options);
+
+  const recordRouteFailure: NonNullable<PeerLinks["Service"]["recordRouteFailure"]> = (
+    environmentId,
+    url,
+  ) =>
+    Clock.currentTimeMillis.pipe(
+      Effect.tap((nowMs) =>
+        Effect.sync(() => {
+          failedRouteBackoffUntil.set(`${environmentId} ${url}`, nowMs + ROUTE_FAILURE_BACKOFF_MS);
+        }),
+      ),
+      Effect.asVoid,
+    );
 
   return PeerLinks.of({
     enabled,
@@ -1304,6 +1476,8 @@ const make = Effect.gen(function* () {
     recordOutcome,
     recordExpiry,
     recordTailnetRoute,
+    recordRouteFailure,
+    awaitRouteSync: FiberSet.awaitEmpty(backgroundSyncFibers),
   });
 });
 

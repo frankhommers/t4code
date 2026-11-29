@@ -290,8 +290,10 @@ export interface DesktopServerExposureBackendConfig {
   readonly httpBaseUrl: URL;
   readonly tailscaleServeEnabled: boolean;
   readonly tailscaleServePort: number;
+  /** Run a certificate-pinned TLS listener on Tailscale exclusively for authenticated peer links. */
+  readonly tailscaleDirectEnabled: boolean;
   readonly tailscaleSignInEnabled: boolean;
-  /** Tailscale direct or sign-in on with Network access off: listen on every interface, accept only tailnet peers. */
+  /** Tailscale sign-in on with Network access off: listen on every interface, accept only tailnet peers. */
   readonly tailscaleOnly: boolean;
 }
 
@@ -376,6 +378,7 @@ const toBackendConfig = (state: RuntimeState): DesktopServerExposureBackendConfi
   httpBaseUrl: state.httpBaseUrl,
   tailscaleServeEnabled: state.tailscaleServeEnabled,
   tailscaleServePort: state.tailscaleServePort,
+  tailscaleDirectEnabled: state.tailscaleDirectEnabled,
   tailscaleSignInEnabled: state.tailscaleSignInEnabled,
   tailscaleOnly: state.tailscaleOnly,
 });
@@ -395,11 +398,12 @@ function runtimeStateFromResolvedExposure(input: {
   readonly exposure: ResolvedDesktopServerExposure;
   readonly port: number;
 }): RuntimeState {
-  // Other tailnet peers connect at the tailnet address, so a local-only backend
-  // listens on every interface and the server accepts only loopback and tailnet peers.
+  // Tailscale sign-in connects at the main HTTP port, so a local-only backend
+  // listens on every interface and accepts only loopback and tailnet peers.
+  // Tailscale direct for peer links runs its own certificate-pinned TLS listener
+  // and keeps the main local-only HTTP server bound to 127.0.0.1.
   const tailscaleOnly =
-    (input.settings.tailscaleDirectEnabled || input.settings.tailscaleSignInEnabled) &&
-    input.exposure.mode === "local-only";
+    input.settings.tailscaleSignInEnabled && input.exposure.mode === "local-only";
   return {
     requestedMode: input.requestedMode,
     mode: input.exposure.mode,
@@ -485,11 +489,15 @@ const withCurrentAdvertisedHost = (
   };
 };
 
+const peerDirectListenerActive = (state: RuntimeState): boolean =>
+  state.tailscaleDirectEnabled || state.tailscaleSignInEnabled || state.mode !== "local-only";
+
 const requiresBackendRelaunch = (previous: RuntimeState, next: RuntimeState): boolean =>
   previous.port !== next.port ||
   previous.bindHost !== next.bindHost ||
   previous.localHttpUrl !== next.localHttpUrl ||
-  previous.tailscaleOnly !== next.tailscaleOnly;
+  previous.tailscaleOnly !== next.tailscaleOnly ||
+  peerDirectListenerActive(previous) !== peerDirectListenerActive(next);
 
 /** @public */
 export const make = Effect.gen(function* () {

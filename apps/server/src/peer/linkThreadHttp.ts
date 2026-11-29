@@ -19,14 +19,18 @@ import * as Stream from "effect/Stream";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
-import * as ServerConfig from "../config.ts";
 import { eventStreamResponse } from "../eventStreamResponse.ts";
 import * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as TailscaleHost from "../tailscale/TailscaleHost.ts";
 import { subscribeOrchestrationV2Thread } from "../ws.ts";
-import { formatTailnetRouteHeader, resolveSelfPeerTailnetRoute } from "./tailnetRoute.ts";
+import * as PeerTailnetTlsServer from "./PeerTailnetTlsServer.ts";
+import {
+  formatTailnetRouteHeader,
+  PeerNetworkInterfaces,
+  resolveSelfPeerTailnetRoute,
+} from "./tailnetRoute.ts";
 
 /** How soon an open stream ends after its link is revoked here or the beta is turned off. */
 const ACCESS_RECHECK_INTERVAL = Duration.seconds(30);
@@ -70,14 +74,14 @@ const admitLink = Effect.gen(function* () {
   if (shell.value === null || shell.value.deletedAt !== null) {
     return refusal(404, "thread_not_found");
   }
-  const serverConfig = yield* Effect.serviceOption(ServerConfig.ServerConfig);
+  const tlsEndpoint = yield* Effect.serviceOption(PeerTailnetTlsServer.PeerTailnetTlsEndpoint);
   const tailscaleHost = yield* Effect.serviceOption(TailscaleHost.TailscaleHost);
-  const tailnetRoute = Option.isSome(serverConfig)
-    ? yield* resolveSelfPeerTailnetRoute({
-        config: serverConfig.value,
-        tailscaleHost,
-      })
-    : Option.none();
+  const readInterfaces = yield* PeerNetworkInterfaces;
+  const tailnetRoute = yield* resolveSelfPeerTailnetRoute({
+    tlsEndpoint,
+    tailscaleHost,
+    readInterfaces,
+  });
   return {
     threadId: shell.value.id,
     params,

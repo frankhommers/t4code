@@ -6,15 +6,15 @@ import {
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
-import { HttpServer, HttpServerRequest, HttpServerResponse } from "effect/http";
+import { HttpServerRequest, HttpServerResponse } from "effect/http";
 import * as HttpEffect from "effect/http/HttpEffect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
-import * as ServerConfig from "../config.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as TailscaleHost from "../tailscale/TailscaleHost.ts";
 import * as PeerClientPairing from "./PeerClientPairing.ts";
+import * as PeerTailnetTlsServer from "./PeerTailnetTlsServer.ts";
 import { PeerNetworkInterfaces, resolveSelfPeerTailnetRoute } from "./tailnetRoute.ts";
 
 // The response is a credential or private network route.
@@ -34,14 +34,15 @@ export const layer = HttpApiBuilder.group(
   Effect.fnUntraced(function* (handlers) {
     const auth = yield* EnvironmentAuth.EnvironmentAuth;
     const issuer = yield* PeerClientPairing.PeerClientPairingIssuer;
-    const serverConfig = yield* Effect.serviceOption(ServerConfig.ServerConfig);
+    const tlsEndpoint = yield* Effect.serviceOption(PeerTailnetTlsServer.PeerTailnetTlsEndpoint);
     const tailscaleHost = yield* Effect.serviceOption(TailscaleHost.TailscaleHost);
-    const httpServer = yield* Effect.serviceOption(HttpServer.HttpServer);
     const readInterfaces = yield* PeerNetworkInterfaces;
     const serverSettings = yield* Effect.serviceOption(ServerSettings.ServerSettingsService);
+    const disabledEpoch = PeerTailnetTlsServer.nextPeerTailnetRouteEpoch();
 
     const authenticatePeerLink = Effect.fnUntraced(function* (
       request: HttpServerRequest.HttpServerRequest,
+      options?: { readonly renew?: boolean },
     ) {
       // A browser never holds a link's token; refuse one before reading credentials, as `/mcp` does.
       if (request.headers.origin !== undefined) {
@@ -49,7 +50,7 @@ export const layer = HttpApiBuilder.group(
           message: "This route does not accept browser requests.",
         });
       }
-      return yield* auth.authenticateMcpClient(request).pipe(
+      return yield* auth.authenticateMcpClient(request, options).pipe(
         Effect.mapError((error) =>
           EnvironmentAuth.isServerAuthCredentialError(error)
             ? new EnvironmentHttpUnauthorizedError({
@@ -95,7 +96,8 @@ export const layer = HttpApiBuilder.group(
         Effect.fn("environment.peerLink.routes")(function* () {
           const request = yield* HttpServerRequest.HttpServerRequest;
           yield* noStore;
-          const caller = yield* authenticatePeerLink(request);
+          // Route discovery is read-only and must not renew the remote peer-link expiry out of sync.
+          const caller = yield* authenticatePeerLink(request, { renew: false });
           if (!caller.peerLink) {
             return yield* new EnvironmentHttpForbiddenError({
               message: "Only a linked environment's session is accepted here.",
@@ -112,17 +114,21 @@ export const layer = HttpApiBuilder.group(
               });
             }
           }
-          if (Option.isNone(serverConfig)) {
-            return { tailnet: null };
-          }
           const resolved = yield* resolveSelfPeerTailnetRoute({
-            config: serverConfig.value,
+            tlsEndpoint,
             tailscaleHost,
-            httpServer,
             readInterfaces,
             allowStatusRead: true,
+            disabledEpoch,
           });
-          return { tailnet: Option.getOrNull(resolved) };
+          if (Option.isNone(resolved)) {
+            return { tailnet: null, known: false };
+          }
+          return {
+            tailnet: resolved.value.route,
+            known: true,
+            epoch: resolved.value.epoch,
+          };
         }),
       );
   }),

@@ -23,6 +23,7 @@ import * as ServerConfig from "../config.ts";
 
 const STATUS_TTL = Duration.seconds(5);
 const SNAPSHOT_TTL_MS = 15_000;
+const SNAPSHOT_STALE_EXPIRY_MS = 60_000;
 const EMPTY_IPV4_SET: ReadonlySet<string> = new Set();
 // Lookups per address from sign-in requests. Each one spawns the CLI.
 const WHOIS_LOOKUPS_PER_WINDOW = 10;
@@ -110,8 +111,10 @@ export const tailnetOwnerUserId = (
 const make = Effect.gen(function* () {
   const config = yield* ServerConfig.ServerConfig;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const clock = yield* Clock.Clock;
   const featureOn =
     config.tailscaleServeEnabled ||
+    config.tailscaleDirectEnabled === true ||
     config.tailscaleSignInEnabled === true ||
     config.tailscaleOnly === true;
   const inUse = featureOn
@@ -173,6 +176,7 @@ const make = Effect.gen(function* () {
           Effect.forkDetach,
         );
       } else {
+        appliedReadSeq = ++nextReadSeq;
         cachedSnapshot = null;
         cachedLocalIpv4 = EMPTY_IPV4_SET;
         snapshotUpdatedAtMs = nowMs;
@@ -181,7 +185,15 @@ const make = Effect.gen(function* () {
     return cachedSnapshot;
   });
 
-  const currentLocalIpv4Addresses = () => cachedLocalIpv4;
+  const currentLocalIpv4Addresses = () => {
+    if (
+      snapshotUpdatedAtMs === null ||
+      clock.currentTimeMillisUnsafe() - snapshotUpdatedAtMs > SNAPSHOT_STALE_EXPIRY_MS
+    ) {
+      return EMPTY_IPV4_SET;
+    }
+    return cachedLocalIpv4;
+  };
 
   const lookupsByAddress = yield* Ref.make(new Map<string, ReadonlyArray<number>>());
   const takeLookup = Effect.fnUntraced(function* (address: string) {

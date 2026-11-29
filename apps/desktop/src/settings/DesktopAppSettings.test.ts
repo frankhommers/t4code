@@ -550,4 +550,25 @@ describe("DesktopSettings", () => {
       }),
     ),
   );
+
+  it.effect("defaults tailscaleDirectEnabled to false and persists changes round-trip", () =>
+    withSettings(
+      Effect.gen(function* () {
+        const settings = yield* DesktopAppSettings.DesktopAppSettings;
+        assert.equal((yield* settings.load).tailscaleDirectEnabled, false);
+
+        const enabled = yield* settings.setTailscaleDirect(true);
+        assert.isTrue(enabled.changed);
+        assert.equal(enabled.settings.tailscaleDirectEnabled, true);
+        assert.equal((yield* settings.load).tailscaleDirectEnabled, true);
+
+        const same = yield* settings.setTailscaleDirect(true);
+        assert.isFalse(same.changed);
+
+        const disabled = yield* settings.setTailscaleDirect(false);
+        assert.isTrue(disabled.changed);
+        assert.equal((yield* settings.load).tailscaleDirectEnabled, false);
+      }),
+    ),
+  );
 });

@@ -3369,7 +3369,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "on the computer that opened this page"]
+      "c": [
+        " ",
+        "on the computer that opened this page"
+      ]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3381,7 +3384,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "· whoever runs it gets this access"]
+      "c": [
+        " ",
+        "· whoever runs it gets this access"
+      ]
     }
   ],
   "c54cc9c75db9dc58": "Only approve a sign-in you just started.",
@@ -9015,10 +9021,9 @@
   "13d91e967cd9065c": "Not answering right now.",
   "42e613ac8acac777": "{days, plural, one {Expires in {days} day. Link it again to renew.} other {Expires in {days} days. Link it again to renew.}}",
   "0990edee7035bcfe": "Expires",
-  "682b80b738fd2008": "Connected via",
+  "fe142f0558e66e7e": "Last probed via",
   "0d65f1d68f4aab80": "Tailscale direct",
   "f24660b189c549c7": "Tailscale relay",
-  "3998364af19d38f9": "CF Tunnel",
   "1c161c630d28d225": "Addresses",
   "7ee376c7db73ab57": "Linked",
   "e9f7a62ecd609a46": "Last reached",
@@ -11656,26 +11661,23 @@
   "1553f52f3159e90f": "{count, plural, one {{count} session} other {{count} sessions}}",
   "8f110e359657d322": "Block",
   "d69eb536d3194d8e": "Unblock",
-  "d82f1539025deaa4": "Turn on Tailscale direct access?\n{app} will listen on your Tailscale interface for authenticated devices and linked environments while refusing LAN connections. Remote-access authentication will be enabled, your firewall may ask to allow incoming connections, and {app} will restart.",
-  "03f2672ea6ef0a6c": "Turn on Tailscale direct access?\n{app} will keep accepting authenticated tailnet connections even if Network access or Tailscale sign-in is turned off later.",
-  "b2cfd34441af24b3": "Turn off Tailscale direct access?\nLinked environments will fall back to your tunnel or HTTPS address. {app} will restart.",
-  "73c15d439fb470a2": "Turn off Tailscale direct access?",
+  "9d44acfae557ad92": "Turn on Tailscale direct access?\n{app} will start a certificate-pinned TLS listener on your Tailscale interface for linked environments while keeping the local app off your LAN. Your firewall may ask to allow incoming connections, and {app} will restart.",
+  "5733f61179ea3d41": "Turn on Tailscale direct access?\n{app} will keep its certificate-pinned Tailscale direct listener running for linked environments even if Network access or Tailscale sign-in is turned off later.",
+  "8da455f245c60e16": "Turn off Tailscale direct access?\nLinked environments will fall back to your tunnel or HTTPS address, and {app} will restart.",
+  "f1d4185abbaa0199": "Turn off Tailscale direct access?\nNetwork access and Tailscale sign-in are still on, so linked environments can keep using Tailscale direct until both are turned off.",
+  "965f51ba9661366c": "Turn off Tailscale direct access?\nNetwork access is still on, so linked environments can keep using Tailscale direct until Network access is turned off.",
+  "4c80109ce9c4b6bb": "Turn off Tailscale direct access?\nTailscale sign-in is still on, so linked environments can keep using Tailscale direct until Tailscale sign-in is turned off.",
   "b6f29f0300919585": "Could not change Tailscale direct access",
   "55ed49fe71ad82d5": "The setting was not saved.",
   "900b4e308ac1e7f6": "Tailscale CLI is unavailable on this machine. Install or enable the Tailscale CLI so linked environments can verify tailnet routes.",
   "53b88af887a80a36": "Tailscale is not connected right now. Linked environments will fall back to your tunnel or HTTPS address until Tailscale is running.",
+  "5ead72bc9c02c5da": "Ready for certificate-pinned Tailscale direct peer links.",
   "2e17f026425110f9": "Not available while WSL only is on. Turn off WSL only to use it.",
-  "fffb92587c4717d6": "Accepts authenticated connections from your devices and linked environments over Tailscale IPv4 while refusing LAN connections.",
-  "4f1871dce4786916": "Let linked environments and your devices connect directly over Tailscale IPv4 for low latency without exposing this machine to your LAN.",
+  "1addc10a7524d1e1": "Accepts certificate-pinned TLS connections from linked environments over Tailscale IPv4 alongside Network access.",
+  "132f56b5a07f0f82": "Accepts certificate-pinned TLS connections from linked environments over Tailscale IPv4 while keeping the local app off your LAN.",
+  "f717aa4fca256adf": "Keep certificate-pinned Tailscale IPv4 connections open for linked environments even if Network access or Tailscale sign-in is turned off.",
+  "4a5250d4bd8844aa": "Let linked environments connect directly over Tailscale IPv4 using certificate-pinned TLS without exposing this machine to your LAN.",
   "f17c617cc0e14df4": "Enable Tailscale direct access",
-  "4b389cb63a31d346": [
-    "Listening on ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
   "8962e3a588c8db23": "Turn on Tailscale sign-in?\nYour own untagged Tailscale devices get full access with no pairing code. Once your tailnet policy grants {capability} here, or grants are required, only the devices it grants get in. {app} will restart.",
   "715cc0051d6890ec": "Turn on Tailscale sign-in?\nYour own untagged Tailscale devices get full access with no pairing code. Once your tailnet policy grants {capability} here, or grants are required, only the devices it grants get in. {app} accepts tailnet connections and refuses LAN connections. {app} will restart.",
   "75ce6fedcffda77d": "Turn off Tailscale sign-in?\nDevices that signed in through Tailscale disconnect. {app} will restart.",

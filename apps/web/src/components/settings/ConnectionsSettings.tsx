@@ -1421,7 +1421,6 @@ function ConnectionsSettingsContent({
                 {renderTailscaleRow()}
                 <TailscaleDirectRow
                   state={desktopServerExposureState}
-                  advertisedEndpoints={desktopAdvertisedEndpoints}
                   wslOnly={desktopWslState?.enabled === true && desktopWslState.wslOnly}
                   managed={remoteClientsDenial}
                 />
