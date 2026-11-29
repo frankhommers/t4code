@@ -77,7 +77,6 @@ import {
   type PendingTerminalLaunch,
 } from "./terminalLaunchContext";
 import {
-  basename,
   buildTerminalMenuSessions,
   getTerminalStatusLabel,
   nextOpenTerminalId,
@@ -179,18 +178,6 @@ function TerminalHeader(props: {
                     id: `terminal-session:${session.terminalId}`,
                     title: session.displayLabel,
                     icon: "terminal",
-                    subtitle: [
-                      getTerminalStatusLabel(
-                        {
-                          status: session.status,
-                          hasRunningSubprocess: session.hasRunningSubprocess,
-                        },
-                        resolveMessage,
-                      ),
-                      basename(session.cwd),
-                    ]
-                      .filter(Boolean)
-                      .join(" · "),
                     selected: session.terminalId === props.terminalId,
                     onPress: () => props.onSelectTerminal(session.terminalId),
                   })),
@@ -199,11 +186,6 @@ function TerminalHeader(props: {
                     disabled: !props.canOperateTerminal,
                     title: gt("Open new terminal"),
                     icon: "plus",
-                    subtitle: basename(props.workspaceRoot)
-                      ? gt("Start another shell in {folder}", {
-                          folder: basename(props.workspaceRoot),
-                        })
-                      : gt("Start another shell in this workspace"),
                     onPress: props.onOpenNewTerminal,
                   },
                 ],

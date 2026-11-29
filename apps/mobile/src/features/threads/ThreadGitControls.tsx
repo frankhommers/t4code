@@ -23,12 +23,7 @@ import { changeRequestTermKind } from "../../lib/changeRequestTerm";
 import { m, type MessageResolver } from "../../i18n/messages";
 import { useEnvironmentScope } from "../../state/session";
 import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
-import {
-  basename,
-  getTerminalStatusLabel,
-  projectScriptMenuIcon,
-  type TerminalMenuSession,
-} from "../terminal/terminalMenu";
+import { projectScriptMenuIcon, type TerminalMenuSession } from "../terminal/terminalMenu";
 import { projectScriptMenuLabel } from "@t3tools/shared/projectScriptsCopy";
 import { compactMenuBranchLabel } from "./ThreadGitControls.logic";
 
@@ -288,48 +283,23 @@ export function threadTerminalMenu(
     icon: "terminal",
     separateBackground: false,
     items: [
-      ...(props.projectScripts.length > 0
-        ? props.projectScripts.map((script) => ({
-            id: `script-${script.id}`,
-            title: projectScriptMenuLabel(script, resolve),
-            icon: projectScriptMenuIcon(script.icon),
-            subtitle: script.command,
-            disabled: !props.canOperateTerminal,
-            onPress: () => void props.onRunProjectScript(script),
-          }))
-        : [
-            {
-              id: "script-none",
-              title: resolve(msg("No project scripts")),
-              icon: "play",
-              subtitle: resolve(msg("This project has no saved scripts yet")),
-              disabled: true,
-              onPress: () => {},
-            },
-          ]),
+      ...props.projectScripts.map((script) => ({
+        id: `script-${script.id}`,
+        title: projectScriptMenuLabel(script, resolve),
+        icon: projectScriptMenuIcon(script.icon),
+        disabled: !props.canOperateTerminal,
+        onPress: () => void props.onRunProjectScript(script),
+      })),
       ...props.terminalSessions.map((session) => ({
         id: `terminal-${session.terminalId}`,
         title: session.displayLabel,
         icon: "terminal",
-        subtitle: [
-          getTerminalStatusLabel(
-            {
-              status: session.status,
-              hasRunningSubprocess: session.hasRunningSubprocess,
-            },
-            resolve,
-          ),
-          basename(session.cwd),
-        ]
-          .filter(Boolean)
-          .join(" · "),
         onPress: () => props.onOpenTerminal(session.terminalId),
       })),
       {
         id: "terminal-new",
         title: resolve(msg("Open new terminal")),
         icon: "plus",
-        subtitle: resolve(msg("Start another shell for this thread")),
         disabled: !props.canOperateTerminal,
         onPress: props.onOpenNewTerminal,
       },
@@ -344,40 +314,25 @@ export function useThreadGitMenuDefinition(props: ThreadGitMenuProps): AppBarMen
   const messages = useMessages();
   // A plain folder that tracks repositories has no branch of its own; its turns still have diffs.
   const repositoriesOnly = !model.isRepo && props.tracksRepositories === true;
+  const branchStatus = repositoriesOnly
+    ? props.currentBranch === null
+      ? undefined
+      : compactMenuBranchLabel(props.currentBranch)
+    : `${compactMenuBranchLabel(model.currentBranchLabel)} · ${compactMenuStatus(props.gitStatus, messages)}`;
   return {
     title: gt("Git controls"),
     icon: "point.topleft.down.curvedto.point.bottomright.up",
+    status: branchStatus,
     separateBackground: false,
     items: [
       ...(repositoriesOnly
-        ? // A worktree thread of such a folder still has a branch: its repositories are on it.
-          props.currentBranch === null
-          ? []
-          : [
-              {
-                id: "git-status",
-                title: compactMenuBranchLabel(props.currentBranch),
-                icon: "point.topleft.down.curvedto.point.bottomright.up",
-                disabled: true,
-                subtitle: gt("Repository worktrees"),
-                onPress: () => {},
-              },
-            ]
+        ? []
         : [
-            {
-              id: "git-status",
-              title: compactMenuBranchLabel(model.currentBranchLabel),
-              icon: "point.topleft.down.curvedto.point.bottomright.up",
-              disabled: true,
-              subtitle: compactMenuStatus(props.gitStatus, messages),
-              onPress: () => {},
-            },
             {
               id: "git-quick-action",
               title: model.quickAction.label,
               icon: model.quickActionIcon,
               disabled: model.quickAction.disabled,
-              subtitle: model.quickActionHint ?? undefined,
               onPress: () => {
                 void model.runQuickAction();
               },
@@ -388,12 +343,6 @@ export function useThreadGitMenuDefinition(props: ThreadGitMenuProps): AppBarMen
         title: gt("Review changes"),
         icon: "text.bubble",
         disabled: !(model.isRepo || repositoriesOnly) || props.hasThread === false,
-        subtitle:
-          props.hasThread === false
-            ? gt("Available after the first message")
-            : repositoriesOnly
-              ? gt("Turn diffs")
-              : gt("Turn diffs and worktree changes"),
         onPress: model.openReview,
       },
       ...(props.onMergeBack
@@ -402,7 +351,6 @@ export function useThreadGitMenuDefinition(props: ThreadGitMenuProps): AppBarMen
               id: "git-merge-back",
               title: gt("Merge back to source"),
               icon: PullRequestGlyph.merged,
-              subtitle: gt("Bring this thread's latest turn into its source"),
               onPress: props.onMergeBack,
             },
           ]
@@ -413,7 +361,6 @@ export function useThreadGitMenuDefinition(props: ThreadGitMenuProps): AppBarMen
               id: "git-continue-on",
               title: gt("Continue on…"),
               icon: "arrow.up.right" as const,
-              subtitle: gt("Move this thread and its work to a linked environment"),
               onPress: props.onContinueOn,
             },
           ]
@@ -423,14 +370,6 @@ export function useThreadGitMenuDefinition(props: ThreadGitMenuProps): AppBarMen
         title: gt("More", { $context: "menu item that opens more git actions" }),
         icon: "ellipsis",
         disabled: props.hasThread === false,
-        subtitle:
-          props.hasThread === false
-            ? gt("Available after the first message")
-            : repositoriesOnly
-              ? gt("Repositories")
-              : props.tracksRepositories === true
-                ? gt("Commit, branches, repositories")
-                : gt("Commit, files, branches"),
         onPress: model.openGitInspector,
       },
     ],
