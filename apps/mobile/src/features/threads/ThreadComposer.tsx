@@ -712,7 +712,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
         reportedSelection={props.reportedModelSelection}
         prompt={modelControlPrompt}
         surfaceColor={composerPanel}
-        iconOnly={false}
+        iconOnly={!compactEditor.isExpanded}
         onPress={openSettings}
       />
     </View>
