@@ -1112,4 +1112,174 @@ describe("tailnetRoute", () => {
         }),
       ),
   );
+
+  it.live(
+    "settles pre-aborted, queued-aborted, and hard-destroyed requests exactly once without leaking handshake listeners",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const identity = generateEphemeralTailnetTlsIdentity();
+          const heldResponses: Array<() => void> = [];
+          let arrivals = 0;
+          const arrivalWaiters: Array<{ readonly target: number; readonly resolve: () => void }> =
+            [];
+
+          const tlsServer = NodeHttps.createServer(
+            { cert: identity.certPem, key: identity.keyPem },
+            (req, res) => {
+              arrivals += 1;
+              if (req.url?.startsWith("/hold")) {
+                heldResponses.push(() => {
+                  res.writeHead(200, { "content-type": "text/plain" });
+                  res.end("held");
+                });
+              } else {
+                res.writeHead(200, { "content-type": "text/plain" });
+                res.end("ok");
+              }
+              for (let index = arrivalWaiters.length - 1; index >= 0; index -= 1) {
+                const waiter = arrivalWaiters[index];
+                if (waiter !== undefined && arrivals >= waiter.target) {
+                  arrivalWaiters.splice(index, 1);
+                  waiter.resolve();
+                }
+              }
+            },
+          );
+          yield* Effect.acquireRelease(
+            Effect.promise(
+              () => new Promise<void>((resolve) => tlsServer.listen(0, "127.0.0.1", resolve)),
+            ),
+            () =>
+              Effect.promise(
+                () =>
+                  new Promise<void>((resolve) => {
+                    for (const release of heldResponses.splice(0)) release();
+                    tlsServer.closeAllConnections();
+                    tlsServer.close(() => resolve());
+                  }),
+              ),
+          );
+          const addr = tlsServer.address() as NodeNet.AddressInfo;
+
+          const waitForArrivals = (target: number) =>
+            Effect.promise(
+              () =>
+                new Promise<void>((resolve) => {
+                  if (arrivals >= target) {
+                    resolve();
+                    return;
+                  }
+                  arrivalWaiters.push({ target, resolve });
+                }),
+            );
+
+          const trackRequest = (
+            agent: PinnedTailnetHttpsAgent,
+            path: string,
+            signal?: AbortSignal,
+          ) => {
+            const settled = Promise.withResolvers<{
+              readonly errors: Array<Error & { readonly code?: string }>;
+              readonly closeCount: number;
+              readonly status: number | null;
+            }>();
+            const errors: Array<Error & { readonly code?: string }> = [];
+            let closeCount = 0;
+            let status: number | null = null;
+            const req = NodeHttps.request(
+              `https://127.0.0.1:${addr.port}${path}`,
+              { agent, ...(signal === undefined ? {} : { signal }) },
+              (res) => {
+                status = res.statusCode ?? null;
+                res.resume();
+              },
+            );
+            req.on("error", (error: Error & { readonly code?: string }) => {
+              errors.push(error);
+            });
+            req.on("close", () => {
+              closeCount += 1;
+              // Allow any accidental synchronous duplicate emissions on the same tick to show up.
+              queueMicrotask(() => settled.resolve({ errors, closeCount, status }));
+            });
+            req.end();
+            return { req, settled: settled.promise };
+          };
+
+          // 1. Pre-aborted signal on an empty pool must emit AbortError + close exactly once.
+          const emptyAgent = new PinnedTailnetHttpsAgent(identity.certSha256, "127.0.0.1");
+          const preAborted = makeAbortController();
+          preAborted.abort();
+          const preAbortedRun = trackRequest(emptyAgent, "/fast", preAborted.signal);
+          const preAbortedOutcome = yield* Effect.promise(() => preAbortedRun.settled).pipe(
+            Effect.timeoutOption(Duration.seconds(1)),
+          );
+          expect(preAbortedOutcome._tag).toBe("Some");
+          if (preAbortedOutcome._tag === "Some") {
+            expect(preAbortedOutcome.value.errors).toHaveLength(1);
+            expect(preAbortedOutcome.value.errors[0]?.code).toBe("ABORT_ERR");
+            expect(preAbortedOutcome.value.closeCount).toBe(1);
+          }
+
+          // Verify a healthy keep-alive socket does not retain our handshake error/close listeners.
+          const warmRun = trackRequest(emptyAgent, "/fast");
+          const warmOutcome = yield* Effect.promise(() => warmRun.settled);
+          expect(warmOutcome.status).toBe(200);
+          const pooledFreeSockets = Object.values(emptyAgent.freeSockets).flatMap(
+            (list) => list ?? [],
+          );
+          expect(pooledFreeSockets.length).toBeGreaterThan(0);
+          for (const sock of pooledFreeSockets) {
+            expect(sock.listenerCount("secureConnect")).toBe(0);
+            expect(sock.listenerCount("error")).toBeLessThanOrEqual(1);
+            expect(sock.listeners("error").map((fn) => fn.name)).not.toContain("onHandshakeError");
+            expect(sock.listeners("close").map((fn) => fn.name)).not.toContain("onHandshakeClose");
+          }
+          emptyAgent.destroy();
+
+          // 2. Full pool (16 active sockets stay held): cancelling queued #17 settles immediately
+          //    with AbortError + close once without waiting for any active socket to close.
+          const fullAgent = new PinnedTailnetHttpsAgent(identity.certSha256, "127.0.0.1");
+          const base = arrivals;
+          const activeRuns = Array.from({ length: MAX_SOCKETS_PER_AGENT }, (_, index) =>
+            trackRequest(fullAgent, `/hold?i=${index}`),
+          );
+          yield* waitForArrivals(base + MAX_SOCKETS_PER_AGENT);
+          const queuedAbort = makeAbortController();
+          const queued17 = trackRequest(fullAgent, "/fast", queuedAbort.signal);
+          queuedAbort.abort();
+          const queued17Outcome = yield* Effect.promise(() => queued17.settled).pipe(
+            Effect.timeoutOption(Duration.seconds(1)),
+          );
+          expect(queued17Outcome._tag).toBe("Some");
+          if (queued17Outcome._tag === "Some") {
+            expect(queued17Outcome.value.errors).toHaveLength(1);
+            expect(queued17Outcome.value.errors[0]?.code).toBe("ABORT_ERR");
+            expect(queued17Outcome.value.closeCount).toBe(1);
+          }
+
+          // 3. Hard destroy() with 16 active sockets + 17 queued requests (> active count) must
+          //    fail every single queued request once with ERR_T4_TAILNET_AGENT_CLOSED (no hang).
+          const queuedOverflow = Array.from({ length: MAX_SOCKETS_PER_AGENT + 1 }, (_, index) =>
+            trackRequest(fullAgent, `/fast?q=${index}`),
+          );
+          fullAgent.destroy();
+          const overflowOutcomes = yield* Effect.promise(() =>
+            Promise.all(queuedOverflow.map((entry) => entry.settled)),
+          ).pipe(Effect.timeoutOption(Duration.seconds(1)));
+          expect(overflowOutcomes._tag).toBe("Some");
+          if (overflowOutcomes._tag === "Some") {
+            expect(overflowOutcomes.value).toHaveLength(MAX_SOCKETS_PER_AGENT + 1);
+            for (const outcome of overflowOutcomes.value) {
+              expect(outcome.errors).toHaveLength(1);
+              expect(outcome.errors[0]?.code).toBe("ERR_T4_TAILNET_AGENT_CLOSED");
+              expect(outcome.closeCount).toBe(1);
+            }
+          }
+          for (const release of heldResponses.splice(0)) release();
+          yield* Effect.promise(() => Promise.all(activeRuns.map((entry) => entry.settled)));
+        }),
+      ),
+  );
 });
