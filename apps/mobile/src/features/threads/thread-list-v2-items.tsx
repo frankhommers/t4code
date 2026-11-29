@@ -717,31 +717,6 @@ export const ThreadListV2PendingRow = memo(function ThreadListV2PendingRow(props
         >
           {pendingTask.title}
         </Text>
-        {isDraft ? (
-          <View className="flex-row items-center gap-1" style={{ minHeight: titleLineHeight }}>
-            <SymbolView
-              name="square.and.pencil"
-              size={13}
-              tintColorClassName={
-                selected
-                  ? selectedThreadRowColors.iconTintClassName
-                  : "accent-adaptive-amber-700-300"
-              }
-              type="monochrome"
-              weight="semibold"
-            />
-            <Text
-              className={cn(
-                "text-xs font-t3-bold",
-                selected
-                  ? selectedThreadRowColors.foregroundClassName
-                  : "text-adaptive-amber-700-300",
-              )}
-            >
-              <T>Draft</T>
-            </Text>
-          </View>
-        ) : null}
       </View>
       {!isDraft ? (
         <View className="mt-1" style={{ paddingLeft: titleTextInset }}>
@@ -757,55 +732,86 @@ export const ThreadListV2PendingRow = memo(function ThreadListV2PendingRow(props
           </Text>
         </View>
       ) : null}
-      {branch || props.environmentLabel ? (
-        <View className="mt-1 flex-row items-center gap-1" style={{ paddingLeft: titleTextInset }}>
-          {props.environmentLabel && props.environmentMachine ? (
-            <EnvironmentMachineSymbol
-              kind={props.environmentMachine}
-              size={machineIconSize}
-              tintColorClassName={
-                selected
-                  ? selectedThreadRowColors.mutedIconTintClassName
-                  : rowAppearance.tertiaryIconTintClassName
-              }
-            />
-          ) : null}
-          <Text
-            className={cn(
-              "shrink text-xs text-foreground-muted",
-              selected
-                ? selectedThreadRowColors.mutedForegroundClassName
-                : rowAppearance.mutedForegroundClassName,
-            )}
-            numberOfLines={1}
-          >
-            {branch ? (
+      {branch || props.environmentLabel || isDraft ? (
+        <View className="mt-1 flex-row items-center gap-2" style={{ paddingLeft: titleTextInset }}>
+          {branch || props.environmentLabel ? (
+            <View className="min-w-0 flex-1 flex-row items-center gap-1">
+              {props.environmentLabel && props.environmentMachine ? (
+                <EnvironmentMachineSymbol
+                  kind={props.environmentMachine}
+                  size={machineIconSize}
+                  tintColorClassName={
+                    selected
+                      ? selectedThreadRowColors.mutedIconTintClassName
+                      : rowAppearance.tertiaryIconTintClassName
+                  }
+                />
+              ) : null}
               <Text
                 className={cn(
-                  "text-xs",
+                  "shrink text-xs text-foreground-muted",
                   selected
                     ? selectedThreadRowColors.mutedForegroundClassName
                     : rowAppearance.mutedForegroundClassName,
                 )}
-                style={{ fontFamily: MONO_FONT }}
+                numberOfLines={1}
               >
-                {branch}
+                {branch ? (
+                  <Text
+                    className={cn(
+                      "text-xs",
+                      selected
+                        ? selectedThreadRowColors.mutedForegroundClassName
+                        : rowAppearance.mutedForegroundClassName,
+                    )}
+                    style={{ fontFamily: MONO_FONT }}
+                  >
+                    {branch}
+                  </Text>
+                ) : null}
+                {branch && props.environmentLabel ? "  ·  " : null}
+                {props.environmentLabel ? (
+                  <Text
+                    className={cn(
+                      "text-xs",
+                      selected
+                        ? selectedThreadRowColors.mutedForegroundClassName
+                        : rowAppearance.tertiaryForegroundClassName,
+                    )}
+                  >
+                    {props.environmentLabel}
+                  </Text>
+                ) : null}
               </Text>
-            ) : null}
-            {branch && props.environmentLabel ? "  ·  " : null}
-            {props.environmentLabel ? (
+            </View>
+          ) : (
+            <View className="flex-1" />
+          )}
+          {isDraft ? (
+            <View className="shrink-0 flex-row items-center gap-1">
+              <SymbolView
+                name="square.and.pencil"
+                size={12}
+                tintColorClassName={
+                  selected
+                    ? selectedThreadRowColors.iconTintClassName
+                    : "accent-adaptive-amber-700-300"
+                }
+                type="monochrome"
+                weight="semibold"
+              />
               <Text
                 className={cn(
-                  "text-xs",
+                  "text-xs font-t3-bold",
                   selected
-                    ? selectedThreadRowColors.mutedForegroundClassName
-                    : rowAppearance.tertiaryForegroundClassName,
+                    ? selectedThreadRowColors.foregroundClassName
+                    : "text-adaptive-amber-700-300",
                 )}
               >
-                {props.environmentLabel}
+                <T>Draft</T>
               </Text>
-            ) : null}
-          </Text>
+            </View>
+          ) : null}
         </View>
       ) : null}
     </>
@@ -1638,33 +1644,6 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
           {thread.title}
         </Text>
         <View className="flex-row items-center gap-1.5" style={{ minHeight: titleLineHeight }}>
-          {hasUnsentDraft ? (
-            <View className="flex-row items-center gap-1">
-              <SymbolView
-                name="square.and.pencil"
-                size={12}
-                tintColorClassName={
-                  selected
-                    ? selectedThreadRowColors.iconTintClassName
-                    : "accent-adaptive-amber-700-300"
-                }
-                type="monochrome"
-                weight="semibold"
-              />
-              {!showsWoke && !statusLabel ? (
-                <Text
-                  className={cn(
-                    "text-xs font-t3-bold",
-                    selected
-                      ? selectedThreadRowColors.foregroundClassName
-                      : "text-adaptive-amber-700-300",
-                  )}
-                >
-                  <T>Draft</T>
-                </Text>
-              ) : null}
-            </View>
-          ) : null}
           {props.hasQueuedMessages ? <QueuedMessageIcon selected={selected} /> : null}
           {groupCount}
           {pinnedRow ? (
@@ -1845,6 +1824,31 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
               {pr.label}
             </Text>
           </Pressable>
+        ) : null}
+        {hasUnsentDraft ? (
+          <View className="shrink-0 flex-row items-center gap-1">
+            <SymbolView
+              name="square.and.pencil"
+              size={12}
+              tintColorClassName={
+                selected
+                  ? selectedThreadRowColors.iconTintClassName
+                  : "accent-adaptive-amber-700-300"
+              }
+              type="monochrome"
+              weight="semibold"
+            />
+            <Text
+              className={cn(
+                "text-xs font-t3-bold",
+                selected
+                  ? selectedThreadRowColors.foregroundClassName
+                  : "text-adaptive-amber-700-300",
+              )}
+            >
+              <T>Draft</T>
+            </Text>
+          </View>
         ) : null}
         {providerInstance ? (
           <View className="flex-row items-center">
