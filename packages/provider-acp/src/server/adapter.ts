@@ -1949,6 +1949,9 @@ interface ActiveTextSegment {
   dirty: boolean;
   // A new root tool arrived at an ambiguous boundary; decide on the next unnamed chunk.
   pendingToolSplit: boolean;
+  // A root tool arrived while this named segment stayed open, so it is pre-tool progress.
+  followedByTool?: boolean;
+  finalAnswer?: boolean;
 }
 
 interface ActiveTextStream {
@@ -1978,6 +1981,8 @@ interface ActiveAcpTurn {
   readonly user: ActiveTextStream;
   readonly assistant: ActiveTextStream;
   readonly reasoning: ActiveTextStream;
+  /** Assistant segments closed since the last tool call: the replies that end the turn. */
+  readonly closingAssistantSegments: Array<ActiveTextSegment>;
   providerRetry?:
     | {
         readonly failure: OrchestrationV2ProviderFailure;
@@ -3946,10 +3951,18 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
           completed: boolean,
           flushOf?: ActiveTextSegment,
         ) {
-          const stream = textStreamFor(context, kind);
-          const segment = stream.current;
+          const segment = textStreamFor(context, kind).current;
           if (segment === null) return;
           if (flushOf !== undefined && (segment !== flushOf || !segment.dirty)) return;
+          yield* writeTextSegment(context, kind, segment, completed);
+        }, textEmissionPermit.withPermit);
+
+        const writeTextSegment = Effect.fnUntraced(function* (
+          context: ActiveAcpTurn,
+          kind: "user" | "assistant" | "reasoning",
+          segment: ActiveTextSegment,
+          completed: boolean,
+        ) {
           // The node carries no text, so it changes only when the segment
           // opens and when it completes.
           const emitsNode = completed || !segment.emitted;
@@ -4057,6 +4070,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                       completedAt: completed ? now : null,
                       updatedAt: now,
                       type: "assistant_message",
+                      ...(segment.finalAnswer === true ? { phase: "final_answer" as const } : {}),
                       messageId,
                       text,
                       streaming: !completed,
@@ -4089,7 +4103,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
               streaming: !completed,
             },
           });
-        }, textEmissionPermit.withPermit);
+        });
 
         /**
          * Publishes a text change. A segment's first text emits at once so
@@ -4123,7 +4137,27 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
           if (segment.sourceMessageId !== null) {
             stream.closedNamedSegments.set(segment.sourceMessageId, segment);
           }
+          if (kind === "assistant" && !segment.pendingToolSplit && !segment.followedByTool) {
+            const closing = context.closingAssistantSegments;
+            const reopened = closing.findIndex(
+              (closed) => closed.nativeItemId === segment.nativeItemId,
+            );
+            if (reopened !== -1) closing.splice(reopened, 1);
+            closing.push(segment);
+          }
           stream.current = null;
+        });
+
+        // A reply the agent continues past without a tool call (e.g. after a Stop hook) is
+        // still an answer; only the run's last reply would survive the fold otherwise.
+        const markClosingAssistantSegments = Effect.fnUntraced(function* (context: ActiveAcpTurn) {
+          for (const segment of context.closingAssistantSegments.slice(0, -1)) {
+            if (segment.finalAnswer === true) continue;
+            segment.finalAnswer = true;
+            yield* textEmissionPermit.withPermit(
+              writeTextSegment(context, "assistant", segment, true),
+            );
+          }
         });
 
         const closeTextStreams = Effect.fnUntraced(function* (context: ActiveAcpTurn) {
@@ -4150,6 +4184,11 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
           yield* closeUnnamedTextStreamForNewTool(context, "assistant");
           yield* closeUnnamedTextStreamForNewTool(context, "reasoning");
           yield* closeTextStream(context, "user");
+          const openAssistant = textStreamFor(context, "assistant").current;
+          if (openAssistant !== null) {
+            openAssistant.followedByTool = true;
+          }
+          context.closingAssistantSegments.length = 0;
         });
 
         const openTextSegment = Effect.fnUntraced(function* (
@@ -4175,7 +4214,13 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                   dirty: false,
                   pendingToolSplit: false,
                 }
-              : { ...closed, emitted: false, dirty: false, pendingToolSplit: false };
+              : {
+                  ...closed,
+                  emitted: false,
+                  dirty: false,
+                  pendingToolSplit: false,
+                  followedByTool: false,
+                };
           if (closed === undefined) stream.nextSegment += 1;
           stream.current = segment;
           return segment;
@@ -9951,6 +9996,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
           }
           yield* mcpSessions.clearToolResults(context.input.threadId);
           yield* closeTextStreams(context);
+          if (settledStatus === "completed") yield* markClosingAssistantSegments(context);
           // Ingestion may stop at turn.terminal, before a delayed flush would run.
           yield* textEmissionPermit.withPermit(
             Effect.forEach(context.subagents.values(), flushPendingSubagentAssistant, {
@@ -11026,6 +11072,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
               user: { current: null, nextSegment: 0, closedNamedSegments: new Map() },
               assistant: { current: null, nextSegment: 0, closedNamedSegments: new Map() },
               reasoning: { current: null, nextSegment: 0, closedNamedSegments: new Map() },
+              closingAssistantSegments: [],
               contextUsage: rememberedContextUsage ?? turnInput.providerThread.contextUsage ?? null,
               nativeMetadata: initialNativeMetadata,
               tools: new Map(),

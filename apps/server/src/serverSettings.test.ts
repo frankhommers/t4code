@@ -2167,6 +2167,220 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
     }),
   );
 
+  const quotaId = UsageLimitSourceId.make("quota");
+  const quotaSettings = (url: string, managementKey: string) => ({
+    usageLimitSources: {
+      [quotaId]: { kind: "cliproxy" as const, url, managementKey, enabled: true },
+    },
+  });
+  const quotaEndpoint = (settings: ServerSettings) => {
+    const source = settings.usageLimitSources[quotaId];
+    return source?.kind === "cliproxy" ? source.url + " " + source.managementKey : "";
+  };
+
+  it.effect("never pairs a settings read with the token of a save it overlapped", () => {
+    // Set once a save stores "new-token": its next secret read waits until released.
+    let paused:
+      | { readonly entered: Deferred.Deferred<void>; readonly release: Deferred.Deferred<void> }
+      | undefined;
+    let pauseNextGet: typeof paused;
+    const layerSecret = Layer.effect(
+      ServerSecretStore.ServerSecretStore,
+      Effect.map(ServerSecretStore.ServerSecretStore, (store) => ({
+        ...store,
+        set: (name: string, value: Uint8Array) =>
+          store.set(name, value).pipe(
+            Effect.tap(() =>
+              Effect.sync(() => {
+                if (new TextDecoder().decode(value) === "new-token") pauseNextGet = paused;
+              }),
+            ),
+          ),
+        get: (name: string) =>
+          Effect.suspend(() => {
+            const held = pauseNextGet;
+            pauseNextGet = undefined;
+            return held === undefined
+              ? store.get(name)
+              : Deferred.succeed(held.entered, undefined).pipe(
+                  Effect.andThen(Deferred.await(held.release)),
+                  Effect.andThen(store.get(name)),
+                );
+          }),
+      })),
+    ).pipe(Layer.provide(ServerSecretStore.layer));
+    const layerSettings = ServerSettingsModule.layer.pipe(
+      Layer.provide(layerSecret),
+      Layer.provide(ManagedPolicy.layerTest()),
+      Layer.provideMerge(Layer.fresh(SqlitePersistence.layerMemory)),
+      Layer.provideMerge(
+        Layer.fresh(
+          ServerConfig.layerTest(process.cwd(), { prefix: "t3code-settings-secret-race-test-" }),
+        ),
+      ),
+    );
+    return Effect.gen(function* () {
+      const serverSettings = yield* ServerSettingsModule.ServerSettingsService;
+      yield* serverSettings.updateSettings(quotaSettings("https://old.example/usage", "old-token"));
+      paused = { entered: yield* Deferred.make<void>(), release: yield* Deferred.make<void>() };
+
+      // The save stops after storing the new token, before it updates the settings.
+      const save = yield* serverSettings
+        .updateSettings(quotaSettings("https://new.example/usage", "new-token"))
+        .pipe(Effect.forkChild({ startImmediately: true }));
+      yield* Deferred.await(paused.entered);
+      const read = quotaEndpoint(
+        yield* serverSettings.getSettings.pipe(
+          Effect.ensuring(Deferred.succeed(paused.release, undefined)),
+        ),
+      );
+      yield* Fiber.join(save);
+
+      assert.equal(read, "https://old.example/usage old-token");
+      assert.equal(
+        quotaEndpoint(yield* serverSettings.getSettings),
+        "https://new.example/usage new-token",
+      );
+    }).pipe(Effect.provide(layerSettings));
+  });
+
+  it.effect("sends each change with the token saved alongside it", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const serverSettings = yield* ServerSettingsModule.ServerSettingsService;
+        const changes = yield* serverSettings.subscribeChanges;
+        // Both saves land before the first change is read.
+        yield* serverSettings.updateSettings(
+          quotaSettings("https://old.example/usage", "old-token"),
+        );
+        yield* serverSettings.updateSettings(
+          quotaSettings("https://new.example/usage", "new-token"),
+        );
+
+        const received = yield* changes.pipe(Stream.take(2), Stream.runCollect);
+        assert.deepEqual(Array.from(received, quotaEndpoint), [
+          "https://old.example/usage old-token",
+          "https://new.example/usage new-token",
+        ]);
+      }),
+    ).pipe(Effect.provide(layerServerSettingsWithSecrets())),
+  );
+
+  it.effect(
+    "never pairs an initial settings read with an inline token migrated during a file reload",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const watchEvent = yield* Deferred.make<void>();
+        let paused:
+          | { readonly entered: Deferred.Deferred<void>; readonly release: Deferred.Deferred<void> }
+          | undefined;
+        let pauseFirstGet = false;
+        const baseConfigLayer = Layer.fresh(
+          ServerConfig.layerTest(process.cwd(), {
+            prefix: "t3code-settings-reload-secret-race-test-",
+          }),
+        );
+        const baseEnvLayer = Layer.mergeAll(
+          baseConfigLayer,
+          Layer.fresh(SqlitePersistence.layerMemory),
+          ServerSecretStore.layer.pipe(Layer.provide(baseConfigLayer)),
+        );
+        return yield* Effect.gen(function* () {
+          const config = yield* ServerConfig.ServerConfig;
+          const secretStore = yield* ServerSecretStore.ServerSecretStore;
+          const sql = yield* SqlClient.SqlClient;
+          // Seed a redacted settings.json + stored old-token with the exact production secret format.
+          yield* Effect.gen(function* () {
+            const seed = yield* ServerSettingsModule.ServerSettingsService;
+            yield* seed.updateSettings(quotaSettings("https://old.example/usage", "old-token"));
+          }).pipe(
+            Effect.provide(
+              ServerSettingsModule.layer.pipe(
+                Layer.provide(Layer.succeed(ServerSecretStore.ServerSecretStore, secretStore)),
+                Layer.provide(Layer.succeed(ServerConfig.ServerConfig, config)),
+                Layer.provide(Layer.succeed(SqlClient.SqlClient, sql)),
+                Layer.provide(ManagedPolicy.layerTest()),
+              ),
+            ),
+          );
+
+          const watchedFsLayer = Layer.succeed(
+            FileSystem.FileSystem,
+            FileSystem.FileSystem.of({
+              ...fs,
+              watch: (_directory, options) => {
+                options?.onReady?.();
+                return Stream.fromEffect(Deferred.await(watchEvent)).pipe(
+                  Stream.as({ _tag: "Update", path: "settings.json" } as const),
+                  Stream.concat(Stream.never),
+                );
+              },
+            }),
+          );
+          const pausedSecretLayer = Layer.succeed(ServerSecretStore.ServerSecretStore, {
+            ...secretStore,
+            get: (name: string) =>
+              Effect.suspend(() => {
+                if (!pauseFirstGet || paused === undefined) return secretStore.get(name);
+                pauseFirstGet = false;
+                const held = paused;
+                return Deferred.succeed(held.entered, undefined).pipe(
+                  Effect.andThen(Deferred.await(held.release)),
+                  Effect.andThen(secretStore.get(name)),
+                );
+              }),
+          });
+          const freshSettingsLayer = ServerSettingsModule.layer.pipe(
+            Layer.provide(watchedFsLayer),
+            Layer.provide(pausedSecretLayer),
+            Layer.provide(Layer.succeed(ServerConfig.ServerConfig, config)),
+            Layer.provide(Layer.succeed(SqlClient.SqlClient, sql)),
+            Layer.provide(ManagedPolicy.layerTest()),
+          );
+
+          yield* Effect.scoped(
+            Effect.gen(function* () {
+              const serverSettings = yield* ServerSettingsModule.ServerSettingsService;
+              yield* serverSettings.start;
+              const changes = yield* serverSettings.subscribeChanges;
+
+              paused = {
+                entered: yield* Deferred.make<void>(),
+                release: yield* Deferred.make<void>(),
+              };
+              pauseFirstGet = true;
+              const initialRead = yield* serverSettings.getSettings.pipe(
+                Effect.forkChild({ startImmediately: true }),
+              );
+              yield* Deferred.await(paused.entered);
+
+              yield* fs.writeFileString(
+                config.settingsPath,
+                JSON.stringify(quotaSettings("https://new.example/usage", "new-token"), null, 2),
+              );
+              // Deliver the event on the test clock so the watcher reloads and migrates the inline token.
+              yield* Deferred.succeed(watchEvent, undefined).pipe(
+                Effect.delay(1),
+                Effect.forkScoped({ startImmediately: true }),
+              );
+              yield* TestClock.adjust("1 second");
+              const reloaded = yield* changes.pipe(Stream.runHead);
+              assert.equal(
+                quotaEndpoint(Option.getOrThrow(reloaded)),
+                "https://new.example/usage new-token",
+              );
+              yield* Deferred.succeed(paused.release, undefined);
+
+              const firstValue = quotaEndpoint(yield* Fiber.join(initialRead));
+              assert.notEqual(firstValue, "https://old.example/usage new-token");
+              assert.equal(firstValue, "https://new.example/usage new-token");
+            }),
+          ).pipe(Effect.provide(freshSettingsLayer));
+        }).pipe(Effect.provide(baseEnvLayer));
+      }),
+  );
+
   it.effect("keeps the retired keys for another load when a token cannot be copied", () => {
     const cause = new ServerSecretStore.SecretStoreReadError({
       resource: "bitbucket-access-token",

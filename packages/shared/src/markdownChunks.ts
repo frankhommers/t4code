@@ -1,3 +1,7 @@
+import remarkGfm from "remark-gfm";
+import remarkParse from "remark-parse";
+import { unified } from "unified";
+
 // About one screen of rendered Markdown; parsing costs up to ~40 ms per KB with tables and math.
 const CHUNK_TARGET_CHARS = 4 * 1024;
 // A chunk past this (one huge fence or HTML block) is too slow to parse at once; show source.
@@ -25,6 +29,29 @@ const SPANNING_BLOCKS: ReadonlyArray<readonly [open: RegExp, close: RegExp]> = [
 // A tag name, not an autolink such as <https://example.com>.
 const HTML_BLOCK_START = /^ {0,3}<\/?[A-Za-z][A-Za-z0-9-]*(?=[\s/>]|$)/;
 const closesAtBlankLine = (next: string) => next.trim() === "";
+
+const flowParser = unified().use(remarkParse).use(remarkGfm).freeze();
+// Parsing is far slower than the line scan, so a whole document shares one budget.
+const PARAGRAPH_PARSE_BUDGET_CHARS = 16 * 1024;
+
+export function markdownParagraphLines(source: string): ReadonlySet<number> {
+  const lines = new Set<number>();
+  if (source.length > PARAGRAPH_PARSE_BUDGET_CHARS) return lines;
+  let nodes;
+  try {
+    nodes = [...flowParser.parse(source).children];
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error;
+    return lines;
+  }
+  for (const node of nodes) {
+    if (node.type === "paragraph" && node.position) {
+      for (let line = node.position.start.line; line <= node.position.end.line; line++)
+        lines.add(line);
+    } else if ("children" in node) nodes.push(...node.children);
+  }
+  return lines;
+}
 
 // A <details> or <table> wraps the Markdown between its tags, across the blank lines that end
 // each HTML block, so a cut waits until the ones an HTML block opened are closed.

@@ -261,8 +261,15 @@ export function safeDecodeURIComponent(value: string): string {
   }
 }
 
+// Markdown whitespace is ASCII, so a path may end in U+00A0. A `$` regex would be quadratic.
+function trimAscii(value: string): string {
+  let end = value.length;
+  while (/[ \t\r\n]/.test(value[end - 1] ?? "")) end--;
+  return value.slice(0, end).replace(/^[ \t\r\n]+/, "");
+}
+
 export function normalizeMarkdownLinkDestination(value: string): string {
-  const trimmed = value.trim();
+  const trimmed = trimAscii(value);
   return trimmed.startsWith("<") && trimmed.endsWith(">") ? trimmed.slice(1, -1) : trimmed;
 }
 
@@ -458,8 +465,8 @@ export function parseMarkdownFileLink(href: string): FilePathPosition | null {
   const source =
     (normalized.toLowerCase().startsWith("file:") ? parseFileUrlHref(normalized) : null) ??
     splitMarkdownLinkSearchAndHash(normalized);
-  const path = stripSlashPrefixedWindowsDrive(safeDecodeURIComponent(source.path.trim()));
-  const hash = safeDecodeURIComponent(source.hash.trim());
+  const path = stripSlashPrefixedWindowsDrive(safeDecodeURIComponent(trimAscii(source.path)));
+  const hash = safeDecodeURIComponent(trimAscii(source.hash));
   if (path.length === 0 || hasExternalScheme(path)) return null;
 
   const position = parseFilePathLink(path, hash);
@@ -537,12 +544,27 @@ function markdownRunEndFinder(markdown: string, delimiter: RegExp) {
 
 function markdownLinkTailScanner(markdown: string) {
   // A blank line ends the paragraph, so no part of a link's tail runs past one.
-  const whitespaceEnd = markdownRunEndFinder(markdown, /\S|\n[ \t\r]*\n/g);
+  const whitespaceEnd = markdownRunEndFinder(
+    markdown,
+    /[^ \t\r\n]|(?:\r\n?|\n)[ \t]*(?:\r\n?|\n)/g,
+  );
   // Escape pairs (`\"`, `\\`) match so the finder can skip them.
-  const doubleQuoteEnd = markdownRunEndFinder(markdown, /\\[\\"]|"|\n[ \t\r]*\n/g);
-  const singleQuoteEnd = markdownRunEndFinder(markdown, /\\[\\']|'|\n[ \t\r]*\n/g);
-  const parenthesisEnd = markdownRunEndFinder(markdown, /\\[\\()]|[()]|\n[ \t\r]*\n/g);
-  const titleWhitespaceEnd = markdownRunEndFinder(markdown, /\S|\n[ \t\r]*\n/g);
+  const doubleQuoteEnd = markdownRunEndFinder(
+    markdown,
+    /\\[\\"]|"|(?:\r\n?|\n)[ \t]*(?:\r\n?|\n)/g,
+  );
+  const singleQuoteEnd = markdownRunEndFinder(
+    markdown,
+    /\\[\\']|'|(?:\r\n?|\n)[ \t]*(?:\r\n?|\n)/g,
+  );
+  const parenthesisEnd = markdownRunEndFinder(
+    markdown,
+    /\\[\\()]|[()]|(?:\r\n?|\n)[ \t]*(?:\r\n?|\n)/g,
+  );
+  const titleWhitespaceEnd = markdownRunEndFinder(
+    markdown,
+    /[^ \t\r\n]|(?:\r\n?|\n)[ \t]*(?:\r\n?|\n)/g,
+  );
   return (start: number) => {
     const end = whitespaceEnd(start);
     const quote = markdown[end];
@@ -562,7 +584,8 @@ function markdownLinkTailScanner(markdown: string) {
 const MAX_BARE_DESTINATION_PAREN_DEPTH = 32;
 
 function bareMarkdownLinkDestinationEnd(markdown: string, start: number): number | null {
-  const delimiter = /[\s()\\]/g;
+  // Destinations end at ASCII spaces and controls but not NUL, which micromark reads as U+FFFD.
+  const delimiter = /[\x01-\x20\x7f()\\]/g;
   delimiter.lastIndex = start;
   let depth = 0;
   while (true) {
@@ -582,7 +605,10 @@ function bareMarkdownLinkDestinationEnd(markdown: string, start: number): number
 }
 
 function markdownLinkDestinationScanner(markdown: string) {
-  const whitespaceEnd = markdownRunEndFinder(markdown, /\S/g);
+  const whitespaceEnd = markdownRunEndFinder(
+    markdown,
+    /[^ \t\r\n]|(?:\r\n?|\n)[ \t]*(?:\r\n?|\n)/g,
+  );
   const angleEnd = markdownRunEndFinder(markdown, /\\[\\<>]|[<>\r\n]/g);
   // Separate caches keep scans moving forward when angle destinations fall back to bare ones.
   const angleTail = markdownLinkTailScanner(markdown);
@@ -609,12 +635,12 @@ function markdownLinkDestinationScanner(markdown: string) {
 export function extractMarkdownLinkHrefs(markdown: string): string[] {
   const hrefs: string[] = [];
   const scanDestination = markdownLinkDestinationScanner(markdown);
-  const bracket = /!\[|[[\]\\]|\n[ \t\r]*\n/g;
+  const bracket = /!\[|[[\]\\]|(?:\r\n?|\n)[ \t]*(?:\r\n?|\n)/g;
   const openers: boolean[] = [];
   for (let match = bracket.exec(markdown); match; match = bracket.exec(markdown)) {
     if (match[0] === "\\") {
       bracket.lastIndex = match.index + 2;
-    } else if (match[0].startsWith("\n")) {
+    } else if (match[0].startsWith("\n") || match[0].startsWith("\r")) {
       openers.length = 0;
     } else if (match[0].endsWith("[")) {
       openers.push(match[0] === "![");
@@ -625,7 +651,7 @@ export function extractMarkdownLinkHrefs(markdown: string): string[] {
       // A link cannot contain a link, but it can contain an image.
       if (!image) openers.length = 0;
       bracket.lastIndex = destination.end;
-      const href = markdown.slice(destination.hrefStart, destination.hrefEnd).trim();
+      const href = trimAscii(markdown.slice(destination.hrefStart, destination.hrefEnd));
       if (href) hrefs.push(href);
     }
   }
