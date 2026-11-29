@@ -105,3 +105,35 @@ it("opens a tapped render image in the image viewer with the page's other images
   expect(harness.preview).toEqual({ ...gallery[1], gallery });
   await act(async () => root.unmount());
 });
+
+it("reports live rendered content height for nested HTML renders", async () => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  const reportedHeights: number[] = [];
+  const root = createRoot(document.createElement("div"));
+  await act(async () =>
+    root.render(
+      <HtmlRenderWebView
+        uri="https://assets.test/render.html"
+        title="Summary"
+        nested
+        onContentHeight={(height) => reportedHeights.push(height)}
+      />,
+    ),
+  );
+
+  await act(async () =>
+    harness.message?.({
+      nativeEvent: {
+        data: JSON.stringify({
+          type: "t3-html-render-overflow",
+          x: false,
+          y: false,
+          height: 642,
+        }),
+      },
+    }),
+  );
+
+  expect(reportedHeights).toEqual([642]);
+  await act(async () => root.unmount());
+});

@@ -25,9 +25,33 @@ import { useAssetUrlState, useRefreshAssetUrl } from "../../state/assets";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { webViewDecelerationRate } from "../../lib/webViewDecelerationRate";
 
-const ROW_BOTTOM_MARGIN = 8;
+const ROW_BOTTOM_MARGIN = 6;
 const ACTION_ROW_HEIGHT = 32;
 const FULL_SCREEN_GUTTER = 16;
+const MAX_MEASURED_HTML_HEIGHTS = 200;
+
+const measuredHtmlHeights = new Map<string, number>();
+
+function measuredHeightKey(attachmentId: string, frameWidth: number) {
+  return `${attachmentId}:${Math.round(frameWidth)}`;
+}
+
+export function getMeasuredHtmlRenderHeight(
+  attachmentId: string,
+  frameWidth: number,
+): number | undefined {
+  return measuredHtmlHeights.get(measuredHeightKey(attachmentId, frameWidth));
+}
+
+function rememberHtmlRenderHeight(attachmentId: string, frameWidth: number, height: number) {
+  const key = measuredHeightKey(attachmentId, frameWidth);
+  measuredHtmlHeights.delete(key);
+  measuredHtmlHeights.set(key, height);
+  if (measuredHtmlHeights.size > MAX_MEASURED_HTML_HEIGHTS) {
+    const oldest = measuredHtmlHeights.keys().next().value;
+    if (oldest !== undefined) measuredHtmlHeights.delete(oldest);
+  }
+}
 
 export function htmlRenderRowHeight(frameHeight: number) {
   return ACTION_ROW_HEIGHT + frameHeight + ROW_BOTTOM_MARGIN;
@@ -53,23 +77,33 @@ function postTheme(view: WebView<object> | null, theme: HtmlRenderTheme) {
 
 const OVERFLOW_MESSAGE_TYPE = "t3-html-render-overflow";
 
-const OVERFLOW_SCRIPT = `(function(){var last;function report(){var d=document.documentElement,b=document.body;var x=Math.max(d.scrollWidth,b?b.scrollWidth:0)>window.innerWidth+1,y=Math.max(d.scrollHeight,b?b.scrollHeight:0)>window.innerHeight+1,o=x+","+y;if(o===last)return;last=o;window.ReactNativeWebView.postMessage(JSON.stringify({type:${JSON.stringify(OVERFLOW_MESSAGE_TYPE)},x:x,y:y}));}report();if(window.ResizeObserver){var r=new ResizeObserver(report);r.observe(document.documentElement);if(document.body)r.observe(document.body);}window.addEventListener("resize",report);})();true;`;
+const OVERFLOW_SCRIPT = `(function(){var last;function measureHeight(){var d=document.documentElement,b=document.body;var ds=getComputedStyle(d);var pb=parseFloat(ds.paddingBottom)||0;var h=0;if(b){var bs=getComputedStyle(b);var mb=parseFloat(bs.marginBottom)||0;var rectBottom=b.getBoundingClientRect().bottom+window.scrollY+mb+pb;var scrollBottom=b.offsetTop+b.scrollHeight+mb+pb;h=Math.max(rectBottom,scrollBottom);}if(d.scrollHeight>window.innerHeight+1){h=Math.max(h,d.scrollHeight);}return Math.ceil(h);}function report(){var d=document.documentElement,b=document.body;var h=measureHeight();var x=Math.max(d.scrollWidth,b?b.scrollWidth:0)>window.innerWidth+1,y=h>window.innerHeight+1,o=x+","+y+","+h;if(o===last)return;last=o;window.ReactNativeWebView.postMessage(JSON.stringify({type:${JSON.stringify(OVERFLOW_MESSAGE_TYPE)},x:x,y:y,height:h}));}report();if(window.ResizeObserver){var r=new ResizeObserver(report);r.observe(document.documentElement);if(document.body)r.observe(document.body);}window.addEventListener("load",report);window.addEventListener("resize",report);if(document.fonts&&document.fonts.ready){document.fonts.ready.then(report);}})();true;`;
 
-type Overflow = { readonly x: boolean; readonly y: boolean };
+type Overflow = { readonly x: boolean; readonly y: boolean; readonly height?: number };
 
 const NO_OVERFLOW: Overflow = { x: false, y: false };
 
 function readOverflowMessage(message: unknown): Overflow | null {
-  return typeof message === "object" &&
-    message !== null &&
-    "type" in message &&
-    message.type === OVERFLOW_MESSAGE_TYPE &&
-    "x" in message &&
-    typeof message.x === "boolean" &&
-    "y" in message &&
-    typeof message.y === "boolean"
+  if (
+    typeof message !== "object" ||
+    message === null ||
+    !("type" in message) ||
+    message.type !== OVERFLOW_MESSAGE_TYPE ||
+    !("x" in message) ||
+    typeof message.x !== "boolean" ||
+    !("y" in message) ||
+    typeof message.y !== "boolean"
+  ) {
+    return null;
+  }
+  const rawHeight = "height" in message ? message.height : undefined;
+  const height =
+    typeof rawHeight === "number" && Number.isFinite(rawHeight) && rawHeight > 0
+      ? rawHeight
+      : undefined;
+  return height === undefined
     ? { x: message.x, y: message.y }
-    : null;
+    : { x: message.x, y: message.y, height };
 }
 
 function parseMessage(data: string): unknown {
@@ -98,6 +132,7 @@ export function HtmlRenderWebView(props: {
   readonly uri: string;
   readonly title: string;
   readonly nested: boolean;
+  readonly onContentHeight?: (height: number) => void;
   readonly onLoadError?: () => void;
 }) {
   const theme = useHtmlRenderTheme();
@@ -188,7 +223,12 @@ export function HtmlRenderWebView(props: {
             return;
           }
           const next = props.nested ? readOverflowMessage(message) : null;
-          if (next !== null) setOverflow(next);
+          if (next !== null) {
+            setOverflow({ x: next.x, y: next.y });
+            if (next.height !== undefined) {
+              props.onContentHeight?.(next.height);
+            }
+          }
         }}
       />
       <FilePreviewModal source={preview} onRequestClose={() => setPreview(null)} />
@@ -211,7 +251,19 @@ export function ThreadHtmlRender(props: {
   const gt = useGT();
   const navigation = useNavigation();
   const { attachmentId, title } = props.render;
-  const height = htmlRenderFrameHeight(props.render, props.frameWidth);
+  const cachedKey = measuredHeightKey(attachmentId, props.frameWidth);
+  const [measured, setMeasured] = useState<{
+    readonly key: string;
+    readonly height: number;
+  } | null>(() => {
+    const cached = getMeasuredHtmlRenderHeight(attachmentId, props.frameWidth);
+    return cached === undefined ? null : { key: cachedKey, height: cached };
+  });
+  const contentHeight =
+    measured?.key === cachedKey
+      ? measured.height
+      : getMeasuredHtmlRenderHeight(attachmentId, props.frameWidth);
+  const height = htmlRenderFrameHeight(props.render, props.frameWidth, contentHeight);
   const fileName = htmlRenderFileName(title);
   const resource = {
     _tag: "attachment" as const,
@@ -278,6 +330,12 @@ export function ThreadHtmlRender(props: {
             uri={uri}
             title={title}
             nested
+            onContentHeight={(nextHeight) => {
+              const clamped = htmlRenderFrameHeight(props.render, props.frameWidth, nextHeight);
+              if (Math.abs(clamped - height) < 2) return;
+              rememberHtmlRenderHeight(attachmentId, props.frameWidth, clamped);
+              setMeasured({ key: cachedKey, height: clamped });
+            }}
             onLoadError={handleLoadError}
           />
         ) : failed || asset._tag === "Failure" ? (
