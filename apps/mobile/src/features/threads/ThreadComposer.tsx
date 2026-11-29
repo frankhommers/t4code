@@ -93,6 +93,7 @@ import {
   serverConfigForCwd,
 } from "../../lib/modelOptions";
 import { useComposerTextRole } from "../settings/appearance/useScaledTextRole";
+import { environmentThreadShells } from "../../state/threads";
 import type { RemoteClientConnectionState } from "../../lib/connection";
 import { Menu } from "../../components/ui/Menu";
 import {
@@ -431,6 +432,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     draftMessage: draftMessage,
     ownerKey: composerDraftKey,
     environmentId: props.environmentId,
+    threadShellsAtom: environmentThreadShells.visibleThreadShellsAtom,
     environments: offersLinkedEnvironments(props.serverConfig)
       ? mentionableEnvironments
       : NO_MACHINES,

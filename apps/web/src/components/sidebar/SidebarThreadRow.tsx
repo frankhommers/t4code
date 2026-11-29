@@ -26,6 +26,7 @@ import { type EnvironmentThreadSearchMatch } from "@t3tools/client-runtime/state
 import {
   formatWorkingDurationLabel,
   resolveThreadProviderStack,
+  resolveThreadWaitingStartedAt,
 } from "@t3tools/client-runtime/state/models";
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { toServerClock } from "@t3tools/client-runtime/clock";
@@ -1870,7 +1871,7 @@ const SidebarThreadRow = memo(
                                 <span aria-hidden>
                                   <WorkingDuration
                                     environmentId={thread.environmentId}
-                                    startedAt={thread.latestRun?.completedAt ?? null}
+                                    startedAt={resolveThreadWaitingStartedAt(thread)}
                                   />
                                 </span>
                               ) : null}

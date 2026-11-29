@@ -84,7 +84,11 @@ function useMapPalette(): MapPalette {
   };
 }
 
-function routeColor(route: MobileMapRoute | null, host: MobileMapHostNode, palette: MapPalette): string {
+function routeColor(
+  route: MobileMapRoute | null,
+  host: MobileMapHostNode,
+  palette: MapPalette,
+): string {
   if (!host.enabled) return palette.mutedWire;
   if (host.phase === "connecting" || host.phase === "reconnecting") return palette.amber;
   if (host.phase !== "connected") return palette.red;
@@ -96,7 +100,8 @@ function routeColor(route: MobileMapRoute | null, host: MobileMapHostNode, palet
 
 function peerEdgeColor(edge: MobileMapPeerEdge, palette: MapPalette): string {
   if (edge.health.kind === "expired" || edge.health.kind === "failing") return palette.red;
-  if (edge.health.kind === "unreachable" || edge.health.expiresInDays !== null) return palette.amber;
+  if (edge.health.kind === "unreachable" || edge.health.expiresInDays !== null)
+    return palette.amber;
   return palette.purple;
 }
 
@@ -119,18 +124,14 @@ function accessDisplayLabel(
   }
 }
 
-function peerHealthSummary(
-  edge: MobileMapPeerEdge,
-  gt: ReturnType<typeof useGT>,
-): string | null {
+function peerHealthSummary(edge: MobileMapPeerEdge, gt: ReturnType<typeof useGT>): string | null {
   if (edge.health.kind === "expired") return gt("Expired");
   if (edge.health.kind === "failing") return gt("Failing");
   if (edge.health.kind === "unreachable") return gt("Unreachable");
   if (edge.health.expiresInDays !== null) {
-    return gt(
-      "{count, plural, one {Expires in {count}d} other {Expires in {count}d}}",
-      { count: edge.health.expiresInDays },
-    );
+    return gt("{count, plural, one {Expires in {count}d} other {Expires in {count}d}}", {
+      count: edge.health.expiresInDays,
+    });
   }
   return null;
 }
@@ -247,10 +248,7 @@ export function MobileEnvironmentMapView(props: {
       )}
 
       {linkingHostId !== null ? (
-        <LinkSeveralSheet
-          environmentId={linkingHostId}
-          onClose={() => setLinkingHostId(null)}
-        />
+        <LinkSeveralSheet environmentId={linkingHostId} onClose={() => setLinkingHostId(null)} />
       ) : null}
     </View>
   );
@@ -315,7 +313,10 @@ function NarrowVerticalMapLayout({
     <View className="gap-4 px-4" style={{ paddingBottom: bottomInset }}>
       {/* Summary + Filter Strip */}
       <View className="flex-row items-center justify-between gap-2 px-1">
-        <Text className="min-w-0 flex-1 text-xs font-t3-medium text-foreground-muted" numberOfLines={1}>
+        <Text
+          className="min-w-0 flex-1 text-xs font-t3-medium text-foreground-muted"
+          numberOfLines={1}
+        >
           {gt("{online} online · {links} peer links", {
             online: model.onlineCount,
             links: model.peerLinkCount,
@@ -337,9 +338,7 @@ function NarrowVerticalMapLayout({
                 onPress={() => onChangeFilter(mode)}
                 className={cn(
                   "rounded-full border px-2.5 py-1 active:opacity-75",
-                  active
-                    ? "border-border bg-grouped-card"
-                    : "border-transparent bg-subtle",
+                  active ? "border-border bg-grouped-card" : "border-transparent bg-subtle",
                 )}
               >
                 <Text
@@ -467,7 +466,7 @@ function NarrowVerticalMapLayout({
                   const yFromRaw = cardMidY[edge.fromId];
                   const yToRaw = cardMidY[edge.toId];
                   if (yFromRaw === undefined || yToRaw === undefined) return null;
-                  const offset = (idx % 2 === 0 ? -5 : 5);
+                  const offset = idx % 2 === 0 ? -5 : 5;
                   const yFrom = yFromRaw + topGap + offset;
                   const yTo = yToRaw + topGap + offset;
                   const railX = Math.min(stageWidth - 5, cardRightEdgeX + 12 + edge.laneIndex * 10);
@@ -535,7 +534,8 @@ function NarrowVerticalMapLayout({
                       (edge.toId === selectedHost.environmentId &&
                         edge.fromId === host.environmentId),
                   );
-                const dimmed = selectedHost !== null && !isSelected && !isNeighbor && model.peerEdges.length > 0;
+                const dimmed =
+                  selectedHost !== null && !isSelected && !isNeighbor && model.peerEdges.length > 0;
                 return (
                   <View
                     key={host.environmentId}
@@ -644,14 +644,10 @@ function WideSplitMapLayout({
   const maxLane = internalPeers.reduce((acc, edge) => Math.max(acc, edge.laneIndex), -1);
   const peerBaseReach = 74;
   const peerLaneStep = 56;
-  const peerAreaWidth =
-    internalPeers.length > 0 ? 156 + Math.max(0, maxLane) * peerLaneStep : 24;
+  const peerAreaWidth = internalPeers.length > 0 ? 156 + Math.max(0, maxLane) * peerLaneStep : 24;
   const canvasWidth = hostX + hostW + peerAreaWidth;
 
-  const estimatedViewportW = Math.max(
-    320,
-    sideBySide ? containerWidth - 356 : containerWidth - 34,
-  );
+  const estimatedViewportW = Math.max(320, sideBySide ? containerWidth - 356 : containerWidth - 34);
   const effectiveViewportW = viewportWidth > 0 ? viewportWidth : estimatedViewportW;
   const fitScale = Math.min(1, Math.max(0.55, (effectiveViewportW - 8) / canvasWidth));
   const zoom = zoomOverride ?? fitScale;
@@ -781,13 +777,7 @@ function WideSplitMapLayout({
             const stroke = peerEdgeColor(edge, palette);
             if (edge.bidirectional) {
               return (
-                <Circle
-                  key={`arcdot:${edge.id}`}
-                  cx={startX + 1}
-                  cy={y1}
-                  r={3.2}
-                  fill={stroke}
-                />
+                <Circle key={`arcdot:${edge.id}`} cx={startX + 1} cy={y1} r={3.2} fill={stroke} />
               );
             }
             return (
@@ -843,11 +833,9 @@ function WideSplitMapLayout({
           const t = 0.64;
           const u = 1 - t;
           const pillX =
-            u * u * u * startX +
-            3 * u * u * t * midX +
-            3 * u * t * t * midX +
-            t * t * t * hostX;
-          const pillY = (u * u * u + 3 * u * u * t) * clientCenterY + (3 * u * t * t + t * t * t) * targetY;
+            u * u * u * startX + 3 * u * u * t * midX + 3 * u * t * t * midX + t * t * t * hostX;
+          const pillY =
+            (u * u * u + 3 * u * u * t) * clientCenterY + (3 * u * t * t + t * t * t) * targetY;
           const wireColor = routeColor(host.primaryRoute, host, palette);
           const label =
             host.primaryRoute?.label ?? (host.isRelayManaged ? "T4 Connect" : gt("Direct"));
@@ -864,7 +852,11 @@ function WideSplitMapLayout({
                 borderColor: wireColor,
               }}
             >
-              <Text className="text-2xs font-t3-semibold" style={{ color: wireColor }} numberOfLines={1}>
+              <Text
+                className="text-2xs font-t3-semibold"
+                style={{ color: wireColor }}
+                numberOfLines={1}
+              >
                 {label}
               </Text>
             </View>
@@ -896,7 +888,11 @@ function WideSplitMapLayout({
                 borderColor: stroke,
               }}
             >
-              <Text className="text-2xs font-t3-semibold" style={{ color: stroke }} numberOfLines={1}>
+              <Text
+                className="text-2xs font-t3-semibold"
+                style={{ color: stroke }}
+                numberOfLines={1}
+              >
                 {pillText}
               </Text>
             </View>
@@ -939,8 +935,7 @@ function WideSplitMapLayout({
                   <ConnectionStatusDot
                     state={host.enabled ? host.phase : "available"}
                     pulse={
-                      host.enabled &&
-                      (host.phase === "connecting" || host.phase === "reconnecting")
+                      host.enabled && (host.phase === "connecting" || host.phase === "reconnecting")
                     }
                     size={7}
                   />
@@ -951,7 +946,8 @@ function WideSplitMapLayout({
                         routes: host.routes.length,
                         peers: host.peerCount,
                       })
-                    : (host.primaryRoute?.label ?? (host.isRelayManaged ? "T4 Connect" : gt("Direct")))}
+                    : (host.primaryRoute?.label ??
+                      (host.isRelayManaged ? "T4 Connect" : gt("Direct")))}
                 </Text>
               </View>
             </Pressable>
@@ -1052,9 +1048,7 @@ function WideSplitMapLayout({
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={gt("Zoom out")}
-              onPress={() =>
-                setZoomOverride(Math.max(0.55, Math.round((zoom - 0.15) * 100) / 100))
-              }
+              onPress={() => setZoomOverride(Math.max(0.55, Math.round((zoom - 0.15) * 100) / 100))}
               className="px-2 py-0.5 active:opacity-60"
             >
               <Text className="text-xs font-t3-bold text-foreground">−</Text>
@@ -1065,9 +1059,7 @@ function WideSplitMapLayout({
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={gt("Zoom in")}
-              onPress={() =>
-                setZoomOverride(Math.min(1.4, Math.round((zoom + 0.15) * 100) / 100))
-              }
+              onPress={() => setZoomOverride(Math.min(1.4, Math.round((zoom + 0.15) * 100) / 100))}
               className="px-2 py-0.5 active:opacity-60"
             >
               <Text className="text-xs font-t3-bold text-foreground">+</Text>
@@ -1186,7 +1178,8 @@ function HostTopologyCard({
         <View className="flex-row flex-wrap items-center gap-1.5">
           {host.routes.map((route) => {
             const isInUse = route.state === "in-use";
-            const isLanLike = route.kind === "lan" || route.kind === "tailnet" || route.kind === "vpn";
+            const isLanLike =
+              route.kind === "lan" || route.kind === "tailnet" || route.kind === "vpn";
             const accent = isInUse
               ? isLanLike
                 ? { bg: palette.blueSoft, border: palette.blueBorder, text: palette.blue }
@@ -1291,7 +1284,11 @@ function HostInspectorCard({
 }) {
   const gt = useGT();
   const statusPill = !host.enabled
-    ? { pillClassName: "bg-subtle", textClassName: "text-foreground-muted", label: gt("Off", { $context: "environment is switched off" }) }
+    ? {
+        pillClassName: "bg-subtle",
+        textClassName: "text-foreground-muted",
+        label: gt("Off", { $context: "environment is switched off" }),
+      }
     : host.phase === "connected"
       ? { ...connectionTone("connected"), label: gt("Connected") }
       : host.phase === "connecting" || host.phase === "reconnecting"
@@ -1380,9 +1377,7 @@ function HostInspectorCard({
       </View>
 
       {!horizontal && host.serverVersion ? (
-        <Text className="text-xs text-foreground-muted">
-          {`T4 Code v${host.serverVersion}`}
-        </Text>
+        <Text className="text-xs text-foreground-muted">{`T4 Code v${host.serverVersion}`}</Text>
       ) : null}
 
       {/* Peer Links Breakdown */}

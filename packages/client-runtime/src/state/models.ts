@@ -421,6 +421,41 @@ export function resolveThreadWorkingStartedAt(input: {
   return null;
 }
 
+/**
+ * Duration start for a thread in the "waiting" state (blocked on `t3_thread_wait`
+ * or parked waiting on background subagents/tasks). Keeps counting from the task's
+ * continuous work start instead of resetting when an intermediate wake turn ends.
+ */
+export function resolveThreadWaitingStartedAt(input: {
+  readonly latestRun: Pick<
+    ThreadRunSummary,
+    "runId" | "startedAt" | "requestedAt" | "completedAt"
+  > | null;
+  readonly runtime: Pick<ThreadRuntimeSummary, "activeRunId" | "activityStartedAt"> | null;
+  readonly latestUserAuthoredMessageAt?: string | null | undefined;
+  readonly latestUserMessageAt?: string | null | undefined;
+}): string | null {
+  const valid = (value: string | null | undefined) =>
+    value != null && Number.isFinite(Date.parse(value)) ? value : null;
+  const activeStart = resolveThreadWorkingStartedAt(input);
+  if (activeStart !== null) return activeStart;
+  const userAuthored = valid(input.latestUserAuthoredMessageAt);
+  const runStart = valid(input.latestRun?.startedAt) ?? valid(input.latestRun?.requestedAt);
+  if (
+    userAuthored !== null &&
+    runStart !== null &&
+    Date.parse(userAuthored) <= Date.parse(runStart)
+  ) {
+    return userAuthored;
+  }
+  return (
+    userAuthored ??
+    runStart ??
+    valid(input.latestUserMessageAt) ??
+    valid(input.latestRun?.completedAt)
+  );
+}
+
 export function formatWorkingDurationLabel(
   elapsedMs: number,
   resolve: MFunctionType = mFallback,

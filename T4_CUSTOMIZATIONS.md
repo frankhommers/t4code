@@ -265,3 +265,19 @@ Each entry uses `<!-- t4-lock: <id> -->` and explicit path prefixes/files so `sc
   - `apps/web/src/index.css`
 - **Non-Negotiable Invariants**:
   - Native scrollbars are hidden globally (`scrollbar-width: none`, `::-webkit-scrollbar { display: none; width: 0; height: 0 }`, `--app-scrollbar-width: 0px`) across all scrollable containers, and `ScrollArea`'s overlay `ScrollBar` stays invisible (`pointer-events-none opacity-0`) during idle, hover, and scroll while preserving full scrolling behavior and Base UI thumb geometry.
+
+### 15. Mobile Environment Detail Redesign, Device Renaming & Responsive Connection Map
+
+<!-- t4-lock: mobile-environments-map-rename -->
+
+- **Status**: `Locked` (`5932010554`, `db8b283a56`, `2521f5a05d`, `76f7750877`)
+- **Surfaces**: Mobile (iPhone & iPad), Web (price overrides label consistency)
+- **Protected Paths**:
+  - `apps/mobile/src/features/settings/SettingsEnvironmentDetailRouteScreen.tsx`
+  - `apps/mobile/src/features/settings/SettingsEnvironmentsRouteScreen.tsx`
+  - `apps/mobile/src/features/connection/EnvironmentRoutesSection.tsx`
+  - `apps/mobile/src/features/connection/PullRequestRoutingSettings.tsx`
+  - `apps/mobile/src/features/connection/map/`
+- **Non-Negotiable Invariants**:
+  - Environment Detail screen supports renaming any connected environment (including T4 Connect relay-managed hosts) and changing its machine icon via `serverEnvironment.updateSettings` (`environmentLabel` / `environmentIcon`), with renamed labels consistently surfaced across PR routing and all connection notices.
+  - `Settings → Environments` exposes a native `List | Connection map` segmented control: iPhone renders a narrow vertical spine + right peer-link rail + bottom focused inspector; iPad renders a container-width-responsive horizontal topology map with auto-fit scaling (full-width canvas + compact horizontal inspector below in sheets `< 1040pt`, side-by-side split in fullscreen `>= 1040pt`) requiring zero default horizontal scrolling.

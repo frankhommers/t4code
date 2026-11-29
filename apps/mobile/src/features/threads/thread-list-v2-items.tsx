@@ -24,6 +24,7 @@ import type {
 import type { EnvironmentThreadSearchMatch } from "@t3tools/client-runtime/state/thread-search";
 import {
   formatWorkingDurationLabel,
+  resolveThreadWaitingStartedAt,
   resolveThreadWorkingStartedAt,
   threadRuntimeIsActive,
 } from "@t3tools/client-runtime/state/models";
@@ -1732,7 +1733,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
                 ) : status === "waiting" ? (
                   <ThreadListV2Duration
                     environmentId={thread.environmentId}
-                    startedAt={thread.latestRun?.completedAt ?? null}
+                    startedAt={resolveThreadWaitingStartedAt(thread)}
                     leadingSpace={statusLabel.label !== null}
                   />
                 ) : null}

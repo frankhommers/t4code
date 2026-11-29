@@ -486,7 +486,10 @@ export function createMobileSyncedDraftBridge(options: MobileSyncedDraftBridgeOp
     // Reconnect snapshots (sourceClientId === null) must not clear a draft actively being typed.
     if (sourceClientId === null) {
       const lastLocalEditMs = lastLocalEditMsByKey.get(key);
-      if (lastLocalEditMs !== undefined && Date.now() - lastLocalEditMs < LOCAL_EDIT_QUIET_WINDOW_MS) {
+      if (
+        lastLocalEditMs !== undefined &&
+        Date.now() - lastLocalEditMs < LOCAL_EDIT_QUIET_WINDOW_MS
+      ) {
         return;
       }
     }

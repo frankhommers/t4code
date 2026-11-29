@@ -60,7 +60,6 @@ import { useEffect, useState } from "react";
 
 import type { ComposerEditorSelection } from "../../components/ComposerEditor";
 import { providerWorkspaceSnapshotRefresh } from "../../state/provider-workspace-snapshot-refresh";
-import { environmentThreadShells } from "../../state/threads";
 import {
   useComposerPathSearch,
   useComposerPullRequestSearch,
@@ -257,6 +256,7 @@ export function useComposerCommandMenu({
   ownerKey,
   environmentId,
   threadShells,
+  threadShellsAtom,
   environments = EMPTY_ENVIRONMENTS,
   linkedEnvironments = NO_LINKED_ENVIRONMENTS,
   currentThreadId = null,
@@ -281,6 +281,8 @@ export function useComposerCommandMenu({
   readonly ownerKey: string | null;
   readonly environmentId: EnvironmentId | null;
   readonly threadShells?: ReadonlyArray<EnvironmentThreadShell>;
+  /** Subscribed on demand only while `@` mention search is active. */
+  readonly threadShellsAtom?: Atom.Atom<ReadonlyArray<EnvironmentThreadShell>>;
   readonly environments?: ReadonlyArray<ComposerEnvironmentCandidate>;
   /** The machines `environmentId` links to, by name, whose threads the picker also offers. */
   readonly linkedEnvironments?: ReadonlyMap<EnvironmentId, string>;
@@ -344,8 +346,8 @@ export function useComposerCommandMenu({
   // Subscribe to visible thread shells only while `@` mention search is active so live streaming
   // in other threads never re-renders the composer during normal typing or voice dictation.
   const onDemandThreadShells = useAtomValue(
-    threadShells === undefined && trigger?.kind === "path"
-      ? environmentThreadShells.visibleThreadShellsAtom
+    threadShells === undefined && threadShellsAtom !== undefined && trigger?.kind === "path"
+      ? threadShellsAtom
       : EMPTY_VISIBLE_THREAD_SHELLS_ATOM,
   );
   const resolvedThreadShells = threadShells ?? onDemandThreadShells;

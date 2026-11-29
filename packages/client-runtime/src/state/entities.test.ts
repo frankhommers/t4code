@@ -12,7 +12,11 @@ import {
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
-import { presentThreadShell, resolveThreadWorkingStartedAt } from "./models.ts";
+import {
+  presentThreadShell,
+  resolveThreadWaitingStartedAt,
+  resolveThreadWorkingStartedAt,
+} from "./models.ts";
 import { v2Projection, v2ThreadShell } from "./orchestrationV2TestFixtures.ts";
 import { deriveLatestThreadRun, deriveThreadRuntime } from "./threadExecution.ts";
 import { isThreadWorking } from "./threadInbox.ts";
@@ -326,6 +330,57 @@ describe("V2 client presentation", () => {
         }),
       ).toBeNull();
     }
+  });
+
+  it("keeps waiting duration anchored to the task start across intermediate wake turns", () => {
+    const promptAt = "2026-11-29T00:43:44.000Z";
+    const wakeStartedAt = "2026-11-29T01:13:38.000Z";
+    const wakeCompletedAt = "2026-11-29T01:15:30.000Z";
+    const runId = RunId.make("run-wake-50");
+
+    // Parked waiting on a subagent after an intermediate wake turn ended:
+    // continues counting from the user's original prompt instead of resetting at completedAt.
+    expect(
+      resolveThreadWaitingStartedAt({
+        latestRun: {
+          runId,
+          requestedAt: wakeStartedAt,
+          startedAt: wakeStartedAt,
+          completedAt: wakeCompletedAt,
+        },
+        runtime: { activeRunId: null, activityStartedAt: null },
+        latestUserAuthoredMessageAt: promptAt,
+        latestUserMessageAt: wakeStartedAt,
+      }),
+    ).toBe(promptAt);
+
+    // Mid-run blockedOnThreadWait: keeps the active run's workStartedAt even though completedAt is null.
+    expect(
+      resolveThreadWaitingStartedAt({
+        latestRun: {
+          runId,
+          requestedAt: wakeStartedAt,
+          startedAt: wakeStartedAt,
+          completedAt: null,
+        },
+        runtime: { activeRunId: runId, activityStartedAt: promptAt },
+        latestUserAuthoredMessageAt: promptAt,
+      }),
+    ).toBe(promptAt);
+
+    // Scheduled / delegated thread with no user-authored message falls back to latest run start.
+    expect(
+      resolveThreadWaitingStartedAt({
+        latestRun: {
+          runId,
+          requestedAt: wakeStartedAt,
+          startedAt: wakeStartedAt,
+          completedAt: wakeCompletedAt,
+        },
+        runtime: { activeRunId: null, activityStartedAt: null },
+        latestUserAuthoredMessageAt: null,
+      }),
+    ).toBe(wakeStartedAt);
   });
 
   it("parks waiting runtime for a post-settlement roster without hiding active running work", () => {
