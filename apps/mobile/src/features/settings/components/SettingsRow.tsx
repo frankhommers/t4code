@@ -13,8 +13,10 @@ import { openSettings } from "../settings-navigation";
 export function SettingsRow(props: {
   readonly disabled?: boolean;
   readonly icon: ComponentProps<typeof ListRow>["icon"];
+  readonly iconTileTone?: ComponentProps<typeof ListRow>["iconTileTone"];
   readonly label: string;
   readonly value?: string;
+  readonly valueBadge?: boolean;
   readonly valuePosition?: "below" | "trailing";
   readonly target?: SettingsPageTarget;
   readonly fullScreenTarget?: SettingsLegalDocumentTarget;
@@ -29,9 +31,11 @@ export function SettingsRow(props: {
     (props.valuePosition === undefined && Platform.OS === "android");
   const content = {
     icon: props.icon,
+    iconTileTone: props.iconTileTone,
     label: props.label,
     description: valueBelow ? props.value : undefined,
     detail: valueBelow ? undefined : props.value,
+    detailBadge: valueBelow ? undefined : props.valueBadge,
     disabled: props.disabled,
   };
   const onPress = () => {

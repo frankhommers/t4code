@@ -31,15 +31,17 @@ import {
   EnvironmentMachineSymbol,
 } from "../../components/EnvironmentMachineSymbol";
 import { ProviderIcon } from "../../components/ProviderIcon";
-import { StatusPill } from "../../components/StatusPill";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import * as Dialog from "../../components/ui/Dialog";
 import { ListActionRow as SettingsActionRow } from "../../components/ui/ListActionRow";
+import { ListDivider } from "../../components/ui/ListDivider";
+import { ListRow } from "../../components/ui/ListRow";
 import { Menu } from "../../components/ui/Menu";
 import { ScreenScrollView } from "../../components/ui/ScreenScrollView";
+import { SettingsIconTile } from "../../components/ui/SettingsIconTile";
 import { ThemedSwitch } from "../../components/ui/ThemedSwitch";
 import { m, type MessageResolver } from "../../i18n/messages";
 import { cn } from "../../lib/cn";
@@ -48,11 +50,7 @@ import { appAtomRegistry } from "../../state/atom-registry";
 import { environmentPresentations } from "../../state/presentation";
 import type { ConnectedEnvironmentSummary } from "../../state/remote-runtime-types";
 import { serverEnvironment } from "../../state/server";
-import {
-  environmentSession,
-  readEnvironmentScope,
-  useEnvironmentScope,
-} from "../../state/session";
+import { environmentSession, readEnvironmentScope, useEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useRemoteConnections } from "../../state/use-remote-environment-registry";
 import {
@@ -64,7 +62,6 @@ import { ConnectionFormField } from "../connection/ConnectionFormField";
 import { ConnectionStatusDot } from "../connection/ConnectionStatusDot";
 import { ConnectionTraceId } from "../connection/ConnectionTraceId";
 import { TailnetDevicesSection } from "../connection/TailnetDevicesSection";
-import { connectionTone } from "../connection/connectionTone";
 import { environmentStatusText } from "../connection/environmentStatusText";
 import { EnvironmentRoutesSection } from "./EnvironmentRoutesSection";
 import { OutdatedServerUpdateSection } from "./OutdatedServerUpdateSection";
@@ -380,10 +377,10 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
     : [];
 
   const iconBadge = (
-    <View className="size-12 shrink-0 items-center justify-center rounded-[14px] bg-subtle">
+    <View className="size-11 shrink-0 items-center justify-center rounded-[12px] border-continuous bg-subtle">
       <EnvironmentMachineSymbol
         kind={resolvedMachineKind}
-        size={22}
+        size={20}
         tintColorClassName="accent-foreground"
       />
       {canEditServerIdentity ? (
@@ -400,16 +397,37 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
     </View>
   );
 
+  const serverUpdateAvailable =
+    Boolean(checkedRelease?.targetVersion) &&
+    !updatesDenial &&
+    config !== null &&
+    supportsEnvironmentUpdate(config.environment.capabilities);
+  const serverUpdateInProgress = pending === "server" || running;
+  const serverSectionFooter = updatesDenial
+    ? updatesDenial
+    : checkedRelease?.targetVersion &&
+        !updatesDenial &&
+        config !== null &&
+        !supportsEnvironmentUpdate(config.environment.capabilities)
+      ? capabilities?.serverSelfUpdate === "desktop-managed"
+        ? gt("Update the desktop app on this machine.")
+        : gt("Update and restart {product} on this machine.", { product: "T4 Code" })
+      : checkedRelease && !checkedRelease.targetVersion && !updatesDenial
+        ? gt("You are up to date.")
+        : managedPolicy
+          ? gt("Managed by {organization}", { organization: managedPolicy.organization })
+          : undefined;
+
   return (
     <SettingsScreen title={environment?.environmentLabel ?? gt("Environment")}>
       <ScreenScrollView
         contentInsetAdjustmentBehavior="automatic"
         className="flex-1"
-        contentContainerClassName="gap-5 px-5 pt-4"
+        contentContainerClassName="gap-5 px-4 pt-3"
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
       >
         {!environment ? (
-          <Text className="text-base text-foreground-muted">
+          <Text className="px-2 text-base text-foreground-muted">
             <T>This environment is no longer saved on this device.</T>
           </Text>
         ) : (
@@ -424,7 +442,7 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
                   : undefined
               }
             >
-              <View className="gap-3.5 p-4">
+              <View className="gap-3 px-4 py-3.5">
                 <View className="flex-row items-center gap-3.5">
                   {canEditServerIdentity ? (
                     <Menu
@@ -450,7 +468,7 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
 
                   <View className="min-w-0 flex-1 gap-0.5">
                     <Text
-                      className="text-lg font-t3-bold leading-snug text-foreground"
+                      className="text-[17px] font-t3-semibold leading-snug text-foreground"
                       numberOfLines={1}
                     >
                       {environment.environmentLabel}
@@ -550,77 +568,19 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
                     </Text>
                   </View>
                 ) : null}
-
-                <View className="flex-row items-center gap-2 pt-1">
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={gt("Rename device")}
-                    accessibilityState={{ disabled: pending !== null }}
-                    disabled={pending !== null}
-                    onPress={handleRenamePress}
-                    className={cn(
-                      "min-h-[40px] flex-1 flex-row items-center justify-center gap-1.5 rounded-[12px] bg-subtle px-3 py-2 active:opacity-70",
-                      (!canRename || pending !== null) && "opacity-50",
-                    )}
-                  >
-                    {pending === "rename" ? (
-                      <AppActivityIndicator size="small" colorClassName="accent-foreground" />
-                    ) : (
-                      <SymbolView
-                        name="pencil"
-                        size={13}
-                        tintColorClassName="accent-foreground"
-                        type="monochrome"
-                        weight="semibold"
-                      />
-                    )}
-                    <Text className="text-xs font-t3-semibold text-foreground" numberOfLines={1}>
-                      <T>Rename</T>
-                    </Text>
-                  </Pressable>
-
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={gt("Reconnect environment")}
-                    accessibilityState={{ disabled: !enabled }}
-                    disabled={!enabled}
-                    onPress={() => connections.onReconnectEnvironment(environment.environmentId)}
-                    className={cn(
-                      "min-h-[40px] flex-1 flex-row items-center justify-center gap-1.5 rounded-[12px] bg-subtle px-3 py-2 active:opacity-70",
-                      !enabled && "opacity-40",
-                    )}
-                  >
-                    <SymbolView
-                      name="arrow.clockwise"
-                      size={13}
-                      tintColorClassName="accent-foreground"
-                      type="monochrome"
-                      weight="semibold"
-                    />
-                    <Text className="text-xs font-t3-semibold text-foreground" numberOfLines={1}>
-                      <T>Reconnect</T>
-                    </Text>
-                  </Pressable>
-
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={gt("Remove environment")}
-                    onPress={() => connections.onRemoveEnvironmentPress(environment.environmentId)}
-                    className="h-[40px] w-[42px] shrink-0 items-center justify-center rounded-[12px] border border-danger-border bg-danger active:opacity-70"
-                  >
-                    <SymbolView
-                      name="trash"
-                      size={14}
-                      tintColorClassName="accent-danger-foreground"
-                      type="monochrome"
-                      weight="medium"
-                    />
-                  </Pressable>
-                </View>
               </View>
 
+              <ListDivider inset="text" />
+              <ListRow
+                label={gt("Rename")}
+                detail={pending === "rename" ? undefined : environment.environmentLabel}
+                disabled={!canRename || pending !== null}
+                onPress={handleRenamePress}
+              />
+
               {!environment.isRelayManaged ? (
-                <View className="border-t border-border/50">
+                <>
+                  <ListDivider inset="text" />
                   <Pressable
                     accessibilityRole="button"
                     accessibilityState={{ expanded: urlEditorOpen }}
@@ -628,61 +588,75 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
                       if (!urlEditorOpen) setUrlDraft(environment.displayUrl);
                       setUrlEditorOpen((open) => !open);
                     }}
-                    className="flex-row items-center justify-between gap-3 px-4 py-3 active:opacity-70"
+                    className="min-h-[52px] flex-row items-center justify-between gap-3 px-4 py-3 active:opacity-70"
                   >
-                    <View className="flex-row items-center gap-2.5">
+                    <Text textRole="body" className="text-foreground">
+                      <T>Connection URL</T>
+                    </Text>
+                    <View className="max-w-[55%] shrink flex-row items-center gap-2">
+                      {environment.displayUrl.trim() ? (
+                        <Text
+                          className="shrink text-right text-sm text-foreground-muted"
+                          numberOfLines={1}
+                          ellipsizeMode="middle"
+                        >
+                          {environment.displayUrl}
+                        </Text>
+                      ) : null}
                       <SymbolView
-                        name="link"
-                        size={14}
-                        tintColorClassName="accent-icon"
+                        name="chevron.down"
+                        size={12}
+                        tintColorClassName="accent-chevron"
                         type="monochrome"
+                        weight="semibold"
+                        style={{ transform: [{ rotate: urlEditorOpen ? "180deg" : "0deg" }] }}
                       />
-                      <Text className="text-sm font-t3-medium text-foreground">
-                        <T>Connection URL</T>
-                      </Text>
                     </View>
-                    <SymbolView
-                      name="chevron.down"
-                      size={12}
-                      tintColorClassName="accent-chevron"
-                      type="monochrome"
-                      weight="semibold"
-                      style={{ transform: [{ rotate: urlEditorOpen ? "180deg" : "0deg" }] }}
-                    />
                   </Pressable>
                   {urlEditorOpen ? (
-                    <View className="gap-3 border-t border-border/40 bg-subtle/30 px-4 py-3.5">
-                      <ConnectionFormField
-                        label="URL"
-                        autoCapitalize="none"
-                        autoCorrect={false}
-                        keyboardType="url"
-                        placeholder="192.168.1.100:8080"
-                        value={urlDraft}
-                        onChangeText={setUrlDraft}
-                      />
-                      <Button
-                        label={gt("Save")}
-                        tone="primary"
-                        fullWidth
-                        disabled={pending !== null || urlDraft.trim().length === 0}
-                        onPress={() => void handleSaveDirectUrl()}
-                      />
-                    </View>
+                    <>
+                      <ListDivider inset="text" />
+                      <View className="gap-3 px-4 py-3.5">
+                        <ConnectionFormField
+                          label="URL"
+                          autoCapitalize="none"
+                          autoCorrect={false}
+                          keyboardType="url"
+                          placeholder="192.168.1.100:8080"
+                          value={urlDraft}
+                          onChangeText={setUrlDraft}
+                        />
+                        <Button
+                          label={gt("Save")}
+                          tone="primary"
+                          fullWidth
+                          disabled={pending !== null || urlDraft.trim().length === 0}
+                          onPress={() => void handleSaveDirectUrl()}
+                        />
+                      </View>
+                    </>
                   ) : null}
-                </View>
+                </>
               ) : null}
+
+              <ListDivider inset="text" />
+              <SettingsActionRow
+                label={gt("Reconnect")}
+                tone="primary"
+                disabled={!enabled}
+                onPress={() => connections.onReconnectEnvironment(environment.environmentId)}
+              />
             </SettingsSection>
 
             {error ? (
-              <View className="rounded-2xl border border-danger-border/60 bg-danger/15 px-3.5 py-2.5">
+              <View className="rounded-[20px] border border-danger-border/60 bg-danger/15 px-4 py-3">
                 <Text selectable className="text-xs leading-relaxed text-danger-foreground">
                   {error}
                 </Text>
               </View>
             ) : null}
             {notice ? (
-              <View className="rounded-2xl bg-subtle px-3.5 py-2.5">
+              <View className="rounded-[20px] bg-grouped-card px-4 py-3">
                 <Text className="text-xs leading-relaxed text-foreground-muted">{notice}</Text>
               </View>
             ) : null}
@@ -701,30 +675,34 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
                 label={environment.environmentLabel}
               />
             ) : !connected ? (
-              <View className="rounded-2xl bg-grouped-card px-4 py-3">
-                <Text className="text-sm text-foreground-muted">
-                  <T>Connect this environment to manage it.</T>
-                </Text>
-              </View>
+              <SettingsSection>
+                <View className="px-4 py-3.5">
+                  <Text className="text-sm text-foreground-muted">
+                    <T>Connect this environment to manage it.</T>
+                  </Text>
+                </View>
+              </SettingsSection>
             ) : !allowed ? (
-              <View className="rounded-2xl bg-grouped-card px-4 py-3">
-                <Text className="text-sm text-foreground-muted">
-                  {AsyncResult.isFailure(sessionResult) ||
-                  session === null ||
-                  !session.authenticated
-                    ? sessionPermissionsUnavailableMessage(
-                        {
-                          connected,
-                          failed: AsyncResult.isFailure(sessionResult),
-                          rejected:
-                            !AsyncResult.isFailure(sessionResult) &&
-                            session?.authenticated === false,
-                        },
-                        messages,
-                      )
-                    : gt("This connection does not have permission to manage the environment.")}
-                </Text>
-              </View>
+              <SettingsSection>
+                <View className="px-4 py-3.5">
+                  <Text className="text-sm text-foreground-muted">
+                    {AsyncResult.isFailure(sessionResult) ||
+                    session === null ||
+                    !session.authenticated
+                      ? sessionPermissionsUnavailableMessage(
+                          {
+                            connected,
+                            failed: AsyncResult.isFailure(sessionResult),
+                            rejected:
+                              !AsyncResult.isFailure(sessionResult) &&
+                              session?.authenticated === false,
+                          },
+                          messages,
+                        )
+                      : gt("This connection does not have permission to manage the environment.")}
+                  </Text>
+                </View>
+              </SettingsSection>
             ) : null}
 
             {connected ? (
@@ -737,119 +715,85 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
 
             {config && !outdated ? (
               <>
-                <SettingsSection title="T4 Code">
-                  <View className="gap-2.5 p-4">
-                    <View className="flex-row items-center gap-3">
-                      <View className="size-9 shrink-0 items-center justify-center rounded-[11px] bg-subtle">
-                        <SymbolView
-                          name="terminal"
-                          size={16}
-                          tintColorClassName="accent-icon"
-                          type="monochrome"
-                          weight="medium"
-                        />
-                      </View>
-                      <View className="min-w-0 flex-1 gap-0.5">
-                        <Text className="text-base font-t3-semibold text-foreground">
-                          <T>Server</T>
-                        </Text>
-                        <Text className="text-xs text-foreground-muted" numberOfLines={2}>
-                          {running
-                            ? updateState.stage === "resuming"
-                              ? gt("Restarting and reconnecting…")
-                              : gt("Downloading update…")
-                            : checkedRelease && !updatesDenial
-                              ? checkedRelease.targetVersion
-                                ? gt("Version {version} is available.", {
-                                    version: checkedRelease.targetVersion,
-                                  })
-                                : gt("You are up to date.")
-                              : managedPolicy
-                                ? gt("Managed by {organization}", {
-                                    organization: managedPolicy.organization,
-                                  })
-                                : gt("Running normally")}
-                        </Text>
-                      </View>
-                      {version ? (
-                        <View className="rounded-full bg-subtle px-2.5 py-1">
-                          <Text className="text-xs font-t3-medium text-foreground-muted">
-                            {`v${version}`}
-                          </Text>
-                        </View>
-                      ) : null}
-                    </View>
-
-                    {updatesDenial ? (
-                      <Text className="text-xs leading-relaxed text-foreground-muted">
-                        {updatesDenial}
-                      </Text>
-                    ) : null}
-                    {updateState.status === "failed" ? (
-                      <Text selectable className="text-xs leading-relaxed text-danger-foreground">
-                        {serverUpdateFailureText(updateState, messages)}
-                      </Text>
-                    ) : null}
-                    {checkedRelease?.targetVersion &&
-                    !updatesDenial &&
-                    !supportsEnvironmentUpdate(config.environment.capabilities) ? (
-                      <Text className="text-xs leading-relaxed text-foreground-muted">
-                        {capabilities?.serverSelfUpdate === "desktop-managed"
-                          ? gt("Update the desktop app on this machine.")
-                          : gt("Update and restart {product} on this machine.", {
-                              product: "T4 Code",
-                            })}
-                      </Text>
-                    ) : null}
+                <SettingsSection title="T4 Code" footer={serverSectionFooter}>
+                  <View className="min-h-[52px] flex-row items-center justify-between gap-3 px-4 py-3">
+                    <Text textRole="body" className="text-foreground">
+                      <T>Server</T>
+                    </Text>
+                    <Text
+                      className="shrink text-right text-sm tabular-nums text-foreground-muted"
+                      numberOfLines={1}
+                    >
+                      {version ? `v${version}` : gt("Running normally")}
+                    </Text>
                   </View>
 
+                  {updateState.status === "failed" ? (
+                    <>
+                      <ListDivider inset="text" />
+                      <View className="px-4 py-3">
+                        <Text selectable className="text-xs leading-relaxed text-danger-foreground">
+                          {serverUpdateFailureText(updateState, messages)}
+                        </Text>
+                      </View>
+                    </>
+                  ) : null}
+
                   {supportUrl && managedPolicy ? (
-                    <View className="border-t border-border/50">
+                    <>
+                      <ListDivider inset="text" />
                       <SettingsActionRow
-                        icon="questionmark.bubble"
                         label={gt("Get help from {organization}", {
                           organization: managedPolicy.organization,
                         })}
+                        tone="primary"
                         onPress={() => void tryOpenExternalUrl(supportUrl)}
                       />
-                    </View>
+                    </>
                   ) : null}
 
                   {updatesDenial ? null : (
-                    <View className="border-t border-border/50">
-                      <SettingsActionRow
-                        icon="arrow.clockwise"
-                        label={gt("Check for updates")}
-                        disabled={disabled}
-                        loading={pending === "check"}
-                        onPress={() => {
-                          if (disabled) return;
-                          const fromVersion = config.environment.serverVersion;
-                          void run("check", async () => {
-                            const exit = await checkRelease(async () => fromVersion);
-                            // `run` owns the error message, so a failed lookup rethrows to it.
-                            if (Exit.isFailure(exit)) throw Cause.squash(exit.cause);
-                          });
-                        }}
-                      />
-                    </View>
+                    <>
+                      <ListDivider inset="text" />
+                      {serverUpdateInProgress ? (
+                        <SettingsActionRow
+                          label={
+                            updateState.status === "running" && updateState.stage === "resuming"
+                              ? gt("Restarting and reconnecting…")
+                              : gt("Downloading update…")
+                          }
+                          disabled
+                          loading
+                          onPress={() => {}}
+                        />
+                      ) : serverUpdateAvailable && checkedRelease?.targetVersion ? (
+                        <SettingsActionRow
+                          label={gt("Update to {version}", {
+                            version: checkedRelease.targetVersion,
+                          })}
+                          tone="primary"
+                          disabled={disabled}
+                          onPress={requestServerUpdate}
+                        />
+                      ) : (
+                        <SettingsActionRow
+                          label={gt("Check for updates")}
+                          tone="primary"
+                          disabled={disabled}
+                          loading={pending === "check"}
+                          onPress={() => {
+                            if (disabled) return;
+                            const fromVersion = config.environment.serverVersion;
+                            void run("check", async () => {
+                              const exit = await checkRelease(async () => fromVersion);
+                              // `run` owns the error message, so a failed lookup rethrows to it.
+                              if (Exit.isFailure(exit)) throw Cause.squash(exit.cause);
+                            });
+                          }}
+                        />
+                      )}
+                    </>
                   )}
-
-                  {checkedRelease?.targetVersion &&
-                  !updatesDenial &&
-                  supportsEnvironmentUpdate(config.environment.capabilities) ? (
-                    <View className="border-t border-border/50">
-                      <SettingsActionRow
-                        icon="arrow.up.circle"
-                        label={gt("Update to {version}", {
-                          version: checkedRelease.targetVersion,
-                        })}
-                        disabled={disabled}
-                        loading={pending === "server" || running}
-                        onPress={requestServerUpdate}
-                      />
-                    </View>
-                  ) : null}
                 </SettingsSection>
 
                 <SettingsSection
@@ -882,7 +826,10 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
                       )}
                     >
                       {pending === "refresh" ? (
-                        <AppActivityIndicator size="small" colorClassName="accent-foreground-muted" />
+                        <AppActivityIndicator
+                          size="small"
+                          colorClassName="accent-foreground-muted"
+                        />
                       ) : (
                         <SymbolView
                           name="arrow.clockwise"
@@ -919,6 +866,14 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
                 </SettingsSection>
               </>
             ) : null}
+
+            <SettingsSection>
+              <SettingsActionRow
+                label={gt("Remove environment")}
+                tone="danger"
+                onPress={() => connections.onRemoveEnvironmentPress(environment.environmentId)}
+              />
+            </SettingsSection>
           </>
         )}
       </ScreenScrollView>
@@ -968,65 +923,54 @@ function ProviderStatusRow({
     diagnosticMessage || compatibilityMessage || manualUpdateHint || updateStatusText,
   );
   const canUpdate = canUpdateEnvironmentProvider(provider);
+  const isBehindLatest =
+    provider.versionAdvisory?.status === "behind_latest" &&
+    Boolean(provider.versionAdvisory.latestVersion);
 
-  const versionSubtitle = provider.versionAdvisory?.latestVersion
-    ? gt("{version} · Latest {latest}", {
-        version: provider.installed
-          ? (provider.version ?? gt("Version unknown"))
-          : gt("Not installed"),
-        latest: provider.versionAdvisory.latestVersion,
-      })
-    : provider.installed
-      ? (provider.version ?? gt("Version unknown"))
-      : gt("Not installed");
+  const versionSubtitle = !provider.installed
+    ? gt("Not installed")
+    : isBehindLatest && provider.versionAdvisory?.latestVersion
+      ? `${provider.version ?? gt("Version unknown")} → ${provider.versionAdvisory.latestVersion}`
+      : (provider.version ?? gt("Version unknown"));
 
-  const statusPill = provider.installed
-    ? provider.unavailableReason
-      ? {
-          ...connectionTone("error"),
-          label: gt("Unavailable"),
-        }
-      : provider.versionAdvisory?.status === "behind_latest"
-        ? {
-            pillClassName: "bg-primary/15",
-            textClassName: "text-primary",
-            label: gt("Update"),
-          }
-        : {
-            ...connectionTone("connected"),
-            label: gt("Ready"),
-          }
-    : {
-        pillClassName: "bg-subtle",
-        textClassName: "text-foreground-muted",
-        label: gt("Not installed"),
-      };
+  const statusMeta = !provider.installed
+    ? { label: gt("Not installed"), className: "text-foreground-muted" }
+    : provider.unavailableReason
+      ? { label: gt("Unavailable"), className: "font-t3-medium text-danger-foreground" }
+      : isBehindLatest
+        ? { label: gt("Update"), className: "font-t3-medium text-primary-text" }
+        : { label: gt("Ready"), className: "text-foreground-muted" };
 
   return (
-    <View className={!isFirst ? "border-t border-border/50" : undefined}>
+    <View>
+      {!isFirst ? <ListDivider inset="tile" /> : null}
       <Pressable
         accessibilityRole={hasDiagnostics ? "button" : undefined}
         accessibilityState={hasDiagnostics ? { expanded } : undefined}
         disabled={!hasDiagnostics}
         onPress={hasDiagnostics ? onToggleExpanded : undefined}
         className={cn(
-          "flex-row items-center gap-3 px-4 py-3.5",
+          "min-h-[56px] flex-row items-center gap-3.5 px-4 py-3",
           hasDiagnostics && "active:opacity-70",
         )}
       >
-        <View className="size-9 shrink-0 items-center justify-center rounded-[11px] bg-subtle">
-          <ProviderIcon provider={provider.driver} iconUrl={provider.iconUrl} size={18} />
-        </View>
+        <SettingsIconTile tone="neutral">
+          <ProviderIcon provider={provider.driver} iconUrl={provider.iconUrl} size={17} />
+        </SettingsIconTile>
         <View className="min-w-0 flex-1 gap-0.5">
-          <Text className="text-base font-t3-medium text-foreground" numberOfLines={1}>
+          <Text textRole="body" className="text-foreground" numberOfLines={1}>
             {provider.displayName ?? provider.driver}
           </Text>
-          <Text className="text-xs text-foreground-muted" numberOfLines={1}>
+          <Text
+            textRole="footnote"
+            className="tabular-nums text-foreground-muted"
+            numberOfLines={1}
+          >
             {versionSubtitle}
           </Text>
         </View>
-        <View className="shrink-0 flex-row items-center gap-2">
-          <StatusPill {...statusPill} size="compact" />
+        <View className="shrink-0 flex-row items-center gap-1.5">
+          <Text className={cn("text-sm", statusMeta.className)}>{statusMeta.label}</Text>
           {hasDiagnostics ? (
             <SymbolView
               name="chevron.down"
@@ -1041,7 +985,7 @@ function ProviderStatusRow({
       </Pressable>
 
       {hasDiagnostics && expanded ? (
-        <View className="mx-4 mb-3.5 gap-1.5 rounded-xl bg-subtle/60 px-3 py-2.5">
+        <View className="mx-4 mb-3 gap-1.5 rounded-xl bg-subtle px-3 py-2.5">
           {updateStatusText ? (
             <Text
               selectable
@@ -1074,9 +1018,12 @@ function ProviderStatusRow({
       ) : null}
 
       {canUpdate ? (
-        <View className="border-t border-border/40">
+        <>
+          <ListDivider inset="tile" />
           <SettingsActionRow
             icon="arrow.up.circle"
+            iconTileTone="neutral"
+            tone="primary"
             label={gt("Update {provider}", {
               provider: provider.displayName ?? provider.driver,
             })}
@@ -1084,7 +1031,7 @@ function ProviderStatusRow({
             loading={updating}
             onPress={onRequestUpdate}
           />
-        </View>
+        </>
       ) : null}
     </View>
   );

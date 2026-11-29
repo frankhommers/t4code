@@ -16,8 +16,7 @@ function nativeTopScrollEdgeEffect(
     return "automatic";
   }
 
-  // On iOS 27, soft uses a local overlay rather than sampling edge-to-edge app content.
-  return "automatic";
+  return "soft";
 }
 
 export function nativeHeaderScrollEdgeEffects(

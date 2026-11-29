@@ -40,6 +40,7 @@ import {
   installAgentNotificationNavigation,
   setAgentNotificationPathname,
 } from "./features/agent-awareness/notificationNavigation";
+import { installLocalLiveActivitySync } from "./features/agent-awareness/localLiveActivitySync";
 import {
   installAppShortcuts,
   republishAppShortcuts,
@@ -143,6 +144,7 @@ function getAppStateFromPath(path: string, options: Parameters<typeof getStateFr
 const appLinking = {
   prefixes: [
     Linking.createURL("/"),
+    "t4code://",
     "t3code://",
     "t3code-dev://",
     "t3code-preview://",
@@ -219,6 +221,7 @@ const appServiceDisposers = [
   installMobileSyncedDrafts(),
   startIncomingShareInbox(),
   installAgentNotificationNavigation(linkToAppPath),
+  installLocalLiveActivitySync(),
   installAppShortcuts(linkToAppPath),
   installAppUpdateChecks(),
   installShowcaseCapture(rootPathnameFromState),

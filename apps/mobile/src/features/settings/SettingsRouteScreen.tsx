@@ -16,12 +16,14 @@ import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScroll
 import { EmptyState } from "../../components/ui/EmptyState";
 import { useAuth, useUser } from "@clerk/expo";
 import { useNavigation, useNavigationState } from "@react-navigation/native";
-import { use, type ComponentProps } from "react";
+import { use, Fragment, type ComponentProps } from "react";
 import { Platform, View } from "react-native";
 import { useNativeColumnLayoutMetrics } from "../../native/native-layout-metrics";
 import { deriveProjectGroupLabel } from "@t3tools/client-runtime/state/project-grouping";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { ListDivider } from "../../components/ui/ListDivider";
+import type { SettingsIconTileTone } from "../../components/ui/SettingsIconTile";
 import { hasCloudPublicConfig } from "../cloud/publicConfig";
 import { useAdaptiveWorkspaceLayout } from "../layout/adaptive-workspace-context";
 import { useSavedRemoteConnections } from "../../state/use-remote-environment-registry";
@@ -45,7 +47,7 @@ export function WorkspaceSettingsList() {
   const list = useSettingsListPlacement();
   return (
     <SettingsSidebarContext value={list.sidebar ? { selected: list.selected } : null}>
-      <View className="flex-1 bg-screen">
+      <View className={list.sidebar ? "flex-1 bg-drawer" : "flex-1 bg-sheet"}>
         <SettingsListContent />
       </View>
     </SettingsSidebarContext>
@@ -79,7 +81,7 @@ export function SettingsListScreen(props: {
   const environmentMenu = useSettingsEnvironmentMenu();
   return (
     <SettingsSidebarContext value={props.sidebar ? { selected: props.selected } : null}>
-      <View className="flex-1 bg-screen">
+      <View className={props.sidebar ? "flex-1 bg-drawer" : "flex-1 bg-sheet"}>
         <SettingsScreen
           title={gt("Settings")}
           workspaceRoot={props.sidebar}
@@ -127,6 +129,7 @@ function ConfiguredSettingsRouteScreen() {
         {
           id: "account",
           icon: "person.crop.circle",
+          iconTileTone: "blue",
           label: gt("T4 Account"),
           value: accountLabel,
           disabled: !isLoaded,
@@ -136,6 +139,7 @@ function ConfiguredSettingsRouteScreen() {
         {
           id: "SettingsNotifications",
           icon: "bell.badge",
+          iconTileTone: "red",
           label: gt("Notifications"),
           target: "SettingsNotifications",
         },
@@ -158,8 +162,10 @@ function environmentsRow(label: string, count: number): SettingsListRow {
   return {
     id: "SettingsEnvironments",
     icon: "desktopcomputer",
+    iconTileTone: "purple",
     label,
     value: `${count}`,
+    valueBadge: true,
     valuePosition: "trailing",
     target: "SettingsEnvironments",
   };
@@ -170,8 +176,9 @@ function SettingsList(props: { readonly connections: readonly SettingsListRow[] 
   const m = useMessages();
   // UIKit's scroll-edge material takes the scroll view's own color; like the chat list, match
   // the sidebar's surface so the bar doesn't darken over content at rest.
-  // Grouped cards only lift off the screen surface; the drawer is as dark as they are.
-  const listSurface = use(SettingsSidebarContext) ? "bg-drawer" : "bg-screen";
+  // Grouped cards lift cleanly off the grouped sheet canvas on iOS.
+  const inSidebar = Boolean(use(SettingsSidebarContext));
+  const listSurface = inSidebar ? "bg-drawer" : "bg-sheet";
   const insets = useSafeAreaInsets();
   // UIKit insets the scroll view by its column's safe area, which this context can report as 0.
   const bottomSafeArea = useNativeColumnLayoutMetrics()?.safeArea.bottom ?? insets.bottom;
@@ -196,7 +203,7 @@ function SettingsList(props: { readonly connections: readonly SettingsListRow[] 
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         className={`flex-1 ${listSurface}`}
-        contentContainerClassName="gap-4 px-5 pt-4"
+        contentContainerClassName="gap-5 px-4 pt-3"
         contentContainerStyle={{
           // The workspace's clearance keeps the last row above its search field and keyboard.
           paddingBottom:
@@ -209,8 +216,11 @@ function SettingsList(props: { readonly connections: readonly SettingsListRow[] 
         {sections.length ? (
           sections.map((section, index) => (
             <SettingsSection key={section.title ?? `untitled-${index}`} title={section.title}>
-              {section.rows.map(({ id, ...row }) => (
-                <SettingsRow key={id} {...row} />
+              {section.rows.map(({ id, ...row }, rowIndex) => (
+                <Fragment key={id}>
+                  {!inSidebar && rowIndex > 0 ? <ListDivider inset="tile" /> : null}
+                  <SettingsRow {...row} />
+                </Fragment>
               ))}
             </SettingsSection>
           ))
@@ -248,31 +258,36 @@ function useSettingsIndexSections(): SettingsListSection[] {
   const page = (
     target: SettingsPageTarget,
     icon: SettingsListRow["icon"],
+    iconTileTone: SettingsIconTileTone,
     label: string,
     extra?: Pick<SettingsListRow, "disabled" | "value">,
-  ): SettingsListRow => ({ id: target, icon, label, target, ...extra });
-  const serverPage = (target: SettingsPageTarget, icon: SettingsListRow["icon"], label: string) =>
-    page(target, icon, label, { disabled: noServerTargets });
+  ): SettingsListRow => ({ id: target, icon, iconTileTone, label, target, ...extra });
+  const serverPage = (
+    target: SettingsPageTarget,
+    icon: SettingsListRow["icon"],
+    iconTileTone: SettingsIconTileTone,
+    label: string,
+  ) => page(target, icon, iconTileTone, label, { disabled: noServerTargets });
   // The same pages and groups as Settings on web, minus what mobile has no setting for.
   return [
     {
       rows: [
-        page("SettingsOrganization", "gearshape", gt("General")),
-        page("SettingsAppearance", "paintbrush", gt("Appearance")),
-        page("SettingsFollowUp", "bubble.left.and.bubble.right", gt("Chat")),
+        page("SettingsOrganization", "gearshape", "slate", gt("General")),
+        page("SettingsAppearance", "paintbrush", "blue", gt("Appearance")),
+        page("SettingsFollowUp", "bubble.left.and.bubble.right", "green", gt("Chat")),
         ...(navigationCustomizationAvailable()
-          ? [page("SettingsNavigation", "line.3.horizontal", gt("Navigation tabs"))]
+          ? [page("SettingsNavigation", "line.3.horizontal", "indigo", gt("Navigation tabs"))]
           : []),
-        page("SettingsKeyboard", "keyboard", gt("Keyboard")),
-        page("SettingsVoice", "mic", gt("Voice")),
+        page("SettingsKeyboard", "keyboard", "dark", gt("Keyboard")),
+        page("SettingsVoice", "mic", "orange", gt("Voice")),
       ],
     },
     {
       title: gt("Agents"),
       rows: [
-        serverPage("SettingsProviderAccounts", "person.crop.circle", gt("Providers")),
-        serverPage("SettingsThreads", "text.bubble", gt("Threads")),
-        page("SettingsScheduledTasks", "clock", gt("Scheduled tasks")),
+        serverPage("SettingsProviderAccounts", "person.crop.circle", "indigo", gt("Providers")),
+        serverPage("SettingsThreads", "text.bubble", "blue", gt("Threads")),
+        page("SettingsScheduledTasks", "clock", "orange", gt("Scheduled tasks")),
       ],
     },
     {
@@ -281,23 +296,25 @@ function useSettingsIndexSections(): SettingsListSection[] {
         page(
           "SettingsProjectOverview",
           "folder",
+          "blue",
           gt("Projects"),
           selectedProjectKey !== null ? { value: projectLabel } : undefined,
         ),
         serverPage(
           "SettingsEnvironmentSourceControl",
           "arrow.triangle.branch",
+          "teal",
           gt("Source control & issues"),
         ),
-        serverPage("SettingsWorktrees", "square.on.square", gt("Worktrees")),
+        serverPage("SettingsWorktrees", "square.on.square", "green", gt("Worktrees")),
       ],
     },
     {
       rows: [
-        serverPage("SettingsEnvironmentMaintenance", "arrow.clockwise", gt("Maintenance")),
-        page("SettingsLabs", "flask", gt("Labs")),
-        page("SettingsAbout", "info.circle", gt("About")),
-        page("SettingsArchive", "archivebox", gt("Archive")),
+        serverPage("SettingsEnvironmentMaintenance", "arrow.clockwise", "slate", gt("Maintenance")),
+        page("SettingsLabs", "flask", "purple", gt("Labs")),
+        page("SettingsAbout", "info.circle", "slate", gt("About")),
+        page("SettingsArchive", "archivebox", "dark", gt("Archive")),
       ],
     },
   ];
@@ -314,6 +331,7 @@ function useOverflowRows(): SettingsListRow[] {
   return tabs.map((tab) => ({
     id: tab,
     icon: NAVIGATION_TAB_ICONS[tab],
+    iconTileTone: "slate",
     label: m(WORKSPACE_TAB_LABELS[tab]),
     onPress: () => selectTab(tab),
   }));

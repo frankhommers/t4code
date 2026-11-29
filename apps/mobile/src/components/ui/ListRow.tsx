@@ -53,7 +53,7 @@ export function ListRow(
             )}
             <SymbolView
               name="chevron.right"
-              size={16}
+              size={Platform.OS === "android" ? 16 : 13}
               tintColorClassName="accent-chevron"
               type="monochrome"
               weight="semibold"

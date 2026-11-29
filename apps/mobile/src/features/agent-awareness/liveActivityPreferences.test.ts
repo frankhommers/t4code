@@ -34,6 +34,7 @@ vi.mock("expo-constants", () => ({
 vi.mock("expo-device", () => ({}));
 
 vi.mock("./remoteRegistration", () => ({
+  endLocalLiveActivities: vi.fn(),
   updateAgentAwarenessRegistrationPreferences: vi.fn(() => Effect.void),
 }));
 

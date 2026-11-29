@@ -167,7 +167,10 @@ vi.mock("./use-thread-selection", () => ({
 vi.mock("./use-thread-detail", () => ({
   useSelectedThreadProjection: () =>
     state.projection === null ? null : { projection: state.projection },
+  useQuietThreadStructure: () =>
+    state.projection === null ? null : { projection: state.projection },
   useSelectedThreadVisibleTurnItems: () => [],
+  useSelectedThreadTimelineVisibleTurnItems: () => [],
   useSelectedThreadPendingRequests: () => state.pendingRequests,
 }));
 vi.mock("./use-atom-command", () => ({ useAtomCommand: <A>(command: A) => command }));

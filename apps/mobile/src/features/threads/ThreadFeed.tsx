@@ -138,6 +138,7 @@ import {
   useState,
   useSyncExternalStore,
   useId,
+  type ComponentProps,
   type ComponentPropsWithRef,
   type Dispatch,
   type ReactNode,
@@ -168,6 +169,7 @@ import {
   remoteAttachmentImageSource,
 } from "../../lib/filePreviewGallery";
 import { composerImageGallery } from "../../lib/composerImageGallery";
+import { useAssistantMessageText } from "../../state/use-thread-detail";
 import {
   isFileBackedComposerAttachment,
   type FileBackedComposerAttachment,
@@ -1361,8 +1363,26 @@ function ArtifactTemplateCard(props: {
   );
 }
 
+function StreamingAssistantMarkdownContent(
+  props: Omit<ComponentProps<typeof AssistantMarkdownContent>, "markdown"> & {
+    readonly fallbackMarkdown: string;
+    readonly threadId: ThreadId;
+    readonly itemId: string | undefined;
+  },
+) {
+  const { fallbackMarkdown, threadId, itemId, ...rest } = props;
+  const liveText = useAssistantMessageText(
+    props.streaming ? { environmentId: props.environmentId, threadId } : null,
+    itemId,
+  );
+  const markdown = liveText ?? fallbackMarkdown;
+  if (markdown.trim().length === 0) return null;
+  return <AssistantMarkdownContent {...rest} markdown={markdown} />;
+}
+
 const AssistantMarkdownContent = memo(function AssistantMarkdownContent(props: {
   readonly markdown: string;
+  readonly streaming?: boolean;
   readonly environmentId: EnvironmentId;
   readonly citationSource?: Pick<AssistantCitation, "threadId" | "messageId">;
   readonly onCiteAssistantText?: (citation: AssistantCitation) => void;
@@ -1416,6 +1436,7 @@ const AssistantMarkdownContent = memo(function AssistantMarkdownContent(props: {
     <>
       <AssistantMarkdownBlocks
         markdown={liveMarkdown}
+        streaming={props.streaming}
         onCiteText={
           props.onCiteAssistantText && props.citationSource
             ? (text, path) => {
@@ -1480,6 +1501,7 @@ const AssistantMarkdownContent = memo(function AssistantMarkdownContent(props: {
 // Folds split first, so an artifact card inside a fold stays inside it.
 function AssistantMarkdownBlocks(props: {
   readonly markdown: string;
+  readonly streaming?: boolean;
   readonly citationPath?: string;
   readonly onCiteText?: (text: string, path: string) => void;
   /** The reply's reference definitions, passed down by the enclosing fold. */
@@ -1507,6 +1529,7 @@ function AssistantMarkdownBlocks(props: {
     };
   }, [m, props.markdown, props.definitions]);
   return blocks.map((block, blockIndex) => {
+    const isLastBlock = blockIndex === blocks.length - 1;
     if (block.kind === "details") {
       return (
         <MarkdownDetailsFold
@@ -1517,6 +1540,7 @@ function AssistantMarkdownBlocks(props: {
           <AssistantMarkdownBlocks
             {...props}
             markdown={block.body}
+            streaming={props.streaming && isLastBlock}
             definitions={definitions}
             citationPath={`${props.citationPath ?? ""}${blockIndex}/`}
           />
@@ -1524,6 +1548,7 @@ function AssistantMarkdownBlocks(props: {
       );
     }
     return block.segments.map((segment, segmentIndex) => {
+      const isLastSegment = isLastBlock && segmentIndex === block.segments.length - 1;
       const offset = block.sourceOffset + segment.sourceOffset;
       if (segment.kind === "artifact-template") {
         return (
@@ -1541,6 +1566,7 @@ function AssistantMarkdownBlocks(props: {
           markdown={renderCodexInlineDirectivesAsMarkdown(
             withReferenceDefinitions(segment.markdown, definitions),
           )}
+          streaming={props.streaming && isLastSegment}
           skills={props.skills}
           models={props.models}
           textStyle={props.markdownStyles.nativeTextStyle}
@@ -2707,7 +2733,7 @@ function renderFeedEntry(
       );
     }
 
-    if (renderedText.trim().length === 0 && attachments.length === 0) {
+    if (!message.streaming && renderedText.trim().length === 0 && attachments.length === 0) {
       return null;
     }
 
@@ -2722,10 +2748,29 @@ function renderFeedEntry(
         )}
         {...(enterAnimated ? { entering: FadeIn.duration(220) } : {})}
       >
-        {renderedText.trim().length > 0 ? (
+        {message.streaming ? (
+          <MarkdownImageAvailableWidthContext value={props.markdownContentWidth}>
+            <StreamingAssistantMarkdownContent
+              fallbackMarkdown={renderedText}
+              threadId={props.threadId}
+              itemId={message.projectedItem?.item.id}
+              streaming={message.streaming}
+              environmentId={props.environmentId}
+              citationSource={{ threadId: props.threadId, messageId: message.id }}
+              onCiteAssistantText={props.onCiteAssistantText}
+              markdownStyles={styles}
+              linkHandlers={props.markdownLinkHandlers}
+              reply={message.projectedItem}
+              onUseArtifactTemplate={props.onUseArtifactTemplate}
+              renderImage={props.renderMarkdownImage}
+              skills={props.skills}
+            />
+          </MarkdownImageAvailableWidthContext>
+        ) : renderedText.trim().length > 0 ? (
           <MarkdownImageAvailableWidthContext value={props.markdownContentWidth}>
             <AssistantMarkdownContent
               markdown={renderedText}
+              streaming={false}
               environmentId={props.environmentId}
               citationSource={{ threadId: props.threadId, messageId: message.id }}
               onCiteAssistantText={props.onCiteAssistantText}

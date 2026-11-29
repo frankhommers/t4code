@@ -16,6 +16,7 @@ import {
 } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { ListActionRow as SettingsActionRow } from "../../components/ui/ListActionRow";
+import { ListDivider } from "../../components/ui/ListDivider";
 import { SettingsSection } from "./components/SettingsSection";
 import {
   environmentReleaseCheckAtom,
@@ -81,13 +82,13 @@ export function OutdatedServerUpdateSection({
 
   return (
     <SettingsSection title="T4 Code">
-      <View className="gap-1 p-4">
-        <Text className="text-base text-foreground">
+      <View className="gap-1 px-4 py-3.5">
+        <Text textRole="body" className="text-foreground">
           {release
             ? gt("Version {version}", { version: release.fromVersion })
             : gt("Update required")}
         </Text>
-        <Text className="text-sm text-foreground-muted">
+        <Text textRole="footnote" className="text-foreground-muted">
           {state.status === "running"
             ? state.stage === "resuming"
               ? gt("Restarting and reconnecting…")
@@ -103,31 +104,45 @@ export function OutdatedServerUpdateSection({
                 })}
         </Text>
         {error || state.status === "failed" ? (
-          <Text selectable accessibilityRole="alert" className="text-sm text-danger-foreground">
+          <Text selectable accessibilityRole="alert" className="text-xs text-danger-foreground">
             {error ?? (state.status === "failed" ? serverUpdateFailureText(state, messages) : null)}
           </Text>
         ) : null}
       </View>
-      <SettingsActionRow
-        icon="arrow.clockwise"
-        label={gt("Check for updates")}
-        disabled={busy}
-        loading={checking}
-        onPress={check}
-      />
-      {release?.targetVersion ? (
+      <ListDivider inset="text" />
+      {state.status === "running" ? (
         <SettingsActionRow
-          icon="arrow.up.circle"
+          label={
+            state.stage === "resuming"
+              ? gt("Restarting and reconnecting…")
+              : state.stage === "installing"
+                ? gt("Installing update…")
+                : gt("Downloading update…")
+          }
+          disabled
+          loading
+          onPress={() => {}}
+        />
+      ) : release?.targetVersion ? (
+        <SettingsActionRow
+          tone="primary"
           label={
             state.status === "failed"
               ? gt("Retry update")
               : gt("Update to {version}", { version: release.targetVersion })
           }
           disabled={busy}
-          loading={state.status === "running"}
           onPress={requestUpdate}
         />
-      ) : null}
+      ) : (
+        <SettingsActionRow
+          tone="primary"
+          label={gt("Check for updates")}
+          disabled={busy}
+          loading={checking}
+          onPress={check}
+        />
+      )}
     </SettingsSection>
   );
 }

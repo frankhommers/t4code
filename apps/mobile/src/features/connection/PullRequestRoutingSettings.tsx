@@ -15,6 +15,8 @@ import { Pressable, View } from "react-native";
 import { EnvironmentMachineSymbol } from "../../components/EnvironmentMachineSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
+import { ListDivider } from "../../components/ui/ListDivider";
+import { SettingsIconTile } from "../../components/ui/SettingsIconTile";
 import { environmentCatalog } from "../../connection/catalog";
 import { environmentServerConfigsAtom } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -70,31 +72,29 @@ export function PullRequestRoutingSettings() {
         const disabled =
           !catalog.isReady || saving || pullRequestRoutingConnectionKey(entry) === null;
         return (
-          <View
-            key={environmentId}
-            className={index > 0 ? "border-t border-border/50" : undefined}
-          >
+          <View key={environmentId}>
+            {index > 0 ? <ListDivider inset="tile" /> : null}
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={gt("{environment} pull request routing", {
                 environment: label,
               })}
               accessibilityState={{ expanded: expanded === environmentId }}
-              className="flex-row items-center gap-3 px-4 py-3.5"
+              className="min-h-[56px] flex-row items-center gap-3.5 px-4 py-3 active:opacity-70"
               onPress={() => setExpanded(expanded === environmentId ? null : environmentId)}
             >
-              <View className="size-8 shrink-0 items-center justify-center rounded-[10px] bg-subtle">
+              <SettingsIconTile tone="neutral">
                 <EnvironmentMachineSymbol
                   kind={resolveEnvironmentMachineKind(serverConfig)}
                   size={15}
-                  tintColorClassName="accent-foreground-muted"
+                  tintColorClassName="accent-icon"
                 />
-              </View>
+              </SettingsIconTile>
               <View className="min-w-0 flex-1 gap-0.5">
-                <Text className="text-base font-t3-bold text-foreground" numberOfLines={1}>
+                <Text textRole="body" className="font-t3-medium text-foreground" numberOfLines={1}>
                   {label}
                 </Text>
-                <Text className="text-xs text-foreground-muted" numberOfLines={1}>
+                <Text textRole="footnote" className="text-foreground-muted" numberOfLines={1}>
                   {connectionCatalogDisplayUrl(entry) ?? "T4 Connect"}
                 </Text>
               </View>
@@ -103,7 +103,7 @@ export function PullRequestRoutingSettings() {
               </Text>
               <SymbolView
                 name={expanded === environmentId ? "chevron.up" : "chevron.down"}
-                size={13}
+                size={12}
                 tintColorClassName="accent-chevron"
                 type="monochrome"
                 weight="semibold"
@@ -111,24 +111,26 @@ export function PullRequestRoutingSettings() {
             </Pressable>
             {expanded === environmentId
               ? options.map((option) => (
-                  <ListChoiceRow
-                    key={option.value}
-                    label={m(option.label)}
-                    description={m(option.description)}
-                    selected={selected === option.value}
-                    disabled={disabled}
-                    onPress={() => {
-                      setSaving(true);
-                      void update({ environmentId, permission: option.value }).then((result) => {
-                        setSaving(false);
-                        if (result._tag === "Failure")
-                          Dialog.alert(
-                            gt("Could not save pull request routing permission"),
-                            gt("Try again before leaving this screen."),
-                          );
-                      });
-                    }}
-                  />
+                  <View key={option.value}>
+                    <ListDivider inset="text" />
+                    <ListChoiceRow
+                      label={m(option.label)}
+                      description={m(option.description)}
+                      selected={selected === option.value}
+                      disabled={disabled}
+                      onPress={() => {
+                        setSaving(true);
+                        void update({ environmentId, permission: option.value }).then((result) => {
+                          setSaving(false);
+                          if (result._tag === "Failure")
+                            Dialog.alert(
+                              gt("Could not save pull request routing permission"),
+                              gt("Try again before leaving this screen."),
+                            );
+                        });
+                      }}
+                    />
+                  </View>
                 ))
               : null}
           </View>

@@ -18,6 +18,7 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { EnvironmentMachineSymbol } from "../../components/EnvironmentMachineSymbol";
 import { Button } from "../../components/ui/Button";
 import { IconButton } from "../../components/ui/IconButton";
+import { SettingsIconTile } from "../../components/ui/SettingsIconTile";
 import { ThemedSwitch } from "../../components/ui/ThemedSwitch";
 import { cn } from "../../lib/cn";
 import type { ConnectedEnvironmentSummary } from "../../state/remote-runtime-types";
@@ -123,23 +124,24 @@ export function ConnectionEnvironmentRow(props: {
 
   return (
     <Animated.View layout={LinearTransition.duration(250)} className="bg-grouped-card">
-      <View className="flex-row items-center gap-3 px-4 py-3">
+      <View className="min-h-[56px] flex-row items-center gap-3 px-4 py-3">
         <Pressable
-          className="min-w-0 flex-1 flex-row items-center gap-3 active:opacity-70"
+          className="min-w-0 flex-1 flex-row items-center gap-3.5 active:opacity-70"
           accessibilityRole="button"
           accessibilityLabel={toggleLabel}
           onPress={props.onToggle}
         >
-          <View className="size-8 shrink-0 items-center justify-center rounded-[10px] bg-subtle">
+          <SettingsIconTile tone="neutral">
             <EnvironmentMachineSymbol
               kind={resolveEnvironmentMachineKind(serverConfig)}
               size={15}
-              tintColorClassName="accent-foreground-muted"
+              tintColorClassName="accent-icon"
             />
-          </View>
+          </SettingsIconTile>
           <View className="min-w-0 flex-1 gap-0.5">
             <Text
-              className="min-w-0 text-base font-t3-bold leading-snug text-foreground"
+              textRole="body"
+              className="min-w-0 font-t3-medium text-foreground"
               numberOfLines={1}
             >
               {props.environment.environmentLabel}

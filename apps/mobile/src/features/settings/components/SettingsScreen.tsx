@@ -38,9 +38,11 @@ export function SettingsScreen(
 
   const surfaceClassName = props.glass
     ? NATIVE_GLASS_SHEET_BG_CLASS
-    : workspaceRoot || cover
-      ? "bg-screen"
-      : "bg-sheet";
+    : props.workspaceRoot
+      ? "bg-drawer"
+      : cover
+        ? "bg-screen"
+        : "bg-sheet";
 
   return (
     <View collapsable={false} className={`flex-1 ${surfaceClassName}`}>

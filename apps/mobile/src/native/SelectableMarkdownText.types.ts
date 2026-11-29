@@ -97,6 +97,7 @@ export interface SelectableMarkdownTextProps {
   }) => void;
   readonly marginTop?: number;
   readonly marginBottom?: number;
+  readonly streaming?: boolean;
   readonly writingDirection?: "ltr" | "rtl";
   readonly textAlign?: "left" | "right";
 }

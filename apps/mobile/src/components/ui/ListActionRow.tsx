@@ -7,7 +7,7 @@ import { RowPressable } from "./RowPressable";
 
 export function ListActionRow(
   props: ListRowContentProps & {
-    readonly tone?: "default" | "danger";
+    readonly tone?: "default" | "primary" | "danger";
     readonly loading?: boolean;
     readonly onPress: () => void;
   },
@@ -32,7 +32,13 @@ export function ListActionRow(
         accessory={
           props.loading ? (
             <AppActivityIndicator
-              colorClassName={props.tone === "danger" ? "accent-danger-foreground" : "accent-icon"}
+              colorClassName={
+                props.tone === "danger"
+                  ? "accent-danger-foreground"
+                  : props.tone === "primary"
+                    ? "accent-primary-text"
+                    : "accent-icon"
+              }
             />
           ) : undefined
         }

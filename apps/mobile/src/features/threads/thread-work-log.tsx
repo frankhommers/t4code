@@ -1104,9 +1104,12 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
   const toolIcon = row.workEntry.toolIcon ?? row.workEntry.toolSource?.icon;
   const icon = reasoning ? "brain" : (toolPresentation?.icon ?? workRowSymbolName(row.icon));
 
+  const itemStatus = row.projectedItem.item.status;
+  const isLiveRow = itemStatus === "running" || itemStatus === "pending" || streamsOutput;
+
   return (
     <Animated.View
-      layout={WORK_LOG_LAYOUT_TRANSITION}
+      layout={isLiveRow ? undefined : WORK_LOG_LAYOUT_TRANSITION}
       className="overflow-hidden"
       {...(isFreshRow(row.createdAt) ? { entering: FadeIn.duration(200) } : {})}
     >

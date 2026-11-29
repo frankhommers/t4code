@@ -32,13 +32,13 @@ import Reanimated, { ReduceMotion, useAnimatedStyle, withTiming } from "react-na
 
 import { type AppSymbolName, SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
-import { StatusPill } from "../../components/StatusPill";
+import { ListDivider } from "../../components/ui/ListDivider";
+import { SettingsIconTile } from "../../components/ui/SettingsIconTile";
 import { environmentCatalog } from "../../connection/catalog";
 import { cn } from "../../lib/cn";
 import { environmentPresentations } from "../../state/presentation";
 import { environmentSession } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { connectionTone } from "../connection/connectionTone";
 import { ListActionRow as SettingsActionRow } from "../../components/ui/ListActionRow";
 import { SettingsDragHandle } from "./components/SettingsDragHandle";
 import { SettingsSection } from "./components/SettingsSection";
@@ -188,7 +188,8 @@ export function EnvironmentRoutesSection({
                 ? lifted
                 : 0;
         return (
-          <View key={`${id}:${drops}`} className={index > 0 ? "border-t border-border/50" : undefined}>
+          <View key={`${id}:${drops}`}>
+            {index > 0 ? <ListDivider inset="tile" /> : null}
             <RouteRow
               route={route}
               position={index + 1}
@@ -219,34 +220,28 @@ export function EnvironmentRoutesSection({
         );
       })}
       {hint !== null ? (
-        <View className="border-t border-border/50 px-4 py-2.5">
-          <Text className="text-xs leading-relaxed text-foreground-muted">{hint}</Text>
-        </View>
+        <>
+          <ListDivider inset="text" />
+          <View className="px-4 py-2.5">
+            <Text className="text-xs leading-relaxed text-foreground-muted">{hint}</Text>
+          </View>
+        </>
       ) : null}
-      <View className={routes.length > 0 || hint !== null ? "border-t border-border/50" : undefined}>
+      <View>
+        {routes.length > 0 || hint !== null ? <ListDivider inset="tile" /> : null}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={gt("Your permissions")}
           accessibilityState={{ expanded: permissionsOpen }}
-          className="flex-row items-center gap-3 px-4 py-3.5 active:opacity-70"
+          className="min-h-[52px] flex-row items-center gap-3.5 px-4 py-3 active:opacity-70"
           onPress={() => setPermissionsOpen((open) => !open)}
         >
-          <View className="size-8 shrink-0 items-center justify-center rounded-[10px] bg-subtle">
-            <SymbolView
-              name={{ ios: "lock.shield", android: "lock" }}
-              size={16}
-              tintColorClassName="accent-icon"
-              type="monochrome"
-              weight="medium"
-            />
-          </View>
-          <Text className="min-w-0 flex-1 text-base font-t3-medium text-foreground">
+          <SettingsIconTile icon={{ ios: "lock.shield", android: "lock" }} tone="neutral" />
+          <Text textRole="body" className="min-w-0 flex-1 text-foreground">
             <T>Your permissions</T>
           </Text>
           {permissionsSummary !== null ? (
-            <Text className="text-xs font-t3-medium text-foreground-muted">
-              {permissionsSummary}
-            </Text>
+            <Text className="text-sm tabular-nums text-foreground-muted">{permissionsSummary}</Text>
           ) : null}
           <SymbolView
             name="chevron.down"
@@ -258,67 +253,81 @@ export function EnvironmentRoutesSection({
           />
         </Pressable>
         {permissionsOpen ? (
-          <View className="gap-2.5 border-t border-border/40 bg-subtle/40 px-4 py-3">
-            {permissionsAuthenticated && session ? (
-              <>
-                <Text className="text-xs leading-relaxed text-foreground-muted">
-                  <T>
-                    Applies to the route marked In use. Other routes may have different permissions
-                    and have not been checked.
-                  </T>
-                </Text>
-                <View className="gap-1.5">
-                  {AUTH_SCOPE_OPTIONS.map(({ scope, title }) => {
-                    const granted = sessionGrantsScope(session, scope);
-                    return (
-                      <View key={scope} className="flex-row items-center justify-between gap-2 py-0.5">
-                        <View className="min-w-0 flex-1 flex-row items-center gap-2">
-                          <SymbolView
-                            name={granted ? "checkmark.circle" : "xmark.circle.fill"}
-                            size={14}
-                            tintColorClassName={
-                              granted ? "accent-success-foreground" : "accent-foreground-muted"
-                            }
-                            type="monochrome"
-                          />
-                          <Text className="min-w-0 flex-1 text-sm text-foreground" numberOfLines={1}>
-                            {messages(title)}
+          <>
+            <ListDivider inset="text" />
+            <View className="gap-2.5 px-4 py-3">
+              {permissionsAuthenticated && session ? (
+                <>
+                  <Text className="text-xs leading-relaxed text-foreground-muted">
+                    <T>
+                      Applies to the route marked In use. Other routes may have different
+                      permissions and have not been checked.
+                    </T>
+                  </Text>
+                  <View className="gap-1.5">
+                    {AUTH_SCOPE_OPTIONS.map(({ scope, title }) => {
+                      const granted = sessionGrantsScope(session, scope);
+                      return (
+                        <View
+                          key={scope}
+                          className="flex-row items-center justify-between gap-2 py-0.5"
+                        >
+                          <View className="min-w-0 flex-1 flex-row items-center gap-2">
+                            <SymbolView
+                              name={granted ? "checkmark.circle" : "xmark.circle.fill"}
+                              size={14}
+                              tintColorClassName={
+                                granted ? "accent-success-foreground" : "accent-foreground-muted"
+                              }
+                              type="monochrome"
+                            />
+                            <Text
+                              className="min-w-0 flex-1 text-sm text-foreground"
+                              numberOfLines={1}
+                            >
+                              {messages(title)}
+                            </Text>
+                          </View>
+                          <Text
+                            className={cn(
+                              "text-xs font-t3-medium",
+                              granted ? "text-success-foreground" : "text-foreground-muted",
+                            )}
+                          >
+                            {granted ? gt("Allowed") : gt("Not granted")}
                           </Text>
                         </View>
-                        <Text
-                          className={cn(
-                            "text-xs font-t3-medium",
-                            granted ? "text-success-foreground" : "text-foreground-muted",
-                          )}
-                        >
-                          {granted ? gt("Allowed") : gt("Not granted")}
-                        </Text>
-                      </View>
-                    );
-                  })}
-                </View>
-              </>
-            ) : (
-              <Text className="text-xs leading-relaxed text-foreground-muted">
-                {sessionPermissionsUnavailableMessage(
-                  {
-                    connected: activeRouteId !== null,
-                    failed: sessionResult._tag === "Failure",
-                    rejected:
-                      sessionResult._tag !== "Failure" &&
-                      !sessionResult.waiting &&
-                      session?.authenticated === false,
-                  },
-                  messages,
-                )}
-              </Text>
-            )}
-          </View>
+                      );
+                    })}
+                  </View>
+                </>
+              ) : (
+                <Text className="text-xs leading-relaxed text-foreground-muted">
+                  {sessionPermissionsUnavailableMessage(
+                    {
+                      connected: activeRouteId !== null,
+                      failed: sessionResult._tag === "Failure",
+                      rejected:
+                        sessionResult._tag !== "Failure" &&
+                        !sessionResult.waiting &&
+                        session?.authenticated === false,
+                    },
+                    messages,
+                  )}
+                </Text>
+              )}
+            </View>
+          </>
         ) : null}
       </View>
-      <View className="border-t border-border/50">
-        <SettingsActionRow icon="plus" label={gt("Add route")} onPress={onAddRoute} />
-      </View>
+      <ListDivider inset="tile" />
+      <SettingsActionRow
+        icon="plus"
+        iconTileTone="neutral"
+        tone="primary"
+        label={gt("Add route")}
+        onPress={onAddRoute}
+      />
     </SettingsSection>
   );
 }
@@ -406,59 +415,62 @@ function RouteRow(props: {
           .filter((part) => part !== null)
           .join(", ")}
         className={cn(
-          "min-w-0 flex-1 flex-row items-center gap-3 py-3.5 android:py-3",
-          address !== null ? "android:min-h-16" : "android:min-h-14",
+          "min-h-[52px] min-w-0 flex-1 flex-row items-center gap-3.5 py-3",
+          address !== null && "min-h-16",
           !props.editing && "pr-4",
         )}
       >
-        <View className="size-8 shrink-0 items-center justify-center rounded-[10px] bg-subtle">
-          <SymbolView
-            name={ROUTE_ICONS[connectionRouteKind(route)]}
-            size={ICON_SIZE}
-            tintColorClassName="accent-icon"
-            type="monochrome"
-            weight="medium"
-          />
-        </View>
-        <View className="min-w-0 flex-1 gap-0.5 android:gap-1">
-          <View className="flex-row items-center gap-2">
-            <Text numberOfLines={1} className="shrink text-base font-t3-medium text-foreground">
-              {label}
-            </Text>
-            {props.inUse ? (
-              <StatusPill {...connectionTone("connected")} label={gt("In use")} size="compact" />
-            ) : props.refused ? (
-              <StatusPill
-                {...connectionTone("error")}
-                label={gt("Sign-in refused")}
-                size="compact"
-              />
-            ) : props.unused ? (
-              <Text className="text-sm text-foreground-muted">
-                {messages(UNUSED_WITH_TAILNET_SIGN_IN)}
-              </Text>
-            ) : props.outcome ? (
-              <Text
-                className={cn(
-                  "text-sm",
-                  props.outcome.result === "answered"
-                    ? "text-foreground-muted"
-                    : "text-danger-foreground",
-                )}
-              >
-                {routeOutcomeText(props.outcome, messages)}
-              </Text>
-            ) : null}
-          </View>
+        <SettingsIconTile
+          icon={ROUTE_ICONS[connectionRouteKind(route)]}
+          iconSize={ICON_SIZE}
+          tone="neutral"
+        />
+        <View className="min-w-0 flex-1 gap-0.5">
+          <Text textRole="body" numberOfLines={1} className="text-foreground">
+            {label}
+          </Text>
           {address !== null ? (
-            <Text numberOfLines={1} className="text-sm text-foreground-muted">
+            <Text textRole="footnote" numberOfLines={1} className="text-foreground-muted">
               {isLearned(route) ? gt("{address} · found automatically", { address }) : address}
             </Text>
           ) : null}
           {refusedHint !== null ? (
-            <Text className="text-sm text-foreground-muted">{refusedHint}</Text>
+            <Text textRole="footnote" className="text-foreground-muted">
+              {refusedHint}
+            </Text>
           ) : null}
         </View>
+        {props.inUse ? (
+          <View className="shrink-0 flex-row items-center gap-1.5">
+            <View className="size-1.5 rounded-full bg-success-foreground" />
+            <Text className="text-sm font-t3-medium text-success-foreground">{gt("In use")}</Text>
+          </View>
+        ) : props.refused ? (
+          <Text className="shrink-0 text-sm font-t3-medium text-danger-foreground">
+            {gt("Sign-in refused")}
+          </Text>
+        ) : props.unused ? (
+          <Text
+            textRole="footnote"
+            className="max-w-[44%] shrink text-right text-foreground-muted"
+            numberOfLines={1}
+          >
+            {messages(UNUSED_WITH_TAILNET_SIGN_IN)}
+          </Text>
+        ) : props.outcome ? (
+          <Text
+            textRole="footnote"
+            numberOfLines={1}
+            className={cn(
+              "max-w-[44%] shrink text-right",
+              props.outcome.result === "answered"
+                ? "text-foreground-muted"
+                : "text-danger-foreground",
+            )}
+          >
+            {routeOutcomeText(props.outcome, messages)}
+          </Text>
+        ) : null}
       </View>
       {props.editing ? (
         <SettingsDragHandle

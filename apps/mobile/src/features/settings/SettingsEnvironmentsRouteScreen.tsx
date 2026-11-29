@@ -124,7 +124,7 @@ export function SettingsEnvironmentsRouteScreen() {
         contentInsetAdjustmentBehavior="automatic"
         showsVerticalScrollIndicator={false}
         className="flex-1"
-        contentContainerClassName={viewMode === "map" ? "gap-4 pt-3" : "gap-5 px-5 pt-3"}
+        contentContainerClassName={viewMode === "map" ? "gap-4 pt-3" : "gap-5 px-4 pt-3"}
         contentContainerStyle={{
           paddingBottom: Math.max(insets.bottom, 18) + 18,
         }}
@@ -137,7 +137,7 @@ export function SettingsEnvironmentsRouteScreen() {
           ) : undefined
         }
       >
-        <View className={viewMode === "map" ? "px-5" : undefined}>
+        <View className={viewMode === "map" ? "px-4" : undefined}>
           <SegmentedControl
             options={[
               { value: "list", label: gt("List") },

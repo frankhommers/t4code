@@ -15,11 +15,13 @@ import {
   resolveEnvironmentMachineKind,
 } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { Pressable, type TextLayoutEvent, View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { EnvironmentMachineSymbol } from "../../components/EnvironmentMachineSymbol";
+import { ListDivider } from "../../components/ui/ListDivider";
+import { SettingsIconTile } from "../../components/ui/SettingsIconTile";
 import { ThemedSwitch } from "../../components/ui/ThemedSwitch";
 import { cn } from "../../lib/cn";
 import { copyTextWithHaptic } from "../../lib/copyTextWithHaptic";
@@ -107,33 +109,39 @@ function CloudEnvironmentRowsContent(
     <View collapsable={false} className="gap-3">
       {hasCloudRows ? (
         <SettingsSection title={sectionTitle}>
-          {props.connectedCloudEnvironments.map((environment) => (
-            <ConnectedCloudEnvironmentRow
-              key={environment.environmentId}
-              environment={environment}
-              descriptor={discoveredDescriptors.get(environment.environmentId)}
-              onSetEnabled={(enabled) =>
-                props.onSetEnvironmentEnabled(environment.environmentId, enabled)
-              }
-              onRemove={() => props.onRemoveEnvironment(environment.environmentId)}
-              onOpen={
-                props.onOpenEnvironment
-                  ? () => props.onOpenEnvironment?.(environment.environmentId)
-                  : undefined
-              }
-              errorExpanded={expandedErrorId === environment.environmentId}
-              onToggleError={() => handleToggleCloudError(environment.environmentId)}
-            />
+          {props.connectedCloudEnvironments.map((environment, index) => (
+            <Fragment key={environment.environmentId}>
+              {index > 0 ? <ListDivider inset="tile" /> : null}
+              <ConnectedCloudEnvironmentRow
+                environment={environment}
+                descriptor={discoveredDescriptors.get(environment.environmentId)}
+                onSetEnabled={(enabled) =>
+                  props.onSetEnvironmentEnabled(environment.environmentId, enabled)
+                }
+                onRemove={() => props.onRemoveEnvironment(environment.environmentId)}
+                onOpen={
+                  props.onOpenEnvironment
+                    ? () => props.onOpenEnvironment?.(environment.environmentId)
+                    : undefined
+                }
+                errorExpanded={expandedErrorId === environment.environmentId}
+                onToggleError={() => handleToggleCloudError(environment.environmentId)}
+              />
+            </Fragment>
           ))}
-          {availableCloudEnvironments.map((environment) => (
-            <CloudEnvironmentRow
-              key={environment.environment.environmentId}
-              environment={environment}
-              showChevron={props.onOpenEnvironment !== undefined}
-              onConnect={() => handleConnectCloudEnvironment(environment)}
-              errorExpanded={expandedErrorId === environment.environment.environmentId}
-              onToggleError={() => handleToggleCloudError(environment.environment.environmentId)}
-            />
+          {availableCloudEnvironments.map((environment, index) => (
+            <Fragment key={environment.environment.environmentId}>
+              {props.connectedCloudEnvironments.length > 0 || index > 0 ? (
+                <ListDivider inset="tile" />
+              ) : null}
+              <CloudEnvironmentRow
+                environment={environment}
+                showChevron={props.onOpenEnvironment !== undefined}
+                onConnect={() => handleConnectCloudEnvironment(environment)}
+                errorExpanded={expandedErrorId === environment.environment.environmentId}
+                onToggleError={() => handleToggleCloudError(environment.environment.environmentId)}
+              />
+            </Fragment>
           ))}
         </SettingsSection>
       ) : controller.relayDiscovery.isRefreshing ? (
@@ -353,25 +361,29 @@ function CloudEnvironmentRowShell(props: {
       ? gt("Remove {environment} from this device", { environment: props.label })
       : undefined;
   return (
-    <View collapsable={false} className="flex-row items-center gap-3 bg-grouped-card px-4 py-3">
+    <View
+      collapsable={false}
+      className="min-h-[56px] flex-row items-center gap-3 bg-grouped-card px-4 py-3"
+    >
       <ContentContainer
-        className="min-w-0 flex-1 flex-row items-center gap-3 active:opacity-70"
+        className="min-w-0 flex-1 flex-row items-center gap-3.5 active:opacity-70"
         accessibilityHint={props.onRemove ? gt("Long press to remove from this device") : undefined}
         accessibilityRole={props.onOpen ? "button" : undefined}
         accessibilityLabel={rowActionLabel}
         onPress={props.onOpen}
         onLongPress={props.onRemove}
       >
-        <View className="size-8 shrink-0 items-center justify-center rounded-[10px] bg-subtle">
+        <SettingsIconTile tone="neutral">
           <EnvironmentMachineSymbol
             kind={props.machine}
             size={15}
-            tintColorClassName="accent-foreground-muted"
+            tintColorClassName="accent-icon"
           />
-        </View>
+        </SettingsIconTile>
         <View className="min-w-0 flex-1 gap-0.5">
           <Text
-            className="min-w-0 text-base font-t3-bold leading-snug text-foreground"
+            textRole="body"
+            className="min-w-0 font-t3-medium text-foreground"
             numberOfLines={1}
           >
             {props.label}

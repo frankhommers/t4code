@@ -1,13 +1,22 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { PendingThreadRequests } from "@t3tools/client-runtime/state/thread-requests";
-import type { EnvironmentThreadStructure } from "@t3tools/client-runtime/state/models";
+import type {
+  EnvironmentThreadStructure,
+  ThreadStructure,
+} from "@t3tools/client-runtime/state/models";
 import type { EnvironmentThread } from "@t3tools/client-runtime/state/shell";
+import {
+  EMPTY_ENVIRONMENT_THREAD_STATE,
+  type EnvironmentThreadState,
+  type EnvironmentThreadStatus,
+} from "@t3tools/client-runtime/state/threads";
 import type {
   EnvironmentId,
   OrchestrationV2ThreadProjection,
   ScopedThreadRef,
   ThreadId,
 } from "@t3tools/contracts";
+import * as Option from "effect/Option";
 import { Atom } from "effect/reactivity";
 
 import { environmentThreadDetails, useEnvironmentThread } from "./threads";
@@ -22,6 +31,26 @@ const EMPTY_THREAD_STRUCTURE_ATOM = Atom.make<EnvironmentThreadStructure | null>
 const EMPTY_VISIBLE_TURN_ITEMS_ATOM = Atom.make<
   OrchestrationV2ThreadProjection["visibleTurnItems"]
 >(Object.freeze([])).pipe(Atom.withLabel("mobile-thread-visible-turn-items:empty"));
+const EMPTY_THREAD_STATUS_ATOM = Atom.make<EnvironmentThreadStatus>(
+  EMPTY_ENVIRONMENT_THREAD_STATE.status,
+).pipe(Atom.withLabel("mobile-thread-status:empty"));
+const EMPTY_THREAD_ERROR_ATOM = Atom.make<string | null>(null).pipe(
+  Atom.withLabel("mobile-thread-error:empty"),
+);
+const EMPTY_THREAD_HISTORY_ATOM = Atom.make<EnvironmentThreadState["history"]>(
+  EMPTY_ENVIRONMENT_THREAD_STATE.history,
+).pipe(Atom.withLabel("mobile-thread-history:empty"));
+const EMPTY_ASSISTANT_TEXT_ATOM = Atom.make<string | null>(null).pipe(
+  Atom.withLabel("mobile-thread-assistant-text:empty"),
+);
+
+export interface SelectedThreadQuietDetailState {
+  readonly status: EnvironmentThreadStatus;
+  readonly error: Option.Option<string>;
+  readonly history: EnvironmentThreadState["history"];
+  readonly data: Option.Option<ThreadStructure>;
+  readonly isEmpty: boolean;
+}
 
 export interface ThreadDetailTarget {
   readonly environmentId: EnvironmentId | null;
@@ -33,6 +62,54 @@ export function useSelectedThreadDetailState() {
   return useEnvironmentThread(
     selectedThreadDetailRef?.environmentId ?? null,
     selectedThreadDetailRef?.threadId ?? null,
+  );
+}
+
+/** Subscribes to thread status, error, history, and structure without re-rendering on streamed text deltas. */
+export function useSelectedThreadQuietDetailState(): SelectedThreadQuietDetailState {
+  const { selectedThreadDetailRef } = useThreadSelection();
+  const structure = useQuietThreadStructure(selectedThreadDetailRef);
+  const status = useAtomValue(
+    selectedThreadDetailRef === null
+      ? EMPTY_THREAD_STATUS_ATOM
+      : environmentThreadDetails.statusAtom(selectedThreadDetailRef),
+  );
+  const errorText = useAtomValue(
+    selectedThreadDetailRef === null
+      ? EMPTY_THREAD_ERROR_ATOM
+      : environmentThreadDetails.errorAtom(selectedThreadDetailRef),
+  );
+  const history = useAtomValue(
+    selectedThreadDetailRef === null
+      ? EMPTY_THREAD_HISTORY_ATOM
+      : environmentThreadDetails.historyAtom(selectedThreadDetailRef),
+  );
+  return {
+    status,
+    error: Option.fromNullishOr(errorText),
+    history,
+    data: Option.fromNullishOr(structure?.projection),
+    isEmpty: selectedThreadDetailRef === null,
+  };
+}
+
+export function useSelectedThreadTimelineVisibleTurnItems(): OrchestrationV2ThreadProjection["visibleTurnItems"] {
+  const { selectedThreadDetailRef } = useThreadSelection();
+  return useAtomValue(
+    selectedThreadDetailRef === null
+      ? EMPTY_VISIBLE_TURN_ITEMS_ATOM
+      : environmentThreadDetails.timelineVisibleTurnItemsAtom(selectedThreadDetailRef),
+  );
+}
+
+export function useAssistantMessageText(
+  ref: ScopedThreadRef | null,
+  itemId: string | null | undefined,
+): string | null {
+  return useAtomValue(
+    ref !== null && itemId
+      ? environmentThreadDetails.assistantMessageTextAtom(ref, itemId)
+      : EMPTY_ASSISTANT_TEXT_ATOM,
   );
 }
 

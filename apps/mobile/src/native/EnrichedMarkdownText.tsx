@@ -23,6 +23,7 @@ import {
   type MarkdownImageBlock,
   type MarkdownLinkOccurrence,
   type MarkdownStyle,
+  type StreamingConfig,
   type TextSelectionMenuConfig,
 } from "react-native-enriched-markdown";
 import { codeFenceRenderer } from "./codeBlockMarkdown";
@@ -232,6 +233,14 @@ function codeBlockElement(
   }
   return undefined;
 }
+
+const STREAMING_CONFIG: StreamingConfig = {
+  smooth: true,
+  animation: "fade",
+  codeBlockMode: "progressive",
+  tableMode: "progressive",
+  mediaMode: "progressive",
+};
 
 export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
   const { renderImage, resolveImageSource, fileEmbedLabel } = props;
@@ -467,6 +476,8 @@ export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
       >
         <EnrichedMarkdownText
           markdown={markdown}
+          streaming={props.streaming}
+          streamingConfig={props.streaming ? STREAMING_CONFIG : undefined}
           markdownStyle={markdownStyle}
           writingDirection={props.writingDirection}
           onLinksChange={onLinksChange}

@@ -47,6 +47,12 @@ import {
   startAgentLiveActivity,
 } from "./agentLiveActivity";
 import { resolveCloudPublicConfig } from "../cloud/publicConfig";
+
+let localActiveLiveActivityChecker: (() => boolean) | null = null;
+
+export function setLocalActiveLiveActivityChecker(checker: (() => boolean) | null): void {
+  localActiveLiveActivityChecker = checker;
+}
 import { supportsAgentAwarenessPush } from "./capabilities";
 import { makeRelayDeviceRegistrationRequest, resolveApsEnvironment } from "./registrationPayload";
 
@@ -521,33 +527,37 @@ function armAgentAwarenessLiveActivityForLocalWorkNow(input: {
   readonly projectTitle: string;
 }): void {
   try {
-    if (getAgentLiveActivities().length > 0) {
+    const nowIso = new Date(Date.now()).toISOString();
+    const nextProps: AgentActivityProps = {
+      text: agentActivityText(1, m),
+      title: "T4 Code",
+      subtitle: m(msg("Agent work in progress")),
+      activeCount: 1,
+      updatedAt: nowIso,
+      activities: [
+        {
+          environmentId: "",
+          threadId: "",
+          projectTitle: input.projectTitle,
+          threadTitle: input.threadTitle,
+          modelTitle: "",
+          phase: "starting",
+          status: m(msg("Connecting", { $context: "agent status" })),
+          updatedAt: nowIso,
+          deepLink: "/",
+        },
+      ],
+    };
+    const staleDate = liveActivityStaleDate();
+    const existing = getAgentLiveActivities();
+    if (existing.length > 0) {
+      const current = existing[0]!;
+      void current.update(nextProps, staleDate).catch(() => {
+        void current.end("immediate").catch(() => {});
+      });
       return;
     }
-    const nowIso = new Date(Date.now()).toISOString();
-    const activity = startAgentLiveActivity(
-      {
-        text: agentActivityText(1, m),
-        title: "T4 Code",
-        subtitle: m(msg("Agent work in progress")),
-        activeCount: 1,
-        updatedAt: nowIso,
-        activities: [
-          {
-            environmentId: "",
-            threadId: "",
-            projectTitle: input.projectTitle,
-            threadTitle: input.threadTitle,
-            modelTitle: "",
-            phase: "starting",
-            status: m(msg("Connecting", { $context: "agent status" })),
-            updatedAt: nowIso,
-            deepLink: "/",
-          },
-        ],
-      },
-      liveActivityStaleDate(),
-    );
+    const activity = startAgentLiveActivity(nextProps, staleDate);
     if (!activity) {
       return;
     }
@@ -821,8 +831,8 @@ function dismissEndedLocalLiveActivities(): void {
   }
 }
 
-function endLocalLiveActivities(context: string): void {
-  if (!canRegisterRemoteLiveActivities()) {
+export function endLocalLiveActivities(context: string): void {
+  if (Platform.OS !== "ios") {
     return;
   }
   dismissEndedLocalLiveActivities();
@@ -1174,9 +1184,43 @@ export const refreshActiveLiveActivityRemoteRegistration = Effect.fn(
     scheduleActiveLiveActivityRegistrationRetry();
   }
 
-  // An existing card keeps its push token registered without waiting on the
-  // relay; the widget still repaints afterwards.
+  // Reconcile any existing card against an explicit relay aggregate so active cards refresh
+  // their staleDate and explicitly finished relay aggregates dismiss cleanly.
   if (hadActivities) {
-    yield* refreshWidget;
+    const widgetRead = yield* refreshWidget;
+    const aggregate = widgetRead?.snapshot?.aggregate ?? null;
+    if (aggregate && aggregate.activeCount > 0) {
+      const current = activities[0];
+      if (current && typeof current.update === "function") {
+        void current
+          .update(
+            {
+              text: agentActivityText(
+                Math.max(aggregate.activeCount, aggregate.activities.length),
+                m,
+              ),
+              title: aggregate.title,
+              subtitle: aggregate.subtitle,
+              activeCount: aggregate.activeCount,
+              updatedAt: aggregate.updatedAt,
+              activities: aggregate.activities,
+            },
+            liveActivityStaleDate(),
+          )
+          .catch(() => {});
+      }
+    } else if (
+      aggregate !== null &&
+      aggregate.activeCount === 0 &&
+      !localActiveLiveActivityChecker?.()
+    ) {
+      for (const activity of activities) {
+        if (typeof activity.end === "function") {
+          activity.end("immediate").catch((error: unknown) => {
+            logRegistrationError("idle live activity cleanup failed", error);
+          });
+        }
+      }
+    }
   }
 });
