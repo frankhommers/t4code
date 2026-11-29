@@ -1,13 +1,30 @@
-// @effect-diagnostics nodeBuiltinImport:off - Dedicated peer-link pinned-TLS server uses node:https and node:crypto directly.
+// @effect-diagnostics nodeBuiltinImport:off - Dedicated peer-link pinned-TLS server uses node:https, node:crypto, node:fs, and node:path directly.
 import * as NodeCrypto from "node:crypto";
+import * as NodeFS from "node:fs";
 import type * as NodeHttp from "node:http";
 import * as NodeHttps from "node:https";
 import type * as NodeNet from "node:net";
+import * as NodePath from "node:path";
 
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 
 import { ATTACHMENT_UPLOAD_ROUTE_PREFIX } from "../assets/AttachmentUpload.ts";
+
+const EPOCH_FILE_NAME = "tailnet-route-epoch";
+const peerTailnetTlsRequests = new WeakSet<object>();
+
+/** Marks an incoming Node request as originating from the peer-only Tailscale TLS listener. */
+export const markPeerTailnetTlsRequest = (req: NodeHttp.IncomingMessage): void => {
+  peerTailnetTlsRequests.add(req);
+};
+
+/** Unforgeable in-process check for whether an Effect HTTP request arrived on the peer-only TLS port. */
+export const isPeerTailnetTlsRequest = (request: { readonly source?: unknown }): boolean =>
+  request.source !== null &&
+  request.source !== undefined &&
+  typeof request.source === "object" &&
+  peerTailnetTlsRequests.has(request.source);
 
 export interface EphemeralTailnetTlsIdentity {
   readonly keyPem: string;
@@ -99,20 +116,33 @@ const ALLOWED_EXACT_ROUTES: Readonly<Record<string, ReadonlySet<string>>> = {
 /**
  * Only authenticated peer-link endpoints and HMAC-signed handoff uploads are reachable
  * on the direct TLS port; browser APIs, WebSockets, and local-only desktop routes stay closed.
+ * Rejects any path where WHATWG normalization differs from the raw path (or contains `;` / `..` /
+ * backslashes / encoded traversal) so the allowlist and FindMyWay router always see the same path.
  */
 export function isAllowedPeerTailnetTlsRequest(
   method: string | undefined,
   rawUrl: string | undefined,
 ): boolean {
   if (method === undefined || rawUrl === undefined || !rawUrl.startsWith("/")) return false;
+  if (
+    rawUrl.startsWith("//") ||
+    rawUrl.includes("\\") ||
+    rawUrl.includes("#") ||
+    rawUrl.includes(";")
+  ) {
+    return false;
+  }
+  const queryIndex = rawUrl.indexOf("?");
+  const rawPath = queryIndex === -1 ? rawUrl : rawUrl.slice(0, queryIndex);
+  if (rawPath.includes("..") || /%2e|%2f|%5c|%3b/iu.test(rawPath)) return false;
   const parsed = URL.parse(rawUrl, "https://peer.local");
-  if (parsed === null || parsed.pathname.includes("..")) return false;
+  if (parsed === null || parsed.pathname !== rawPath) return false;
   const upperMethod = method.toUpperCase();
-  const allowedMethods = ALLOWED_EXACT_ROUTES[parsed.pathname];
+  const allowedMethods = ALLOWED_EXACT_ROUTES[rawPath];
   if (allowedMethods !== undefined) return allowedMethods.has(upperMethod);
-  if (upperMethod === "POST" && parsed.pathname.startsWith(`${ATTACHMENT_UPLOAD_ROUTE_PREFIX}/`)) {
-    const tokenPart = parsed.pathname.slice(`${ATTACHMENT_UPLOAD_ROUTE_PREFIX}/`.length);
-    return tokenPart.length > 0 && !tokenPart.includes("/");
+  if (upperMethod === "POST" && rawPath.startsWith(`${ATTACHMENT_UPLOAD_ROUTE_PREFIX}/`)) {
+    const tokenPart = rawPath.slice(`${ATTACHMENT_UPLOAD_ROUTE_PREFIX}/`.length);
+    return /^[A-Za-z0-9._-]+$/u.test(tokenPart);
   }
   return false;
 }
@@ -128,19 +158,50 @@ export class PeerTailnetTlsEndpoint extends Context.Service<
   }
 >()("t3/peer/PeerTailnetTlsEndpoint") {}
 
-let monotonicRouteEpochFloor = 0;
+const monotonicRouteEpochByDir = new Map<string, number>();
 
-/** Strictly monotonic epoch seeded from wall clock so restarts always supersede prior bindings. */
-export const nextPeerTailnetRouteEpoch = (): number => {
-  monotonicRouteEpochFloor = Math.max(monotonicRouteEpochFloor + 1, Date.now());
-  return monotonicRouteEpochFloor;
+const readPersistedEpoch = (stateDir: string): number => {
+  try {
+    const raw = NodeFS.readFileSync(NodePath.join(stateDir, EPOCH_FILE_NAME), "utf8").trim();
+    if (!/^\d{1,15}$/u.test(raw)) return 0;
+    const parsed = Number(raw);
+    return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : 0;
+  } catch {
+    return 0;
+  }
+};
+
+const writePersistedEpoch = (stateDir: string, epoch: number): void => {
+  try {
+    NodeFS.mkdirSync(stateDir, { recursive: true });
+    NodeFS.writeFileSync(NodePath.join(stateDir, EPOCH_FILE_NAME), `${epoch}\n`, "utf8");
+  } catch {
+    // Best effort on read-only filesystems; in-memory monotonic floor still applies.
+  }
+};
+
+/**
+ * Strictly monotonic epoch persisted under `stateDir` when provided so peer restarts
+ * supersede prior bindings even across NTP backward clock jumps.
+ */
+export const nextPeerTailnetRouteEpoch = (stateDir?: string): number => {
+  const floorKey = stateDir ?? "";
+  const inMemoryFloor = monotonicRouteEpochByDir.get(floorKey) ?? 0;
+  const persisted = stateDir === undefined ? 0 : readPersistedEpoch(stateDir);
+  const next = Math.max(inMemoryFloor + 1, persisted + 1, Date.now());
+  monotonicRouteEpochByDir.set(floorKey, next);
+  if (stateDir !== undefined) {
+    writePersistedEpoch(stateDir, next);
+  }
+  return next;
 };
 
 export function makePeerTailnetTlsEndpoint(input: {
   readonly port: number;
   readonly certSha256: string;
+  readonly stateDir?: string;
 }): PeerTailnetTlsEndpoint["Service"] {
-  let epoch = nextPeerTailnetRouteEpoch();
+  let epoch = nextPeerTailnetRouteEpoch(input.stateDir);
   let lastKey: string | null | undefined = undefined;
   return PeerTailnetTlsEndpoint.of({
     port: input.port,
@@ -152,7 +213,7 @@ export function makePeerTailnetTlsEndpoint(input: {
       }
       if (lastKey !== routeKey) {
         lastKey = routeKey;
-        epoch = nextPeerTailnetRouteEpoch();
+        epoch = nextPeerTailnetRouteEpoch(input.stateDir);
       }
       return epoch;
     },
@@ -161,12 +222,14 @@ export function makePeerTailnetTlsEndpoint(input: {
 
 /**
  * Starts the dedicated certificate-pinned TLS listener for authenticated peer links.
- * Rejects non-tailnet TCP sockets before TLS handshake and enforces the peer-link route allowlist.
+ * Rejects non-tailnet TCP sockets before TLS handshake, enforces the strict peer-link route
+ * allowlist, and marks forwarded requests so `/mcp` only admits peer-link sessions.
  */
 export const startPeerTailnetTlsServer = Effect.fn("peer.startPeerTailnetTlsServer")(
   function* (input: {
     readonly bindHost?: string;
     readonly port?: number;
+    readonly stateDir?: string;
     readonly acceptsConnection: (socket: NodeNet.Socket) => boolean;
     readonly onRequest: (req: NodeHttp.IncomingMessage, res: NodeHttp.ServerResponse) => void;
   }) {
@@ -183,6 +246,7 @@ export const startPeerTailnetTlsServer = Effect.fn("peer.startPeerTailnetTlsServ
           res.end('{"error":"not_found"}');
           return;
         }
+        markPeerTailnetTlsRequest(req);
         input.onRequest(req, res);
       },
     );
@@ -220,6 +284,10 @@ export const startPeerTailnetTlsServer = Effect.fn("peer.startPeerTailnetTlsServ
         }),
     );
 
-    return makePeerTailnetTlsEndpoint({ port: listenPort, certSha256: identity.certSha256 });
+    return makePeerTailnetTlsEndpoint({
+      port: listenPort,
+      certSha256: identity.certSha256,
+      ...(input.stateDir === undefined ? {} : { stateDir: input.stateDir }),
+    });
   },
 );

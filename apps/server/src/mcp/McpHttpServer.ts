@@ -291,6 +291,14 @@ const withSenderThread = (
 };
 
 // The Linked environments beta is off here: links wait until it is on again.
+const peerLinkOnlyOnTailnetTlsPort = HttpServerResponse.jsonUnsafe(
+  {
+    error: "peer_link_required",
+    message: "Only linked environment sessions are accepted on the Tailscale direct port.",
+  },
+  { status: 403, headers: { "cache-control": "no-store" } },
+);
+
 const linkedEnvironmentsOff = HttpServerResponse.jsonUnsafe(
   {
     error: "linked_environments_off",
@@ -369,10 +377,13 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
   const authenticateRequest = Effect.fn("McpHttpServer.authenticateRequest")(function* (
     request: HttpServerRequest.HttpServerRequest,
   ) {
+    const onPeerTailnetTlsPort = PeerTailnetTlsServer.isPeerTailnetTlsRequest(request);
     const authorization = request.headers.authorization;
     const token = parseBearerToken(request) ?? "";
+    // The dedicated Tailscale direct TLS port only serves linked-environment sessions, never
+    // local thread credentials or general MCP OAuth clients.
     const invocation =
-      (yield* registry.resolve(token)) ??
+      (!onPeerTailnetTlsPort ? yield* registry.resolve(token) : undefined) ??
       (Option.isSome(clients) && token.length > 0
         ? yield* clients.value.authenticate(request)
         : undefined);
@@ -390,14 +401,20 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
       return unauthorized({
         request,
         presentedToken: token.length > 0,
-        offerOAuth: Option.isSome(clients) && !looksLikeProviderToken(token),
+        offerOAuth:
+          !onPeerTailnetTlsPort && Option.isSome(clients) && !looksLikeProviderToken(token),
       });
+    }
+    if (onPeerTailnetTlsPort && invocation.client?.linked !== true) {
+      return peerLinkOnlyOnTailnetTlsPort;
     }
     const asked = withModeLimit(withSenderThread(invocation, request), request);
     if (asked === undefined) return invalidModeLimit;
     const limited = McpInvocationContext.withRuntimeModeCeiling(asked, runtimeModeCeiling);
     const { linkedEnvironments, agentFeedback, workflows } = yield* settingsFlags;
-    if (limited.client?.linked === true && !linkedEnvironments) return linkedEnvironmentsOff;
+    if ((limited.client?.linked === true || onPeerTailnetTlsPort) && !linkedEnvironments) {
+      return linkedEnvironmentsOff;
+    }
     const origin = Option.getOrUndefined(Option.map(requestUrl(request), (url) => url.origin));
     // A hung forge CLI must not hold the request past the client's connect timeout, and an
     // abandoned wait must not interrupt the lookup, or every retry starts it over.

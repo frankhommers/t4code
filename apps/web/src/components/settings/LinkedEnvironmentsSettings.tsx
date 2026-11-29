@@ -121,7 +121,7 @@ export function LinkedEnvironmentsSettings({
             onClick={() => links.refresh()}
           >
             {links.isPending ? (
-              <Spinner size="xs" aria-hidden="true" role={undefined} />
+              <Spinner size="xs" aria-hidden="true" role="presentation" />
             ) : (
               <RefreshCwIcon className="size-3" />
             )}

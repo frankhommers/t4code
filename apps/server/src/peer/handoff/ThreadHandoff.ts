@@ -12,6 +12,7 @@ import {
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -281,7 +282,7 @@ const make = Effect.gen(function* () {
             }),
         ),
       );
-    yield* response.text.pipe(Effect.ignore);
+    yield* response.text.pipe(Effect.timeoutOption(Duration.millis(500)), Effect.ignore);
     if (response.status !== 204) {
       return yield* new ThreadHandoffError({
         reason: "failed",

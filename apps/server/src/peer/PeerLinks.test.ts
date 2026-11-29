@@ -6,7 +6,11 @@ import * as NodeHttp from "node:http";
 import * as NodeHttps from "node:https";
 import { NodeHttpClient, NodeHttpServer } from "@effect/platform-node";
 import * as Undici from "@effect/platform-node/Undici";
-import { type ExecutionEnvironmentDescriptor, OrchestratorMcpFailure } from "@t3tools/contracts";
+import {
+  type ExecutionEnvironmentDescriptor,
+  OrchestratorMcpFailure,
+  ThreadId,
+} from "@t3tools/contracts";
 import { parseTailscaleStatus } from "@t3tools/tailscale";
 import { expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
@@ -26,6 +30,7 @@ import * as TestClock from "effect/testing/TestClock";
 import { Tool, Toolkit } from "effect/ai";
 import {
   FetchHttpClient,
+  HttpBody,
   HttpClient,
   HttpClientRequest,
   HttpServer,
@@ -34,17 +39,26 @@ import {
 } from "effect/http";
 
 import * as ServerConfig from "../config.ts";
+import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
+import * as McpOAuth from "../auth/McpOAuth.ts";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
+import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as McpHttpServer from "../mcp/McpHttpServer.ts";
 import * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
+import * as McpSessionRegistry from "../mcp/McpSessionRegistry.ts";
 import * as McpToolAccess from "../mcp/McpToolAccess.ts";
 import * as PeerLinks from "./PeerLinks.ts";
 import * as PeerTailnetTlsServer from "./PeerTailnetTlsServer.ts";
-import { PeerNetworkInterfaces, PeerTailnetHttpClientFactory } from "./tailnetRoute.ts";
+import {
+  makeLiveTailnetHttpClientFactory,
+  PeerNetworkInterfaces,
+  PeerTailnetHttpClientFactory,
+} from "./tailnetRoute.ts";
 import * as TailscaleHost from "../tailscale/TailscaleHost.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import {
   descriptorOf,
+  layerEnvironmentAuth,
   layerLinkingEnvironment,
   servePeer,
   type ServedPeer,
@@ -1321,6 +1335,19 @@ it.effect(
         expect(resolvedBackedOff.url).toBe(b.url);
         expect(pinnedDials.length).toBe(dialsBeforeBackoff);
 
+        // If all active alternates fail/are excluded, the backed-off route is still retried immediately and clears its backoff.
+        const recoveredBackedOff = yield* links.resolve(box.environmentId, {
+          excludeUrls: new Set([b.url]),
+        });
+        expect(recoveredBackedOff.url).toBe(pinnedTailnetUrl);
+        expect(pinnedDials.length).toBeGreaterThan(dialsBeforeBackoff);
+
+        // Re-test backoff expiry via TestClock.
+        yield* links.recordRouteFailure!(box.environmentId, pinnedTailnetUrl);
+        const dialsBeforeExpiry = pinnedDials.length;
+        expect((yield* links.resolve(box.environmentId)).url).toBe(b.url);
+        expect(pinnedDials.length).toBe(dialsBeforeExpiry);
+
         // Advancing past 30s backoff restores pinned-TLS eligibility.
         yield* TestClock.adjust("31 seconds");
         const resolvedAfterBackoff = yield* links.resolve(box.environmentId, {
@@ -1646,4 +1673,194 @@ it.effect(
         expect(pinnedDials.length).toBe(callsAfterRelink);
       }),
     ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.live(
+  "dedicated Tailscale TLS listener enforces peer-link-only auth on /mcp and blocks traversal bypasses",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const primaryServer = NodeHttp.createServer();
+        const httpServerLayer = Layer.fresh(
+          NodeHttpServer.layerServer(() => primaryServer, { port: 0, host: "127.0.0.1" }),
+        );
+        const authContext = yield* layerEnvironmentAuth("t3-peer-tls-mcp-").pipe(Layer.build);
+        const auth = Context.get(authContext, EnvironmentAuth.EnvironmentAuth);
+        const settings = Context.get(authContext, ServerSettings.ServerSettingsService);
+        const localThreadToken = "local-thread-secret";
+
+        const layerRoutes = Layer.mergeAll(
+          McpHttpServer.layerMcpTransport(
+            McpHttpServer.toolkitRegistration(ProbeToolkit, probeHandlers),
+          ).pipe(
+            Layer.provide(
+              Layer.mock(McpSessionRegistry.McpSessionRegistry)({
+                resolve: (token) =>
+                  Effect.succeed(
+                    token === localThreadToken
+                      ? {
+                          environmentId: box.environmentId,
+                          requestNamespace: "test",
+                          thread: {
+                            threadId: ThreadId.make("thread-local"),
+                            providerSessionId: "session-local",
+                            providerInstanceId: "claude-code" as never,
+                          },
+                          client: undefined,
+                          capabilities: new Set(["orchestration"]),
+                          issuedAt: 0,
+                        }
+                      : undefined,
+                  ),
+              }),
+            ),
+            Layer.provide(McpOAuth.layerMcpClientAuthenticator),
+          ),
+          HttpRouter.add(
+            "POST",
+            "/api/auth/session",
+            Effect.succeed(HttpServerResponse.text("ok", { status: 200 })),
+          ),
+        ).pipe(
+          Layer.provide(
+            Layer.succeed(ServerEnvironment.ServerEnvironment, {
+              getEnvironmentId: Effect.succeed(box.environmentId),
+              getDescriptor: Effect.succeed(box),
+            }),
+          ),
+          Layer.provide(Layer.succeedContext(authContext)),
+        );
+
+        const httpCtx = yield* HttpRouter.serve(layerRoutes, {
+          disableListenLog: true,
+          disableLogger: true,
+        }).pipe(
+          Layer.provideMerge(httpServerLayer),
+          Layer.provide(Layer.succeedContext(authContext)),
+          Layer.fresh,
+          Layer.build,
+        );
+        const primaryAddress = Context.get(httpCtx, HttpServer.HttpServer).address;
+        if (primaryAddress._tag === "UnixPathAddress") {
+          return yield* Effect.die("expected TCP address");
+        }
+        const primaryUrl = `http://127.0.0.1:${primaryAddress.port}`;
+
+        const tlsEndpoint = yield* PeerTailnetTlsServer.startPeerTailnetTlsServer({
+          bindHost: "127.0.0.1",
+          acceptsConnection: () => true,
+          onRequest: (req, res) => {
+            primaryServer.emit("request", req, res);
+          },
+        });
+        const tlsUrl = `https://127.0.0.1:${tlsEndpoint.port}`;
+
+        const factory = yield* makeLiveTailnetHttpClientFactory;
+        const tlsClient = yield* factory.clientForPinnedTailnet({
+          localAddress: "127.0.0.1",
+          certSha256: tlsEndpoint.certSha256,
+        });
+        const primaryClient = yield* FetchHttpClient.layer.pipe(
+          Layer.build,
+          Effect.map((ctx) => Context.get(ctx, HttpClient.HttpClient)),
+        );
+
+        const regularSession = yield* auth.issueMcpClientSession({
+          label: "Regular MCP Client",
+          access: "auto",
+          peerLink: false,
+          client: { label: "Regular MCP Client" },
+        });
+        const peerSession = yield* auth.issueMcpClientSession({
+          label: "T3 Code · Laptop",
+          access: "auto",
+          peerLink: true,
+          client: { label: "T3 Code · Laptop" },
+        });
+
+        const mcpInitialize = (url: string, token: string) =>
+          HttpClientRequest.post(url).pipe(
+            HttpClientRequest.setHeaders({
+              accept: "application/json, text/event-stream",
+              authorization: `Bearer ${token}`,
+            }),
+            HttpClientRequest.setBody(
+              HttpBody.text(
+                JSON.stringify({
+                  jsonrpc: "2.0",
+                  id: 1,
+                  method: "initialize",
+                  params: {
+                    protocolVersion: "2025-06-18",
+                    capabilities: {},
+                    clientInfo: { name: "test", version: "1" },
+                  },
+                }),
+                "application/json",
+              ),
+            ),
+          );
+
+        // 1. Raw wire FindMyWay `;` traversal bypass (e.g. curl --path-as-is) is blocked with 404 on the TLS port.
+        const traversalStatus = yield* Effect.callback<number, Error>((resume) => {
+          const req = NodeHttps.request(
+            {
+              host: "127.0.0.1",
+              port: tlsEndpoint.port,
+              method: "POST",
+              path: "/api/auth/session;/../../../mcp",
+              rejectUnauthorized: false,
+            },
+            (res) => {
+              res.resume();
+              resume(Effect.succeed(res.statusCode ?? 0));
+            },
+          );
+          req.on("error", (error) => resume(Effect.fail(error)));
+          req.end();
+        });
+        expect(traversalStatus).toBe(404);
+
+        // 2. Local thread credential works on primary HTTP, rejected on TLS port with 401 and no OAuth offer.
+        const localOnPrimary = yield* primaryClient.execute(
+          mcpInitialize(`${primaryUrl}/mcp`, localThreadToken),
+        );
+        expect(localOnPrimary.status).toBe(200);
+        yield* localOnPrimary.text.pipe(Effect.ignore);
+
+        const localOnTls = yield* tlsClient.execute(
+          mcpInitialize(`${tlsUrl}/mcp`, localThreadToken),
+        );
+        expect(localOnTls.status).toBe(401);
+        expect(localOnTls.headers["www-authenticate"] ?? "").not.toContain("resource_metadata=");
+        yield* localOnTls.text.pipe(Effect.ignore);
+
+        // 3. Regular non-linked MCP OAuth client works on primary HTTP, rejected with 403 peer_link_required on TLS port.
+        const regularOnPrimary = yield* primaryClient.execute(
+          mcpInitialize(`${primaryUrl}/mcp`, regularSession.token),
+        );
+        expect(regularOnPrimary.status).toBe(200);
+        yield* regularOnPrimary.text.pipe(Effect.ignore);
+
+        const regularOnTls = yield* tlsClient.execute(
+          mcpInitialize(`${tlsUrl}/mcp`, regularSession.token),
+        );
+        expect(regularOnTls.status).toBe(403);
+        expect(yield* regularOnTls.text).toContain("peer_link_required");
+
+        // 4. Linked peer session succeeds on TLS port when enabled, and gets 403 linked_environments_off when disabled.
+        const peerOnTls = yield* tlsClient.execute(
+          mcpInitialize(`${tlsUrl}/mcp`, peerSession.token),
+        );
+        expect(peerOnTls.status).toBe(200);
+        yield* peerOnTls.text.pipe(Effect.ignore);
+
+        yield* settings.updateSettings({ linkedEnvironmentsEnabled: false });
+        const peerDisabledOnTls = yield* tlsClient.execute(
+          mcpInitialize(`${tlsUrl}/mcp`, peerSession.token),
+        );
+        expect(peerDisabledOnTls.status).toBe(403);
+        expect(yield* peerDisabledOnTls.text).toContain("linked_environments_off");
+      }),
+    ),
 );

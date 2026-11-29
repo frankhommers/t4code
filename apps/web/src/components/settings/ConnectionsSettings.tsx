@@ -1423,6 +1423,7 @@ function ConnectionsSettingsContent({
                   state={desktopServerExposureState}
                   wslOnly={desktopWslState?.enabled === true && desktopWslState.wslOnly}
                   managed={remoteClientsDenial}
+                  listenerActive={primaryServerConfig?.peerTailnetTlsListening}
                 />
                 <TailscaleSignInRow
                   state={desktopServerExposureState}

@@ -13,9 +13,8 @@ import {
   type TailscalePeer,
   type TailscaleStatus,
 } from "@t3tools/tailscale";
-import * as Cache from "effect/Cache";
+import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
-import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
@@ -32,7 +31,10 @@ const TAILNET_NODE_ID = /^\S{1,128}$/u;
 const CERT_SHA256_HEX = /^[a-f0-9]{64}$/u;
 const ROUTE_EPOCH = /^\d{1,15}$/u;
 const MAX_CACHED_TAILNET_AGENTS = 8;
-const TAILNET_AGENT_CACHE_TTL = Duration.minutes(30);
+const TAILNET_AGENT_CACHE_TTL_MS = 30 * 60_000;
+export const MAX_SOCKETS_PER_AGENT = 16;
+const TLS_HANDSHAKE_TIMEOUT_MS = 10_000;
+const PENDING_REQUEST_SYMBOL = Symbol("t4.pinnedTailnetRequest");
 
 /**
  * An RFC 1918 address, as a home or office LAN hands out. Not the shared
@@ -342,24 +344,140 @@ class RefusingPlainHttpAgent extends NodeHttp.Agent {
   }
 }
 
-class PinnedTailnetHttpsAgent extends NodeHttps.Agent {
-  private readonly expectedSha256: Buffer;
+interface PinnedConnectionOptions extends NodeHttps.RequestOptions {
+  readonly [PENDING_REQUEST_SYMBOL]?: NodeHttp.ClientRequest;
+}
 
-  constructor(expectedCertSha256: string, localAddress: string) {
+export class PinnedTailnetHttpsAgent extends NodeHttps.Agent {
+  private readonly expectedSha256: Buffer;
+  private readonly pendingSockets = new Set<NodeTls.TLSSocket>();
+  private readonly handshakeTimeoutMs: number;
+  private isDestroyed = false;
+  private isRetired = false;
+  private onDrainedCallback: (() => void) | undefined;
+
+  constructor(
+    expectedCertSha256: string,
+    localAddress: string,
+    options?: { readonly handshakeTimeoutMs?: number },
+  ) {
     super({
       localAddress,
       keepAlive: true,
-      maxSockets: 16,
+      maxSockets: MAX_SOCKETS_PER_AGENT,
       maxFreeSockets: 4,
       keepAliveMsecs: 15_000,
     });
     this.expectedSha256 = Buffer.from(expectedCertSha256, "hex");
+    this.handshakeTimeoutMs = options?.handshakeTimeoutMs ?? TLS_HANDSHAKE_TIMEOUT_MS;
+    this.on("free", (socket: NodeTls.TLSSocket) => {
+      if (this.isRetired) {
+        socket.destroy();
+        this.checkDrained();
+      }
+    });
+  }
+
+  /** Number of TLS sockets currently awaiting certificate pin verification. */
+  get pendingHandshakeCount(): number {
+    return this.pendingSockets.size;
+  }
+
+  private activeSocketCount(): number {
+    let count = 0;
+    for (const sockets of Object.values(this.sockets)) {
+      count += sockets?.length ?? 0;
+    }
+    return count;
+  }
+
+  private checkDrained(): void {
+    if (!this.isRetired || this.isDestroyed) return;
+    if (this.pendingSockets.size === 0 && this.activeSocketCount() === 0) {
+      this.destroy();
+      const cb = this.onDrainedCallback;
+      this.onDrainedCallback = undefined;
+      cb?.();
+    }
+  }
+
+  /**
+   * Stops reusing idle sockets while allowing active requests to finish, then destroys the agent
+   * and invokes `onDrained` once all pending handshakes and active sockets have closed.
+   */
+  retire(onDrained: () => void): void {
+    if (this.isDestroyed) {
+      onDrained();
+      return;
+    }
+    this.isRetired = true;
+    this.onDrainedCallback = onDrained;
+    (this as unknown as { keepAlive: boolean }).keepAlive = false;
+    for (const sockets of Object.values(this.freeSockets)) {
+      if (sockets === undefined) continue;
+      for (const socket of Array.from(sockets)) {
+        socket.destroy();
+      }
+    }
+    this.checkDrained();
+  }
+
+  override destroy(): void {
+    this.isDestroyed = true;
+    for (const socket of Array.from(this.pendingSockets)) {
+      socket.destroy();
+    }
+    this.pendingSockets.clear();
+    super.destroy();
+  }
+
+  /** Node's internal Agent hook: attach the ClientRequest so cancellations destroy pending TLS sockets. */
+  addRequest(req: NodeHttp.ClientRequest, options: NodeHttps.RequestOptions): void {
+    const parentAddRequest = (
+      NodeHttps.Agent.prototype as unknown as {
+        readonly addRequest: (
+          request: NodeHttp.ClientRequest,
+          requestOptions: PinnedConnectionOptions,
+        ) => void;
+      }
+    ).addRequest;
+    parentAddRequest.call(this, req, { ...options, [PENDING_REQUEST_SYMBOL]: req });
   }
 
   override createConnection(
-    options: NodeHttps.RequestOptions,
+    options: PinnedConnectionOptions,
     callback?: (err: Error | null, socket?: NodeTls.TLSSocket) => void,
   ): NodeTls.TLSSocket | undefined {
+    const failImmediate = (error: Error) => {
+      if (callback !== undefined) {
+        callback(error);
+        return undefined;
+      }
+      throw error;
+    };
+    const req = options[PENDING_REQUEST_SYMBOL];
+    if (this.isDestroyed || this.isRetired) {
+      return failImmediate(
+        Object.assign(new Error("Peer Tailscale TLS agent is closed."), {
+          code: "ERR_T4_TAILNET_AGENT_CLOSED",
+        }),
+      );
+    }
+    if (req?.destroyed === true) {
+      return failImmediate(
+        Object.assign(new Error("Peer Tailscale TLS request was cancelled before connect."), {
+          code: "ERR_T4_TAILNET_ABORTED",
+        }),
+      );
+    }
+    if (this.activeSocketCount() + this.pendingSockets.size >= MAX_SOCKETS_PER_AGENT) {
+      return failImmediate(
+        Object.assign(new Error("Peer Tailscale TLS pending handshake limit exceeded."), {
+          code: "ERR_T4_TAILNET_HANDSHAKE_LIMIT",
+        }),
+      );
+    }
+
     const expectedSha256 = this.expectedSha256;
     const socket = NodeTls.connect({
       ...options,
@@ -368,15 +486,71 @@ class PinnedTailnetHttpsAgent extends NodeHttps.Agent {
       checkServerIdentity: () => undefined,
       minVersion: "TLSv1.2",
     });
+    this.pendingSockets.add(socket);
+
     let settled = false;
+    const origDestroy = req?.destroy;
+    const onReqClose = () => {
+      if (settled) return;
+      const error = Object.assign(
+        new Error("Peer Tailscale TLS request cancelled during handshake."),
+        {
+          code: "ERR_T4_TAILNET_ABORTED",
+        },
+      );
+      socket.destroy(error);
+      finish(error);
+    };
+    const handshakeTimer = setTimeout(() => {
+      if (settled) return;
+      const error = Object.assign(new Error("Peer Tailscale TLS handshake timed out."), {
+        code: "ETIMEDOUT",
+      });
+      socket.destroy(error);
+      finish(error);
+    }, this.handshakeTimeoutMs);
+    handshakeTimer.unref?.();
+
     const finish = (error: Error | null, verified?: NodeTls.TLSSocket) => {
       if (settled) return;
       settled = true;
+      clearTimeout(handshakeTimer);
+      this.pendingSockets.delete(socket);
+      if (req !== undefined) {
+        req.off("close", onReqClose);
+        if (origDestroy !== undefined) {
+          req.destroy = origDestroy;
+        }
+      }
+      if (verified !== undefined) {
+        verified.once("close", () => this.checkDrained());
+      }
       callback?.(error, verified);
+      this.checkDrained();
     };
+
+    if (req !== undefined) {
+      req.once("close", onReqClose);
+      if (origDestroy !== undefined) {
+        req.destroy = function (...args: Parameters<NodeHttp.ClientRequest["destroy"]>) {
+          onReqClose();
+          return origDestroy.apply(this, args);
+        };
+      }
+    }
+
     // Defer passing `socket` to `http.ClientRequest` until pin verification succeeds so zero
     // HTTP bytes (including Bearer tokens) can be written on a mismatched or MITM certificate.
     socket.once("secureConnect", () => {
+      if (this.isDestroyed || req?.destroyed === true) {
+        socket.destroy();
+        finish(
+          Object.assign(new Error("Peer Tailscale TLS handshake aborted."), {
+            code: "ERR_T4_TAILNET_ABORTED",
+          }),
+        );
+        return;
+      }
       const peerCert = socket.getPeerCertificate(false);
       const raw = peerCert !== undefined && Buffer.isBuffer(peerCert.raw) ? peerCert.raw : null;
       const actual = raw === null ? null : NodeCrypto.createHash("sha256").update(raw).digest();
@@ -412,43 +586,76 @@ class PinnedTailnetHttpsAgent extends NodeHttps.Agent {
  * before writing any HTTP bytes, so even a hijacked `100.64/10` TUN cannot read credentials.
  */
 export const makeLiveTailnetHttpClientFactory = Effect.gen(function* () {
-  const createdAgents = new Set<NodeHttps.Agent>();
+  interface CachedAgentEntry {
+    readonly agent: PinnedTailnetHttpsAgent;
+    readonly client: HttpClient.HttpClient;
+    readonly expiresAtMs: number;
+  }
+
+  const liveAgents = new Set<PinnedTailnetHttpsAgent>();
+  const cache = new Map<string, CachedAgentEntry>();
   const refusingHttp = new RefusingPlainHttpAgent();
+
+  const retireEntry = (entry: CachedAgentEntry) => {
+    entry.agent.retire(() => {
+      liveAgents.delete(entry.agent);
+    });
+  };
+
   yield* Effect.addFinalizer(() =>
     Effect.sync(() => {
       refusingHttp.destroy();
-      for (const agent of createdAgents) {
+      cache.clear();
+      for (const agent of liveAgents) {
         agent.destroy();
       }
-      createdAgents.clear();
+      liveAgents.clear();
     }),
   );
 
-  // Atomic per-key lookup avoids duplicate agents on concurrent cold hits and never destroys
-  // an in-use agent on eviction (idle keep-alive sockets expire naturally and close at shutdown).
-  const cache = yield* Cache.make({
-    capacity: MAX_CACHED_TAILNET_AGENTS,
-    timeToLive: TAILNET_AGENT_CACHE_TTL,
-    lookup: Effect.fn("PeerTailnetHttpClientFactory.makeClient")(function* (key: string) {
-      const separator = key.indexOf("|");
-      const localAddress = key.slice(0, separator);
-      const certSha256 = key.slice(separator + 1);
-      const httpsAgent = new PinnedTailnetHttpsAgent(certSha256, localAddress);
-      createdAgents.add(httpsAgent);
+  const clientForPinnedTailnet = Effect.fn("PeerTailnetHttpClientFactory.clientForPinnedTailnet")(
+    function* (input: { readonly localAddress: string; readonly certSha256: string }) {
+      const key = `${input.localAddress}|${input.certSha256.toLowerCase()}`;
+      const nowMs = yield* Clock.currentTimeMillis;
+      const existing = cache.get(key);
+      if (existing !== undefined) {
+        if (nowMs < existing.expiresAtMs) {
+          // Refresh LRU order.
+          cache.delete(key);
+          cache.set(key, existing);
+          return existing.client;
+        }
+        cache.delete(key);
+        retireEntry(existing);
+      }
+
+      while (cache.size >= MAX_CACHED_TAILNET_AGENTS) {
+        const oldestKey = cache.keys().next().value;
+        if (oldestKey === undefined) break;
+        const oldest = cache.get(oldestKey);
+        cache.delete(oldestKey);
+        if (oldest !== undefined) retireEntry(oldest);
+      }
+
+      const httpsAgent = new PinnedTailnetHttpsAgent(
+        input.certSha256.toLowerCase(),
+        input.localAddress,
+      );
+      liveAgents.add(httpsAgent);
       const agentService = {
         [NodeHttpClient.HttpAgentTypeId]: NodeHttpClient.HttpAgentTypeId,
         http: refusingHttp,
         https: httpsAgent,
       } satisfies NodeHttpClient.HttpAgent["Service"];
-      return yield* NodeHttpClient.makeNodeHttp.pipe(
+      const client = yield* NodeHttpClient.makeNodeHttp.pipe(
         Effect.provideService(NodeHttpClient.HttpAgent, agentService),
       );
-    }),
-  });
-
-  const clientForPinnedTailnet = Effect.fn("PeerTailnetHttpClientFactory.clientForPinnedTailnet")(
-    function* (input: { readonly localAddress: string; readonly certSha256: string }) {
-      return yield* Cache.get(cache, `${input.localAddress}|${input.certSha256.toLowerCase()}`);
+      cache.set(key, {
+        agent: httpsAgent,
+        client,
+        expiresAtMs: nowMs + TAILNET_AGENT_CACHE_TTL_MS,
+      });
+      return client;
     },
   );
 

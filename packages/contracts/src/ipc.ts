@@ -592,7 +592,7 @@ export const DesktopServerExposureStateSchema = Schema.Struct({
   advertisedHost: Schema.NullOr(Schema.String),
   tailscaleServeEnabled: Schema.Boolean,
   tailscaleServePort: Schema.Number,
-  /** The backend listens on the tailnet interface for authenticated peer and device connections without LAN exposure. */
+  /** Runs the dedicated certificate-pinned TLS listener for linked environments over Tailscale IPv4. */
   tailscaleDirectEnabled: Schema.optionalKey(Schema.Boolean),
   /** Your own Tailscale devices sign in with no code; the backend listens on the tailnet. */
   tailscaleSignInEnabled: Schema.optionalKey(Schema.Boolean),

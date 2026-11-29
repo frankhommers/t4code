@@ -7,6 +7,7 @@ import {
 } from "@t3tools/contracts";
 import * as Console from "effect/Console";
 import * as DateTime from "effect/DateTime";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -45,8 +46,14 @@ const runWithPeerLinks = Effect.fn("environment.runWithPeerLinks")(function* <A,
   const logLevel = yield* GlobalFlag.LogLevel;
   const config = yield* resolveCliAuthConfig(flags, logLevel, options);
   const tailscaleHostLayer = TailscaleHost.layer;
-  return yield* PeerLinks.PeerLinks.pipe(
-    Effect.flatMap(run),
+  return yield* Effect.gen(function* () {
+    const tailscaleHost = yield* TailscaleHost.TailscaleHost;
+    if (yield* tailscaleHost.inUse) {
+      yield* tailscaleHost.status.pipe(Effect.timeoutOption(Duration.millis(500)), Effect.ignore);
+    }
+    const links = yield* PeerLinks.PeerLinks;
+    return yield* run(links);
+  }).pipe(
     // A refused or unreachable link is an expected outcome: print its message, not a stack.
     Effect.catchIf(Schema.is(PeerLinkError), (error) =>
       Effect.fail(new CliError.UserError({ cause: error, userMessage: error.message })),
@@ -58,15 +65,9 @@ const runWithPeerLinks = Effect.fn("environment.runWithPeerLinks")(function* <A,
             ServerSecretStore.layer,
             SqlitePersistence.layerCliConfig,
             FetchHttpClient.layer,
-            tailscaleHostLayer,
           ),
         ),
-        Layer.provide(
-          ServerEnvironment.layer.pipe(
-            Layer.provide(ServerSecretStore.layer),
-            Layer.provide(tailscaleHostLayer),
-          ),
-        ),
+        Layer.provide(ServerEnvironment.layer.pipe(Layer.provide(ServerSecretStore.layer))),
         Layer.provide(
           ServerSettings.layer.pipe(
             Layer.provide(
@@ -78,6 +79,7 @@ const runWithPeerLinks = Effect.fn("environment.runWithPeerLinks")(function* <A,
             ),
           ),
         ),
+        Layer.provideMerge(tailscaleHostLayer),
         Layer.provide(ServerConfig.layer(config)),
         Layer.provide(
           Layer.succeed(References.MinimumLogLevel, options?.quietLogs ? "Error" : config.logLevel),

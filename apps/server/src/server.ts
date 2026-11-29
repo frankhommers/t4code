@@ -410,6 +410,8 @@ const layerHttpServer = Layer.unwrap(
     });
     yield* ManagedLimits.closeTailscaleServeTo(policy, { host: bindHost, port: config.port });
     const tailscaleHost = yield* TailscaleHost.TailscaleHost;
+    // Any remote-allowed server listening off-loopback already exposes the host over the network,
+    // so run the pinned-TLS tailnet peer listener automatically alongside explicit tailscaleDirectEnabled.
     const peerTailnetTlsEnabled =
       config.tailscaleDirectEnabled === true ||
       (!isLoopbackHost(bindHost) && ManagedLimits.allowsRemoteClients(policy));
@@ -461,6 +463,7 @@ const layerHttpServer = Layer.unwrap(
       PeerTailnetTlsServer.PeerTailnetTlsEndpoint,
       peerTailnetTlsEnabled
         ? PeerTailnetTlsServer.startPeerTailnetTlsServer({
+            stateDir: config.stateDir,
             acceptsConnection: makeFilter(),
             onRequest: (req, res) => {
               if (primaryHttpServer !== undefined) {
@@ -476,13 +479,21 @@ const layerHttpServer = Layer.unwrap(
                 cause,
               }).pipe(
                 Effect.as(
-                  PeerTailnetTlsServer.makePeerTailnetTlsEndpoint({ port: 0, certSha256: "" }),
+                  PeerTailnetTlsServer.makePeerTailnetTlsEndpoint({
+                    port: 0,
+                    certSha256: "",
+                    stateDir: config.stateDir,
+                  }),
                 ),
               ),
             ),
           )
         : Effect.succeed(
-            PeerTailnetTlsServer.makePeerTailnetTlsEndpoint({ port: 0, certSha256: "" }),
+            PeerTailnetTlsServer.makePeerTailnetTlsEndpoint({
+              port: 0,
+              certSha256: "",
+              stateDir: config.stateDir,
+            }),
           ),
     );
     return Layer.mergeAll(httpLayer, layerSpawner, layerPeerTailnetTls);

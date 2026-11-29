@@ -1,7 +1,13 @@
 import * as Schema from "effect/Schema";
 
 import { AuthEnvironmentScope, AuthMcpClientAccess } from "./auth.ts";
-import { EnvironmentId, ThreadId, TrimmedNonEmptyString, TurnItemId } from "./baseSchemas.ts";
+import {
+  EnvironmentId,
+  ForwardCompatibleNullable,
+  ThreadId,
+  TrimmedNonEmptyString,
+  TurnItemId,
+} from "./baseSchemas.ts";
 
 /**
  * A link from this environment to another one (the peer). This environment
@@ -68,7 +74,7 @@ export const PeerLinkSummary = Schema.Struct({
   /** The origin that answered this status check, when reachable. */
   activeUrl: Schema.optional(Schema.NullOr(TrimmedNonEmptyString)),
   /** Transport of `activeUrl`, classified server-side with local Tailscale state. */
-  activeTransport: Schema.optional(Schema.NullOr(PeerLinkTransport)),
+  activeTransport: Schema.optional(ForwardCompatibleNullable(PeerLinkTransport)),
 });
 export type PeerLinkSummary = typeof PeerLinkSummary.Type;
 

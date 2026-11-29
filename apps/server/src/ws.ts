@@ -10,6 +10,7 @@ import * as Orchestrator from "./orchestration-v2/Orchestrator.ts";
 import * as PeerClientPairing from "./peer/PeerClientPairing.ts";
 import * as PeerLinkRequests from "./peer/PeerLinkRequests.ts";
 import * as PeerLinks from "./peer/PeerLinks.ts";
+import * as PeerTailnetTlsServer from "./peer/PeerTailnetTlsServer.ts";
 import * as PeerThreadRelay from "./peer/PeerThreadRelay.ts";
 import * as ThreadHandoff from "./peer/handoff/ThreadHandoff.ts";
 import * as TailnetSignIn from "./auth/TailnetSignIn.ts";
@@ -1747,6 +1748,9 @@ export const layerWsRpc = (
       const hostEnvironment = yield* HostProcess.Environment;
       const secretResolver = yield* SecretResolver.SecretResolver;
       const peerLinks = yield* PeerLinks.PeerLinks;
+      const peerTailnetTlsEndpoint = yield* Effect.serviceOption(
+        PeerTailnetTlsServer.PeerTailnetTlsEndpoint,
+      );
       const peerLinkRequests = yield* PeerLinkRequests.PeerLinkRequests;
       const peerThreadRelay = yield* PeerThreadRelay.PeerThreadRelay;
       const peerClientPairing = yield* PeerClientPairing.PeerClientPairing;
@@ -2157,6 +2161,9 @@ export const layerWsRpc = (
           ...(lastEventLoopStall === undefined ? {} : { lastEventLoopStall }),
           serverTime: DateTime.formatIso(yield* DateTime.now),
           ...(tailscale === undefined ? {} : { tailscale }),
+          ...(Option.isSome(peerTailnetTlsEndpoint)
+            ? { peerTailnetTlsListening: peerTailnetTlsEndpoint.value.port > 0 }
+            : {}),
         };
       });
 

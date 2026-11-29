@@ -8,6 +8,7 @@ import { HttpClient, HttpClientResponse } from "effect/http";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
+import * as DesktopManagedPolicy from "../app/DesktopManagedPolicy.ts";
 import * as DesktopNetworkInterfaces from "./DesktopNetworkInterfaces.ts";
 import * as DesktopTailscaleStatus from "./DesktopTailscaleStatus.ts";
 import { tailnetProbeCandidates } from "./DesktopTailscaleStatus.ts";
@@ -119,4 +120,84 @@ describe("DesktopTailscaleStatus.discoverEnvironments", () => {
       expect(statusReads).toBe(1);
     }).pipe(Effect.provide(layer));
   });
+
+  it.effect(
+    "keeps passive CLI mode when a managed policy disables remote clients even with tailscaleDirectEnabled",
+    () => {
+      const statusJson = JSON.stringify({
+        BackendState: "Running",
+        Self: { UserID: 7, TailscaleIPs: ["100.90.1.2"] },
+        Peer: {},
+      });
+      const runWithPolicy = (
+        policyLayer: Layer.Layer<DesktopManagedPolicy.DesktopManagedPolicy>,
+      ) => {
+        let statusReads = 0;
+        const layer = DesktopTailscaleStatus.layer.pipe(
+          Layer.provide(
+            Layer.mergeAll(
+              Layer.succeed(DesktopNetworkInterfaces.DesktopNetworkInterfaces, {
+                read: Effect.succeed({
+                  tailscale0: [{ address: "100.90.1.2", family: "IPv4", internal: false }],
+                }),
+              }),
+              DesktopAppSettings.layerTest({
+                ...DesktopAppSettings.DEFAULT_DESKTOP_SETTINGS,
+                tailscaleDirectEnabled: true,
+              }),
+              policyLayer,
+              Layer.succeed(
+                ChildProcessSpawner.ChildProcessSpawner,
+                ChildProcessSpawner.make(() =>
+                  Effect.sync(() => {
+                    statusReads += 1;
+                    return ChildProcessSpawner.makeHandle({
+                      pid: ChildProcessSpawner.ProcessId(1),
+                      exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(0)),
+                      isRunning: Effect.succeed(false),
+                      kill: () => Effect.void,
+                      unref: Effect.succeed(Effect.void),
+                      stdin: Sink.drain,
+                      stdout: Stream.make(new TextEncoder().encode(statusJson)),
+                      stderr: Stream.empty,
+                      all: Stream.empty,
+                      getInputFd: () => Sink.drain,
+                      getOutputFd: () => Stream.empty,
+                    });
+                  }),
+                ),
+              ),
+              Layer.succeed(
+                HttpClient.HttpClient,
+                HttpClient.make((request) =>
+                  Effect.succeed(HttpClientResponse.fromWeb(request, new Response(null))),
+                ),
+              ),
+            ),
+          ),
+        );
+        return Effect.gen(function* () {
+          const tailscale = yield* DesktopTailscaleStatus.DesktopTailscaleStatus;
+          yield* tailscale.status;
+          yield* tailscale.read;
+          return statusReads;
+        }).pipe(Effect.provide(layer));
+      };
+
+      return Effect.gen(function* () {
+        // Without a remote-blocking policy, status() shares the active cache with read() -> 1 CLI call.
+        expect(yield* runWithPolicy(DesktopManagedPolicy.layerTest())).toBe(1);
+        // With desktop-only policy, status() stays on the passive cache while read() uses active -> 2 CLI calls.
+        expect(
+          yield* runWithPolicy(
+            DesktopManagedPolicy.layerTest({
+              schemaVersion: 1,
+              organization: "Example Corp",
+              limits: { clients: ["desktop"] },
+            }),
+          ),
+        ).toBe(2);
+      });
+    },
+  );
 });

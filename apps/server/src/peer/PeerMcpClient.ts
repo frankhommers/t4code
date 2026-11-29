@@ -8,6 +8,7 @@ import {
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -19,6 +20,7 @@ import * as HttpBody from "effect/http/HttpBody";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientError from "effect/http/HttpClientError";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import type * as HttpClientResponse from "effect/http/HttpClientResponse";
 
 import * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
 import * as PeerLinks from "./PeerLinks.ts";
@@ -29,6 +31,11 @@ const PROTOCOL_VERSION = "2025-06-18";
 
 /** A title can be any length; the header carrying it stays well under HTTP header limits. */
 const SENDER_TITLE_MAX_LENGTH = 200;
+
+const UNUSED_BODY_DRAIN_TIMEOUT = Duration.millis(500);
+
+const drainResponseBody = (response: HttpClientResponse.HttpClientResponse) =>
+  response.text.pipe(Effect.timeoutOption(UNUSED_BODY_DRAIN_TIMEOUT), Effect.ignore);
 
 /** The limits a call carries to the peer: the calling agent's modes here. */
 export interface PeerCallLimits {
@@ -209,7 +216,7 @@ const make = Effect.gen(function* () {
         limitHeader,
       );
       // Drain unused response bodies so pooled Node keep-alive sockets are always released cleanly.
-      yield* initialized.text.pipe(Effect.ignore);
+      yield* drainResponseBody(initialized);
       const sessionId = initialized.headers["mcp-session-id"];
       if (initialized.status === 403) return yield* linkedEnvironmentsOffThere;
       if (initialized.status !== 200 || sessionId === undefined) {
@@ -227,7 +234,7 @@ const make = Effect.gen(function* () {
         { jsonrpc: "2.0", method: "notifications/initialized" },
         { ...limitHeader, "mcp-session-id": sessionId, "mcp-protocol-version": PROTOCOL_VERSION },
       );
-      yield* notified.text.pipe(Effect.ignore);
+      yield* drainResponseBody(notified);
       return sessionId;
     },
     // Only the handshake is bounded: a forwarded tool call may wait for minutes.
@@ -330,7 +337,7 @@ const make = Effect.gen(function* () {
         ),
       );
       if (response.status === 404) {
-        yield* response.text.pipe(Effect.ignore);
+        yield* drainResponseBody(response);
         const renewed = yield* openSession(resolved, limitHeader);
         yield* Ref.update(sessions, (current) =>
           new Map(current).set(sessionKeyFor(resolved), renewed),
@@ -338,7 +345,7 @@ const make = Effect.gen(function* () {
         response = yield* callOnce(resolved, renewed);
       }
       if (response.status === 401) {
-        yield* response.text.pipe(Effect.ignore);
+        yield* drainResponseBody(response);
         return yield* new OrchestratorMcpFailure({
           code: "capability_denied",
           message:
@@ -346,11 +353,11 @@ const make = Effect.gen(function* () {
         });
       }
       if (response.status === 403) {
-        yield* response.text.pipe(Effect.ignore);
+        yield* drainResponseBody(response);
         return yield* linkedEnvironmentsOffThere;
       }
       if (response.status !== 200) {
-        yield* response.text.pipe(Effect.ignore);
+        yield* drainResponseBody(response);
         return yield* new OrchestratorMcpFailure({
           code: "orchestration_error",
           message: `The linked environment answered HTTP ${response.status}.`,

@@ -552,13 +552,49 @@ const make = Effect.gen(function* () {
     readonly boundTailnetClient: HttpClient.HttpClient | undefined;
   }
 
+  type PendingCandidate =
+    | {
+        readonly kind: "tailnet";
+        readonly url: string;
+        readonly localIpv4: string;
+        readonly certSha256: string;
+      }
+    | { readonly kind: "plain"; readonly url: string };
+
+  const materializeCandidates = Effect.fn("PeerLinks.materializeCandidates")(function* (
+    pendingList: ReadonlyArray<PendingCandidate>,
+  ): Effect.fn.Return<ReadonlyArray<VerifiedCandidate>> {
+    const candidates: Array<VerifiedCandidate> = [];
+    for (const pending of pendingList) {
+      if (pending.kind === "tailnet") {
+        const boundClient = yield* tailnetClientFactory
+          .clientForPinnedTailnet({
+            localAddress: pending.localIpv4,
+            certSha256: pending.certSha256,
+          })
+          .pipe(Effect.option);
+        if (Option.isNone(boundClient)) continue;
+        candidates.push({
+          url: pending.url,
+          httpClient: boundClient.value,
+          boundTailnetClient: boundClient.value,
+        });
+      } else {
+        candidates.push({
+          url: pending.url,
+          httpClient: peerHttpClient,
+          boundTailnetClient: undefined,
+        });
+      }
+    }
+    return candidates;
+  });
+
   /**
-   * Filters a link's candidate origins for outbound probes or credentialed calls.
-   * Pinned-TLS `https://100.x:<port>` origins are admitted only when fail-closed verification
-   * confirms a matching link generation (`secret_name`), running tailnet peer (`stableNodeId`),
-   * pinned `certSha256`, and active local Tailscale IPv4.
+   * Admits pinned-TLS `https://100.x:<port>` only after fail-closed verification of secret_name,
+   * stableNodeId, certSha256, and local Tailscale IP. Backed-off origins stay in a fallback list.
    */
-  const eligibleCandidatesFor = Effect.fn("PeerLinks.eligibleCandidatesFor")(function* (input: {
+  const eligibleCandidatesFor = (input: {
     readonly environmentId: EnvironmentId;
     readonly secretName: string;
     readonly urls: ReadonlyArray<string>;
@@ -566,7 +602,10 @@ const make = Effect.gen(function* () {
     readonly status: TailscaleStatus | null;
     readonly nowMs: number;
     readonly excludeUrls?: ReadonlySet<string>;
-  }): Effect.fn.Return<ReadonlyArray<VerifiedCandidate>> {
+  }): {
+    readonly active: ReadonlyArray<PendingCandidate>;
+    readonly backedOff: ReadonlyArray<PendingCandidate>;
+  } => {
     const interfaces = readNetworkInterfaces();
     const activeBinding =
       input.binding !== undefined &&
@@ -581,16 +620,8 @@ const make = Effect.gen(function* () {
       ...input.urls,
     ];
     const seen = new Set<string>();
-    type PendingCandidate =
-      | {
-          readonly kind: "tailnet";
-          readonly url: string;
-          readonly localIpv4: string;
-          readonly certSha256: string;
-        }
-      | { readonly kind: "plain"; readonly url: string };
-    const activePending: Array<PendingCandidate> = [];
-    const backedOffPending: Array<PendingCandidate> = [];
+    const active: Array<PendingCandidate> = [];
+    const backedOff: Array<PendingCandidate> = [];
     for (const url of rawUrls) {
       if (seen.has(url) || input.excludeUrls?.has(url) === true) continue;
       seen.add(url);
@@ -619,38 +650,14 @@ const make = Effect.gen(function* () {
       const backoffKey = `${input.environmentId} ${pending.url}`;
       const backoffUntil = failedRouteBackoffUntil.get(backoffKey);
       if (backoffUntil !== undefined && input.nowMs < backoffUntil) {
-        backedOffPending.push(pending);
+        backedOff.push(pending);
       } else {
         if (backoffUntil !== undefined) failedRouteBackoffUntil.delete(backoffKey);
-        activePending.push(pending);
+        active.push(pending);
       }
     }
-    const chosenPending = activePending.length > 0 ? activePending : backedOffPending;
-    const candidates: Array<VerifiedCandidate> = [];
-    for (const pending of chosenPending) {
-      if (pending.kind === "tailnet") {
-        const boundClient = yield* tailnetClientFactory
-          .clientForPinnedTailnet({
-            localAddress: pending.localIpv4,
-            certSha256: pending.certSha256,
-          })
-          .pipe(Effect.option);
-        if (Option.isNone(boundClient)) continue;
-        candidates.push({
-          url: pending.url,
-          httpClient: boundClient.value,
-          boundTailnetClient: boundClient.value,
-        });
-      } else {
-        candidates.push({
-          url: pending.url,
-          httpClient: peerHttpClient,
-          boundTailnetClient: undefined,
-        });
-      }
-    }
-    return candidates;
-  });
+    return { active, backedOff };
+  };
 
   const syncTailnetRouteOverLink = Effect.fn("PeerLinks.syncTailnetRouteOverLink")(function* (
     environmentId: EnvironmentId,
@@ -1001,40 +1008,52 @@ const make = Effect.gen(function* () {
     yield* secrets
       .set(secretName, new TextEncoder().encode(issued.access_token))
       .pipe(Effect.catch(failStorage));
-    // A token no row names could never be removed.
-    const previous = yield* Effect.gen(function* () {
-      const urlsJson = yield* encodeUrls(origins).pipe(Effect.catch(failStorage));
-      const previous = yield* readRow(peer.environmentId);
-      yield* sql`
-        INSERT INTO peer_environment_links (
-          environment_id, secret_name, label, urls_json, access, linked_at, expires_at,
-          last_reached_at, last_error, fenced
-        ) VALUES (
-          ${linked.environmentId}, ${secretName}, ${linked.label}, ${urlsJson}, ${linked.access},
-          ${DateTime.formatIso(linked.linkedAt)}, ${DateTime.formatIso(linked.expiresAt)},
-          ${DateTime.formatIso(now)}, NULL, 1
-        )
-        ON CONFLICT (environment_id) DO UPDATE SET
-          secret_name = excluded.secret_name,
-          fenced = excluded.fenced,
-          label = excluded.label,
-          urls_json = excluded.urls_json,
-          access = excluded.access,
-          linked_at = excluded.linked_at,
-          expires_at = excluded.expires_at,
-          last_reached_at = excluded.last_reached_at,
-          last_error = NULL
-      `.pipe(Effect.catch(failStorage));
-      return previous;
-    }).pipe(Effect.onError(() => secrets.remove(secretName).pipe(Effect.ignore)));
-    // Linking again replaces the old token and invalidates any binding from the prior generation.
+    // A token no row names could never be removed; replace the link and clear prior bindings atomically.
+    const previous = yield* sql
+      .withTransaction(
+        Effect.gen(function* () {
+          const urlsJson = yield* encodeUrls(origins).pipe(Effect.catch(failStorage));
+          const previous = yield* readRow(peer.environmentId);
+          yield* sql`
+            INSERT INTO peer_environment_links (
+              environment_id, secret_name, label, urls_json, access, linked_at, expires_at,
+              last_reached_at, last_error, fenced
+            ) VALUES (
+              ${linked.environmentId}, ${secretName}, ${linked.label}, ${urlsJson}, ${linked.access},
+              ${DateTime.formatIso(linked.linkedAt)}, ${DateTime.formatIso(linked.expiresAt)},
+              ${DateTime.formatIso(now)}, NULL, 1
+            )
+            ON CONFLICT (environment_id) DO UPDATE SET
+              secret_name = excluded.secret_name,
+              fenced = excluded.fenced,
+              label = excluded.label,
+              urls_json = excluded.urls_json,
+              access = excluded.access,
+              linked_at = excluded.linked_at,
+              expires_at = excluded.expires_at,
+              last_reached_at = excluded.last_reached_at,
+              last_error = NULL
+          `.pipe(Effect.catch(failStorage));
+          yield* sql`
+            DELETE FROM t4_peer_link_tailnet
+            WHERE environment_id = ${peer.environmentId} AND secret_name != ${secretName}
+          `.pipe(Effect.asVoid, Effect.ignoreCause({ log: true }));
+          return previous;
+        }),
+      )
+      .pipe(
+        Effect.catchIf(
+          (error): error is Exclude<typeof error, PeerLinkError> =>
+            !(error instanceof PeerLinkError),
+          failStorage,
+        ),
+        Effect.onError(() => secrets.remove(secretName).pipe(Effect.ignore)),
+      );
+    // Linking again replaces the old token. A racing link may leave its own
+    // behind; it is unused either way.
     if (Option.isSome(previous) && previous.value.secret_name !== secretName) {
       yield* secrets.remove(previous.value.secret_name).pipe(Effect.ignore);
     }
-    yield* sql`
-      DELETE FROM t4_peer_link_tailnet
-      WHERE environment_id = ${peer.environmentId} AND secret_name != ${secretName}
-    `.pipe(Effect.asVoid, Effect.ignoreCause({ log: true }));
     lastSavedTailnetByEnv.delete(peer.environmentId);
     routeSyncNextAllowedByEnv.delete(peer.environmentId);
     clearRouteBackoffsForEnv(peer.environmentId);
@@ -1134,7 +1153,7 @@ const make = Effect.gen(function* () {
         activeTransport: null,
       };
     }
-    const candidates = yield* eligibleCandidatesFor({
+    const { active, backedOff } = eligibleCandidatesFor({
       environmentId: link.environmentId,
       secretName: row.secret_name,
       urls: link.urls,
@@ -1142,32 +1161,34 @@ const make = Effect.gen(function* () {
       status: context.tailscaleStatus,
       nowMs: context.nowMs,
     });
-    // A race over no addresses never settles.
-    if (candidates.length === 0) {
-      return {
-        ...link,
-        status: "unreachable",
-        latencyMs: null,
-        activeUrl: null,
-        activeTransport: null,
-      };
-    }
-    const answered = yield* Effect.raceAll(
-      candidates.map(({ url, httpClient: candidateClient }) =>
-        Effect.gen(function* () {
-          const startedAt = performance.now();
-          const peer = yield* answersAs(url, link.environmentId, candidateClient).pipe(
-            Effect.flatMap(Effect.fromOption),
-          );
-          return {
-            url,
-            httpClient: candidateClient,
-            peer,
-            latencyMs: Math.max(0, Math.round(performance.now() - startedAt)),
-          };
-        }),
-      ),
-    ).pipe(Effect.timeoutOption(LIST_PROBE_TIMEOUT), Effect.orElseSucceed(Option.none));
+    const probeGroup = Effect.fn("PeerLinks.statusOf.probeGroup")(function* (
+      pending: ReadonlyArray<PendingCandidate>,
+    ) {
+      const candidates = yield* materializeCandidates(pending);
+      if (candidates.length === 0) return Option.none();
+      return yield* Effect.raceAll(
+        candidates.map(({ url, httpClient: candidateClient }) =>
+          Effect.gen(function* () {
+            const startedAt = performance.now();
+            const peer = yield* answersAs(url, link.environmentId, candidateClient).pipe(
+              Effect.flatMap(Effect.fromOption),
+            );
+            return {
+              url,
+              httpClient: candidateClient,
+              peer,
+              latencyMs: Math.max(0, Math.round(performance.now() - startedAt)),
+            };
+          }),
+        ),
+      ).pipe(Effect.timeoutOption(LIST_PROBE_TIMEOUT), Effect.orElseSucceed(Option.none));
+    });
+    // Prefer non-backed-off candidates first, but retry backed-off ones if all active routes fail.
+    const primaryAnswer = yield* probeGroup(active);
+    const answered =
+      Option.isSome(primaryAnswer) || backedOff.length === 0
+        ? primaryAnswer
+        : yield* probeGroup(backedOff);
     if (Option.isNone(answered)) {
       return {
         ...link,
@@ -1178,6 +1199,7 @@ const make = Effect.gen(function* () {
       };
     }
     const winner = answered.value;
+    failedRouteBackoffUntil.delete(`${link.environmentId} ${winner.url}`);
     // Existing links paired before Tailscale direct was enabled learn or refresh the peer's
     // pinned-TLS route in the background without blocking `links.list`.
     if (
@@ -1263,7 +1285,7 @@ const make = Effect.gen(function* () {
         Clock.currentTimeMillis,
         readTailscaleSnapshot(false),
       ]);
-      const candidates = yield* eligibleCandidatesFor({
+      const { active, backedOff } = eligibleCandidatesFor({
         environmentId,
         secretName,
         urls,
@@ -1271,6 +1293,7 @@ const make = Effect.gen(function* () {
         status: tailscaleStatus,
         nowMs,
       });
+      const candidates = yield* materializeCandidates(active.length > 0 ? active : backedOff);
       // A race over no addresses never settles.
       if (candidates.length === 0) return false;
       yield* Effect.raceAll(
@@ -1299,13 +1322,23 @@ const make = Effect.gen(function* () {
   const unlink: PeerLinks["Service"]["unlink"] = Effect.fn("PeerLinks.unlink")(
     function* (environmentId) {
       const binding = Option.getOrUndefined(yield* readTailnetBinding(environmentId));
-      const deleted = yield* sql<{ secret_name: string; urls_json: string }>`
-        DELETE FROM peer_environment_links WHERE environment_id = ${environmentId}
-        RETURNING secret_name, urls_json
-      `.pipe(Effect.catch(failStorage));
-      yield* sql`
-        DELETE FROM t4_peer_link_tailnet WHERE environment_id = ${environmentId}
-      `.pipe(Effect.asVoid, Effect.ignoreCause({ log: true }));
+      const deleted = yield* sql
+        .withTransaction(
+          Effect.gen(function* () {
+            const rows = yield* sql<{ secret_name: string; urls_json: string }>`
+              DELETE FROM peer_environment_links WHERE environment_id = ${environmentId}
+              RETURNING secret_name, urls_json
+            `;
+            for (const row of rows) {
+              yield* sql`
+                DELETE FROM t4_peer_link_tailnet
+                WHERE environment_id = ${environmentId} AND secret_name = ${row.secret_name}
+              `.pipe(Effect.asVoid, Effect.ignoreCause({ log: true }));
+            }
+            return rows;
+          }),
+        )
+        .pipe(Effect.catch(failStorage));
       lastSavedTailnetByEnv.delete(environmentId);
       routeSyncNextAllowedByEnv.delete(environmentId);
       clearRouteBackoffsForEnv(environmentId);
@@ -1366,7 +1399,7 @@ const make = Effect.gen(function* () {
         readTailscaleSnapshot(false),
         readRelayUrls,
       ]);
-      const candidates = yield* eligibleCandidatesFor({
+      const { active, backedOff } = eligibleCandidatesFor({
         environmentId,
         secretName: row.value.secret_name,
         urls: link.urls,
@@ -1378,23 +1411,31 @@ const make = Effect.gen(function* () {
       // The token goes only to an address that still answers as this peer with compatible limits,
       // so one that now answers as another machine or an incompatible route never receives it.
       let sawIncompatible = false;
+      const raceGroup = Effect.fn("PeerLinks.resolve.raceGroup")(function* (
+        pending: ReadonlyArray<PendingCandidate>,
+      ) {
+        const candidates = yield* materializeCandidates(pending);
+        if (candidates.length === 0) return Option.none();
+        return yield* Effect.raceAll(
+          candidates.map(({ url, httpClient: candidateClient, boundTailnetClient }) =>
+            answersAs(url, environmentId, candidateClient).pipe(
+              Effect.flatMap(Effect.fromOption),
+              Effect.flatMap((peer) => {
+                if (!linkLimitsHold(peer)) {
+                  sawIncompatible = true;
+                  return Effect.fail("incompatible" as const);
+                }
+                return Effect.succeed({ url, boundTailnetClient, peer });
+              }),
+            ),
+          ),
+        ).pipe(Effect.option);
+      });
+      const primaryAnswered = yield* raceGroup(active);
       const answered =
-        candidates.length === 0
-          ? Option.none()
-          : yield* Effect.raceAll(
-              candidates.map(({ url, httpClient: candidateClient, boundTailnetClient }) =>
-                answersAs(url, environmentId, candidateClient).pipe(
-                  Effect.flatMap(Effect.fromOption),
-                  Effect.flatMap((peer) => {
-                    if (!linkLimitsHold(peer)) {
-                      sawIncompatible = true;
-                      return Effect.fail("incompatible" as const);
-                    }
-                    return Effect.succeed({ url, boundTailnetClient, peer });
-                  }),
-                ),
-              ),
-            ).pipe(Effect.option);
+        Option.isSome(primaryAnswered) || backedOff.length === 0
+          ? primaryAnswered
+          : yield* raceGroup(backedOff);
       if (Option.isNone(answered)) {
         if (sawIncompatible) {
           return yield* new PeerLinkError({
@@ -1408,6 +1449,7 @@ const make = Effect.gen(function* () {
         });
       }
       const { url, boundTailnetClient, peer } = answered.value;
+      failedRouteBackoffUntil.delete(`${environmentId} ${url}`);
       return {
         link: yield* withLabel(link, peer.label),
         url,
@@ -1415,7 +1457,7 @@ const make = Effect.gen(function* () {
         capabilities: peer.capabilities,
         transport: classifyPeerLinkTransport({ url, tailscaleStatus, relayUrls }),
         ...(boundTailnetClient === undefined ? {} : { httpClient: boundTailnetClient }),
-        hasAlternateUrls: candidates.length > 1,
+        hasAlternateUrls: active.length + backedOff.length > 1,
         secretName: row.value.secret_name,
       };
     },

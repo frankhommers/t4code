@@ -869,6 +869,8 @@ export const ServerConfig = Schema.Struct({
   lastEventLoopStall: Schema.optionalKey(ServerEventLoopStall),
   /** Absent from older servers. A value this build cannot read decodes as absent. */
   tailscale: ForwardCompatibleOptional(ServerTailscaleStatus),
+  /** True when the dedicated pinned-TLS peer-link Tailscale listener is bound and accepting. */
+  peerTailnetTlsListening: Schema.optionalKey(Schema.Boolean),
   /**
    * The host's clock when it built the config, so clients can count live
    * elapsed times against host timestamps despite clock skew. Only a

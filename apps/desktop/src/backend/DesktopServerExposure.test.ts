@@ -426,6 +426,19 @@ describe("DesktopServerExposure", () => {
             ["http://127.0.0.1:3773/"],
           );
 
+          // Turning Tailscale direct off while local-only and sign-in off requires relaunch.
+          const disabledLocalOnly = yield* serverExposure.setTailscaleDirectEnabled(false);
+          assert.equal(disabledLocalOnly.requiresRelaunch, true);
+          assert.equal(disabledLocalOnly.state.tailscaleDirectEnabled, false);
+          assert.deepInclude(yield* serverExposure.backendConfig, {
+            bindHost: "127.0.0.1",
+            tailscaleDirectEnabled: false,
+            tailscaleOnly: false,
+          });
+
+          // Re-enable before checking non-relaunch toggles under network-accessible and sign-in.
+          yield* serverExposure.setTailscaleDirectEnabled(true);
+
           // Already network-accessible: toggling Tailscale direct does not force a relaunch.
           yield* serverExposure.setMode("network-accessible");
           const toggledOff = yield* serverExposure.setTailscaleDirectEnabled(false);

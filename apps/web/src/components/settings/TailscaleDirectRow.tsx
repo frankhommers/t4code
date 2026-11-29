@@ -21,11 +21,14 @@ export function TailscaleDirectRow({
   state,
   wslOnly,
   managed,
+  listenerActive,
 }: {
   readonly state: DesktopServerExposureState | null;
   readonly wslOnly: boolean;
   /** Why a managed policy keeps it off, if one does. */
   readonly managed: string | undefined;
+  /** Whether the local backend's pinned-TLS tailnet peer listener is actually bound. */
+  readonly listenerActive?: boolean | undefined;
 }) {
   const gt = useGT();
   const searchableSetting = useSearchableSetting();
@@ -47,7 +50,7 @@ export function TailscaleDirectRow({
     if (next) {
       return willRestartBackend
         ? gt(
-            "Turn on Tailscale direct access?\n{app} will start a certificate-pinned TLS listener on your Tailscale interface for linked environments while keeping the local app off your LAN. Your firewall may ask to allow incoming connections, and {app} will restart.",
+            "Turn on Tailscale direct access?\n{app} will start a certificate-pinned TLS listener for Tailscale connections from linked environments while keeping the local app off your LAN. Your firewall may ask to allow incoming connections, and {app} will restart.",
             { app: APP_DISPLAY_NAME },
           )
         : gt(
@@ -102,6 +105,13 @@ export function TailscaleDirectRow({
 
   const statusNode = (() => {
     if (!enabled) return null;
+    if (listenerActive === false) {
+      return (
+        <span className="block text-warning">
+          {gt("Tailscale direct listener failed to start on this machine. Check the server log.")}
+        </span>
+      );
+    }
     if (tailscaleStatus?.state === "not_installed" || tailscaleStatus?.state === "unreadable") {
       return (
         <span className="block text-warning">
@@ -124,10 +134,10 @@ export function TailscaleDirectRow({
         </span>
       );
     }
-    if (tailscaleStatus?.state === "running") {
+    if (listenerActive === true && tailscaleStatus?.state === "running") {
       return (
         <span className="block text-muted-foreground">
-          {gt("Ready for certificate-pinned Tailscale direct peer links.")}
+          {gt("Listening for certificate-pinned Tailscale direct peer links.")}
         </span>
       );
     }

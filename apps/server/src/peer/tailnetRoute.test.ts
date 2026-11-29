@@ -1,30 +1,39 @@
-// @effect-diagnostics nodeBuiltinImport:off - Verifies pinned-TLS handshake, zero-byte pin mismatch, and localAddress binding against local listeners.
+// @effect-diagnostics nodeBuiltinImport:off - Verifies pinned-TLS handshake, zero-byte pin mismatch, stalled-socket abort/cap, and persisted epochs against local listeners.
 import * as NodeCrypto from "node:crypto";
+import * as NodeFS from "node:fs";
 import * as NodeHttps from "node:https";
-import type * as NodeOS from "node:os";
+import * as NodeNet from "node:net";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
 import * as NodeTls from "node:tls";
 
 import { describe, expect, it } from "@effect/vitest";
+import { PeerLinkSummary } from "@t3tools/contracts";
 import { parseTailscaleStatus } from "@t3tools/tailscale";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 
 import {
   generateEphemeralTailnetTlsIdentity,
   isAllowedPeerTailnetTlsRequest,
+  nextPeerTailnetRouteEpoch,
 } from "./PeerTailnetTlsServer.ts";
 import {
   classifyPeerLinkTransport,
   formatTailnetRouteHeader,
   isTrustedTailnetSyncSource,
   makeLiveTailnetHttpClientFactory,
+  MAX_SOCKETS_PER_AGENT,
   parseTailnetRouteHeader,
   parseTailnetTlsOrigin,
+  PinnedTailnetHttpsAgent,
   verifyOutboundTailnetRoute,
 } from "./tailnetRoute.ts";
 
 const CERT_SHA_A = "a".repeat(64);
 const CERT_SHA_B = "b".repeat(64);
+const decodePeerLinkSummaryJson = Schema.decodeUnknownSync(Schema.toCodecJson(PeerLinkSummary));
 
 const makeStatus = (overrides?: Record<string, unknown>) =>
   parseTailscaleStatus(
@@ -101,6 +110,9 @@ describe("tailnetRoute", () => {
     expect(isAllowedPeerTailnetTlsRequest("GET", "/api/links/thread/item?thread=t1")).toBe(true);
     expect(isAllowedPeerTailnetTlsRequest("POST", "/oauth/mcp/revoke")).toBe(true);
     expect(isAllowedPeerTailnetTlsRequest("POST", "/api/attachments/upload/tok_abc123")).toBe(true);
+    expect(isAllowedPeerTailnetTlsRequest("POST", "/api/attachments/upload/payload.sig_1-2")).toBe(
+      true,
+    );
 
     // Browser UI, WS, auth, and arbitrary paths are rejected on the peer-only TLS listener.
     expect(isAllowedPeerTailnetTlsRequest("GET", "/")).toBe(false);
@@ -110,6 +122,58 @@ describe("tailnetRoute", () => {
     expect(isAllowedPeerTailnetTlsRequest("GET", "/api/attachments/upload/tok_abc123")).toBe(false);
     expect(isAllowedPeerTailnetTlsRequest("POST", "/api/attachments/upload/a/b")).toBe(false);
     expect(isAllowedPeerTailnetTlsRequest("POST", "/api/attachments/upload/")).toBe(false);
+
+    // FindMyWay vs WHATWG parser-differential traversal, matrix `;`, backslashes, and encoded tricks are rejected.
+    expect(isAllowedPeerTailnetTlsRequest("POST", "/api/auth/session;/../../../mcp")).toBe(false);
+    expect(isAllowedPeerTailnetTlsRequest("POST", "/oauth/mcp/register;/../../../mcp")).toBe(false);
+    expect(isAllowedPeerTailnetTlsRequest("POST", "/x/../mcp")).toBe(false);
+    expect(isAllowedPeerTailnetTlsRequest("POST", "//evil/mcp")).toBe(false);
+    expect(isAllowedPeerTailnetTlsRequest("POST", "/%2e%2e/mcp")).toBe(false);
+    expect(isAllowedPeerTailnetTlsRequest("POST", "/mcp%3bfoo=bar")).toBe(false);
+    expect(isAllowedPeerTailnetTlsRequest("POST", "/mcp;foo=bar")).toBe(false);
+    expect(isAllowedPeerTailnetTlsRequest("POST", "/mcp#frag")).toBe(false);
+    expect(isAllowedPeerTailnetTlsRequest("POST", "/\\mcp")).toBe(false);
+    expect(isAllowedPeerTailnetTlsRequest("POST", "/api/attachments/upload/bad%2fseg")).toBe(false);
+    expect(isAllowedPeerTailnetTlsRequest("POST", "/api/attachments/upload/a;b")).toBe(false);
+  });
+
+  it("persists monotonic tailnet route epochs across restarts even if wall clock moves backward", () => {
+    const tempDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t4-tailnet-epoch-"));
+    try {
+      const futureEpoch = 4_000_000_000_000;
+      NodeFS.writeFileSync(
+        NodePath.join(tempDir, "tailnet-route-epoch"),
+        `${futureEpoch}\n`,
+        "utf8",
+      );
+      const first = nextPeerTailnetRouteEpoch(tempDir);
+      expect(first).toBeGreaterThan(futureEpoch);
+      const second = nextPeerTailnetRouteEpoch(tempDir);
+      expect(second).toBeGreaterThan(first);
+      expect(
+        Number(NodeFS.readFileSync(NodePath.join(tempDir, "tailnet-route-epoch"), "utf8").trim()),
+      ).toBe(second);
+    } finally {
+      NodeFS.rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  it("decodes unknown future activeTransport literals in PeerLinkSummary as null", () => {
+    const decoded = decodePeerLinkSummaryJson({
+      environmentId: "environment-box",
+      label: "Box",
+      urls: ["https://box.example.test"],
+      access: "auto",
+      linkedAt: "2026-11-29T00:00:00.000Z",
+      expiresAt: "2026-12-29T00:00:00.000Z",
+      lastReachedAt: null,
+      lastError: null,
+      status: "reachable",
+      latencyMs: 12,
+      activeUrl: "https://box.example.test",
+      activeTransport: "future-mesh-v2",
+    });
+    expect(decoded.activeTransport).toBeNull();
   });
 
   it("parses strict https 100.64/10 origins and rejects plain http or malformed URLs", () => {
@@ -433,6 +497,97 @@ describe("tailnetRoute", () => {
             .pipe(Effect.flip);
           expect(badBindResult._tag).toBe("HttpClientError");
           expect(hitCount).toBe(hitsBeforeBadBind);
+        }),
+      ),
+  );
+
+  it.live(
+    "bounds pending TLS handshakes, aborts stalled sockets immediately, times out, and drains on retire",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          // Raw TCP server that accepts connections and intentionally never speaks TLS.
+          const serverSockets = new Set<NodeNet.Socket>();
+          const stalledServer = NodeNet.createServer((socket) => {
+            serverSockets.add(socket);
+            socket.on("close", () => {
+              serverSockets.delete(socket);
+            });
+          });
+          yield* Effect.acquireRelease(
+            Effect.callback<void>((resume) => {
+              stalledServer.listen(0, "127.0.0.1", () => resume(Effect.void));
+            }),
+            () =>
+              Effect.callback<void>((resume) => {
+                for (const socket of Array.from(serverSockets)) {
+                  socket.destroy();
+                }
+                stalledServer.close(() => resume(Effect.void));
+              }),
+          );
+          const addr = stalledServer.address();
+          if (addr === null || typeof addr === "string") {
+            throw new Error("Expected TCP server address");
+          }
+
+          const sendRequest = (
+            agent: PinnedTailnetHttpsAgent,
+            signal?: AbortSignal,
+          ): Promise<Error> =>
+            new Promise((resolve, reject) => {
+              const req = NodeHttps.request(
+                `https://127.0.0.1:${addr.port}/mcp`,
+                { agent, ...(signal === undefined ? {} : { signal }) },
+                () => reject(new Error("Expected stalled TLS handshake not to answer")),
+              );
+              req.on("error", (error) => resolve(error));
+              req.end();
+            });
+
+          // 1. Short handshake timeout rejects cleanly and frees the pending slot.
+          const timeoutAgent = new PinnedTailnetHttpsAgent(CERT_SHA_A, "127.0.0.1", {
+            handshakeTimeoutMs: 60,
+          });
+          const timeoutError = (yield* Effect.promise(() => sendRequest(timeoutAgent))) as Error & {
+            readonly code?: string;
+          };
+          expect(timeoutError.code).toBe("ETIMEDOUT");
+          expect(timeoutAgent.pendingHandshakeCount).toBe(0);
+          timeoutAgent.destroy();
+
+          // 2. Abort cancels a stalled pending handshake immediately and caps concurrent pending sockets.
+          const cappedAgent = new PinnedTailnetHttpsAgent(CERT_SHA_A, "127.0.0.1", {
+            handshakeTimeoutMs: 30_000,
+          });
+          const controllers: Array<AbortController> = [];
+          const pendingErrors: Array<Promise<Error>> = [];
+          for (let index = 0; index < MAX_SOCKETS_PER_AGENT; index += 1) {
+            const controller = new AbortController();
+            controllers.push(controller);
+            pendingErrors.push(sendRequest(cappedAgent, controller.signal));
+          }
+          expect(cappedAgent.pendingHandshakeCount).toBe(MAX_SOCKETS_PER_AGENT);
+
+          // The (MAX_SOCKETS_PER_AGENT + 1)th request fails immediately with ERR_T4_TAILNET_HANDSHAKE_LIMIT.
+          const overflowError = (yield* Effect.promise(() => sendRequest(cappedAgent))) as Error & {
+            readonly code?: string;
+          };
+          expect(overflowError.code).toBe("ERR_T4_TAILNET_HANDSHAKE_LIMIT");
+
+          // Retiring drains cleanly as soon as the stalled requests abort.
+          let drained = false;
+          cappedAgent.retire(() => {
+            drained = true;
+          });
+          expect(drained).toBe(false);
+
+          for (const controller of controllers) {
+            controller.abort();
+          }
+          yield* Effect.promise(() => Promise.all(pendingErrors));
+          expect(cappedAgent.pendingHandshakeCount).toBe(0);
+          expect(drained).toBe(true);
         }),
       ),
   );
