@@ -371,11 +371,13 @@ public final class T3ReviewDiffView: ExpoView, UIScrollViewDelegate {
   let onPullToRefresh = EventDispatcher()
 
   private let pullRefreshControl = UIRefreshControl()
+  private var desiredRefreshing = false
 
   public required init(appContext: AppContext? = nil) {
     super.init(appContext: appContext)
 
     clipsToBounds = true
+    overrideUserInterfaceStyle = appearanceScheme == "dark" ? .dark : .light
     backgroundColor = contentView.theme.background
     scrollView.contentInsetAdjustmentBehavior = .never
     scrollView.delegate = self
@@ -846,6 +848,7 @@ public final class T3ReviewDiffView: ExpoView, UIScrollViewDelegate {
   }
 
   private func applyTheme() {
+    overrideUserInterfaceStyle = appearanceScheme == "dark" ? .dark : .light
     contentView.theme = ReviewDiffNativeTheme.resolve(appearanceScheme, payload: themePayload)
     backgroundColor = contentView.theme.background
     scrollView.backgroundColor = contentView.theme.background
@@ -929,6 +932,9 @@ public final class T3ReviewDiffView: ExpoView, UIScrollViewDelegate {
   func setRefreshEnabled(_ enabled: Bool) {
     if !enabled { pullRefreshControl.endRefreshing() }
     scrollView.refreshControl = enabled ? pullRefreshControl : nil
+    if enabled && desiredRefreshing && !pullRefreshControl.isRefreshing {
+      pullRefreshControl.beginRefreshing()
+    }
   }
 
   @objc private func handlePullToRefresh() {
@@ -936,6 +942,8 @@ public final class T3ReviewDiffView: ExpoView, UIScrollViewDelegate {
   }
 
   func setRefreshing(_ refreshing: Bool) {
+    desiredRefreshing = refreshing
+    guard scrollView.refreshControl != nil else { return }
     if refreshing {
       if !pullRefreshControl.isRefreshing {
         pullRefreshControl.beginRefreshing()
@@ -2048,6 +2056,13 @@ private final class ReviewDiffContentView: UIView, UIGestureRecognizerDelegate {
     deceleratingFileId = nil
     horizontalVelocity = 0
     lastDecelerationTimestamp = 0
+  }
+
+  override func didMoveToWindow() {
+    super.didMoveToWindow()
+    if window == nil {
+      stopHorizontalDeceleration()
+    }
   }
 
   deinit {

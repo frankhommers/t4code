@@ -322,6 +322,7 @@ function UsageScreen(props: {
     >
       {headerOnly ? null : (
         <ScrollView
+          maxWidth={null}
           contentInsetAdjustmentBehavior="automatic"
           showsVerticalScrollIndicator={false}
           className="flex-1"

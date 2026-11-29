@@ -90,6 +90,7 @@ final class T3NativeImageViewer: NSObject {
   /// Ends at once, for a new viewer that must open while this one is still animating away.
   func finishImmediately() {
     guard !finished else { return }
+    controller?.resumeRevealWaiters()
     controller?.presentingViewController?.dismiss(animated: false)
     finish()
   }
@@ -701,6 +702,16 @@ final class T3ImageViewerController: UIViewController, UIScrollViewDelegate, UIG
     await withCheckedContinuation { revealWaiters.append($0) }
   }
 
+  func resumeRevealWaiters() {
+    let waiters = revealWaiters
+    revealWaiters.removeAll()
+    for waiter in waiters { waiter.resume() }
+  }
+
+  deinit {
+    for waiter in revealWaiters { waiter.resume() }
+  }
+
   func animateIn() {
     view.layoutIfNeeded()
     let page = pages[currentIndex]
@@ -709,8 +720,7 @@ final class T3ImageViewerController: UIViewController, UIScrollViewDelegate, UIG
       self.pager.isHidden = false
       self.transitioning = false
       self.revealed = true
-      for waiter in self.revealWaiters { waiter.resume() }
-      self.revealWaiters.removeAll()
+      self.resumeRevealWaiters()
       self.setNeedsStatusBarAppearanceUpdate()
       UIAccessibility.post(notification: .screenChanged, argument: page.imageView)
       if self.closeRequested { self.close() }
@@ -792,6 +802,7 @@ final class T3ImageViewerController: UIViewController, UIScrollViewDelegate, UIG
   }
 
   private func finishClose() {
+    resumeRevealWaiters()
     presentingViewController?.dismiss(animated: false) { [onDismissed] in onDismissed() }
   }
 

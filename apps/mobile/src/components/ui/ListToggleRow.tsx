@@ -25,8 +25,12 @@ export function ListToggleRow(
   return (
     <ListRowLayout
       icon={props.icon}
+      iconTileTone={props.iconTileTone}
+      leading={props.leading}
+      leadingSize={props.leadingSize}
       label={props.label}
       description={props.description}
+      meta={props.meta}
       disabled={props.disabled}
       accessory={
         props.value === null ? (

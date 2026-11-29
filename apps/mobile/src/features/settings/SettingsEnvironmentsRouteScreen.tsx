@@ -120,6 +120,7 @@ export function SettingsEnvironmentsRouteScreen() {
       ]}
     >
       <ScrollView
+        maxWidth={viewMode === "map" ? null : undefined}
         alwaysBounceVertical
         contentInsetAdjustmentBehavior="automatic"
         showsVerticalScrollIndicator={false}

@@ -143,6 +143,7 @@ T3SourceTextOutsideTapCoordinatorForWindow(UIWindow *window) {
     self.contentView = _view;
     self.clipsToBounds = YES;
     _textView = [[T3SourceTextView alloc] init];
+    _textView.backgroundColor = [UIColor clearColor];
     _textView.scrollEnabled = NO;
     _textView.editable = NO;
     _textView.textContainerInset = UIEdgeInsetsZero;
@@ -187,6 +188,11 @@ T3SourceTextOutsideTapCoordinatorForWindow(UIWindow *window) {
   _state.reset();
   _textView.frame = CGRectZero;
   _textView.attributedText = nil;
+  _textView.backgroundColor = [UIColor clearColor];
+  _textView.selectable = YES;
+  _textView.textContainer.maximumNumberOfLines = 0;
+  _textView.textContainer.lineBreakMode = NSLineBreakByTruncatingTail;
+  _textView.adjustsFontForContentSizeCategory = NO;
   _textLayoutNeedsUpdate = YES;
 }
 
@@ -257,7 +263,7 @@ T3SourceTextOutsideTapCoordinatorForWindow(UIWindow *window) {
   }
   if (oldViewProps.backgroundColor != newViewProps.backgroundColor) {
     _textView.backgroundColor =
-        RCTUIColorFromSharedColor(newViewProps.backgroundColor);
+        RCTUIColorFromSharedColor(newViewProps.backgroundColor) ?: [UIColor clearColor];
   }
   [super updateProps:props oldProps:oldProps];
 }

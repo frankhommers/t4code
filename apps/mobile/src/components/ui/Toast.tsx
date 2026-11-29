@@ -69,9 +69,15 @@ function ToastContent(props: ToastProps & { readonly glassReady?: boolean }) {
   const surface = (
     <GlassSurface
       key={props.glassReady === false ? "entering" : "settled"}
-      chrome={Platform.OS === "ios" && colorScheme === "dark" ? "none" : undefined}
+      chrome={Platform.OS === "ios" ? "none" : undefined}
       tintColor={Platform.OS === "ios" ? null : undefined}
-      className={Platform.OS === "ios" ? "bg-transparent p-2" : "p-3"}
+      className={
+        Platform.OS === "ios"
+          ? inlineAction && action
+            ? "bg-transparent p-2"
+            : "bg-transparent px-4 py-2.5"
+          : "p-3"
+      }
       style={{ borderRadius }}
     >
       <View
@@ -121,6 +127,7 @@ function ToastContent(props: ToastProps & { readonly glassReady?: boolean }) {
   );
   return Platform.OS === "ios" ? (
     <View
+      className="w-full max-w-[460px] self-center"
       style={{
         borderRadius,
         boxShadow: [
@@ -136,7 +143,7 @@ function ToastContent(props: ToastProps & { readonly glassReady?: boolean }) {
       {surface}
     </View>
   ) : (
-    surface
+    <View className="w-full max-w-[460px] self-center">{surface}</View>
   );
 }
 

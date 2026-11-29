@@ -2,6 +2,7 @@ import { View } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { NATIVE_GLASS_SHEET_BG_CLASS } from "../../native/sheet-surface";
 import type { KeyboardSheetBodyProps } from "./KeyboardSheetBody.types";
 import { useBarOverlap } from "./useBarInset";
 export type { KeyboardSheetBodyProps } from "./KeyboardSheetBody.types";
@@ -23,7 +24,12 @@ export function KeyboardSheetBody(props: KeyboardSheetBodyProps) {
         {props.children}
       </View>
       {props.toolbar ? (
-        <View className="flex-row items-center gap-3 bg-sheet px-5 py-2">{props.toolbar}</View>
+        <View
+          className={`flex-row items-center gap-3 px-5 pt-2 ${NATIVE_GLASS_SHEET_BG_CLASS}`}
+          style={{ paddingBottom: Math.max(insets.bottom, 8) }}
+        >
+          {props.toolbar}
+        </View>
       ) : null}
     </KeyboardAvoidingView>
   );

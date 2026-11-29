@@ -1,4 +1,4 @@
-import { GlassView, isGlassEffectAPIAvailable } from "expo-glass-effect";
+import { GlassView } from "expo-glass-effect";
 import type { ReactNode, Ref } from "react";
 import {
   Platform,
@@ -12,6 +12,7 @@ import { withUniwind } from "uniwind";
 
 import { MOBILE_SHAPE } from "../../lib/designTokens";
 import { cn } from "../../lib/cn";
+import { NATIVE_LIQUID_GLASS_SUPPORTED } from "../../native/native-glass";
 import { useAppearancePreferences } from "../../features/settings/appearance/AppearancePreferencesProvider";
 import { GlassBackdrop } from "./GlassBackdrop";
 
@@ -48,11 +49,12 @@ export function GlassSurface({
 }: GlassSurfaceProps) {
   const { themeAppearance } = useAppearancePreferences();
   const isDarkMode = themeAppearance === "dark";
-  const supportsGlass = Platform.OS === "ios" && isGlassEffectAPIAvailable();
+  const supportsGlass = NATIVE_LIQUID_GLASS_SUPPORTED;
   const hasShadow = chrome !== "none" && Platform.OS !== "android";
   const surfaceStyle: ViewStyle = {
     borderRadius: MOBILE_SHAPE.glass,
-    overflow: "hidden",
+    // Clip only the non-glass fallback backdrop; clipsToBounds on GlassView clips shadows and edge bloom.
+    ...(supportsGlass ? undefined : { overflow: "hidden" }),
     shadowColor: hasShadow ? "#000000" : "transparent",
     shadowOpacity: hasShadow ? (isDarkMode ? 0.22 : 0.08) : 0,
     shadowRadius: hasShadow ? 28 : 0,
@@ -65,12 +67,7 @@ export function GlassSurface({
       <ThemedGlassView
         {...props}
         ref={ref}
-        className={cn(
-          chrome === "none"
-            ? "border-0 border-transparent bg-transparent"
-            : "border border-border bg-glass-surface",
-          className,
-        )}
+        className={cn("border-0 border-transparent bg-transparent", className)}
         glassEffectStyle={glassEffectStyle}
         tintColor={tintColor == null ? undefined : String(tintColor)}
         tintColorClassName={

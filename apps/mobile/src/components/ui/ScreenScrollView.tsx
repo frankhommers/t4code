@@ -10,9 +10,25 @@ export const ScreenScrollViewBottomInset = createContext(0);
  */
 export const ScreenScrollViewSurface = createContext<string | undefined>(undefined);
 
-export function ScreenScrollView(props: ComponentProps<typeof ScrollView>) {
+const DEFAULT_READABLE_MAX_WIDTH = 720;
+
+export function ScreenScrollView({
+  maxWidth = DEFAULT_READABLE_MAX_WIDTH,
+  ...props
+}: ComponentProps<typeof ScrollView> & {
+  /** Caps content width on wide displays. Pass null for full-width dashboards/maps. */
+  readonly maxWidth?: number | null;
+}) {
   const bottomInset = use(ScreenScrollViewBottomInset);
   const surface = use(ScreenScrollViewSurface);
+  const readableWidthStyle =
+    !props.horizontal && maxWidth !== null
+      ? {
+          width: "100%" as const,
+          maxWidth,
+          alignSelf: "center" as const,
+        }
+      : undefined;
   return (
     <ScrollView
       {...props}
@@ -22,14 +38,7 @@ export function ScreenScrollView(props: ComponentProps<typeof ScrollView>) {
           ? { ...props.contentInset, bottom: (props.contentInset?.bottom ?? 0) + bottomInset }
           : props.contentInset
       }
-      contentContainerStyle={[
-        props.contentContainerStyle,
-        Platform.OS === "android" && {
-          width: "100%",
-          maxWidth: 720,
-          alignSelf: "center",
-        },
-      ]}
+      contentContainerStyle={[props.contentContainerStyle, readableWidthStyle]}
     />
   );
 }

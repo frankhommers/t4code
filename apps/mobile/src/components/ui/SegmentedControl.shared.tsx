@@ -72,6 +72,7 @@ export function SegmentedControl<Value extends string | number>(
               accessibilityLabel={option.accessibilityLabel ?? option.label}
               accessibilityState={{ selected }}
               onPress={() => props.onSelect(option.value)}
+              hitSlop={{ top: 6, bottom: 6 }}
               className={
                 props.options.length > 5
                   ? "flex-1 items-center justify-center rounded-full px-1 py-1 active:opacity-70"

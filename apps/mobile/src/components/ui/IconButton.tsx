@@ -61,7 +61,7 @@ export function IconButton(props: IconButtonProps) {
           colorScheme={themeAppearance}
           tintColorClassName={props.disabled ? undefined : GLASS_TINT_CLASS_NAMES[variant]}
           className="size-12 items-center justify-center rounded-full"
-          style={{ borderRadius: 9999, overflow: "hidden" }}
+          style={{ borderRadius: 9999 }}
         >
           {symbol}
         </IconButtonGlass>

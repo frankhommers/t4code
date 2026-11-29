@@ -73,7 +73,9 @@ public final class T3KeyboardCommandsView: ExpoView {
   }
 
   func setEnabledCommands(_ commands: [String]) {
-    enabledCommands = Set(commands)
+    let next = Set(commands)
+    guard next != enabledCommands else { return }
+    enabledCommands = next
     if isFirstResponder {
       resignFirstResponder()
     }
@@ -163,11 +165,38 @@ public final class T3KeyboardCommandsView: ExpoView {
     onCommand(["command": command])
   }
 
+  private var isCoveredByPresentedModal: Bool {
+    var responder: UIResponder? = next
+    while let current = responder {
+      if let controller = current as? UIViewController {
+        if controller.presentedViewController != nil { return true }
+      }
+      responder = current.next
+    }
+    return false
+  }
+
   @objc private func reclaimFirstResponderIfAvailable() {
     DispatchQueue.main.async { [weak self] in
-      guard let self, self.window?.t3FirstResponder == nil else { return }
+      guard let self,
+        let window = self.window,
+        !self.isCoveredByPresentedModal,
+        window.t3FirstResponder == nil,
+        window.rootViewController?.t3FirstResponderController == nil
+      else { return }
       self.becomeFirstResponder()
     }
+  }
+}
+
+private extension UIViewController {
+  var t3FirstResponderController: UIResponder? {
+    if isFirstResponder { return self }
+    if let presented = presentedViewController?.t3FirstResponderController { return presented }
+    for child in children {
+      if let responder = child.t3FirstResponderController { return responder }
+    }
+    return nil
   }
 }
 

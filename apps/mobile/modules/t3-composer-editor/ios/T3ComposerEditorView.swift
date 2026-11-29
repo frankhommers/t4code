@@ -541,6 +541,7 @@ public final class T3ComposerEditorView: ExpoView, UITextViewDelegate, UITextDro
   private var pendingIconUris = Set<String>()
   private var tokensNeedRebuild = false
   private var chipsNeedMeasuredWidth = false
+  private var lastChipRenderedWidth: CGFloat = 0
   private var hasDeferredForcedRebuild = false
   private var pendingContentOffset: CGPoint?
   private var needsSelectionReveal = false
@@ -705,8 +706,10 @@ public final class T3ComposerEditorView: ExpoView, UITextViewDelegate, UITextDro
     super.layoutSubviews()
     let previousSize = textView.bounds.size
     textView.frame = bounds
-    if chipsNeedMeasuredWidth, bounds.width > 0 {
+    if bounds.width > 0,
+       chipsNeedMeasuredWidth || (!tokens.isEmpty && abs(bounds.width - lastChipRenderedWidth) > 0.5) {
       chipsNeedMeasuredWidth = false
+      lastChipRenderedWidth = bounds.width
       applyControlledDocument(force: true)
     }
     if textView.isScrollEnabled, bounds.width > 0, bounds.height > 0 {
@@ -731,11 +734,14 @@ public final class T3ComposerEditorView: ExpoView, UITextViewDelegate, UITextDro
       bounds.width - placeholderX - textView.textContainerInset.right -
         textView.textContainer.lineFragmentPadding
     )
+    let fittedPlaceholderHeight = placeholderWidth > 0
+      ? ceil(placeholderLabel.sizeThatFits(CGSize(width: placeholderWidth, height: .greatestFiniteMagnitude)).height)
+      : placeholderLabel.font.lineHeight
     placeholderLabel.frame = CGRect(
       x: placeholderX,
       y: placeholderY,
       width: placeholderWidth,
-      height: max(lineHeight, placeholderLabel.font.lineHeight)
+      height: max(lineHeight, fittedPlaceholderHeight)
     )
     emitContentSizeIfNeeded()
   }
@@ -1168,11 +1174,14 @@ public final class T3ComposerEditorView: ExpoView, UITextViewDelegate, UITextDro
     // A long path would otherwise draw a chip wider than the composer and clip. Cap the label
     // to the text the editor can actually show and truncate inside it, as Android's
     // `maximumWidth` does, so the chip always fits the line it sits on.
-    let availableWidth = textView.textContainer.size.width > 0
+    let hasMeasuredContainerWidth = textView.textContainer.size.width > 0
+    let availableWidth = hasMeasuredContainerWidth
       ? textView.textContainer.size.width - textView.textContainer.lineFragmentPadding * 2
       : (textView.window?.bounds.width ?? bounds.width)
-    if availableWidth <= 0 {
+    if !hasMeasuredContainerWidth || availableWidth <= 0 {
       chipsNeedMeasuredWidth = true
+    } else {
+      lastChipRenderedWidth = bounds.width
     }
     let maximumLabelWidth = max(font.pointSize * 3, availableWidth - padding * 2 - iconSlot)
     let labelWidth = min(attributedLabel.size().width, maximumLabelWidth)

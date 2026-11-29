@@ -5,7 +5,7 @@ import type { ToolbarProps } from "./Toolbar.types";
 function ToolbarRoot(props: ToolbarProps) {
   if (props.placement) return <NativeHeaderToolbar {...props} />;
   return (
-    <GlassContainer style={{ flexDirection: "row", alignItems: "center" }}>
+    <GlassContainer spacing={8} style={{ flexDirection: "row", alignItems: "center" }}>
       {props.children}
     </GlassContainer>
   );

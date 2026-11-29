@@ -141,10 +141,16 @@ final class T3SidebarTabBarView: ExpoView, UITabBarDelegate {
     guard showsCompose, frame.height > 0 else { return }
     let row = convert(frame, from: tabBar)
     let size = row.height + 8
-    composeButton.frame = CGRect(x: row.maxX + 16, y: row.midY - size / 2, width: size, height: size)
+    let x = effectiveUserInterfaceLayoutDirection == .rightToLeft ? row.minX - 16 - size : row.maxX + 16
+    let nextFrame = CGRect(x: x, y: row.midY - size / 2, width: size, height: size)
+    guard composeButton.frame != nextFrame else { return }
+    UIView.performWithoutAnimation {
+      composeButton.frame = nextFrame
+    }
   }
 
   override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+    guard !isHidden, isUserInteractionEnabled, alpha >= 0.01 else { return nil }
     if showsCompose, let target = composeButton.hitTest(convert(point, to: composeButton), with: event) {
       return target
     }
@@ -306,6 +312,9 @@ final class T3TabBarVisibilityGuardView: ExpoView {
     guard forcedHidden, let controller = observedController else { return }
     isApplying = true
     defer { isApplying = false }
+    if #available(iOS 18.0, *), controller.isTabBarHidden {
+      controller.setTabBarHidden(false, animated: false)
+    }
     controller.tabBar.isHidden = false
     forcedHidden = false
   }

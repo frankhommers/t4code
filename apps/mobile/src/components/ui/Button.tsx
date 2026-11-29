@@ -83,6 +83,7 @@ export function Button(props: ButtonProps) {
         accessibilityState={{ disabled, busy: Boolean(props.loading) }}
         disabled={disabled}
         onPress={props.onPress}
+        hitSlop={props.size === "compact" ? { top: 2, bottom: 2 } : undefined}
         className={cn(props.fullWidth ? "w-full" : "self-start", disabled && "opacity-55")}
       >
         <ButtonGlass
@@ -95,7 +96,7 @@ export function Button(props: ButtonProps) {
             sizeClassName,
             props.fullWidth && "w-full",
           )}
-          style={{ borderRadius: 9999, overflow: "hidden" }}
+          style={{ borderRadius: 9999 }}
         >
           {content}
         </ButtonGlass>
@@ -111,6 +112,7 @@ export function Button(props: ButtonProps) {
       accessibilityState={{ disabled, busy: Boolean(props.loading) }}
       disabled={disabled}
       onPress={props.onPress}
+      hitSlop={props.size === "compact" ? { top: 2, bottom: 2 } : undefined}
       className={cn(
         "flex-row items-center justify-center gap-2 rounded-full active:opacity-70",
         sizeClassName,

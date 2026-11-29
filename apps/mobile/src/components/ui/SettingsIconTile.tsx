@@ -60,23 +60,26 @@ export function SettingsIconTile(props: {
   const statusColor = props.statusState ? STATUS_BADGE_COLOR[props.statusState] : null;
 
   return (
-    <View className="relative size-7 shrink-0">
+    <View
+      className="relative size-7 shrink-0"
+      style={
+        gradient
+          ? {
+              borderRadius: 7,
+              shadowColor: "#000000",
+              shadowOpacity: 0.08,
+              shadowRadius: 2,
+              shadowOffset: { width: 0, height: 1 },
+            }
+          : undefined
+      }
+    >
       <View
         className={cn(
           "size-7 items-center justify-center overflow-hidden rounded-[7px] border-continuous",
           isNeutral && "bg-subtle",
           isLight && "border border-border bg-grouped-card",
         )}
-        style={
-          gradient
-            ? {
-                shadowColor: "#000000",
-                shadowOpacity: 0.08,
-                shadowRadius: 2,
-                shadowOffset: { width: 0, height: 1 },
-              }
-            : undefined
-        }
       >
         {gradient ? (
           <Svg

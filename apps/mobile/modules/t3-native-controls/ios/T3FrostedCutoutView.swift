@@ -11,6 +11,7 @@ final class T3FrostedCutoutView: ExpoView {
   /// Follows the app theme, which can differ from the system appearance.
   var appearance: String = "dark" {
     didSet {
+      guard appearance != oldValue else { return }
       effectView.effect = UIBlurEffect(
         style: appearance == "light" ? .systemThinMaterialLight : .systemThinMaterialDark)
     }
@@ -33,7 +34,6 @@ final class T3FrostedCutoutView: ExpoView {
     super.layoutSubviews()
     effectView.frame = bounds
     cutoutMaskView.frame = bounds
-    maskLayer.frame = bounds
     let path = UIBezierPath(rect: bounds)
     if cutoutWidth > 0, cutoutHeight > 0 {
       let hole = CGRect(
@@ -44,6 +44,10 @@ final class T3FrostedCutoutView: ExpoView {
       )
       path.append(UIBezierPath(roundedRect: hole, cornerRadius: cutoutRadius))
     }
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    maskLayer.frame = bounds
     maskLayer.path = path.cgPath
+    CATransaction.commit()
   }
 }

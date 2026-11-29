@@ -256,6 +256,8 @@ public final class T3TerminalView: ExpoView, UITextFieldDelegate, UIEditMenuInte
     didSet {
       accessibilityIdentifier = "t3-terminal-\(terminalKey)"
       if oldValue != terminalKey {
+        streamedOutput = nil
+        resetInputField()
         resetSurface()
       }
     }
@@ -317,10 +319,14 @@ public final class T3TerminalView: ExpoView, UITextFieldDelegate, UIEditMenuInte
     }
   }
 
+  private var appliedAppearanceScheme: String?
+
   var appearanceScheme: String = TerminalAppearanceScheme.dark.rawValue {
     didSet {
-      guard oldValue != appearanceScheme else { return }
+      guard appliedAppearanceScheme != appearanceScheme else { return }
+      appliedAppearanceScheme = appearanceScheme
       appearance = TerminalAppearanceScheme(value: appearanceScheme)
+      overrideUserInterfaceStyle = appearance == .dark ? .dark : .light
       applyConfigInPlace()
     }
   }
@@ -347,9 +353,18 @@ public final class T3TerminalView: ExpoView, UITextFieldDelegate, UIEditMenuInte
     callbackRef.view = self
 
     applyTheme()
+    overrideUserInterfaceStyle = appearance == .dark ? .dark : .light
     clipsToBounds = true
     // The real scale arrives with the window; layoutSubviews corrects it.
-    contentScaleFactor = traitCollection.displayScale
+    if traitCollection.displayScale > 0 {
+      contentScaleFactor = traitCollection.displayScale
+    }
+    if #available(iOS 17.0, *) {
+      registerForTraitChanges([UITraitDisplayScale.self]) { (view: T3TerminalView, _) in
+        view.updateContentScale()
+        view.setNeedsLayout()
+      }
+    }
 
     terminalViewport.clipsToBounds = true
     terminalViewport.contentScaleFactor = contentScaleFactor
@@ -439,6 +454,14 @@ public final class T3TerminalView: ExpoView, UITextFieldDelegate, UIEditMenuInte
 
   public override func didMoveToWindow() {
     super.didMoveToWindow()
+    updateContentScale()
+    if let surface {
+      ghostty_surface_set_occlusion(surface, window != nil)
+    }
+    if window != nil {
+      setNeedsLayout()
+      redrawSurface()
+    }
 
     guard window != nil, autoFocus else { return }
     DispatchQueue.main.async { [weak self] in
@@ -587,6 +610,7 @@ public final class T3TerminalView: ExpoView, UITextFieldDelegate, UIEditMenuInte
     inputField.resignFirstResponder()
     let controller = TerminalTextSelectionViewController(text: text, fontSize: fontSize)
     let navigation = UINavigationController(rootViewController: controller)
+    navigation.overrideUserInterfaceStyle = overrideUserInterfaceStyle
     navigation.modalPresentationStyle = .pageSheet
     presenter.present(navigation, animated: !UIAccessibility.isReduceMotionEnabled)
   }
@@ -906,6 +930,7 @@ public final class T3TerminalView: ExpoView, UITextFieldDelegate, UIEditMenuInte
     // The trait collection follows the scene the view is in, which matters once
     // iPhone apps run resizable and on external displays; UIScreen.main does not.
     let scale = traitCollection.displayScale
+    guard scale > 0 else { return }
     if contentScaleFactor != scale {
       contentScaleFactor = scale
     }

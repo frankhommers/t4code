@@ -152,7 +152,7 @@ export function ControlPill(props: {
           colorScheme={themeAppearance}
           tintColorClassName={glassTintClassName}
           className={shapeClassName}
-          style={{ borderRadius: 9999, overflow: "hidden" }}
+          style={{ borderRadius: 9999 }}
         >
           {content}
         </ControlPillGlass>
@@ -166,7 +166,7 @@ export function ControlPill(props: {
       accessibilityRole="button"
       onPress={props.onPress}
       disabled={props.disabled}
-      className={containerClassName}
+      className={cn(containerClassName, props.disabled && variant !== "primary" && "opacity-55")}
     >
       {content}
     </Pressable>

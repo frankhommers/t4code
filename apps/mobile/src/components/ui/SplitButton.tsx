@@ -1,4 +1,4 @@
-import { Pressable, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { AppActivityIndicator } from "./AppActivityIndicator";
 import { AppText } from "./AppText";
 import { SymbolView } from "./AppSymbol";
@@ -47,13 +47,14 @@ export function SplitButton(props: SplitButtonProps) {
               accessibilityLabel={props.menuTitle}
               accessibilityState={{ disabled: !menuEnabled }}
               disabled={!menuEnabled}
-              className="min-h-11 w-11 items-center justify-center border-l border-border-subtle"
+              className="min-h-11 w-11 items-center justify-center border-border-subtle"
+              style={{ borderLeftWidth: StyleSheet.hairlineWidth }}
             >
               <SymbolView
                 name="chevron.down"
                 size={13}
                 tintColorClassName={
-                  active ? "accent-prominent-action-foreground" : "accent-icon-muted"
+                  active && menuEnabled ? "accent-prominent-action-foreground" : "accent-icon-muted"
                 }
               />
             </Pressable>

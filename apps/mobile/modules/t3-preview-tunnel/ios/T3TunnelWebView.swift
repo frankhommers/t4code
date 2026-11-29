@@ -43,6 +43,7 @@ final class T3TunnelWebView: ExpoView, WKNavigationDelegate {
     webView.allowsBackForwardNavigationGestures = true
     // The page scrolls under the browser bar, like Safari; `topInset` keeps its top clear.
     webView.scrollView.contentInsetAdjustmentBehavior = .never
+    webView.scrollView.automaticallyAdjustsScrollIndicatorInsets = false
     webView.isOpaque = false
     applyTopInset(to: webView)
     webView.isInspectable = true
