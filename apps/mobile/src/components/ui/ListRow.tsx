@@ -31,7 +31,7 @@ export function ListRow(
       <ListRowLayout
         {...props}
         accessory={
-          <View className="flex-row items-center gap-3">
+          <View className="flex-row items-center gap-2">
             {props.selected === undefined ? null : (
               <View
                 accessibilityElementsHidden
@@ -43,7 +43,7 @@ export function ListRow(
                 ) : props.selected ? (
                   <SymbolView
                     name="checkmark"
-                    size={18}
+                    size={16}
                     tintColorClassName="accent-primary-text"
                     type="monochrome"
                     weight="semibold"
@@ -53,7 +53,7 @@ export function ListRow(
             )}
             <SymbolView
               name="chevron.right"
-              size={Platform.OS === "android" ? 16 : 13}
+              size={Platform.OS === "android" ? 16 : 12}
               tintColorClassName="accent-chevron"
               type="monochrome"
               weight="semibold"

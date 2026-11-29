@@ -31,7 +31,6 @@ import { serverEnvironment } from "../../state/server";
 import { environmentPresentations } from "../../state/presentation";
 import { availableCloudEnvironmentPresentation } from "../cloud/cloudEnvironmentPresentation";
 import { hasCloudPublicConfig } from "../cloud/publicConfig";
-import { ConnectionStatusDot } from "./ConnectionStatusDot";
 import { useConnectionDiagnosis } from "./ConnectionDiagnosisDetails";
 import { environmentStatusText } from "./environmentStatusText";
 import { type RelayEnvironmentView, useConnectionController } from "./useConnectionController";
@@ -307,9 +306,6 @@ function CloudEnvironmentRowShell(props: {
 }) {
   const gt = useGT();
   const m = useMessages();
-  const isRetrying =
-    props.connectionState === "connecting" || props.connectionState === "reconnecting";
-  const shouldPulse = isRetrying;
   const statusText =
     props.statusText ??
     environmentStatusText(
@@ -363,7 +359,7 @@ function CloudEnvironmentRowShell(props: {
   return (
     <View
       collapsable={false}
-      className="min-h-[56px] flex-row items-center gap-3 bg-grouped-card px-4 py-3"
+      className="min-h-[54px] flex-row items-center gap-3 bg-grouped-card px-4 py-2.5"
     >
       <ContentContainer
         className="min-w-0 flex-1 flex-row items-center gap-3.5 active:opacity-70"
@@ -373,7 +369,7 @@ function CloudEnvironmentRowShell(props: {
         onPress={props.onOpen}
         onLongPress={props.onRemove}
       >
-        <SettingsIconTile tone="neutral">
+        <SettingsIconTile tone="neutral" statusState={props.connectionState}>
           <EnvironmentMachineSymbol
             kind={props.machine}
             size={15}
@@ -381,11 +377,7 @@ function CloudEnvironmentRowShell(props: {
           />
         </SettingsIconTile>
         <View className="min-w-0 flex-1 gap-0.5">
-          <Text
-            textRole="body"
-            className="min-w-0 font-t3-medium text-foreground"
-            numberOfLines={1}
-          >
+          <Text textRole="body" className="min-w-0 text-foreground" numberOfLines={1}>
             {props.label}
           </Text>
           {props.connectionError ? (
@@ -402,11 +394,10 @@ function CloudEnvironmentRowShell(props: {
             {...(errorCanExpand
               ? { accessibilityRole: "button" as const, onPress: props.onToggleError }
               : {})}
-            className="min-w-0 flex-row items-center gap-1.5"
+            className="min-w-0 flex-row items-center gap-1"
           >
-            <ConnectionStatusDot state={props.connectionState} pulse={shouldPulse} size={7} />
             <Text
-              className={cn("min-w-0 flex-1 text-xs", statusClassName)}
+              className={cn("min-w-0 flex-1 text-[13px]", statusClassName)}
               numberOfLines={isErrorExpanded ? undefined : 1}
             >
               {statusText}
@@ -459,7 +450,7 @@ function CloudEnvironmentRowShell(props: {
         >
           <SymbolView
             name="chevron.right"
-            size={13}
+            size={12}
             tintColorClassName="accent-chevron"
             type="monochrome"
             weight="semibold"

@@ -30,7 +30,6 @@ import {
   useConnectionDiagnosis,
 } from "./ConnectionDiagnosisDetails";
 import { ConnectionFormField } from "./ConnectionFormField";
-import { ConnectionStatusDot } from "./ConnectionStatusDot";
 import { environmentStatusText } from "./environmentStatusText";
 import type { MessageResolver } from "../../i18n/messages";
 
@@ -90,10 +89,8 @@ export function ConnectionEnvironmentRow(props: {
   const freeze = enabled
     ? hostFreezeNotice(props.environment.environmentLabel, serverConfig?.lastEventLoopStall, m)
     : null;
-  const isRetrying =
-    enabled &&
-    (props.environment.connectionState === "connecting" ||
-      props.environment.connectionState === "reconnecting");
+  const effectiveStatusState =
+    enabled || unsupported ? props.environment.connectionState : "available";
   const handleSave = async () => {
     const result = await props.onUpdate(props.environment.environmentId, {
       label: label.trim(),
@@ -124,14 +121,14 @@ export function ConnectionEnvironmentRow(props: {
 
   return (
     <Animated.View layout={LinearTransition.duration(250)} className="bg-grouped-card">
-      <View className="min-h-[56px] flex-row items-center gap-3 px-4 py-3">
+      <View className="min-h-[54px] flex-row items-center gap-3 px-4 py-2.5">
         <Pressable
           className="min-w-0 flex-1 flex-row items-center gap-3.5 active:opacity-70"
           accessibilityRole="button"
           accessibilityLabel={toggleLabel}
           onPress={props.onToggle}
         >
-          <SettingsIconTile tone="neutral">
+          <SettingsIconTile tone="neutral" statusState={effectiveStatusState}>
             <EnvironmentMachineSymbol
               kind={resolveEnvironmentMachineKind(serverConfig)}
               size={15}
@@ -139,30 +136,19 @@ export function ConnectionEnvironmentRow(props: {
             />
           </SettingsIconTile>
           <View className="min-w-0 flex-1 gap-0.5">
-            <Text
-              textRole="body"
-              className="min-w-0 font-t3-medium text-foreground"
-              numberOfLines={1}
-            >
+            <Text textRole="body" className="min-w-0 text-foreground" numberOfLines={1}>
               {props.environment.environmentLabel}
             </Text>
             {!props.environment.isRelayManaged && props.environment.displayUrl.trim() ? (
-              <Text className="text-xs text-foreground-muted" numberOfLines={1}>
+              <Text className="text-[13px] text-foreground-muted" numberOfLines={1}>
                 {props.environment.displayUrl}
               </Text>
             ) : null}
             {diagnosis ? (
               <>
-                <View className="flex-row items-center gap-1.5">
-                  <ConnectionStatusDot
-                    state={enabled || unsupported ? props.environment.connectionState : "available"}
-                    pulse={isRetrying}
-                    size={7}
-                  />
-                  <Text className="min-w-0 flex-1 text-xs text-danger-foreground">
-                    {diagnosis.headline}
-                  </Text>
-                </View>
+                <Text className="min-w-0 text-[13px] text-danger-foreground">
+                  {diagnosis.headline}
+                </Text>
                 {connectionState.attempt > 0 ? (
                   <Text className="text-xs text-foreground-muted">
                     {connectionState.retryAt === null
@@ -172,30 +158,23 @@ export function ConnectionEnvironmentRow(props: {
                 ) : null}
               </>
             ) : statusLabel ? (
-              <View className="flex-row items-center gap-1.5">
-                <ConnectionStatusDot
-                  state={enabled || unsupported ? props.environment.connectionState : "available"}
-                  pulse={isRetrying}
-                  size={7}
-                />
-                <Text
-                  className={cn(
-                    "min-w-0 flex-1 text-xs",
-                    hasConnectionFailure ? "text-danger-foreground" : "text-foreground-muted",
-                  )}
-                  numberOfLines={props.expanded ? undefined : 1}
-                  selectable={props.expanded}
-                >
-                  {statusLabel}
-                  {statusTraceId ? (
-                    <ConnectionTraceId
-                      traceId={statusTraceId}
-                      tone={hasConnectionFailure ? "danger" : "muted"}
-                      activation="longPress"
-                    />
-                  ) : null}
-                </Text>
-              </View>
+              <Text
+                className={cn(
+                  "min-w-0 text-[13px]",
+                  hasConnectionFailure ? "text-danger-foreground" : "text-foreground-muted",
+                )}
+                numberOfLines={props.expanded ? undefined : 1}
+                selectable={props.expanded}
+              >
+                {statusLabel}
+                {statusTraceId ? (
+                  <ConnectionTraceId
+                    traceId={statusTraceId}
+                    tone={hasConnectionFailure ? "danger" : "muted"}
+                    activation="longPress"
+                  />
+                ) : null}
+              </Text>
             ) : null}
             {!diagnosis && enabled && presentation !== null ? (
               <HostTailscaleNotice presentation={presentation} />

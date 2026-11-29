@@ -70,12 +70,14 @@ function platformThemeVariables(
       "--color-header-foreground": variables["--color-drawer-foreground"],
       "--color-drawer": frame,
       "--color-drawer-foreground-muted": variables["--color-foreground-muted"],
-      "--color-sheet": "rgba(242, 242, 247, 0.98)",
-      "--color-sheet-solid": "#f2f2f7",
+      "--color-sheet": "rgba(241, 242, 246, 0.98)",
+      "--color-sheet-solid": "#f1f2f6",
       "--color-grouped-card": "#ffffff",
-      "--color-subtle": "#f2f2f7",
-      "--color-subtle-strong": "#e5e5ea",
-      "--color-separator": "rgba(60, 60, 67, 0.14)",
+      "--color-subtle": "#eef0f3",
+      "--color-subtle-strong": "#e2e5ea",
+      "--color-separator": "rgba(60, 60, 67, 0.2)",
+      "--color-switch-active-track": "#34c759",
+      "--color-switch-inactive-track": "rgba(120, 120, 128, 0.16)",
     };
   }
   if (platform === "ios" && usesDefaultPalette && appearance === "dark") {
@@ -90,7 +92,9 @@ function platformThemeVariables(
       "--color-grouped-card": groupedCard,
       "--color-subtle": "#2c2c2e",
       "--color-subtle-strong": "#3a3a3c",
-      "--color-separator": "rgba(84, 84, 88, 0.48)",
+      "--color-separator": "rgba(84, 84, 88, 0.56)",
+      "--color-switch-active-track": "#30d158",
+      "--color-switch-inactive-track": "rgba(120, 120, 128, 0.32)",
     };
   }
   if (platform !== "android") return variables;

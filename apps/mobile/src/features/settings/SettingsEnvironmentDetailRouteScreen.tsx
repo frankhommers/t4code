@@ -59,7 +59,6 @@ import {
   useConnectionDiagnosis,
 } from "../connection/ConnectionDiagnosisDetails";
 import { ConnectionFormField } from "../connection/ConnectionFormField";
-import { ConnectionStatusDot } from "../connection/ConnectionStatusDot";
 import { ConnectionTraceId } from "../connection/ConnectionTraceId";
 import { TailnetDevicesSection } from "../connection/TailnetDevicesSection";
 import { environmentStatusText } from "../connection/environmentStatusText";
@@ -144,10 +143,6 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
   const unsupported = environment?.connectionState === "unsupported";
   const enabled = Boolean(environment?.isEnabled) && !unsupported;
   const canRetry = presentation !== null && hasSavedBearerRoute(presentation.entry);
-  const isRetrying =
-    enabled &&
-    (environment?.connectionState === "connecting" ||
-      environment?.connectionState === "reconnecting");
   const allowed =
     !AsyncResult.isFailure(sessionResult) && canMaintainEnvironment(session, connected);
   const running = updateState.status === "running";
@@ -487,44 +482,34 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
                     ) : null}
 
                     {diagnosis ? (
-                      <View className="mt-0.5 flex-row items-center gap-1.5">
-                        <ConnectionStatusDot
-                          state={enabled || unsupported ? environment.connectionState : "available"}
-                          pulse={isRetrying}
-                          size={7}
-                        />
-                        <Text className="min-w-0 flex-1 text-xs text-danger-foreground">
-                          {diagnosis.headline}
-                        </Text>
-                      </View>
+                      <Text className="text-[13px] text-danger-foreground">
+                        {diagnosis.headline}
+                      </Text>
                     ) : statusLabel ? (
-                      <View className="mt-0.5 flex-row items-center gap-1.5">
-                        <ConnectionStatusDot
-                          state={enabled || unsupported ? environment.connectionState : "available"}
-                          pulse={isRetrying}
-                          size={7}
-                        />
-                        <Text
-                          className={cn(
-                            "min-w-0 flex-1 text-xs",
-                            hasConnectionFailure
-                              ? "text-danger-foreground"
+                      <Text
+                        className={cn(
+                          "text-[13px]",
+                          hasConnectionFailure
+                            ? "text-danger-foreground"
+                            : connected
+                              ? "text-success-foreground"
                               : "text-foreground-muted",
-                          )}
-                          numberOfLines={2}
-                          selectable
-                        >
-                          {statusLabel}
-                          {environment.isRelayManaged && connected ? " · T4 Connect" : ""}
-                          {statusTraceId ? (
-                            <ConnectionTraceId
-                              traceId={statusTraceId}
-                              tone={hasConnectionFailure ? "danger" : "muted"}
-                              activation="longPress"
-                            />
-                          ) : null}
-                        </Text>
-                      </View>
+                        )}
+                        numberOfLines={2}
+                        selectable
+                      >
+                        {statusLabel}
+                        {environment.isRelayManaged && connected ? (
+                          <Text className="text-[13px] text-foreground-muted"> · T4 Connect</Text>
+                        ) : null}
+                        {statusTraceId ? (
+                          <ConnectionTraceId
+                            traceId={statusTraceId}
+                            tone={hasConnectionFailure ? "danger" : "muted"}
+                            activation="longPress"
+                          />
+                        ) : null}
+                      </Text>
                     ) : null}
 
                     {diagnosis && connectionState.attempt > 0 ? (

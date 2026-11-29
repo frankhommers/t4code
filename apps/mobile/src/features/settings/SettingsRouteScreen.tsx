@@ -16,6 +16,8 @@ import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScroll
 import { EmptyState } from "../../components/ui/EmptyState";
 import { useAuth, useUser } from "@clerk/expo";
 import { useNavigation, useNavigationState } from "@react-navigation/native";
+import * as Application from "expo-application";
+import Constants from "expo-constants";
 import { use, Fragment, type ComponentProps } from "react";
 import { Platform, View } from "react-native";
 import { useNativeColumnLayoutMetrics } from "../../native/native-layout-metrics";
@@ -25,6 +27,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ListDivider } from "../../components/ui/ListDivider";
 import type { SettingsIconTileTone } from "../../components/ui/SettingsIconTile";
 import { hasCloudPublicConfig } from "../cloud/publicConfig";
+import { useAppearancePreferences } from "./appearance/AppearancePreferencesProvider";
 import { useAdaptiveWorkspaceLayout } from "../layout/adaptive-workspace-context";
 import { useSavedRemoteConnections } from "../../state/use-remote-environment-registry";
 import { SettingsRow } from "./components/SettingsRow";
@@ -187,11 +190,7 @@ function SettingsList(props: { readonly connections: readonly SettingsListRow[] 
   const overflowRows = useOverflowRows();
   const indexSections = useSettingsIndexSections();
   const sections = filterSettingsSections(
-    [
-      { rows: overflowRows },
-      { title: gt("Connections"), rows: props.connections },
-      ...indexSections,
-    ],
+    [{ rows: overflowRows }, { rows: props.connections }, ...indexSections],
     query,
     m,
   );
@@ -238,6 +237,11 @@ function SettingsList(props: { readonly connections: readonly SettingsListRow[] 
 
 function useSettingsIndexSections(): SettingsListSection[] {
   const gt = useGT();
+  const { themeMode } = useAppearancePreferences();
+  const appVersion =
+    Application.nativeApplicationVersion ?? Constants.expoConfig?.version ?? undefined;
+  const appearanceLabel =
+    themeMode === "dark" ? gt("Dark") : themeMode === "light" ? gt("Light") : gt("System");
   const { selectedTargets, projectGroups, selectedProjectKey } = useSettingsEnvironmentFilter();
   const noServerTargets = selectedTargets.length === 0;
   const selectedProject = projectGroups.find((group) => group.key === selectedProjectKey);
@@ -268,31 +272,31 @@ function useSettingsIndexSections(): SettingsListSection[] {
     iconTileTone: SettingsIconTileTone,
     label: string,
   ) => page(target, icon, iconTileTone, label, { disabled: noServerTargets });
-  // The same pages and groups as Settings on web, minus what mobile has no setting for.
+  // Grouped calmly into cards without noisy headers, matching Rex's iOS 26 Settings rhythm.
   return [
     {
       rows: [
         page("SettingsOrganization", "gearshape", "slate", gt("General")),
-        page("SettingsAppearance", "paintbrush", "blue", gt("Appearance")),
+        page("SettingsAppearance", "paintbrush", "blue", gt("Appearance"), {
+          value: appearanceLabel,
+        }),
         page("SettingsFollowUp", "bubble.left.and.bubble.right", "green", gt("Chat")),
         ...(navigationCustomizationAvailable()
           ? [page("SettingsNavigation", "line.3.horizontal", "indigo", gt("Navigation tabs"))]
           : []),
-        page("SettingsKeyboard", "keyboard", "dark", gt("Keyboard")),
+      ],
+    },
+    {
+      rows: [
+        page("SettingsKeyboard", "keyboard", "light", gt("Keyboard")),
         page("SettingsVoice", "mic", "orange", gt("Voice")),
       ],
     },
     {
-      title: gt("Agents"),
       rows: [
         serverPage("SettingsProviderAccounts", "person.crop.circle", "indigo", gt("Providers")),
         serverPage("SettingsThreads", "text.bubble", "blue", gt("Threads")),
         page("SettingsScheduledTasks", "clock", "orange", gt("Scheduled tasks")),
-      ],
-    },
-    {
-      title: gt("Code"),
-      rows: [
         page(
           "SettingsProjectOverview",
           "folder",
@@ -311,10 +315,20 @@ function useSettingsIndexSections(): SettingsListSection[] {
     },
     {
       rows: [
-        serverPage("SettingsEnvironmentMaintenance", "arrow.clockwise", "slate", gt("Maintenance")),
+        serverPage("SettingsEnvironmentMaintenance", "arrow.clockwise", "dark", gt("Maintenance")),
         page("SettingsLabs", "flask", "purple", gt("Labs")),
-        page("SettingsAbout", "info.circle", "slate", gt("About")),
-        page("SettingsArchive", "archivebox", "dark", gt("Archive")),
+        page("SettingsArchive", "archivebox", "slate", gt("Archive")),
+      ],
+    },
+    {
+      rows: [
+        page(
+          "SettingsAbout",
+          "info.circle",
+          "slate",
+          gt("About"),
+          appVersion ? { value: appVersion } : undefined,
+        ),
       ],
     },
   ];

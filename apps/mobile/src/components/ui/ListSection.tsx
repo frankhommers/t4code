@@ -25,13 +25,28 @@ export function ListSection(props: {
         </View>
       ) : null}
       <View
-        className="overflow-hidden border-continuous bg-grouped-card"
-        style={{
-          borderRadius:
-            Platform.OS === "android" ? MOBILE_SHAPE.group.android : MOBILE_SHAPE.group.ios,
-        }}
+        className="border-continuous bg-grouped-card"
+        style={
+          Platform.OS === "ios"
+            ? {
+                borderRadius: MOBILE_SHAPE.group.ios,
+                shadowColor: "#000000",
+                shadowOpacity: 0.03,
+                shadowRadius: 8,
+                shadowOffset: { width: 0, height: 1 },
+              }
+            : { borderRadius: MOBILE_SHAPE.group.android }
+        }
       >
-        {props.children}
+        <View
+          className="overflow-hidden border-continuous"
+          style={{
+            borderRadius:
+              Platform.OS === "android" ? MOBILE_SHAPE.group.android : MOBILE_SHAPE.group.ios,
+          }}
+        >
+          {props.children}
+        </View>
       </View>
       {props.footer ? (
         <Text textRole="footnote" className="px-4 leading-relaxed text-foreground-muted">

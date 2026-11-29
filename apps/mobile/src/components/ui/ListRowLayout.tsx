@@ -56,9 +56,9 @@ export function ListRowLayout({
   return (
     <View
       className={cn(
-        "min-h-[52px] flex-row items-center px-4 py-3",
+        "min-h-[48px] flex-row items-center px-4 py-2.5",
         usesTileRail ? "gap-3.5" : "gap-3",
-        description && "min-h-16",
+        description && "min-h-15",
         disabled && "opacity-45",
       )}
     >
@@ -68,7 +68,7 @@ export function ListRowLayout({
         <View className="size-6 items-center justify-center">
           <SymbolView
             name={icon}
-            size={Platform.OS === "android" ? 24 : 21}
+            size={Platform.OS === "android" ? 24 : 20}
             tintColorClassName={iconTintClassName}
             type="monochrome"
             weight="regular"
@@ -76,10 +76,7 @@ export function ListRowLayout({
         </View>
       ) : leading ? (
         <View
-          className={cn(
-            "shrink-0 items-center justify-center",
-            usesTileRail ? "size-[30px]" : "size-6",
-          )}
+          className={cn("shrink-0 items-center justify-center", usesTileRail ? "size-7" : "size-6")}
         >
           {leading}
         </View>
@@ -102,10 +99,9 @@ export function ListRowLayout({
       </View>
       {detail && !stackDetail ? (
         detailBadge ? (
-          <View className="min-w-[24px] shrink-0 items-center justify-center rounded-full bg-subtle px-2 py-0.5">
+          <View className="h-[22px] min-w-[26px] shrink-0 items-center justify-center rounded-full bg-subtle px-2">
             <AppText
-              textRole="footnote"
-              className="font-t3-medium tabular-nums text-foreground-muted"
+              className="text-xs font-t3-medium tabular-nums text-foreground-muted"
               numberOfLines={1}
             >
               {detail}
@@ -113,7 +109,7 @@ export function ListRowLayout({
           </View>
         ) : (
           <AppText
-            className="max-w-[44%] shrink text-right text-sm tabular-nums text-foreground-muted"
+            className="max-w-[44%] shrink text-right text-[15px] tabular-nums text-foreground-muted"
             numberOfLines={1}
             ellipsizeMode="middle"
           >
