@@ -6,6 +6,7 @@
 > - Run `vp run check:t4-locks` (or `vp run check:t4-locks <base>..HEAD`) whenever porting upstream PRs to audit every locked module touched.
 > - If an upstream change looks genuinely better than a locked T4 customization, **stop and ask the user with a clear comparison before replacing our implementation**.
 > - **Release rule:** Always cut macOS Desktop and Mobile releases from the latest `main` branch after all user-confirmed changes are landed and verified on `main`.
+> - **GPT delegation routing:** When delegating tasks to GPT (`codex`), choose dynamically by complexity—default to **`gpt-6.2-astra`** for most tasks (upstream PR porting, conflict resolution, pre-merge blind reviews, complex debugging/refactors), and use **`gpt-6.2-sol`** for lighter/routine tasks.
 > - Whenever a new T4 custom feature or UI redesign is finalized by the user, record it in [T4_CUSTOMIZATIONS.md](T4_CUSTOMIZATIONS.md) in the same commit.
 
 ---
