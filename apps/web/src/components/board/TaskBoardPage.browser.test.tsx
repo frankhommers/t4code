@@ -263,17 +263,63 @@ describe("TaskBoardPage", () => {
         .threadId,
     ).toBe("t-working");
 
-    // Pressing Escape outside an input exits split view and restores all 4 columns.
+    // Clicking the already-selected card again collapses split view back to all 4 columns,
+    // while clicking its nested Pin/Settle actions keeps split view open.
+    const pinButton = workingCard.querySelector<HTMLButtonElement>(
+      'button[aria-label="Pin thread"]',
+    )!;
+    await act(async () => {
+      pinButton.click();
+    });
+    expect(document.querySelector('[data-testid="task-board-split-view"]')).not.toBeNull();
+
+    await act(async () => {
+      workingCard.click();
+    });
+    expect(document.querySelector('[data-testid="task-board-split-view"]')).toBeNull();
+    expect(document.querySelectorAll("[data-task-board-column]").length).toBe(4);
+    expect(mocks.navigate).not.toHaveBeenCalled();
+
+    // Re-opening and pressing Enter on the already-selected card toggles back to the full board with focus restored.
+    await act(async () => {
+      document.querySelector<HTMLElement>(`[data-task-board-card="${envId}:t-working"]`)!.click();
+    });
+    expect(document.querySelector('[data-testid="task-board-split-view"]')).not.toBeNull();
+    await act(async () => {
+      document
+        .querySelector<HTMLElement>(`[data-task-board-card="${envId}:t-working"]`)!
+        .dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    expect(document.querySelector('[data-testid="task-board-split-view"]')).toBeNull();
+    expect(document.activeElement?.getAttribute("data-task-board-card")).toBe(`${envId}:t-working`);
+
+    // Re-opening and pressing Escape outside an input also exits split view and restores all 4 columns.
+    await act(async () => {
+      document.querySelector<HTMLElement>(`[data-task-board-card="${envId}:t-working"]`)!.click();
+    });
     await act(async () => {
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     });
     expect(document.querySelector('[data-testid="task-board-split-view"]')).toBeNull();
     expect(document.querySelectorAll("[data-task-board-column]").length).toBe(4);
 
-    // Re-opening and clicking "Open full thread view" navigates to the full thread route.
+    // Cmd/Ctrl+clicking a selected card still navigates directly to the full thread view.
     await act(async () => {
       document.querySelector<HTMLElement>(`[data-task-board-card="${envId}:t-working"]`)!.click();
     });
+    await act(async () => {
+      document
+        .querySelector<HTMLElement>(`[data-task-board-card="${envId}:t-working"]`)!
+        .dispatchEvent(new MouseEvent("click", { bubbles: true, metaKey: true }));
+    });
+    expect(mocks.navigate).toHaveBeenCalledTimes(1);
+    expect(mocks.navigate).toHaveBeenCalledWith({
+      to: "/$environmentId/$threadId",
+      params: { environmentId: envId, threadId: ThreadId.make("t-working") },
+    });
+    mocks.navigate.mockReset();
+
+    // Clicking "Open full thread view" navigates to the full thread route.
     const openFullButton = document.querySelector<HTMLButtonElement>(
       'button[aria-label="Open full thread view"]',
     )!;

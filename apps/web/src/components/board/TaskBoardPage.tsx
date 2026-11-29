@@ -160,17 +160,6 @@ export function TaskBoardPage() {
   const selectedThreadKey = selectedThreadRef ? scopedThreadKey(selectedThreadRef) : null;
   const activeDockedColumnId = resolveDockedTaskBoardColumn(dockedColumnId, showSettled);
 
-  const closeSplitView = () => {
-    if (selectedThreadKey !== null) {
-      pendingFocusRef.current = {
-        kind: "card",
-        key: selectedThreadKey,
-        columnId: activeDockedColumnId,
-      };
-    }
-    setSelectedThreadRef(null);
-  };
-
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- moves DOM focus into the opened thread pane or back onto the originating board card across split-view mount/unmount
   useEffect(() => {
     const pending = pendingFocusRef.current;
@@ -271,10 +260,26 @@ export function TaskBoardPage() {
     });
   };
 
+  const closeSplitView = () => {
+    if (selectedThreadKey !== null) {
+      pendingFocusRef.current = {
+        kind: "card",
+        key: selectedThreadKey,
+        columnId: activeDockedColumnId,
+      };
+    }
+    setSelectedThreadRef(null);
+  };
+
   const handleSelectCard = (item: TaskBoardCardItem, event?: MouseEvent<HTMLElement>) => {
     const threadRef = scopeThreadRef(item.thread.environmentId, item.thread.id);
     if (event && (event.metaKey || event.ctrlKey)) {
       navigateToThreadRoute(threadRef);
+      return;
+    }
+    if (selectedThreadKey === item.key) {
+      pendingFocusRef.current = null;
+      setSelectedThreadRef(null);
       return;
     }
     if (event) {
@@ -505,7 +510,7 @@ export function TaskBoardPage() {
                       if (event.key === "Enter" || event.key === " ") {
                         event.preventDefault();
                         if (isSelected) {
-                          focusTaskBoardThreadPane(boardBodyRef.current);
+                          closeSplitView();
                         } else {
                           pendingFocusRef.current = { kind: "pane" };
                           handleSelectCard(item);
