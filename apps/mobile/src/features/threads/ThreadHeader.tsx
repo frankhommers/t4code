@@ -1,7 +1,8 @@
 import { useGT, useMessages } from "gt-react-native";
 
 import { AppBar } from "../../components/ui/AppBar";
-import type { AppBarAction, AppBarMenu } from "../../components/ui/AppBar.types";
+import type { AppBarAction, AppBarMenu, AppBarMenuItem } from "../../components/ui/AppBar.types";
+import { useDeviceType } from "../../native/native-layout-metrics";
 import {
   useAdaptiveWorkspaceLayout,
   useWorkspacePaneState,
@@ -13,6 +14,10 @@ import {
   useThreadGitMenuDefinition,
   type ThreadGitControlsProps,
 } from "./ThreadGitControls";
+
+function menuIconName(icon: AppBarMenu["icon"]): string {
+  return typeof icon === "string" ? icon : icon.ios;
+}
 
 export function ThreadHeader(props: {
   readonly title: string;
@@ -26,25 +31,80 @@ export function ThreadHeader(props: {
 }) {
   const gt = useGT();
   const m = useMessages();
+  const deviceType = useDeviceType();
   const goBack = useWorkspaceBackNavigation();
   const { toggleAuxiliaryPane, startNewTask } = useAdaptiveWorkspaceLayout();
   const { panes } = useWorkspacePaneState();
   const gitMenu = useThreadGitMenuDefinition(props.gitControls);
   const terminalMenu = threadTerminalMenu(props.gitControls, m);
   const filesVisible = props.inspectorMode === "files" && panes.auxiliaryPaneVisible;
-  const actions: AppBarAction[] = props.hasThreadCwd
-    ? [
-        {
-          accessibilityLabel: filesVisible ? gt("Close files") : gt("Open files"),
-          icon: "folder",
-          selected: filesVisible,
-          disabled: !props.gitControls.canOpenFiles,
-          separateBackground: false,
-          onPress: filesVisible ? toggleAuxiliaryPane : props.onOpenFilesInspector,
-        },
-      ]
-    : [];
-  const menus = [gitMenu, terminalMenu].filter((menu): menu is AppBarMenu => menu !== null);
+  const compactToolsMenu = deviceType !== "pad";
+  const filesAction: AppBarAction | null = props.hasThreadCwd
+    ? {
+        accessibilityLabel: filesVisible ? gt("Close files") : gt("Open files"),
+        icon: "folder",
+        selected: filesVisible,
+        disabled: !props.gitControls.canOpenFiles,
+        separateBackground: false,
+        onPress: filesVisible ? toggleAuxiliaryPane : props.onOpenFilesInspector,
+      }
+    : null;
+
+  let actions: AppBarAction[];
+  let menus: AppBarMenu[];
+  if (compactToolsMenu) {
+    const unifiedItems: AppBarMenuItem[] = [
+      ...(filesAction
+        ? [
+            {
+              id: "workspace-files",
+              title: filesAction.accessibilityLabel,
+              icon: "folder",
+              selected: filesAction.selected,
+              disabled: filesAction.disabled,
+              onPress: filesAction.onPress,
+            },
+          ]
+        : []),
+      ...(terminalMenu
+        ? [
+            {
+              id: "workspace-terminal",
+              title: terminalMenu.title,
+              icon: menuIconName(terminalMenu.icon),
+              inline: terminalMenu.items.length <= 3,
+              items: terminalMenu.items,
+            },
+          ]
+        : []),
+      ...(gitMenu
+        ? [
+            {
+              id: "workspace-git",
+              title: gitMenu.title,
+              icon: menuIconName(gitMenu.icon),
+              inline: true,
+              items: gitMenu.items,
+            },
+          ]
+        : []),
+    ];
+    actions = [];
+    menus =
+      unifiedItems.length > 0
+        ? [
+            {
+              title: gt("Workspace"),
+              icon: "square.grid.2x2",
+              separateBackground: true,
+              items: unifiedItems,
+            },
+          ]
+        : [];
+  } else {
+    actions = filesAction ? [filesAction] : [];
+    menus = [gitMenu, terminalMenu].filter((menu): menu is AppBarMenu => menu !== null);
+  }
 
   return (
     <AppBar
