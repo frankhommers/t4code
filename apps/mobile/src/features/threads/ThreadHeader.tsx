@@ -70,7 +70,7 @@ export function ThreadHeader(props: {
         ? [
             {
               id: "workspace-terminal",
-              title: terminalMenu.items.length > 1 ? terminalMenu.title : undefined,
+              title: terminalMenu.items.length > 1 ? terminalMenu.title : "",
               icon: menuIconName(terminalMenu.icon),
               inline: terminalMenu.items.length <= 3,
               items: terminalMenu.items,
@@ -81,7 +81,7 @@ export function ThreadHeader(props: {
         ? [
             {
               id: "workspace-git",
-              title: gitMenu.status ?? gitMenu.title,
+              title: "",
               icon: menuIconName(gitMenu.icon),
               inline: true,
               items: gitMenu.items,

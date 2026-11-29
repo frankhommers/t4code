@@ -12,6 +12,6 @@ function truncateMiddle(value: string, maxLength: number): string {
   return `${value.slice(0, headEnd)}…${value.slice(tailFrom)}`;
 }
 
-export function compactMenuBranchLabel(branch: string): string {
-  return truncateMiddle(branch, 24);
+export function compactMenuBranchLabel(branch: string, maxLength = 24): string {
+  return truncateMiddle(branch, maxLength);
 }

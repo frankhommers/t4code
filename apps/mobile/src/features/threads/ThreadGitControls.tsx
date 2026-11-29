@@ -314,17 +314,35 @@ export function useThreadGitMenuDefinition(props: ThreadGitMenuProps): AppBarMen
   const messages = useMessages();
   // A plain folder that tracks repositories has no branch of its own; its turns still have diffs.
   const repositoriesOnly = !model.isRepo && props.tracksRepositories === true;
-  const branchStatus = repositoriesOnly
+  const branchStatusItem = repositoriesOnly
     ? props.currentBranch === null
-      ? undefined
-      : compactMenuBranchLabel(props.currentBranch)
-    : `${compactMenuBranchLabel(model.currentBranchLabel)} · ${compactMenuStatus(props.gitStatus, messages)}`;
+      ? []
+      : [
+          {
+            id: "git-status",
+            title: gt("Branch"),
+            icon: "point.topleft.down.curvedto.point.bottomright.up",
+            subtitle: compactMenuBranchLabel(props.currentBranch, 20),
+            disabled: props.hasThread === false,
+            onPress: model.openGitInspector,
+          },
+        ]
+    : [
+        {
+          id: "git-status",
+          title: `${gt("Branch")} · ${compactMenuStatus(props.gitStatus, messages)}`,
+          icon: "point.topleft.down.curvedto.point.bottomright.up",
+          subtitle: compactMenuBranchLabel(model.currentBranchLabel, 20),
+          disabled: props.hasThread === false,
+          onPress: model.openGitInspector,
+        },
+      ];
   return {
     title: gt("Git controls"),
     icon: "point.topleft.down.curvedto.point.bottomright.up",
-    status: branchStatus,
     separateBackground: false,
     items: [
+      ...branchStatusItem,
       ...(repositoriesOnly
         ? []
         : [
