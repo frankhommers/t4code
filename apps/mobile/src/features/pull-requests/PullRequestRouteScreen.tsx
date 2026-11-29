@@ -971,6 +971,7 @@ export function PullRequestRouteScreen({ route }: StaticScreenProps<PullRequestP
                               onSelect={selectSection}
                               role="tab"
                               size="compact"
+                              className="w-full max-w-md"
                             />
                           ) : (
                             <View style={{ height: 32 }} />

@@ -4,32 +4,76 @@ import UIKit
 final class T3SegmentedControlView: ExpoView {
   let onSelectionChange = EventDispatcher()
   private let control = UISegmentedControl()
+  private var appliedTrackColor: UIColor?
+  private var appliedSelectedColor: UIColor?
+  private var appliedTextColor: UIColor?
+  private var appliedMutedColor: UIColor?
+  private var appliedAppearance: String?
+
   var labels: [String] = [] {
     didSet {
       guard labels != oldValue else { return }
-      control.removeAllSegments()
-      for (index, label) in labels.enumerated() {
-        control.insertSegment(withTitle: label, at: index, animated: false)
+      UIView.performWithoutAnimation {
+        control.removeAllSegments()
+        for (index, label) in labels.enumerated() {
+          control.insertSegment(withTitle: label, at: index, animated: false)
+        }
+        control.apportionsSegmentWidthsByContent = labels.count > 4
+        updateColors()
+        updateSelection()
+        control.setNeedsLayout()
+        control.layoutIfNeeded()
       }
-      control.apportionsSegmentWidthsByContent = labels.count > 4
-      updateColors()
-      updateSelection()
     }
   }
   var selectedIndex = -1 { didSet { updateSelection() } }
-  var trackColor: UIColor = .secondarySystemBackground { didSet { if trackColor != oldValue { control.backgroundColor = trackColor } } }
-  var selectedColor: UIColor = .secondarySystemFill { didSet { if selectedColor != oldValue { control.selectedSegmentTintColor = selectedColor } } }
-  var textColor: UIColor = .label { didSet { if textColor != oldValue { updateColors() } } }
-  var mutedColor: UIColor = .secondaryLabel { didSet { if mutedColor != oldValue { updateColors() } } }
+  var trackColor: UIColor = .secondarySystemBackground {
+    didSet {
+      guard trackColor != appliedTrackColor else { return }
+      appliedTrackColor = trackColor
+      // iOS 26 draws its own Liquid Glass capsule track; a backing backgroundColor leaks past the
+      // right cap when segment widths are apportioned by content.
+      if #available(iOS 26.0, *) {
+        control.backgroundColor = .clear
+      } else {
+        control.backgroundColor = trackColor
+      }
+    }
+  }
+  var selectedColor: UIColor = .secondarySystemFill {
+    didSet {
+      guard selectedColor != appliedSelectedColor else { return }
+      appliedSelectedColor = selectedColor
+      control.selectedSegmentTintColor = selectedColor
+    }
+  }
+  var textColor: UIColor = .label {
+    didSet {
+      guard textColor != appliedTextColor else { return }
+      appliedTextColor = textColor
+      updateColors()
+    }
+  }
+  var mutedColor: UIColor = .secondaryLabel {
+    didSet {
+      guard mutedColor != appliedMutedColor else { return }
+      appliedMutedColor = mutedColor
+      updateColors()
+    }
+  }
   var appearance = "light" {
     didSet {
-      guard appearance != oldValue else { return }
+      guard appearance != appliedAppearance else { return }
+      appliedAppearance = appearance
       overrideUserInterfaceStyle = appearance == "dark" ? .dark : .light
     }
   }
 
   required init(appContext: AppContext? = nil) {
     super.init(appContext: appContext)
+    if #available(iOS 26.0, *) {
+      control.backgroundColor = .clear
+    }
     addSubview(control)
     control.addTarget(self, action: #selector(selectionChanged), for: .valueChanged)
   }
@@ -39,6 +83,7 @@ final class T3SegmentedControlView: ExpoView {
     guard control.frame != bounds else { return }
     UIView.performWithoutAnimation {
       control.frame = bounds
+      control.layoutIfNeeded()
     }
   }
 

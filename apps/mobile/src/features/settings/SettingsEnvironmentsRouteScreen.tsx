@@ -145,6 +145,7 @@ export function SettingsEnvironmentsRouteScreen() {
             ]}
             selected={viewMode}
             onSelect={setViewMode}
+            className="w-full max-w-sm self-center"
           />
         </View>
 

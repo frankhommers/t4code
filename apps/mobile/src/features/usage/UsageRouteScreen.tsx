@@ -118,6 +118,7 @@ const CHART_HEIGHT = 180;
 const WIDE_CHART_HEIGHT = 260;
 // Below this the page keeps the phone's single column.
 const WIDE_WIDTH = 600;
+const WIDE_TOOLBAR_WIDTH = 740;
 const MAX_CONTENT_WIDTH = 1080;
 const providerLabel = (provider: UsageProviderKind) => PROVIDER_LABEL[provider];
 
@@ -185,6 +186,7 @@ function UsageScreen(props: {
   // A workspace pane knows its width in the render that resizes it; measuring lags a frame.
   const width = useWorkspaceSettledContentWidth() ?? measuredWidth;
   const wide = width >= WIDE_WIDTH;
+  const wideUsageToolbar = width >= WIDE_TOOLBAR_WIDTH;
   const [windowSelection, setWindowSelection] = useState<{
     readonly id: UsageWindowId;
     readonly window: ReturnType<typeof makeUsageWindow>;
@@ -340,33 +342,56 @@ function UsageScreen(props: {
             style={{ maxWidth: MAX_CONTENT_WIDTH }}
           >
             {wide ? (
-              <View className="flex-row items-center justify-between gap-3">
-                {showingLimits ? (
+              showingLimits || wideUsageToolbar ? (
+                <View className="flex-row items-center justify-between gap-3">
+                  {showingLimits ? (
+                    <SegmentedControl
+                      key="limits-view-mode"
+                      options={limitsViewModeOptions}
+                      selected={limitsViewMode}
+                      onSelect={setLimitsViewMode}
+                      size="compact"
+                      className="w-48 shrink-0"
+                    />
+                  ) : (
+                    <SegmentedControl
+                      key="usage-window"
+                      options={windowOptions}
+                      selected={windowId}
+                      onSelect={selectWindow}
+                      size="compact"
+                      className="max-w-[420px] flex-1"
+                    />
+                  )}
                   <SegmentedControl
-                    options={limitsViewModeOptions}
-                    selected={limitsViewMode}
-                    onSelect={setLimitsViewMode}
+                    options={viewOptions}
+                    selected={view}
+                    onSelect={setView}
                     size="compact"
-                    className="w-48"
+                    role="tab"
+                    className="w-72 shrink-0"
                   />
-                ) : (
+                </View>
+              ) : (
+                <View className="gap-3">
                   <SegmentedControl
+                    options={viewOptions}
+                    selected={view}
+                    onSelect={setView}
+                    size="compact"
+                    role="tab"
+                    className="w-72 self-end"
+                  />
+                  <SegmentedControl
+                    key="usage-window"
                     options={windowOptions}
                     selected={windowId}
                     onSelect={selectWindow}
                     size="compact"
-                    className="flex-[2]"
+                    className="w-full max-w-[420px]"
                   />
-                )}
-                <SegmentedControl
-                  options={viewOptions}
-                  selected={view}
-                  onSelect={setView}
-                  size="compact"
-                  role="tab"
-                  className={showingLimits ? "w-80" : "flex-1"}
-                />
-              </View>
+                </View>
+              )
             ) : (
               <SegmentedControl
                 options={viewOptions}
@@ -957,8 +982,9 @@ function ModelsSection(props: {
           options={breakdownOptions}
           selected={props.breakdown}
           onSelect={props.onBreakdownChange}
+          size="compact"
           role="tab"
-          className="w-44"
+          className="w-44 shrink-0"
         />
       }
     >

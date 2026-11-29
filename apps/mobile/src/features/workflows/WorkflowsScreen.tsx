@@ -287,6 +287,7 @@ export function WorkflowsScreen() {
               selected={shown}
               onSelect={setTab}
               role="tab"
+              className="w-full max-w-md self-center"
             />
           </View>
           {kinds.length === 0 ? null : (
