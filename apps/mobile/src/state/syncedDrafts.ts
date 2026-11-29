@@ -180,6 +180,7 @@ export interface MobileSyncedDraftBridgeOptions {
 }
 
 const DEFAULT_MOBILE_SCAN_COALESCE_MS = 250;
+const LOCAL_EDIT_QUIET_WINDOW_MS = 3_000;
 
 let activeFlushAll: (() => void) | null = null;
 
@@ -200,8 +201,27 @@ export function createMobileSyncedDraftBridge(options: MobileSyncedDraftBridgeOp
   const previousAttachmentFpByKey = new Map<string, string>();
   const trackedNonEmptyKeys = new Set<string>();
   const applyGenerationByKey = new Map<string, number>();
+  const lastLocalEditMsByKey = new Map<string, number>();
+  const deferredRemoteByKey = new Map<
+    string,
+    {
+      readonly environmentId: EnvironmentId;
+      readonly draft: SyncedComposerDraft;
+      readonly sourceClientId: string | null;
+      timer: ReturnType<typeof setTimeout>;
+    }
+  >();
+  let lastObservedDrafts: Record<string, ComposerDraft> = appAtomRegistry.get(composerDraftsAtom);
   let lastScannedDrafts: Record<string, ComposerDraft> = {};
   let pendingScanTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const cancelDeferredRemote = (key: string) => {
+    const deferred = deferredRemoteByKey.get(key);
+    if (deferred) {
+      clearTimeout(deferred.timer);
+      deferredRemoteByKey.delete(key);
+    }
+  };
 
   const defaultFlush = async (
     payload: SyncedDraftPayload,
@@ -381,6 +401,7 @@ export function createMobileSyncedDraftBridge(options: MobileSyncedDraftBridgeOp
     const currentFp = syncedDraftFingerprint(currentDraft?.text ?? "", currentSyncedAttachments);
     const remoteFp = syncedDraftFingerprint(draft.text, draft.attachments);
     if (currentFp === remoteFp) {
+      cancelDeferredRemote(key);
       scheduler.markRemoteApplied(key, draft);
       previousAttachmentFpByKey.set(key, attachmentsFingerprint(draft.attachments));
       if (isSyncedDraftEmpty(draft.text, draft.attachments)) {
@@ -390,6 +411,25 @@ export function createMobileSyncedDraftBridge(options: MobileSyncedDraftBridgeOp
       }
       return;
     }
+
+    // Never interrupt active typing/IME/dictation with a remote reset; defer until the draft settles.
+    const lastLocalEditMs = lastLocalEditMsByKey.get(key);
+    if (lastLocalEditMs !== undefined) {
+      const elapsed = Date.now() - lastLocalEditMs;
+      if (elapsed < LOCAL_EDIT_QUIET_WINDOW_MS) {
+        cancelDeferredRemote(key);
+        const timer = setTimeout(() => {
+          const entry = deferredRemoteByKey.get(key);
+          if (entry && entry.timer === timer) {
+            deferredRemoteByKey.delete(key);
+            void applyRemoteUpsert(entry.environmentId, entry.draft, entry.sourceClientId);
+          }
+        }, LOCAL_EDIT_QUIET_WINDOW_MS - elapsed);
+        deferredRemoteByKey.set(key, { environmentId, draft, sourceClientId, timer });
+        return;
+      }
+    }
+    cancelDeferredRemote(key);
 
     const generation = (applyGenerationByKey.get(key) ?? 0) + 1;
     applyGenerationByKey.set(key, generation);
@@ -401,7 +441,15 @@ export function createMobileSyncedDraftBridge(options: MobileSyncedDraftBridgeOp
       resolveImageUrl,
     );
 
+    // Abort if local keystrokes arrived during async attachment hydration so we never clobber active input.
+    const postAwaitDraft = appAtomRegistry.get(composerDraftsAtom)[key];
+    const postAwaitAttachments = postAwaitDraft
+      ? extractMobileSyncedAttachments(environmentId, postAwaitDraft)
+      : [];
+    const postAwaitFp = syncedDraftFingerprint(postAwaitDraft?.text ?? "", postAwaitAttachments);
     if (
+      postAwaitFp !== currentFp ||
+      lastLocalEditMsByKey.get(key) !== lastLocalEditMs ||
       applyGenerationByKey.get(key) !== generation ||
       !scheduler.shouldApplyRemote(key, sourceClientId, draft.updatedAt)
     ) {
@@ -413,7 +461,9 @@ export function createMobileSyncedDraftBridge(options: MobileSyncedDraftBridgeOp
         text: draft.text,
         attachments: hydratedAttachments,
       });
-      lastScannedDrafts = appAtomRegistry.get(composerDraftsAtom);
+      const updatedDrafts = appAtomRegistry.get(composerDraftsAtom);
+      lastObservedDrafts = updatedDrafts;
+      lastScannedDrafts = updatedDrafts;
       scheduler.markRemoteApplied(key, draft);
       previousAttachmentFpByKey.set(key, attachmentsFingerprint(draft.attachments));
       if (isSyncedDraftEmpty(draft.text, draft.attachments)) {
@@ -433,12 +483,22 @@ export function createMobileSyncedDraftBridge(options: MobileSyncedDraftBridgeOp
     if (!scheduler.shouldApplyRemoteClear(key, sourceClientId)) {
       return;
     }
+    // Reconnect snapshots (sourceClientId === null) must not clear a draft actively being typed.
+    if (sourceClientId === null) {
+      const lastLocalEditMs = lastLocalEditMsByKey.get(key);
+      if (lastLocalEditMs !== undefined && Date.now() - lastLocalEditMs < LOCAL_EDIT_QUIET_WINDOW_MS) {
+        return;
+      }
+    }
+    cancelDeferredRemote(key);
     const generation = (applyGenerationByKey.get(key) ?? 0) + 1;
     applyGenerationByKey.set(key, generation);
 
     scheduler.withRemoteSuppression(key, () => {
       applyRemoteSyncedComposerDraft(key, null);
-      lastScannedDrafts = appAtomRegistry.get(composerDraftsAtom);
+      const updatedDrafts = appAtomRegistry.get(composerDraftsAtom);
+      lastObservedDrafts = updatedDrafts;
+      lastScannedDrafts = updatedDrafts;
       scheduler.markRemoteApplied(key, null);
       previousAttachmentFpByKey.set(key, attachmentsFingerprint([]));
       trackedNonEmptyKeys.delete(key);
@@ -516,7 +576,25 @@ export function createMobileSyncedDraftBridge(options: MobileSyncedDraftBridgeOp
     syncSubscriptions,
     { immediate: true },
   );
-  const unsubscribeDrafts = appAtomRegistry.subscribe(composerDraftsAtom, () => {
+  const unsubscribeDrafts = appAtomRegistry.subscribe(composerDraftsAtom, (drafts) => {
+    // Stamp locally edited keys synchronously before the 250ms coalesce window so a concurrent
+    // remote upsert or reconnect snapshot cannot reset the native editor mid-composition.
+    const prev = lastObservedDrafts;
+    lastObservedDrafts = drafts;
+    const now = Date.now();
+    for (const key in drafts) {
+      const nextDraft = drafts[key];
+      if (nextDraft !== prev[key] && !scheduler.isSuppressed(key)) {
+        lastLocalEditMsByKey.set(key, now);
+        cancelDeferredRemote(key);
+      }
+    }
+    for (const key in prev) {
+      if (drafts[key] === undefined && !scheduler.isSuppressed(key)) {
+        lastLocalEditMsByKey.delete(key);
+        cancelDeferredRemote(key);
+      }
+    }
     scheduleOutboundScan();
   });
 
@@ -550,6 +628,10 @@ export function createMobileSyncedDraftBridge(options: MobileSyncedDraftBridgeOp
         clearTimeout(pendingScanTimer);
         pendingScanTimer = null;
       }
+      for (const deferred of deferredRemoteByKey.values()) {
+        clearTimeout(deferred.timer);
+      }
+      deferredRemoteByKey.clear();
       scheduler.dispose();
       unsubscribeEnvs();
       unsubscribeDrafts();

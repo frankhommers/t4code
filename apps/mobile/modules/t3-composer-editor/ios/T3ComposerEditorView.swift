@@ -534,7 +534,9 @@ public final class T3ComposerEditorView: ExpoView, UITextViewDelegate, UITextDro
   private var contentSizeRevision = 0
   private var lastMeasuredContentSizeRevision = -1
   private var lastMeasuredBoundsWidth: CGFloat = 0
+  private var lastMeasuredTextLength = 0
   private var cachedBaseAttributes: [NSAttributedString.Key: Any]?
+  private static let jsonDecoder = JSONDecoder()
   private var iconImages: [String: UIImage] = [:]
   private var pendingIconUris = Set<String>()
   private var tokensNeedRebuild = false
@@ -1393,12 +1395,26 @@ public final class T3ComposerEditorView: ExpoView, UITextViewDelegate, UITextDro
 
   private func emitContentSizeIfNeeded() {
     guard bounds.width > 0 else { return }
-    if contentSizeRevision == lastMeasuredContentSizeRevision &&
-      abs(bounds.width - lastMeasuredBoundsWidth) <= 0.5 {
+    let widthUnchanged = abs(bounds.width - lastMeasuredBoundsWidth) <= 0.5
+    if contentSizeRevision == lastMeasuredContentSizeRevision && widthUnchanged {
+      return
+    }
+    let currentLength = textView.textStorage.length
+    let maxHeight = ceil(lineHeight * 4)
+    // Once the draft is already at the 4-line cap and only growing at the same width,
+    // skip the full-document TextKit 1 sizeThatFits pass during rapid dictation/typing.
+    if widthUnchanged &&
+      lastContentSize.height >= maxHeight - 0.5 &&
+      lastContentSize.width <= 0.5 &&
+      currentLength >= lastMeasuredTextLength &&
+      lastMeasuredContentSizeRevision >= 0 {
+      lastMeasuredContentSizeRevision = contentSizeRevision
+      lastMeasuredTextLength = currentLength
       return
     }
     lastMeasuredContentSizeRevision = contentSizeRevision
     lastMeasuredBoundsWidth = bounds.width
+    lastMeasuredTextLength = currentLength
     // Fit independently of the animated viewport: when scrolling is disabled,
     // its current height can clip TextKit's laid-out line fragments.
     let fittedHeight = textView.sizeThatFits(CGSize(width: bounds.width, height: .greatestFiniteMagnitude)).height
@@ -1420,7 +1436,7 @@ public final class T3ComposerEditorView: ExpoView, UITextViewDelegate, UITextDro
     guard let data = json.data(using: .utf8) else {
       return nil
     }
-    return try? JSONDecoder().decode(type, from: data)
+    return try? Self.jsonDecoder.decode(type, from: data)
   }
 
   private func tokensMatchCurrentValue() -> Bool {

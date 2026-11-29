@@ -313,4 +313,73 @@ describe("createMobileSyncedDraftBridge", () => {
       bridge.dispose();
     }
   });
+
+  it("defers remote upserts during active typing and aborts if user types while hydrating attachments", async () => {
+    vi.setSystemTime(Date.parse("2026-11-28T12:00:00.000Z"));
+    let releaseResolveImage!: (url: string | null) => void;
+    const bridge = createMobileSyncedDraftBridge({
+      selfClientId: "iphone-active",
+      debounceMs: 2_000,
+      canPush: () => true,
+      resolveImageUrl: () =>
+        new Promise<string | null>((resolve) => {
+          releaseResolveImage = resolve;
+        }),
+      onFlush: () => true,
+    });
+
+    try {
+      // 1. User types locally; a remote upsert arriving 100ms later (inside the 250ms coalesce
+      // window) must NOT immediately overwrite active IME/dictation input.
+      setComposerDraftText(THREAD_KEY, "正在语音输入");
+      vi.advanceTimersByTime(100);
+      bridge.handleEvent(ENV_ID, {
+        type: "upserted",
+        draft: {
+          threadId: THREAD_ID,
+          text: "remote edit from desktop",
+          revision: 2,
+          sourceClientId: "mac-desktop",
+          attachments: [],
+          updatedAt: IsoDateTime.make("2026-11-28T12:00:05.000Z"),
+        },
+      });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(appAtomRegistry.get(composerDraftsAtom)[THREAD_KEY]?.text).toBe("正在语音输入");
+
+      // 2. Start a remote upsert with an attachment when idle, then type before hydration resolves.
+      clearComposerDraftContent(THREAD_KEY);
+      vi.advanceTimersByTime(4_000);
+      bridge.handleEvent(ENV_ID, {
+        type: "upserted",
+        draft: {
+          threadId: THREAD_ID,
+          text: "remote with image",
+          revision: 3,
+          sourceClientId: "mac-desktop",
+          attachments: [
+            {
+              id: "img-1",
+              type: "image",
+              uploadedAttachmentId: "pending-66666666-6666-4666-8666-666666666666.png",
+              name: "shot.png",
+              mimeType: "image/png",
+              sizeBytes: 128,
+            },
+          ],
+          updatedAt: IsoDateTime.make("2026-11-28T12:00:10.000Z"),
+        },
+      });
+
+      // User starts typing while attachment URL is still hydrating.
+      setComposerDraftText(THREAD_KEY, "本地刚打的字");
+      releaseResolveImage("https://host.test/api/assets/shot.png");
+      await vi.advanceTimersByTimeAsync(0);
+
+      // Must preserve local typing rather than clobbering it with the hydrated remote draft.
+      expect(appAtomRegistry.get(composerDraftsAtom)[THREAD_KEY]?.text).toBe("本地刚打的字");
+    } finally {
+      bridge.dispose();
+    }
+  });
 });

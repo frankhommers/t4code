@@ -53,13 +53,14 @@ import {
   formatComposerModelMention,
   rankComposerModelMentions,
 } from "@t3tools/client-runtime/composer-model-mentions";
-import { useAtomRefresh } from "@effect/atom-react";
+import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import { msg, useGT, useMessages } from "gt-react-native";
 import { useEffect, useState } from "react";
 
 import type { ComposerEditorSelection } from "../../components/ComposerEditor";
 import { providerWorkspaceSnapshotRefresh } from "../../state/provider-workspace-snapshot-refresh";
+import { environmentThreadShells } from "../../state/threads";
 import {
   useComposerPathSearch,
   useComposerPullRequestSearch,
@@ -73,6 +74,9 @@ import { scoreSlashSkillQuery } from "./composerSlashSkillSearch";
 const idleWorkspaceSnapshotRefreshAtom: Atom.Atom<unknown> = Atom.make<void>(undefined).pipe(
   Atom.withLabel("mobile:provider-workspace-snapshot-refresh:idle"),
 );
+const EMPTY_VISIBLE_THREAD_SHELLS_ATOM = Atom.make<ReadonlyArray<EnvironmentThreadShell>>(
+  EMPTY_THREAD_SHELLS,
+).pipe(Atom.withLabel("mobile:composer-command-menu:empty-thread-shells"));
 
 function composerSelectionAtEnd(draftMessage: string): ComposerEditorSelection {
   return { start: draftMessage.length, end: draftMessage.length };
@@ -252,7 +256,7 @@ export function useComposerCommandMenu({
   draftMessage,
   ownerKey,
   environmentId,
-  threadShells = EMPTY_THREAD_SHELLS,
+  threadShells,
   environments = EMPTY_ENVIRONMENTS,
   linkedEnvironments = NO_LINKED_ENVIRONMENTS,
   currentThreadId = null,
@@ -337,6 +341,14 @@ export function useComposerCommandMenu({
     }
     return detectComposerTrigger(draftMessage, selection.end);
   })();
+  // Subscribe to visible thread shells only while `@` mention search is active so live streaming
+  // in other threads never re-renders the composer during normal typing or voice dictation.
+  const onDemandThreadShells = useAtomValue(
+    threadShells === undefined && trigger?.kind === "path"
+      ? environmentThreadShells.visibleThreadShellsAtom
+      : EMPTY_VISIBLE_THREAD_SHELLS_ATOM,
+  );
+  const resolvedThreadShells = threadShells ?? onDemandThreadShells;
   const hasDraftMessage = draftMessage.length > 0;
   const triggerKind = trigger?.kind ?? null;
   // Recheck a stale workspace snapshot when a draft becomes non-empty (e.g. from a prompt link)
@@ -527,7 +539,7 @@ export function useComposerCommandMenu({
       const threadItems = environmentId
         ? matchComposerThreadItems(
             {
-              shells: threadShells,
+              shells: resolvedThreadShells,
               environmentId,
               linkedEnvironments,
               excludeThreadId: currentThreadId,
@@ -601,7 +613,7 @@ export function useComposerCommandMenu({
     }
     if (item.type === "thread") {
       if (!ownerKey || trigger.kind !== "path") return;
-      const shell = threadShells.find(
+      const shell = resolvedThreadShells.find(
         (candidate) =>
           candidate.environmentId === item.thread.environmentId &&
           candidate.id === item.thread.threadId,

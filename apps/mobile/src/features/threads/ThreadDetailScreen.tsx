@@ -543,16 +543,34 @@ function ThreadDetailBody(
   // effects when shown, so each show arms a fresh scope.
   const threadScope = useRef(new AbortController());
   const [composerHeight, setComposerHeight] = useState<number | null>(null);
+  const latestComposerHeightRef = useRef<number | null>(null);
+  const keyboardVisibleRef = useRef(isKeyboardVisible);
   // The composer animates its height and reports a layout every frame. The feed follows those
-  // frames on the UI thread through onComposerLayout; this is only an estimate, so committing
-  // each frame would re-render the whole screen for the length of the animation.
+  // frames on the UI thread through onComposerLayout; while the keyboard is open (active typing or
+  // voice dictation), committing React state after each line wrap re-renders the entire screen and
+  // thread feed mid-sentence, so defer the estimate sync until the keyboard closes.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- flushes deferred composer height estimate to React state once the keyboard dismisses
+  useEffect(() => {
+    keyboardVisibleRef.current = isKeyboardVisible;
+    if (!isKeyboardVisible && latestComposerHeightRef.current !== null) {
+      const nextHeight = latestComposerHeightRef.current;
+      setComposerHeight((current) => (current === nextHeight ? current : nextHeight));
+    }
+  }, [isKeyboardVisible]);
   const composerHeightSettle = useRef<ReturnType<typeof setTimeout> | null>(null);
   const handleComposerHeightChange = (height: number) => {
+    latestComposerHeightRef.current = height;
     setComposerHeight((current) => current ?? height);
-    if (composerHeightSettle.current !== null) clearTimeout(composerHeightSettle.current);
+    if (composerHeightSettle.current !== null) {
+      clearTimeout(composerHeightSettle.current);
+      composerHeightSettle.current = null;
+    }
+    if (keyboardVisibleRef.current) {
+      return;
+    }
     composerHeightSettle.current = setTimeout(() => {
       composerHeightSettle.current = null;
-      setComposerHeight(height);
+      setComposerHeight((current) => (current === height ? current : height));
     }, COMPOSER_HEIGHT_SETTLE_MS);
   };
   const [anchorMessageId, setAnchorMessageId] = useState<MessageId | null>(null);
