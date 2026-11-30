@@ -1,4 +1,21 @@
 import {
+  closestCenter,
+  DndContext,
+  KeyboardSensor,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from "@dnd-kit/core";
+import { restrictToHorizontalAxis, restrictToParentElement } from "@dnd-kit/modifiers";
+import {
+  horizontalListSortingStrategy,
+  SortableContext,
+  sortableKeyboardCoordinates,
+  useSortable,
+} from "@dnd-kit/sortable";
+import { CSS as DndCss } from "@dnd-kit/utilities";
+import {
   scopeProjectRef,
   scopeThreadRef,
   scopedProjectKey,
@@ -14,6 +31,7 @@ import {
   CircleDotIcon,
   Columns4Icon,
   GitBranchIcon,
+  GripVerticalIcon,
   Loader2Icon,
   PinIcon,
   PinOffIcon,
@@ -33,6 +51,7 @@ import {
 
 import { isElectron } from "~/env";
 import { useHandleNewThread } from "../../hooks/useHandleNewThread";
+import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { useThreadActions } from "../../hooks/useThreadActions";
 import { cn } from "../../lib/utils";
 import {
@@ -56,8 +75,13 @@ import { SidebarInset } from "../ui/sidebar";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import {
   classifyTaskBoardColumn,
+  DEFAULT_TASK_BOARD_COLUMN_ORDER,
+  isTaskBoardColumnId,
+  moveTaskBoardColumn,
+  orderTaskBoardColumns,
   partitionTaskBoardThreads,
   resolveDockedTaskBoardColumn,
+  TaskBoardColumnOrderSchema,
   type TaskBoardAttentionReason,
   type TaskBoardCardItem,
   type TaskBoardColumnId,
@@ -66,6 +90,8 @@ import { TaskBoardThreadPane, type TaskBoardStatusBadge } from "./TaskBoardThrea
 
 const SETTLED_PAGE_SIZE = 25;
 const ALL_FILTER_VALUE = "__all__";
+const TASK_BOARD_COLUMN_ORDER_STORAGE_KEY = "t4code:task-board-column-order";
+const COLUMN_DRAG_MODIFIERS = [restrictToHorizontalAxis, restrictToParentElement];
 
 interface TaskBoardColumnDef {
   readonly id: TaskBoardColumnId;
@@ -130,6 +156,81 @@ function focusTaskBoardThreadPane(root: HTMLElement | null) {
   target?.focus();
 }
 
+function SortableTaskBoardColumn({
+  column,
+  isDropTarget,
+  onDragOver,
+  onDragLeave,
+  onDrop,
+  dragHandleLabel,
+  children,
+}: {
+  readonly column: TaskBoardColumnDef;
+  readonly isDropTarget: boolean;
+  readonly onDragOver: (event: DragEvent<HTMLElement>) => void;
+  readonly onDragLeave: () => void;
+  readonly onDrop: (event: DragEvent<HTMLElement>) => void;
+  readonly dragHandleLabel: string;
+  readonly children: ReactNode;
+}) {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    setActivatorNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id: column.id });
+
+  return (
+    <section
+      ref={setNodeRef}
+      style={{
+        transform: DndCss.Transform.toString(transform),
+        transition,
+      }}
+      tabIndex={-1}
+      aria-label={column.title}
+      data-task-board-column={column.id}
+      data-dragging-column={isDragging ? "true" : undefined}
+      onDragOver={onDragOver}
+      onDragLeave={onDragLeave}
+      onDrop={onDrop}
+      className={cn(
+        "flex min-h-0 flex-col rounded-xl border p-2.5 transition-colors focus:outline-hidden",
+        column.accentClass,
+        isDropTarget && "ring-2 ring-primary/60",
+        isDragging && "z-20 shadow-lg ring-1 ring-foreground/15",
+      )}
+    >
+      <div
+        ref={setActivatorNodeRef}
+        data-task-board-column-drag-handle={column.id}
+        {...attributes}
+        {...listeners}
+        aria-label={dragHandleLabel}
+        className="group/col-header mb-2 flex shrink-0 cursor-grab items-center justify-between gap-2 rounded-md px-1 py-0.5 select-none active:cursor-grabbing focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      >
+        <div className="flex min-w-0 items-center gap-1.5">
+          <GripVerticalIcon
+            aria-hidden
+            className="size-3 shrink-0 text-muted-foreground/45 transition-colors group-hover/col-header:text-muted-foreground/90"
+          />
+          {column.icon}
+          <h2 className="truncate text-xs font-semibold tracking-wide text-foreground/90 uppercase">
+            {column.title}
+          </h2>
+        </div>
+        <Badge size="sm" variant="secondary">
+          {column.totalCount}
+        </Badge>
+      </div>
+      {children}
+    </section>
+  );
+}
+
 export function TaskBoardPage() {
   const gt = useGT();
   const navigate = useNavigate();
@@ -144,11 +245,20 @@ export function TaskBoardPage() {
   const [selectedEnvironmentId, setSelectedEnvironmentId] = useState<EnvironmentId | null>(null);
   const [selectedProjectScopedKey, setSelectedProjectScopedKey] = useState<string | null>(null);
   const [showSettled, setShowSettled] = useState(true);
+  const [savedColumnOrder, setSavedColumnOrder] = useLocalStorage(
+    TASK_BOARD_COLUMN_ORDER_STORAGE_KEY,
+    [...DEFAULT_TASK_BOARD_COLUMN_ORDER],
+    TaskBoardColumnOrderSchema,
+  );
   const [settledLimit, setSettledLimit] = useState(SETTLED_PAGE_SIZE);
   const [draggingKey, setDraggingKey] = useState<string | null>(null);
   const [dragOverColumn, setDragOverColumn] = useState<TaskBoardColumnId | null>(null);
   const [selectedThreadRef, setSelectedThreadRef] = useState<ScopedThreadRef | null>(null);
   const [dockedColumnId, setDockedColumnId] = useState<TaskBoardColumnId>("working");
+  const columnSensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
   const boardBodyRef = useRef<HTMLDivElement | null>(null);
   const pendingFocusRef = useRef<
     | { readonly kind: "pane" }
@@ -344,7 +454,16 @@ export function TaskBoardPage() {
     }
   };
 
-  const columnDefs: ReadonlyArray<TaskBoardColumnDef> = [
+  const handleColumnReorderEnd = ({ active, over }: DragEndEvent) => {
+    if (!over) return;
+    if (!isTaskBoardColumnId(active.id) || !isTaskBoardColumnId(over.id)) return;
+    const nextOrder = moveTaskBoardColumn(savedColumnOrder, active.id, over.id);
+    if (nextOrder !== undefined) {
+      setSavedColumnOrder(nextOrder);
+    }
+  };
+
+  const baseColumnDefs: ReadonlyArray<TaskBoardColumnDef> = [
     {
       id: "working",
       title: gt("Working"),
@@ -402,6 +521,7 @@ export function TaskBoardPage() {
         ]
       : []),
   ];
+  const columnDefs = orderTaskBoardColumns(baseColumnDefs, savedColumnOrder);
 
   const dockedColumn =
     columnDefs.find((column) => column.id === activeDockedColumnId) ?? columnDefs[0]!;
@@ -442,6 +562,214 @@ export function TaskBoardPage() {
 
   const renderColumnSection = (column: TaskBoardColumnDef, docked: boolean) => {
     const isDropTarget = column.droppable && dragOverColumn === column.id;
+    const columnBody = (
+      <ScrollArea radius="none" hideScrollbars className="min-h-0 flex-1">
+        <div className="flex flex-col gap-2 py-0.5">
+          {column.items.length === 0 ? (
+            <div
+              className={cn(
+                "rounded-lg border border-dashed px-3 py-6 text-center text-xs text-muted-foreground",
+                docked ? column.accentClass : "border-border/60",
+              )}
+            >
+              <T>No tasks here</T>
+            </div>
+          ) : (
+            column.items.map((item) => {
+              const project = projectByScopedKey.get(
+                `${item.thread.environmentId}:${item.thread.projectId}`,
+              );
+              const attentionText = attentionReasonLabel(item.attentionReason, gt);
+              const threadRef = scopeThreadRef(item.thread.environmentId, item.thread.id);
+              const isPinned = item.thread.pinnedAt !== null;
+              const isSettled = item.column === "settled";
+              const isSelected = selectedThreadKey === item.key;
+              return (
+                <div
+                  key={item.key}
+                  draggable
+                  onDragStart={(event) => handleCardDragStart(event, item)}
+                  onDragEnd={handleCardDragEnd}
+                  onClick={(event) => handleSelectCard(item, event)}
+                  role="button"
+                  tabIndex={0}
+                  aria-pressed={selectedThreadRef !== null ? isSelected : undefined}
+                  data-task-board-card={item.key}
+                  data-selected={isSelected ? "true" : undefined}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault();
+                      if (isSelected) {
+                        closeSplitView();
+                      } else {
+                        pendingFocusRef.current = { kind: "pane" };
+                        handleSelectCard(item);
+                      }
+                    }
+                  }}
+                  className={cn(
+                    "group flex cursor-pointer flex-col gap-2 rounded-lg border p-3 text-left shadow-2xs transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                    docked
+                      ? isSelected
+                        ? column.dockedSelectedCardClass
+                        : column.dockedCardClass
+                      : cn(
+                          "bg-card",
+                          isSelected
+                            ? "border-primary/60 bg-accent/50 ring-1 ring-inset ring-primary/35"
+                            : "border-border/70 hover:border-foreground/25 hover:bg-accent/30",
+                        ),
+                    draggingKey === item.key && "opacity-50",
+                  )}
+                >
+                  <div className="flex items-center justify-between gap-1.5 text-2xs text-muted-foreground">
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      {project ? (
+                        <ProjectFavicon project={project} className="size-3.5 shrink-0" />
+                      ) : null}
+                      <span className="truncate font-medium">
+                        {item.projectName || gt("No project")}
+                      </span>
+                      {showEnvironmentFilter && item.environmentLabel ? (
+                        <Badge size="sm" variant="outline">
+                          {item.environmentLabel}
+                        </Badge>
+                      ) : null}
+                    </div>
+
+                    <div
+                      className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
+                      onClick={(event) => event.stopPropagation()}
+                    >
+                      <Tooltip>
+                        <TooltipTrigger
+                          render={
+                            <Button
+                              type="button"
+                              size="icon-xs"
+                              variant="ghost"
+                              aria-label={isPinned ? gt("Unpin thread") : gt("Pin thread")}
+                              onClick={() =>
+                                void (isPinned ? unpinThread(threadRef) : pinThread(threadRef))
+                              }
+                            />
+                          }
+                        >
+                          {isPinned ? (
+                            <PinOffIcon className="size-3" />
+                          ) : (
+                            <PinIcon className="size-3" />
+                          )}
+                        </TooltipTrigger>
+                        <TooltipPopup>
+                          {isPinned ? gt("Unpin thread") : gt("Pin thread")}
+                        </TooltipPopup>
+                      </Tooltip>
+
+                      <Tooltip>
+                        <TooltipTrigger
+                          render={
+                            <Button
+                              type="button"
+                              size="icon-xs"
+                              variant="ghost"
+                              aria-label={isSettled ? gt("Reopen thread") : gt("Settle thread")}
+                              onClick={() =>
+                                void (isSettled
+                                  ? unsettleThread(threadRef)
+                                  : settleThread(threadRef))
+                              }
+                            />
+                          }
+                        >
+                          {isSettled ? (
+                            <RotateCcwIcon className="size-3" />
+                          ) : (
+                            <CheckCircle2Icon className="size-3" />
+                          )}
+                        </TooltipTrigger>
+                        <TooltipPopup>
+                          {isSettled ? gt("Reopen thread") : gt("Settle thread")}
+                        </TooltipPopup>
+                      </Tooltip>
+                    </div>
+                  </div>
+
+                  <div className="flex items-start gap-1.5">
+                    {isPinned ? (
+                      <PinIcon className="mt-0.5 size-3 shrink-0 text-muted-foreground" />
+                    ) : null}
+                    <p className="line-clamp-2 text-sm font-medium leading-snug text-foreground">
+                      {item.thread.title || gt("Untitled thread")}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-1.5 pt-0.5 text-2xs text-muted-foreground">
+                    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                      {attentionText ? (
+                        <Badge
+                          size="sm"
+                          variant={item.attentionReason === "failed" ? "error" : "warning"}
+                        >
+                          {attentionText}
+                        </Badge>
+                      ) : null}
+                      {item.thread.branch ? (
+                        <span className="inline-flex max-w-32 items-center gap-1 truncate rounded bg-muted/60 px-1.5 py-0.5 font-mono text-3xs">
+                          <GitBranchIcon className="size-2.5 shrink-0" />
+                          <span className="truncate">{item.thread.branch}</span>
+                        </span>
+                      ) : null}
+                      {item.thread.modelSelection?.model ? (
+                        <span className="max-w-28 truncate text-3xs text-muted-foreground/80">
+                          {item.thread.modelSelection.model}
+                        </span>
+                      ) : null}
+                    </div>
+                    <span className="shrink-0 tabular-nums">
+                      {formatRelativeTime(item.thread.updatedAt)}
+                    </span>
+                  </div>
+                </div>
+              );
+            })
+          )}
+
+          {column.id === "settled" && columns.settled.length > settledLimit ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="w-full"
+              onClick={() => setSettledLimit((limit) => limit + SETTLED_PAGE_SIZE)}
+            >
+              {gt("Show more ({count})", {
+                count: columns.settled.length - settledLimit,
+              })}
+            </Button>
+          ) : null}
+        </div>
+      </ScrollArea>
+    );
+
+    if (!docked) {
+      return (
+        <SortableTaskBoardColumn
+          key={column.id}
+          column={column}
+          isDropTarget={isDropTarget}
+          dragHandleLabel={gt("Reorder {column} column", { column: column.title })}
+          onDragOver={(event) => handleColumnDragOver(event, column.id)}
+          onDragLeave={() => {
+            if (dragOverColumn === column.id) setDragOverColumn(null);
+          }}
+          onDrop={(event) => handleColumnDrop(event, column.id)}
+        >
+          {columnBody}
+        </SortableTaskBoardColumn>
+      );
+    }
+
     return (
       <section
         key={column.id}
@@ -454,212 +782,11 @@ export function TaskBoardPage() {
         }}
         onDrop={(event) => handleColumnDrop(event, column.id)}
         className={cn(
-          "flex min-h-0 flex-col transition-colors focus:outline-hidden",
-          docked ? "flex-1 rounded-lg" : cn("rounded-xl border p-2.5", column.accentClass),
+          "flex min-h-0 flex-1 flex-col rounded-lg transition-colors focus:outline-hidden",
           isDropTarget && "ring-2 ring-primary/60",
         )}
       >
-        {!docked ? (
-          <div className="mb-2 flex shrink-0 items-center justify-between gap-2 px-1">
-            <div className="flex min-w-0 items-center gap-1.5">
-              {column.icon}
-              <h2 className="truncate text-xs font-semibold tracking-wide text-foreground/90 uppercase">
-                {column.title}
-              </h2>
-            </div>
-            <Badge size="sm" variant="secondary">
-              {column.totalCount}
-            </Badge>
-          </div>
-        ) : null}
-
-        <ScrollArea radius="none" hideScrollbars className="min-h-0 flex-1">
-          <div className="flex flex-col gap-2 py-0.5">
-            {column.items.length === 0 ? (
-              <div
-                className={cn(
-                  "rounded-lg border border-dashed px-3 py-6 text-center text-xs text-muted-foreground",
-                  docked ? column.accentClass : "border-border/60",
-                )}
-              >
-                <T>No tasks here</T>
-              </div>
-            ) : (
-              column.items.map((item) => {
-                const project = projectByScopedKey.get(
-                  `${item.thread.environmentId}:${item.thread.projectId}`,
-                );
-                const attentionText = attentionReasonLabel(item.attentionReason, gt);
-                const threadRef = scopeThreadRef(item.thread.environmentId, item.thread.id);
-                const isPinned = item.thread.pinnedAt !== null;
-                const isSettled = item.column === "settled";
-                const isSelected = selectedThreadKey === item.key;
-                return (
-                  <div
-                    key={item.key}
-                    draggable
-                    onDragStart={(event) => handleCardDragStart(event, item)}
-                    onDragEnd={handleCardDragEnd}
-                    onClick={(event) => handleSelectCard(item, event)}
-                    role="button"
-                    tabIndex={0}
-                    aria-pressed={selectedThreadRef !== null ? isSelected : undefined}
-                    data-task-board-card={item.key}
-                    data-selected={isSelected ? "true" : undefined}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter" || event.key === " ") {
-                        event.preventDefault();
-                        if (isSelected) {
-                          closeSplitView();
-                        } else {
-                          pendingFocusRef.current = { kind: "pane" };
-                          handleSelectCard(item);
-                        }
-                      }
-                    }}
-                    className={cn(
-                      "group flex cursor-pointer flex-col gap-2 rounded-lg border p-3 text-left shadow-2xs transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-                      docked
-                        ? isSelected
-                          ? column.dockedSelectedCardClass
-                          : column.dockedCardClass
-                        : cn(
-                            "bg-card",
-                            isSelected
-                              ? "border-primary/60 bg-accent/50 ring-1 ring-inset ring-primary/35"
-                              : "border-border/70 hover:border-foreground/25 hover:bg-accent/30",
-                          ),
-                      draggingKey === item.key && "opacity-50",
-                    )}
-                  >
-                    <div className="flex items-center justify-between gap-1.5 text-2xs text-muted-foreground">
-                      <div className="flex min-w-0 items-center gap-1.5">
-                        {project ? (
-                          <ProjectFavicon project={project} className="size-3.5 shrink-0" />
-                        ) : null}
-                        <span className="truncate font-medium">
-                          {item.projectName || gt("No project")}
-                        </span>
-                        {showEnvironmentFilter && item.environmentLabel ? (
-                          <Badge size="sm" variant="outline">
-                            {item.environmentLabel}
-                          </Badge>
-                        ) : null}
-                      </div>
-
-                      <div
-                        className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
-                        onClick={(event) => event.stopPropagation()}
-                      >
-                        <Tooltip>
-                          <TooltipTrigger
-                            render={
-                              <Button
-                                type="button"
-                                size="icon-xs"
-                                variant="ghost"
-                                aria-label={isPinned ? gt("Unpin thread") : gt("Pin thread")}
-                                onClick={() =>
-                                  void (isPinned ? unpinThread(threadRef) : pinThread(threadRef))
-                                }
-                              />
-                            }
-                          >
-                            {isPinned ? (
-                              <PinOffIcon className="size-3" />
-                            ) : (
-                              <PinIcon className="size-3" />
-                            )}
-                          </TooltipTrigger>
-                          <TooltipPopup>
-                            {isPinned ? gt("Unpin thread") : gt("Pin thread")}
-                          </TooltipPopup>
-                        </Tooltip>
-
-                        <Tooltip>
-                          <TooltipTrigger
-                            render={
-                              <Button
-                                type="button"
-                                size="icon-xs"
-                                variant="ghost"
-                                aria-label={isSettled ? gt("Reopen thread") : gt("Settle thread")}
-                                onClick={() =>
-                                  void (isSettled
-                                    ? unsettleThread(threadRef)
-                                    : settleThread(threadRef))
-                                }
-                              />
-                            }
-                          >
-                            {isSettled ? (
-                              <RotateCcwIcon className="size-3" />
-                            ) : (
-                              <CheckCircle2Icon className="size-3" />
-                            )}
-                          </TooltipTrigger>
-                          <TooltipPopup>
-                            {isSettled ? gt("Reopen thread") : gt("Settle thread")}
-                          </TooltipPopup>
-                        </Tooltip>
-                      </div>
-                    </div>
-
-                    <div className="flex items-start gap-1.5">
-                      {isPinned ? (
-                        <PinIcon className="mt-0.5 size-3 shrink-0 text-muted-foreground" />
-                      ) : null}
-                      <p className="line-clamp-2 text-sm font-medium leading-snug text-foreground">
-                        {item.thread.title || gt("Untitled thread")}
-                      </p>
-                    </div>
-
-                    <div className="flex flex-wrap items-center justify-between gap-1.5 pt-0.5 text-2xs text-muted-foreground">
-                      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                        {attentionText ? (
-                          <Badge
-                            size="sm"
-                            variant={item.attentionReason === "failed" ? "error" : "warning"}
-                          >
-                            {attentionText}
-                          </Badge>
-                        ) : null}
-                        {item.thread.branch ? (
-                          <span className="inline-flex max-w-32 items-center gap-1 truncate rounded bg-muted/60 px-1.5 py-0.5 font-mono text-3xs">
-                            <GitBranchIcon className="size-2.5 shrink-0" />
-                            <span className="truncate">{item.thread.branch}</span>
-                          </span>
-                        ) : null}
-                        {item.thread.modelSelection?.model ? (
-                          <span className="max-w-28 truncate text-3xs text-muted-foreground/80">
-                            {item.thread.modelSelection.model}
-                          </span>
-                        ) : null}
-                      </div>
-                      <span className="shrink-0 tabular-nums">
-                        {formatRelativeTime(item.thread.updatedAt)}
-                      </span>
-                    </div>
-                  </div>
-                );
-              })
-            )}
-
-            {column.id === "settled" && columns.settled.length > settledLimit ? (
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                className="w-full"
-                onClick={() => setSettledLimit((limit) => limit + SETTLED_PAGE_SIZE)}
-              >
-                {gt("Show more ({count})", {
-                  count: columns.settled.length - settledLimit,
-                })}
-              </Button>
-            ) : null}
-          </div>
-        </ScrollArea>
+        {columnBody}
       </section>
     );
   };
@@ -925,16 +1052,28 @@ export function TaskBoardPage() {
           </div>
         ) : (
           <div className="flex min-h-0 flex-1 overflow-x-auto px-4 pt-1 pb-4">
-            <div
-              className={cn(
-                "grid min-h-0 min-w-full flex-1 gap-3",
-                showSettled
-                  ? "grid-cols-[repeat(4,minmax(17rem,1fr))]"
-                  : "grid-cols-[repeat(3,minmax(18rem,1fr))]",
-              )}
+            <DndContext
+              sensors={columnSensors}
+              collisionDetection={closestCenter}
+              modifiers={COLUMN_DRAG_MODIFIERS}
+              onDragEnd={handleColumnReorderEnd}
             >
-              {columnDefs.map((column) => renderColumnSection(column, false))}
-            </div>
+              <SortableContext
+                items={columnDefs.map((column) => column.id)}
+                strategy={horizontalListSortingStrategy}
+              >
+                <div
+                  className={cn(
+                    "grid min-h-0 min-w-full flex-1 gap-3",
+                    showSettled
+                      ? "grid-cols-[repeat(4,minmax(17rem,1fr))]"
+                      : "grid-cols-[repeat(3,minmax(18rem,1fr))]",
+                  )}
+                >
+                  {columnDefs.map((column) => renderColumnSection(column, false))}
+                </div>
+              </SortableContext>
+            </DndContext>
           </div>
         )}
       </div>

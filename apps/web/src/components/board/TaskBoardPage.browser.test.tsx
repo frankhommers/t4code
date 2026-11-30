@@ -186,6 +186,7 @@ import { TaskBoardPage } from "./TaskBoardPage";
 
 describe("TaskBoardPage", () => {
   it("uses unclipped ScrollArea corners and opens clicked cards in inline split view without navigating away", async () => {
+    window.localStorage.removeItem("t4code:task-board-column-order");
     mocks.navigate.mockReset();
     mocks.chatViewProps = [];
     mocks.threads = [workingThread, activeThread];
@@ -409,5 +410,104 @@ describe("TaskBoardPage", () => {
 
     expect(document.querySelector('[data-testid="sidebar-open-probe"]')?.textContent).toBe("true");
     expect(document.querySelector('[data-testid="task-board-split-view"]')).toBeNull();
+  });
+
+  it("reorders whole columns via drag handle, persists order, and mirrors order in split-view tabs", async () => {
+    await page.viewport(1280, 800);
+    window.localStorage.removeItem("t4code:task-board-column-order");
+    mocks.navigate.mockReset();
+    mocks.chatViewProps = [];
+    mocks.threads = [workingThread, activeThread];
+
+    const getColumnOrder = () =>
+      [...document.querySelectorAll<HTMLElement>("[data-task-board-column]")].map(
+        (el) => el.dataset.taskBoardColumn,
+      );
+
+    await using screen = await render(
+      <SidebarProvider defaultOpen={false}>
+        <TaskBoardPage />
+      </SidebarProvider>,
+    );
+
+    expect(getColumnOrder()).toEqual(["working", "attention", "active", "settled"]);
+
+    // Drag the Needs attention column header handle horizontally onto the Settled (4th) column.
+    const attentionHandle = document.querySelector<HTMLElement>(
+      '[data-task-board-column-drag-handle="attention"]',
+    )!;
+    const settledColumn = document.querySelector<HTMLElement>(
+      '[data-task-board-column="settled"]',
+    )!;
+    expect(attentionHandle).not.toBeNull();
+    expect(settledColumn).not.toBeNull();
+
+    const startRect = attentionHandle.getBoundingClientRect();
+    const targetRect = settledColumn.getBoundingClientRect();
+    const startX = startRect.left + startRect.width / 2;
+    const startY = startRect.top + startRect.height / 2;
+    const endX = targetRect.left + targetRect.width / 2;
+
+    const attentionColumn = document.querySelector<HTMLElement>(
+      '[data-task-board-column="attention"]',
+    )!;
+    const pointer = (type: string, x: number, y: number, buttons: number) =>
+      new PointerEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        button: 0,
+        buttons,
+        pointerId: 1,
+        isPrimary: true,
+        clientX: x,
+        clientY: y,
+      });
+
+    await act(async () => {
+      attentionHandle.dispatchEvent(pointer("pointerdown", startX, startY, 1));
+    });
+    await act(async () => {
+      document.dispatchEvent(pointer("pointermove", startX + 16, startY, 1));
+    });
+    await vi.waitFor(() => {
+      expect(attentionColumn.dataset.draggingColumn).toBe("true");
+    });
+    await act(async () => {
+      document.dispatchEvent(pointer("pointermove", endX, startY, 1));
+    });
+    await vi.waitFor(() => {
+      expect(settledColumn.style.transform).not.toBe("");
+    });
+    await act(async () => {
+      document.dispatchEvent(pointer("pointerup", endX, startY, 0));
+    });
+
+    expect(getColumnOrder()).toEqual(["working", "active", "settled", "attention"]);
+    expect(
+      JSON.parse(window.localStorage.getItem("t4code:task-board-column-order") ?? "[]"),
+    ).toEqual(["working", "active", "settled", "attention"]);
+
+    // Entering split view mirrors the reordered columns in the docked column tablist.
+    // Use Enter rather than an immediate click because @dnd-kit suppresses document clicks briefly after pointerup.
+    const workingCard = document.querySelector<HTMLElement>(
+      `[data-task-board-card="${envId}:t-working"]`,
+    )!;
+    await act(async () => {
+      workingCard.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    const tabOrder = [
+      ...document.querySelectorAll<HTMLElement>("[data-task-board-column-tab]"),
+    ].map((el) => el.dataset.taskBoardColumnTab);
+    expect(tabOrder).toEqual(["working", "active", "settled", "attention"]);
+
+    // Remounting preserves the persisted column order.
+    await screen.unmount();
+    await using _remounted = await render(
+      <SidebarProvider defaultOpen={false}>
+        <TaskBoardPage />
+      </SidebarProvider>,
+    );
+    expect(getColumnOrder()).toEqual(["working", "active", "settled", "attention"]);
+    window.localStorage.removeItem("t4code:task-board-column-order");
   });
 });

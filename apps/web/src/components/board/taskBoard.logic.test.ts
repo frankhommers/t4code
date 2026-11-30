@@ -5,6 +5,10 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   buildDesktopTrayState,
   classifyTaskBoardColumn,
+  DEFAULT_TASK_BOARD_COLUMN_ORDER,
+  moveTaskBoardColumn,
+  normalizeTaskBoardColumnOrder,
+  orderTaskBoardColumns,
   partitionTaskBoardThreads,
   resolveDockedTaskBoardColumn,
 } from "./taskBoard.logic";
@@ -150,5 +154,34 @@ describe("taskBoard.logic", () => {
     expect(resolveDockedTaskBoardColumn("settled", true)).toBe("settled");
     expect(resolveDockedTaskBoardColumn("settled", false)).toBe("working");
     expect(resolveDockedTaskBoardColumn("active", false)).toBe("active");
+  });
+
+  it("normalizes, reorders, and moves task board columns including when settled is hidden", () => {
+    expect(normalizeTaskBoardColumnOrder([])).toEqual([...DEFAULT_TASK_BOARD_COLUMN_ORDER]);
+    expect(normalizeTaskBoardColumnOrder(["attention", "attention", "working"])).toEqual([
+      "attention",
+      "working",
+      "active",
+      "settled",
+    ]);
+
+    const movedToThird = moveTaskBoardColumn(
+      DEFAULT_TASK_BOARD_COLUMN_ORDER,
+      "attention",
+      "active",
+    );
+    expect(movedToThird).toEqual(["working", "active", "attention", "settled"]);
+
+    const movedToFourth = moveTaskBoardColumn(movedToThird!, "attention", "settled");
+    expect(movedToFourth).toEqual(["working", "active", "settled", "attention"]);
+
+    expect(moveTaskBoardColumn(movedToFourth!, "working", "working")).toBeUndefined();
+
+    // Ordering a 3-column visible subset (settled hidden) preserves the persisted order.
+    const visibleSubset = orderTaskBoardColumns(
+      [{ id: "working" as const }, { id: "attention" as const }, { id: "active" as const }],
+      movedToFourth!,
+    );
+    expect(visibleSubset.map((col) => col.id)).toEqual(["working", "active", "attention"]);
   });
 });

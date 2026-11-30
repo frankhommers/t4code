@@ -4,8 +4,76 @@ import { hasUnseenRunFailure } from "@t3tools/client-runtime/state/thread-settle
 import { isShownUnderParent } from "@t3tools/client-runtime/state/threads";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import type { DesktopTrayState, DesktopTrayThreadSummary, EnvironmentId } from "@t3tools/contracts";
+import * as Schema from "effect/Schema";
 
-export type TaskBoardColumnId = "working" | "attention" | "active" | "settled";
+export const DEFAULT_TASK_BOARD_COLUMN_ORDER = [
+  "working",
+  "attention",
+  "active",
+  "settled",
+] as const;
+
+export const TaskBoardColumnIdSchema = Schema.Literals(DEFAULT_TASK_BOARD_COLUMN_ORDER);
+export const TaskBoardColumnOrderSchema = Schema.Array(TaskBoardColumnIdSchema);
+
+export type TaskBoardColumnId = (typeof DEFAULT_TASK_BOARD_COLUMN_ORDER)[number];
+
+export function isTaskBoardColumnId(value: unknown): value is TaskBoardColumnId {
+  return (
+    typeof value === "string" &&
+    (DEFAULT_TASK_BOARD_COLUMN_ORDER as ReadonlyArray<string>).includes(value)
+  );
+}
+
+/** Deduplicates saved column ids and appends any missing columns in default order. */
+export function normalizeTaskBoardColumnOrder(
+  savedOrder: ReadonlyArray<TaskBoardColumnId>,
+): TaskBoardColumnId[] {
+  const seen = new Set<TaskBoardColumnId>();
+  const normalized: TaskBoardColumnId[] = [];
+  for (const id of savedOrder) {
+    if (isTaskBoardColumnId(id) && !seen.has(id)) {
+      seen.add(id);
+      normalized.push(id);
+    }
+  }
+  for (const id of DEFAULT_TASK_BOARD_COLUMN_ORDER) {
+    if (!seen.has(id)) {
+      seen.add(id);
+      normalized.push(id);
+    }
+  }
+  return normalized;
+}
+
+/** Sorts visible board columns according to the persisted 4-column order. */
+export function orderTaskBoardColumns<T extends { readonly id: TaskBoardColumnId }>(
+  columns: ReadonlyArray<T>,
+  savedOrder: ReadonlyArray<TaskBoardColumnId>,
+): T[] {
+  const normalized = normalizeTaskBoardColumnOrder(savedOrder);
+  const rank = new Map(normalized.map((id, index) => [id, index]));
+  return [...columns].toSorted(
+    (left, right) =>
+      (rank.get(left.id) ?? normalized.length) - (rank.get(right.id) ?? normalized.length),
+  );
+}
+
+/** Moves `fromId` to the position of `toId` within the full 4-column order. */
+export function moveTaskBoardColumn(
+  savedOrder: ReadonlyArray<TaskBoardColumnId>,
+  fromId: TaskBoardColumnId,
+  toId: TaskBoardColumnId,
+): TaskBoardColumnId[] | undefined {
+  if (fromId === toId) return undefined;
+  const next = normalizeTaskBoardColumnOrder(savedOrder);
+  const fromIndex = next.indexOf(fromId);
+  const toIndex = next.indexOf(toId);
+  if (fromIndex === -1 || toIndex === -1) return undefined;
+  next.splice(fromIndex, 1);
+  next.splice(toIndex, 0, fromId);
+  return next;
+}
 
 export type TaskBoardAttentionReason =
   | "approval"
