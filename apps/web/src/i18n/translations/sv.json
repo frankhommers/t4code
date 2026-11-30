@@ -3373,10 +3373,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "på datorn som öppnade den här sidan"
-      ]
+      "c": [" ", "på datorn som öppnade den här sidan"]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3388,10 +3385,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "· den som kör den får den här åtkomsten"
-      ]
+      "c": [" ", "· den som kör den får den här åtkomsten"]
     }
   ],
   "c54cc9c75db9dc58": "Godkänn bara en inloggning som du själv precis har startat.",
@@ -7864,9 +7858,9 @@
   "dc88c8c0eea717ad": "Av (behandla som användare)",
   "3f57df865b13355e": "Standardmeddelande om källa",
   "cb5d9d0bfd45b1a7": "Anpassat prefix",
-  "db8dfd05e65c219b": "Skicka meddelanden från MCP-verktyg, andra trådar och schemalagda uppgifter utan avsändarprefix så att agenter behandlar dem som dina egna meddelanden.",
-  "9dfe5379d13595e1": "Lägg till det inbyggda meddelandet som anger anropande tråd, MCP-verktyg eller schemalagd uppgift.",
-  "6f84a9498cf6e5f2": "Lägg till din egen text före meddelanden från MCP-verktyg, andra trådar och schemalagda uppgifter.",
+  "8be172e7cc2e0649": "Skicka alla meddelanden utan klient-, enhets- eller verktygsprefix så att agenter läser dem som vanliga användarprompter.",
+  "13b9b3752343189f": "Lägg till det inbyggda källmeddelandet för klient-/enhetsursprung, anropande trådar, MCP-verktyg och schemalagda uppgifter.",
+  "20dd5090c3e26bd9": "Lägg till egen text före MCP-verktygs-, tvärtråds- och schemalagda meddelanden. Användarmeddelanden förblir utan klient-/enhetsprefix.",
   "e441adae81450246": "De valda miljöerna använder olika lägen för avsändarmeddelande.",
   "a85b5127c1d93417": "Återställ avsändarmeddelande för agentmeddelanden till standard",
   "b5fff8cb11352170": "Avsändarmeddelande för agentmeddelanden",
@@ -12506,7 +12500,7 @@
   "8132643b1924a3e1": "two-finger horizontal trackpad gesture mouse wheel back forward thread history navigation",
   "a8a6da6439b8333e": "genererade trådtitlar versionshantering innehåll standardleverantör",
   "0c5fc3b5e41e1956": "genererade trådtitlar prompt anpassad stil namngivning byt namn generera om",
-  "74bab74ef27e80a8": "mcp verktyg mellan trådar schemalagd prompt prefix avsändare meddelande behandla som användare anpassat",
+  "2197627e9803a98d": "mcp verktyg tvärtråd schemalagd prompt prefix avsändarmeddelande behandla som användare anpassad enhet klient fjärr källa",
   "a83570bcb45d8fa1": "om sök efter uppdateringar ladda ner installera uppgradera version",
   "d65bdf6748801734": "versionskanal stabil latest nightly förhandsversion",
   "949d4fe081691973": "automatisk hamta installera tyst inaktiv avisera manuell uppgradering",

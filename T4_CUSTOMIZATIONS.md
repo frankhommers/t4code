@@ -155,9 +155,13 @@ Each entry uses `<!-- t4-lock: <id> -->` and explicit path prefixes/files so `sc
 - **Surfaces**: Contracts, Server, Web, Mobile
 - **Protected Paths**:
   - `apps/mobile/src/features/settings/components/AgentMessageSenderNoteSettings.tsx`
+  - `apps/web/src/components/settings/AgentMessageSenderNoteSettings.tsx`
+  - `packages/contracts/src/orchestrationV2.ts`
   - `packages/contracts/src/settings.ts`
 - **Non-Negotiable Invariants**:
-  - `agentMessageSenderNote` defaults to `{ mode: "off" }` so cross-thread / MCP / scheduled-task agent messages do not inject `[T3 Code: ...]` unless explicitly set to `default` or `custom`; user remote-device `sentFrom` notices remain intact.
+  - `agentMessageSenderNote` defaults to `{ mode: "off" }` so **neither** user client/device `sentFrom` notices (`[T4 Code: User sent this message from ...]`) **nor** cross-thread / MCP / scheduled-task agent notices are prepended to prompts sent to any provider unless explicitly configured.
+  - `mode: "default"` explicitly enables the built-in `[T4 Code: ...]` source notices for both user client/device `sentFrom` messages and cross-thread / MCP / scheduled-task messages.
+  - `mode: "custom"` prepends the configured `customPrefix` only before cross-thread / MCP / scheduled-task messages while keeping normal user messages unprefixed (no `sentFrom` notice).
 
 ### 8. Sidebar Environment Filter Chips, Top Working Shelf & Custom Environment Label
 

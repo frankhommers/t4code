@@ -1039,7 +1039,9 @@ export const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/threads",
     scope: "environment-defaults",
     searchTerms: [
-      msg("mcp tool cross thread scheduled prompt prefix sender notice treat as user custom"),
+      msg(
+        "mcp tool cross thread scheduled prompt prefix sender notice treat as user custom device client remote source",
+      ),
     ],
   },
   {

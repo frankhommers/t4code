@@ -102,11 +102,14 @@ const normalize = (target: string) => {
   }
   return `/${parts.join("/")}`;
 };
-const layerWorktreeLocation = (worktreesDir = managedWorktreesDir) =>
+const layerWorktreeLocation = (
+  worktreesDir = managedWorktreesDir,
+  settings?: Parameters<typeof ServerSettings.layerTest>[0],
+) =>
   Layer.mergeAll(
     Path.layer,
     Layer.mock(ServerConfig.ServerConfig)({ worktreesDir } as ServerConfig.ServerConfig["Service"]),
-    ServerSettings.layerTest(),
+    ServerSettings.layerTest(settings),
   );
 
 function startWithMissingWorktree(
@@ -492,6 +495,12 @@ function makeLocalCommandHarness(input: {
   readonly previousMessages?: ReadonlyArray<string>;
   readonly createdBy?: "agent" | "system";
   readonly scheduledTaskId?: ScheduledTaskId;
+  readonly sentFrom?: string;
+  readonly allowOpen?: boolean;
+  readonly agentMessageSenderNote?: {
+    readonly mode: "off" | "default" | "custom";
+    readonly customPrefix: string;
+  };
   readonly logoutFailure?: string;
   readonly openFailure?: unknown;
   readonly ensureThreadFailure?: unknown;
@@ -593,6 +602,7 @@ function makeLocalCommandHarness(input: {
     createdBy: input.createdBy ?? "user",
     creationSource: input.createdBy === undefined ? "web" : "mcp",
     ...(input.scheduledTaskId === undefined ? {} : { scheduledTaskId: input.scheduledTaskId }),
+    ...(input.sentFrom === undefined ? {} : { sentFrom: input.sentFrom }),
     createdAt: now,
     updatedAt: now,
   };
@@ -1216,7 +1226,9 @@ function makeLocalCommandHarness(input: {
                     ),
                   ),
                 )
-              : input.failReadsAfterRunning === true || input.previousTurn !== undefined
+              : input.failReadsAfterRunning === true ||
+                  input.previousTurn !== undefined ||
+                  input.allowOpen === true
                 ? Effect.succeed({
                     driver: providerThread.driver,
                     providerSession,
@@ -1387,7 +1399,12 @@ function makeLocalCommandHarness(input: {
               };
             }),
         }),
-        layerWorktreeLocation(input.worktreesDir),
+        layerWorktreeLocation(
+          input.worktreesDir,
+          input.agentMessageSenderNote === undefined
+            ? undefined
+            : { agentMessageSenderNote: input.agentMessageSenderNote },
+        ),
         layerNoTaskFolders,
         input.fileSystem === undefined
           ? FileSystem.layerNoop({ exists: () => Effect.succeed(true) })
@@ -1412,7 +1429,9 @@ function makeLocalCommandHarness(input: {
           getRuntimeRecoveryProjection,
           getRun,
           getTurnStartHistory: () =>
-            input.sideChat !== undefined || input.previousTurn !== undefined
+            input.sideChat !== undefined ||
+            input.previousTurn !== undefined ||
+            input.allowOpen === true
               ? Effect.succeed([])
               : Effect.fail(
                   new ProjectionStore.ProjectionStoreReadError({
@@ -3591,4 +3610,44 @@ effectIt.effect("rejects citation expansion before opening a provider session", 
     ]);
     expect(harness.projection().messages[0]?.text).toBe(text);
   }),
+);
+
+effectIt.effect(
+  "omits user sentFrom prefixes on turn start unless default source notice is enabled",
+  () =>
+    Effect.gen(function* () {
+      const sentFrom =
+        "User sent this message from T4 Code desktop on macOS to this machine (Work) at 127.0.0.1:3773. The user is at this machine, so localhost URLs work.";
+
+      const offHarness = makeLocalCommandHarness({
+        text: "Ship the fix",
+        sentFrom,
+        allowOpen: true,
+      });
+      yield* offHarness.start;
+      expect(offHarness.startRootRun).toHaveBeenCalledTimes(1);
+      expect(offHarness.startRootRun.mock.calls[0]?.[0]?.message.text).toBe("Ship the fix");
+
+      const customHarness = makeLocalCommandHarness({
+        text: "Ship the fix",
+        sentFrom,
+        allowOpen: true,
+        agentMessageSenderNote: { mode: "custom", customPrefix: "[Automated]" },
+      });
+      yield* customHarness.start;
+      expect(customHarness.startRootRun).toHaveBeenCalledTimes(1);
+      expect(customHarness.startRootRun.mock.calls[0]?.[0]?.message.text).toBe("Ship the fix");
+
+      const defaultHarness = makeLocalCommandHarness({
+        text: "Ship the fix",
+        sentFrom,
+        allowOpen: true,
+        agentMessageSenderNote: { mode: "default", customPrefix: "" },
+      });
+      yield* defaultHarness.start;
+      expect(defaultHarness.startRootRun).toHaveBeenCalledTimes(1);
+      expect(defaultHarness.startRootRun.mock.calls[0]?.[0]?.message.text).toBe(
+        `[T4 Code: ${sentFrom}]\n\nShip the fix`,
+      );
+    }),
 );

@@ -3373,10 +3373,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "sur l’ordinateur qui a ouvert cette page"
-      ]
+      "c": [" ", "sur l’ordinateur qui a ouvert cette page"]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3388,10 +3385,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "· quiconque l’exécute obtient cet accès"
-      ]
+      "c": [" ", "· quiconque l’exécute obtient cet accès"]
     }
   ],
   "c54cc9c75db9dc58": "N’approuvez qu’une connexion que vous venez de lancer.",
@@ -7859,9 +7853,9 @@
   "dc88c8c0eea717ad": "Désactivé (traiter comme utilisateur)",
   "3f57df865b13355e": "Mention d’origine par défaut",
   "cb5d9d0bfd45b1a7": "Préfixe personnalisé",
-  "db8dfd05e65c219b": "Envoie les messages d’outils MCP, inter-fils et planifiés sans préfixe d’expéditeur afin que les agents les traitent comme vos propres messages.",
-  "9dfe5379d13595e1": "Ajoute en tête la mention intégrée identifiant le fil appelant, l’outil MCP ou la tâche planifiée.",
-  "6f84a9498cf6e5f2": "Ajoute votre propre texte avant les messages d’outils MCP, inter-fils et planifiés.",
+  "8be172e7cc2e0649": "Envoyer tous les messages sans préfixe de source client, appareil ou outil afin que les agents les lisent comme des prompts utilisateur ordinaires.",
+  "13b9b3752343189f": "Ajouter l’avis de source intégré indiquant le client/appareil d’origine, le fil appelant, l’outil MCP ou la tâche planifiée.",
+  "20dd5090c3e26bd9": "Ajouter votre propre texte avant les messages d’outils MCP, inter-fils et planifiés. Les messages utilisateur restent sans préfixe client/appareil.",
   "e441adae81450246": "Les environnements sélectionnés utilisent différents modes de mention d’expéditeur.",
   "a85b5127c1d93417": "Réinitialiser la mention d’expéditeur des messages d’agent par défaut",
   "b5fff8cb11352170": "Mention d’expéditeur des messages d’agent",
@@ -12498,7 +12492,7 @@
   "8132643b1924a3e1": "two-finger horizontal trackpad gesture mouse wheel back forward thread history navigation",
   "a8a6da6439b8333e": "titres de fils générés gestion de versions contenu fournisseur par défaut",
   "0c5fc3b5e41e1956": "titres de fils générés prompt style personnalisé nommage renommer régénérer",
-  "74bab74ef27e80a8": "mcp outil inter-fils planifié prompt préfixe expéditeur mention traiter comme utilisateur personnalisé",
+  "2197627e9803a98d": "mcp outil inter-fils planifié prompt préfixe avis expéditeur traiter comme utilisateur personnalisé appareil client distant source",
   "a83570bcb45d8fa1": "à propos rechercher des mises à jour télécharger installer mettre à niveau version",
   "d65bdf6748801734": "canal de publication stable latest nightly préversion",
   "949d4fe081691973": "automatique telecharger installer silencieux inactif planifier notifier manuel mise a jour",

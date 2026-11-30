@@ -16,6 +16,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
 import * as ContextHandoffService from "./ContextHandoffService.ts";
+import * as ServerSettings from "../serverSettings.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import { ProjectionStoreThreadNotFoundError } from "./ProjectionStore.ts";
 
@@ -467,4 +468,72 @@ it.effect("portable fork history keeps history past a restarted scheduled fresh 
       "after schedule",
     ]);
   }),
+);
+
+it.effect(
+  "omits user sentFrom prefixes from handoff history unless default source notice is enabled",
+  () =>
+    Effect.gen(function* () {
+      const sentFrom =
+        "User sent this message from T4 Code desktop on macOS to this machine (Work) at 127.0.0.1:3773. The user is at this machine, so localhost URLs work.";
+      const userWithSentFrom: OrchestrationV2TurnItem = {
+        ...(importedItem({
+          role: "user",
+          id: "sent-from-user",
+          text: "Keep this prompt clean",
+          ordinal: 1,
+        }) as Extract<OrchestrationV2TurnItem, { type: "user_message" }>),
+        sentFrom,
+      };
+      const prepareWithMode = (agentMessageSenderNote: {
+        readonly mode: "off" | "default" | "custom";
+        readonly customPrefix: string;
+      }) =>
+        Effect.gen(function* () {
+          const service = yield* ContextHandoffService.ContextHandoffServiceV2;
+          return yield* service.prepareProviderHandoff({
+            threadId: ThreadId.make("thread:handoff-sent-from"),
+            targetRunId: RunId.make("run:handoff-sent-from"),
+            transferId: null,
+            fromProviderThreadIds: [ProviderThreadId.make("provider-thread:from")],
+            toProviderThreadId: ProviderThreadId.make("provider-thread:to"),
+            fromProviderInstanceId: ProviderInstanceId.make("codex"),
+            toProviderInstanceId: ProviderInstanceId.make("claudeAgent"),
+            coveredRunOrdinals: { from: 1, to: 1 },
+            strategy: "full_thread_summary",
+            items: [userWithSentFrom],
+            createdAt: DateTime.makeUnsafe("2026-01-02T00:00:00.000Z"),
+          });
+        }).pipe(
+          Effect.provide(
+            ContextHandoffService.layer.pipe(
+              Layer.provide(
+                Layer.mergeAll(
+                  IdAllocator.layer,
+                  ServerSettings.layerTest({ agentMessageSenderNote }),
+                ),
+              ),
+            ),
+          ),
+        );
+
+      const offHandoff = yield* prepareWithMode({ mode: "off", customPrefix: "" });
+      assert.equal(offHandoff.history?.messages[0]?.text, "Keep this prompt clean");
+      assert.notInclude(offHandoff.summaryText, "[T4 Code:");
+
+      const customHandoff = yield* prepareWithMode({
+        mode: "custom",
+        customPrefix: "[Automated]",
+      });
+      assert.equal(customHandoff.history?.messages[0]?.text, "Keep this prompt clean");
+      assert.notInclude(customHandoff.summaryText, "[T4 Code:");
+      assert.notInclude(customHandoff.summaryText, "[Automated]");
+
+      const defaultHandoff = yield* prepareWithMode({ mode: "default", customPrefix: "" });
+      assert.equal(
+        defaultHandoff.history?.messages[0]?.text,
+        `[T4 Code: ${sentFrom}]\n\nKeep this prompt clean`,
+      );
+      assert.include(defaultHandoff.summaryText, `[T4 Code: ${sentFrom}]`);
+    }),
 );

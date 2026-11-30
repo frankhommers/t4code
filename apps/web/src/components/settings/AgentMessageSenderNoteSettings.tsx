@@ -23,12 +23,14 @@ const SENDER_NOTE_MODE_LABELS: Record<AgentMessageSenderNoteMode, string> = {
 
 const SENDER_NOTE_MODE_DESCRIPTIONS: Record<AgentMessageSenderNoteMode, string> = {
   off: msg(
-    "Send MCP tool, cross-thread, and scheduled messages without a sender prefix so agents treat them like your own messages.",
+    "Send all messages without a client, device, or tool source prefix so agents read them as plain user prompts.",
   ),
   default: msg(
-    "Prepend the built-in notice identifying the calling thread, MCP tool, or scheduled task.",
+    "Prepend the built-in source notice for client/device origin, calling threads, MCP tools, and scheduled tasks.",
   ),
-  custom: msg("Prepend your own text before MCP tool, cross-thread, and scheduled messages."),
+  custom: msg(
+    "Prepend your own text before MCP tool, cross-thread, and scheduled messages. User messages stay clean without a client/device prefix.",
+  ),
 };
 
 const isSenderNoteMode = Schema.is(AgentMessageSenderNoteMode);

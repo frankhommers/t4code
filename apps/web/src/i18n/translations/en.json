@@ -3373,10 +3373,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "on the computer that opened this page"
-      ]
+      "c": [" ", "on the computer that opened this page"]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3388,10 +3385,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "· whoever runs it gets this access"
-      ]
+      "c": [" ", "· whoever runs it gets this access"]
     }
   ],
   "c54cc9c75db9dc58": "Only approve a sign-in you just started.",
@@ -7865,9 +7859,9 @@
   "dc88c8c0eea717ad": "Off (treat as user)",
   "3f57df865b13355e": "Default source notice",
   "cb5d9d0bfd45b1a7": "Custom prefix",
-  "db8dfd05e65c219b": "Send MCP tool, cross-thread, and scheduled messages without a sender prefix so agents treat them like your own messages.",
-  "9dfe5379d13595e1": "Prepend the built-in notice identifying the calling thread, MCP tool, or scheduled task.",
-  "6f84a9498cf6e5f2": "Prepend your own text before MCP tool, cross-thread, and scheduled messages.",
+  "8be172e7cc2e0649": "Send all messages without a client, device, or tool source prefix so agents read them as plain user prompts.",
+  "13b9b3752343189f": "Prepend the built-in source notice for client/device origin, calling threads, MCP tools, and scheduled tasks.",
+  "20dd5090c3e26bd9": "Prepend your own text before MCP tool, cross-thread, and scheduled messages. User messages stay clean without a client/device prefix.",
   "e441adae81450246": "The selected environments use different sender note modes.",
   "a85b5127c1d93417": "Reset agent message sender note to default",
   "b5fff8cb11352170": "Agent message sender note",
@@ -12508,7 +12502,7 @@
   "8132643b1924a3e1": "two-finger horizontal trackpad gesture mouse wheel back forward thread history navigation",
   "a8a6da6439b8333e": "generated thread titles source control content default provider",
   "0c5fc3b5e41e1956": "generated thread titles prompt custom style naming rename regenerate",
-  "74bab74ef27e80a8": "mcp tool cross thread scheduled prompt prefix sender notice treat as user custom",
+  "2197627e9803a98d": "mcp tool cross thread scheduled prompt prefix sender notice treat as user custom device client remote source",
   "a83570bcb45d8fa1": "about check for updates download install upgrade release",
   "d65bdf6748801734": "release channel stable latest nightly prerelease",
   "949d4fe081691973": "auto download install silent idle schedule notify manual upgrade",

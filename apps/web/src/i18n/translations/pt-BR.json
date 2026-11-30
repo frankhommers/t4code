@@ -3373,10 +3373,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "no computador que abriu esta página"
-      ]
+      "c": [" ", "no computador que abriu esta página"]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3388,10 +3385,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "· quem executar recebe este acesso"
-      ]
+      "c": [" ", "· quem executar recebe este acesso"]
     }
   ],
   "c54cc9c75db9dc58": "Aprove apenas um login que você acabou de iniciar.",
@@ -7858,9 +7852,9 @@
   "dc88c8c0eea717ad": "Desativado (tratar como usuário)",
   "3f57df865b13355e": "Aviso de origem padrão",
   "cb5d9d0bfd45b1a7": "Prefixo personalizado",
-  "db8dfd05e65c219b": "Envia mensagens de ferramentas MCP, entre threads e agendadas sem prefixo de remetente para que os agentes as tratem como suas próprias mensagens.",
-  "9dfe5379d13595e1": "Adiciona antes o aviso integrado identificando a thread de origem, a ferramenta MCP ou a tarefa agendada.",
-  "6f84a9498cf6e5f2": "Adiciona seu próprio texto antes de mensagens de ferramentas MCP, entre threads e agendadas.",
+  "8be172e7cc2e0649": "Enviar todas as mensagens sem prefixo de origem de cliente, dispositivo ou ferramenta para que os agentes as leiam como prompts normais do usuário.",
+  "13b9b3752343189f": "Prefixar o aviso de origem integrado para cliente/dispositivo, threads chamadores, ferramentas MCP e tarefas agendadas.",
+  "20dd5090c3e26bd9": "Prefixar seu próprio texto antes de mensagens de ferramentas MCP, entre threads e agendadas. Mensagens do usuário permanecem sem prefixo de cliente/dispositivo.",
   "e441adae81450246": "Os ambientes selecionados usam modos diferentes de aviso de remetente.",
   "a85b5127c1d93417": "Redefinir aviso de remetente de mensagens de agentes para o padrão",
   "b5fff8cb11352170": "Aviso de remetente de mensagens de agentes",
@@ -12498,7 +12492,7 @@
   "8132643b1924a3e1": "two-finger horizontal trackpad gesture mouse wheel back forward thread history navigation",
   "a8a6da6439b8333e": "títulos gerados de threads controle de versão conteúdo provedor padrão",
   "0c5fc3b5e41e1956": "títulos gerados de threads prompt estilo personalizado nomenclatura renomear gerar novamente",
-  "74bab74ef27e80a8": "mcp ferramenta entre threads agendada prompt prefixo remetente aviso tratar como usuário personalizado",
+  "2197627e9803a98d": "mcp ferramenta entre threads agendado prompt prefixo aviso remetente tratar como usuário personalizado dispositivo cliente remoto origem",
   "a83570bcb45d8fa1": "sobre verificar atualizações baixar instalar atualizar versão",
   "d65bdf6748801734": "canal de versões estável latest nightly pré-lançamento",
   "949d4fe081691973": "automatico baixar instalar silencioso ocioso agendar notificar manual atualizar",

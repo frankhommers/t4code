@@ -726,6 +726,12 @@ describe("withMessageSenderNote", () => {
     creationSource: "mobile",
     sentFrom: "User sent this message from T4 Code mobile on iOS via T4 Connect.",
   } as const;
+  const localUser = {
+    createdBy: "user",
+    creationSource: "web",
+    sentFrom:
+      "User sent this message from T4 Code desktop on macOS to this machine (Work) at 127.0.0.1:3773. The user is at this machine, so localhost URLs work.",
+  } as const;
 
   it.each([
     [thread, "Hi", "Hi"],
@@ -741,17 +747,14 @@ describe("withMessageSenderNote", () => {
       "Hi",
       "Hi",
     ],
-    [
-      remoteUser,
-      "Hi",
-      "[T4 Code: User sent this message from T4 Code mobile on iOS via T4 Connect.]\n\nHi",
-    ],
+    [remoteUser, "Hi", "Hi"],
+    [localUser, "Hi", "Hi"],
     [remoteUser, "/compact", "/compact"],
     [{ createdBy: "system", creationSource: "server", sentFrom: "ignored for system" }, "Hi", "Hi"],
     [{ createdBy: "user", creationSource: "web" }, "Hi", "Hi"],
     [{ createdBy: "agent", creationSource: "server" }, "Hi", "Hi"],
   ] as const)(
-    "omits non-user sender notes by default for %j's message %j",
+    "omits all sender notes by default for %j's message %j",
     (message, text, expected) => {
       expect(withMessageSenderNote(message, text)).toBe(expected);
       expect(withMessageSenderNote(message, text, { mode: "off" })).toBe(expected);
@@ -788,6 +791,11 @@ describe("withMessageSenderNote", () => {
       "Hi",
       "[T4 Code: User sent this message from T4 Code mobile on iOS via T4 Connect.]\n\nHi",
     ],
+    [
+      localUser,
+      "Hi",
+      "[T4 Code: User sent this message from T4 Code desktop on macOS to this machine (Work) at 127.0.0.1:3773. The user is at this machine, so localhost URLs work.]\n\nHi",
+    ],
     [remoteUser, "/compact", "/compact"],
     [
       {
@@ -816,12 +824,8 @@ describe("withMessageSenderNote", () => {
     [mcp, " /git/review staged", "[Automation]", " /git/review staged"],
     [mcp, "$deploy ship it", "[Automation]", "$deploy ship it"],
     [mcp, "Hi", "   ", "Hi"],
-    [
-      remoteUser,
-      "Hi",
-      "[Automation]",
-      "[T4 Code: User sent this message from T4 Code mobile on iOS via T4 Connect.]\n\nHi",
-    ],
+    [remoteUser, "Hi", "[Automation]", "Hi"],
+    [localUser, "Hi", "[Automation]", "Hi"],
     [{ createdBy: "user", creationSource: "web" }, "Hi", "[Automation]", "Hi"],
     [{ createdBy: "system", creationSource: "server" }, "Hi", "[Automation]", "Hi"],
   ] as const)(

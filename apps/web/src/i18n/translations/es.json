@@ -3373,10 +3373,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "en el ordenador que abrió esta página"
-      ]
+      "c": [" ", "en el ordenador que abrió esta página"]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3388,10 +3385,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "· quien lo ejecute obtiene este acceso"
-      ]
+      "c": [" ", "· quien lo ejecute obtiene este acceso"]
     }
   ],
   "c54cc9c75db9dc58": "Aprueba solo un inicio de sesión que acabes de iniciar.",
@@ -7858,9 +7852,9 @@
   "dc88c8c0eea717ad": "Desactivado (tratar como usuario)",
   "3f57df865b13355e": "Aviso de origen predeterminado",
   "cb5d9d0bfd45b1a7": "Prefijo personalizado",
-  "db8dfd05e65c219b": "Envía mensajes de herramientas MCP, entre hilos y programados sin prefijo de remitente para que los agentes los traten como tuyos.",
-  "9dfe5379d13595e1": "Antepone el aviso integrado que identifica el hilo emisor, la herramienta MCP o la tarea programada.",
-  "6f84a9498cf6e5f2": "Antepone tu propio texto antes de los mensajes de herramientas MCP, entre hilos y programados.",
+  "8be172e7cc2e0649": "Envía todos los mensajes sin prefijo de origen de cliente, dispositivo ni herramienta para que los agentes los lean como prompts normales del usuario.",
+  "13b9b3752343189f": "Anteponer el aviso de origen integrado para el cliente/dispositivo, los hilos emisores, las herramientas MCP y las tareas programadas.",
+  "20dd5090c3e26bd9": "Anteponer tu propio texto antes de los mensajes de herramientas MCP, entre hilos y programados. Los mensajes del usuario se mantienen sin prefijo de cliente/dispositivo.",
   "e441adae81450246": "Los entornos seleccionados usan diferentes modos de aviso de remitente.",
   "a85b5127c1d93417": "Restablecer el aviso de remitente de mensajes de agentes al valor predeterminado",
   "b5fff8cb11352170": "Aviso de remitente en mensajes de agentes",
@@ -12493,7 +12487,7 @@
   "8132643b1924a3e1": "two-finger horizontal trackpad gesture mouse wheel back forward thread history navigation",
   "a8a6da6439b8333e": "títulos de hilos generados control de versiones contenido proveedor predeterminado",
   "0c5fc3b5e41e1956": "títulos de hilos generados prompt estilo personalizado nombres renombrar regenerar",
-  "74bab74ef27e80a8": "mcp herramienta entre hilos programada prompt prefijo remitente aviso tratar como usuario personalizado",
+  "2197627e9803a98d": "mcp herramienta entre hilos programado prompt prefijo aviso de remitente tratar como usuario personalizado dispositivo cliente remoto origen",
   "a83570bcb45d8fa1": "acerca de buscar actualizaciones descargar instalar actualizar versión",
   "d65bdf6748801734": "canal de versiones estable latest nightly preliminar",
   "949d4fe081691973": "automatico descargar instalar silencioso inactivo programar notificar manual actualizar",

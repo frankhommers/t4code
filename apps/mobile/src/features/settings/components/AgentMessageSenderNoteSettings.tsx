@@ -14,15 +14,19 @@ import { SettingsSection } from "./SettingsSection";
 const MODES = {
   off: {
     label: msg("Off (treat as user)"),
-    description: msg("Send tool, cross-thread, and scheduled messages without a sender prefix."),
+    description: msg("Send all messages without a client, device, or tool source prefix."),
   },
   default: {
     label: msg("Default source notice"),
-    description: msg("Identify the calling thread, MCP tool, or scheduled task."),
+    description: msg(
+      "Prepend the built-in notice for client/device origin, calling threads, MCP tools, or scheduled tasks.",
+    ),
   },
   custom: {
     label: msg("Custom prefix"),
-    description: msg("Prepend your own text before tool, cross-thread, and scheduled messages."),
+    description: msg(
+      "Prepend your own text before tool, cross-thread, and scheduled messages; user messages stay unprefixed.",
+    ),
   },
 } satisfies Record<AgentMessageSenderNoteMode, { label: string; description: string }>;
 

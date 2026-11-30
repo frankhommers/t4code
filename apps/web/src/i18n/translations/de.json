@@ -3374,10 +3374,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "auf dem Computer, der diese Seite geöffnet hat"
-      ]
+      "c": [" ", "auf dem Computer, der diese Seite geöffnet hat"]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3389,10 +3386,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "· wer es ausführt, erhält diesen Zugriff"
-      ]
+      "c": [" ", "· wer es ausführt, erhält diesen Zugriff"]
     }
   ],
   "c54cc9c75db9dc58": "Genehmige nur eine Anmeldung, die du gerade selbst gestartet hast.",
@@ -7857,9 +7851,9 @@
   "dc88c8c0eea717ad": "Aus (wie Benutzernachricht)",
   "3f57df865b13355e": "Standard-Quellenhinweis",
   "cb5d9d0bfd45b1a7": "Benutzerdefiniertes Präfix",
-  "db8dfd05e65c219b": "MCP-Tool-, Thread-übergreifende und geplante Nachrichten ohne Absenderpräfix senden, damit Agenten sie wie deine eigenen Nachrichten behandeln.",
-  "9dfe5379d13595e1": "Den integrierten Hinweis voranstellen, der den aufrufenden Thread, das MCP-Tool oder die geplante Aufgabe benennt.",
-  "6f84a9498cf6e5f2": "Deinen eigenen Text vor MCP-Tool-, Thread-übergreifenden und geplanten Nachrichten voranstellen.",
+  "8be172e7cc2e0649": "Alle Nachrichten ohne Client-, Geräte- oder Tool-Quellenpräfix senden, sodass Agenten sie als normale Benutzer-Prompts lesen.",
+  "13b9b3752343189f": "Den integrierten Quellenhinweis für Client-/Geräteherkunft, aufrufende Threads, MCP-Tools und geplante Aufgaben voranstellen.",
+  "20dd5090c3e26bd9": "Eigenen Text vor MCP-Tool-, Thread-übergreifenden und geplanten Nachrichten voranstellen. Benutzernachrichten bleiben ohne Client-/Gerätepräfix.",
   "e441adae81450246": "Die ausgewählten Umgebungen verwenden unterschiedliche Absenderhinweis-Modi.",
   "a85b5127c1d93417": "Absenderhinweis für Agentennachrichten auf Standard zurücksetzen",
   "b5fff8cb11352170": "Absenderhinweis für Agentennachrichten",
@@ -12500,7 +12494,7 @@
   "8132643b1924a3e1": "two-finger horizontal trackpad gesture mouse wheel back forward thread history navigation",
   "a8a6da6439b8333e": "generierte thread-titel versionskontrolle inhalt standard anbieter",
   "0c5fc3b5e41e1956": "generierte thread-titel prompt benutzerdefiniert stil benennung umbenennen neu generieren",
-  "74bab74ef27e80a8": "mcp tool thread-übergreifend geplant prompt präfix absender hinweis wie benutzer benutzerdefiniert",
+  "2197627e9803a98d": "mcp tool thread-übergreifend geplant prompt präfix absenderhinweis als benutzer behandeln benutzerdefiniert gerät client remote quelle",
   "a83570bcb45d8fa1": "info nach updates suchen herunterladen installieren upgrade version",
   "d65bdf6748801734": "release-kanal stabil latest nightly vorabversion",
   "949d4fe081691973": "automatisch herunterladen installieren still leerlauf benachrichtigen manuell upgrade",

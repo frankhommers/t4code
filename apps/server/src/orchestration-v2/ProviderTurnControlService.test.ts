@@ -541,6 +541,7 @@ it.effect("applies configured agentMessageSenderNote modes when steering an agen
         return steered[0]!.message.text;
       });
 
+    assert.equal(yield* runSteer({ mode: "off", customPrefix: "" }), "Check status");
     assert.equal(
       yield* runSteer({ mode: "default", customPrefix: "" }),
       '[T4 Code: the agent in T3 thread "thread:steer-sender" sent this message, not the user.]\n\nCheck status',
@@ -550,4 +551,100 @@ it.effect("applies configured agentMessageSenderNote modes when steering an agen
       "[Delegated]\n\nCheck status",
     );
   }),
+);
+
+it.effect(
+  "omits user sentFrom prefixes when steering unless default source notice is enabled",
+  () =>
+    Effect.gen(function* () {
+      const now = yield* DateTime.now;
+      const threadId = ThreadId.make("thread:steer-user-sent-from");
+      const sessionId = ProviderSessionId.make("provider-session:steer-user-sent-from");
+      const providerTurnId = ProviderTurnId.make("provider-turn:steer-user-sent-from");
+      const attemptId = RunAttemptId.make("run-attempt:steer-user-sent-from");
+      const providerThread = {
+        id: ProviderThreadId.make("provider-thread:steer-user-sent-from"),
+        driver,
+        providerInstanceId,
+        providerSessionId: sessionId,
+      } as OrchestrationV2ProviderThread;
+      const projection = makeProjection({
+        now,
+        threadId,
+        providerThread,
+        providerTurnId,
+        attemptId,
+      });
+      const sentFrom =
+        "User sent this message from T4 Code desktop on macOS to this machine (Work) at 127.0.0.1:3773. The user is at this machine, so localhost URLs work.";
+      const runSteer = (agentMessageSenderNote: {
+        readonly mode: "off" | "default" | "custom";
+        readonly customPrefix: string;
+      }) =>
+        Effect.gen(function* () {
+          const steered: Array<ProviderAdapter.ProviderAdapterV2SteerInput> = [];
+          const runtime = {
+            instanceId: providerInstanceId,
+            driver,
+            providerSessionId: sessionId,
+            steerTurn: (input: ProviderAdapter.ProviderAdapterV2SteerInput) =>
+              Effect.sync(() => void steered.push(input)),
+          } as unknown as ProviderAdapter.ProviderAdapterV2SessionRuntime;
+          const layerControl = ProviderTurnControlService.layer.pipe(
+            Layer.provide(
+              Layer.mergeAll(
+                layerProjectionStore(() =>
+                  Effect.succeed({
+                    providerThread,
+                    providerTurn: projection.providerTurns[0],
+                    attempt: projection.attempts[0],
+                    message: {
+                      id: MessageId.make("message:steer-user-sent-from"),
+                      text: "Check status",
+                      attachments: [],
+                      createdBy: "user",
+                      creationSource: "web",
+                      sentFrom,
+                    } as unknown as NonNullable<
+                      ProjectionStore.ProjectionProviderControlContext["message"]
+                    >,
+                    run: {
+                      id: RunId.make("run:steer-user-sent-from"),
+                      status: "running",
+                      activeAttemptId: attemptId,
+                    } as OrchestrationV2Run,
+                  }),
+                ),
+                layerSessions(sessionId, runtime),
+                Layer.mock(EventSink.EventSinkV2)({}),
+                Layer.mock(McpAppModelContext.McpAppModelContext)({
+                  forThread: () => Effect.succeed([]),
+                }),
+                ServerSettings.layerTest({ agentMessageSenderNote }),
+              ),
+            ),
+          );
+          yield* Effect.gen(function* () {
+            const control = yield* ProviderTurnControlService.ProviderTurnControlServiceV2;
+            yield* control.steer({
+              threadId,
+              providerSessionId: sessionId,
+              providerThreadId: providerThread.id,
+              providerTurnId,
+              messageId: MessageId.make("message:steer-user-sent-from"),
+            });
+          }).pipe(Effect.provide(layerControl));
+          return steered[0]!.message.text;
+        });
+
+      assert.equal(yield* runSteer({ mode: "off", customPrefix: "" }), "Check status");
+      assert.equal(
+        yield* runSteer({ mode: "custom", customPrefix: "[Delegated]" }),
+        "Check status",
+      );
+      assert.equal(
+        yield* runSteer({ mode: "default", customPrefix: "" }),
+        `[T4 Code: ${sentFrom}]\n\nCheck status`,
+      );
+    }),
 );
