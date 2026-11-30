@@ -2886,8 +2886,9 @@ it.effect(
         assert.equal(steerInput.threadId, threadId);
         assert.equal(steerInput.runId, runId);
         assert.equal(steerInput.providerTurnId, providerTurnId);
-        assert.include(steerInput.message.text, "Password:");
+        assert.include(steerInput.message.text, "credential");
         assert.include(steerInput.message.text, "request_secret");
+        assert.notInclude(steerInput.message.text, "brew uninstall");
 
         // The synthetic watchdog steer must NOT persist a fake user bubble into thread history.
         const records = yield* projectionStore.getThreadRecords(threadId, ["messages"]);
@@ -2934,6 +2935,7 @@ it.effect(
         const eventSink = yield* EventSink.EventSinkV2;
         const idAllocator = yield* IdAllocator.IdAllocatorV2;
         const manager = yield* ProviderSessionManager.ProviderSessionManagerV2;
+        const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
         const now = yield* DateTime.now;
         const threadId = ThreadId.make("thread-provider-session-manager-command-stall-unsupported");
         const runId = idAllocator.derive.run({ threadId, ordinal: 1 });
@@ -3013,8 +3015,13 @@ it.effect(
         yield* TestClock.adjust("15 seconds");
         yield* Deferred.await(steerAttempted);
 
-        // Session stays alive and delivers subsequent terminal events cleanly.
+        // Session stays alive and records a user-visible warning notice when steering is unsupported.
         assert.isTrue(Option.isSome(yield* manager.get(providerSessionId)));
+        const noticeRecords = yield* projectionStore.getThreadRecords(threadId, ["turnItems"], {
+          turnItemTypes: ["system_notice"],
+        });
+        assert.equal(noticeRecords.turnItems.length, 1);
+        assert.equal(noticeRecords.turnItems[0]?.type, "system_notice");
         yield* Queue.offer(adapterQueue!, {
           type: "turn.terminal",
           driver: CODEX_DRIVER,
@@ -3051,6 +3058,225 @@ it.effect(
                   ),
                 ),
               ),
+          }),
+        ),
+      );
+    }),
+);
+
+it.effect(
+  "ProviderSessionManagerV2 emits a system_notice instead of steering when activeSteeringInterruptsTools is true and pauses while a secret_request is waiting",
+  () =>
+    Effect.gen(function* () {
+      const state = yield* Ref.make(emptyState);
+      const steerCalls = yield* Ref.make(0);
+      const effect = Effect.gen(function* () {
+        const eventSink = yield* EventSink.EventSinkV2;
+        const idAllocator = yield* IdAllocator.IdAllocatorV2;
+        const manager = yield* ProviderSessionManager.ProviderSessionManagerV2;
+        const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
+        const now = yield* DateTime.now;
+        const threadId = ThreadId.make("thread-provider-session-manager-command-stall-interrupts");
+        const runId = idAllocator.derive.run({ threadId, ordinal: 1 });
+        const nodeId = idAllocator.derive.rootNode({ runId });
+        const providerSessionId = yield* idAllocator.allocate.providerSession({
+          providerInstanceId: modelSelection.instanceId,
+          threadId,
+        });
+        const providerThread = makeProviderThread({
+          idAllocator,
+          threadId,
+          providerSessionId,
+          now,
+        });
+        const providerTurnId = idAllocator.derive.providerTurn({
+          driver: CODEX_DRIVER,
+          nativeTurnId: "command-stall-interrupts-turn",
+        });
+        const secretItemId = idAllocator.derive.turnItemFromProviderItem({
+          driver: CODEX_DRIVER,
+          nativeItemId: "waiting-secret-card",
+        });
+        yield* eventSink.write({
+          events: [
+            yield* makeThreadCreatedEvent({ idAllocator, threadId, now }),
+            {
+              id: yield* idAllocator.allocate.event({ threadId }),
+              type: "provider-thread.updated",
+              threadId,
+              occurredAt: now,
+              payload: providerThread,
+            },
+            {
+              id: yield* idAllocator.allocate.event({ threadId }),
+              type: "turn-item.updated",
+              threadId,
+              runId,
+              providerInstanceId: modelSelection.instanceId,
+              occurredAt: now,
+              payload: {
+                id: secretItemId,
+                threadId,
+                runId,
+                nodeId,
+                providerThreadId: providerThread.id,
+                providerTurnId,
+                nativeItemRef: null,
+                parentItemId: null,
+                ordinal: 1,
+                type: "secret_request",
+                status: "waiting",
+                title: "Sudo password",
+                label: "Sudo password",
+                reason: "Needed for uninstall",
+                delivery: "file",
+                secretStatus: "pending",
+                startedAt: now,
+                completedAt: null,
+                updatedAt: now,
+              },
+            },
+          ],
+        });
+        const runtime = yield* manager.open({
+          threadId,
+          providerSessionId,
+          modelSelection,
+          runtimePolicy,
+        });
+        const subscription = yield* runtime.subscribeEvents!;
+        const published = yield* Queue.unbounded<void>();
+        const collected = yield* subscription.events.pipe(
+          Stream.tap((event) =>
+            event.type === "turn_item.updated" ? Queue.offer(published, undefined) : Effect.void,
+          ),
+          Stream.runCollect,
+          Effect.forkScoped,
+        );
+        const adapterQueue = (yield* Ref.get(state)).eventQueues.get(String(providerSessionId));
+        assert.isDefined(adapterQueue);
+
+        const itemId = idAllocator.derive.turnItemFromProviderItem({
+          driver: CODEX_DRIVER,
+          nativeItemId: "stalled-cursor-cmd",
+        });
+        yield* Queue.offer(adapterQueue!, {
+          type: "turn_item.updated",
+          driver: CODEX_DRIVER,
+          turnItem: {
+            id: itemId,
+            threadId,
+            runId,
+            nodeId,
+            providerThreadId: providerThread.id,
+            providerTurnId,
+            nativeItemRef: null,
+            parentItemId: null,
+            ordinal: 2,
+            type: "command_execution",
+            driver: CODEX_DRIVER,
+            status: "running",
+            input: "brew uninstall --cask charles",
+            output: "Password:",
+            startedAt: now,
+            completedAt: null,
+            updatedAt: now,
+          },
+        });
+        yield* Queue.take(published);
+
+        // Waiting secret_request card pauses the watchdog completely.
+        yield* TestClock.adjust("45 seconds");
+        assert.equal(yield* Ref.get(steerCalls), 0);
+        const whileSecretWaiting = yield* projectionStore.getThreadRecords(
+          threadId,
+          ["turnItems"],
+          {
+            turnItemTypes: ["system_notice"],
+          },
+        );
+        assert.equal(whileSecretWaiting.turnItems.length, 0);
+
+        // Once the secret_request completes, watchdog wakes up, skips steerTurn because
+        // activeSteeringInterruptsTools is true, and surfaces a warning system_notice instead.
+        yield* eventSink.write({
+          events: [
+            {
+              id: yield* idAllocator.allocate.event({ threadId }),
+              type: "turn-item.updated",
+              threadId,
+              runId,
+              providerInstanceId: modelSelection.instanceId,
+              occurredAt: now,
+              payload: {
+                id: secretItemId,
+                threadId,
+                runId,
+                nodeId,
+                providerThreadId: providerThread.id,
+                providerTurnId,
+                nativeItemRef: null,
+                parentItemId: null,
+                ordinal: 1,
+                type: "secret_request",
+                status: "completed",
+                title: "Sudo password",
+                label: "Sudo password",
+                reason: "Needed for uninstall",
+                delivery: "file",
+                secretStatus: "saved",
+                startedAt: now,
+                completedAt: now,
+                updatedAt: now,
+              },
+            },
+          ],
+        });
+
+        yield* TestClock.adjust("30 seconds");
+        assert.equal(yield* Ref.get(steerCalls), 0);
+        const afterSecretCleared = yield* projectionStore.getThreadRecords(
+          threadId,
+          ["turnItems"],
+          {
+            turnItemTypes: ["system_notice"],
+          },
+        );
+        assert.equal(afterSecretCleared.turnItems.length, 1);
+        assert.equal(afterSecretCleared.turnItems[0]?.type, "system_notice");
+
+        yield* Queue.offer(adapterQueue!, {
+          type: "turn.terminal",
+          driver: CODEX_DRIVER,
+          providerThreadId: providerThread.id,
+          providerTurnId,
+          runOrdinal: 1,
+          status: "completed",
+          failure: null,
+          threadDisposition: "reusable",
+        });
+        yield* Queue.offer(adapterQueue!, {
+          type: "provider_session.updated",
+          driver: CODEX_DRIVER,
+          providerSession: { ...runtime.providerSession, status: "stopped", updatedAt: now },
+        });
+        yield* Queue.end(adapterQueue!);
+        yield* Fiber.join(collected);
+      });
+
+      yield* effect.pipe(
+        Effect.provide(
+          layerTest({
+            state,
+            idleTimeoutMs: 60 * 60_000,
+            capabilities: {
+              ...CodexCapabilities,
+              turns: {
+                ...CodexCapabilities.turns,
+                activeSteeringInterruptsTools: true,
+              },
+            },
+            steerTurn: () => Ref.update(steerCalls, (n) => n + 1),
           }),
         ),
       );

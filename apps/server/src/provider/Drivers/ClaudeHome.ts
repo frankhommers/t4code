@@ -5,6 +5,10 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
+import {
+  mergeAgentProviderEnvironment,
+  type AgentProviderEnvironmentOptions,
+} from "@t3tools/provider-core/server/nonInteractiveEnvironment";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 
@@ -71,6 +75,7 @@ export const mergeClaudeProcessEnvironment = Effect.fn("mergeClaudeProcessEnviro
   config: Pick<ClaudeSettings, "homePath">,
   instanceEnvironment: ProviderInstanceEnvironment | undefined,
   hostEnvironment: NodeJS.ProcessEnv,
+  options?: { readonly nonInteractive?: AgentProviderEnvironmentOptions },
 ) {
   const baseEnvironment: NodeJS.ProcessEnv = {
     ...hostEnvironment,
@@ -80,7 +85,14 @@ export const mergeClaudeProcessEnvironment = Effect.fn("mergeClaudeProcessEnviro
   // The desktop runs the server as Node through Electron. Commands Claude runs inherit its env, so
   // an Electron app they start (T3 Code itself, VS Code) would run as Node and exit.
   delete baseEnvironment.ELECTRON_RUN_AS_NODE;
-  const environment = yield* mergeProviderInstanceEnvironment(instanceEnvironment, baseEnvironment);
+  const environment =
+    options?.nonInteractive === undefined
+      ? yield* mergeProviderInstanceEnvironment(instanceEnvironment, baseEnvironment)
+      : yield* mergeAgentProviderEnvironment(
+          instanceEnvironment,
+          baseEnvironment,
+          options.nonInteractive,
+        );
   const settingsEntrypoint = (yield* readClaudeSettingsEnv(config, undefined, environment))
     .CLAUDE_CODE_ENTRYPOINT;
   return settingsEntrypoint

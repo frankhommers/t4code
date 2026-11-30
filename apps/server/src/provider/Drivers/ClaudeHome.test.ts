@@ -136,6 +136,16 @@ it.layer(NodeServices.layer)("ClaudeHome", (it) => {
           (yield* mergeClaudeProcessEnvironment({ homePath }, instance, host))
             .CLAUDE_CODE_ENTRYPOINT,
         ).toBe("custom");
+
+        const nonInteractive = yield* mergeClaudeProcessEnvironment(
+          { homePath },
+          instance,
+          { ...host, PAGER: "less" },
+          { nonInteractive: { shimDir: null } },
+        );
+        expect(nonInteractive.CLAUDE_CODE_ENTRYPOINT).toBe("custom");
+        expect(nonInteractive.PAGER).toBe("cat");
+        expect(nonInteractive.GIT_TERMINAL_PROMPT).toBe("0");
       }),
   );
 });

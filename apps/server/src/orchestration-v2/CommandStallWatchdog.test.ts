@@ -12,6 +12,7 @@ import { assert, describe, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Ref from "effect/Ref";
 import * as TestClock from "effect/testing/TestClock";
 
 import {
@@ -54,7 +55,7 @@ function makeCommandEvent(
       type: "command_execution",
       driver: "antigravity",
       status: overrides.status ?? "running",
-      input: overrides.input ?? "brew uninstall --cask charles",
+      input: overrides.input ?? "curl -H 'Authorization: Bearer secret-123' https://api.internal",
       ...(overrides.output === undefined ? {} : { output: overrides.output }),
       ...(overrides.monitor === undefined ? {} : { monitor: overrides.monitor }),
       startedAt: now,
@@ -65,47 +66,58 @@ function makeCommandEvent(
 }
 
 describe("CommandStallWatchdog", () => {
-  it.effect("fires Tier 1 after 15s of silence when an interactive prompt appears via delta", () =>
-    Effect.gen(function* () {
-      const stalls: Array<CommandStallEvent> = [];
-      const watchdog = makeCommandStallWatchdog({
-        promptSilenceTimeout: Duration.seconds(15),
-        silentCommandTimeout: Duration.minutes(3),
-        onStall: (stall) => Effect.sync(() => void stalls.push(stall)),
-      });
+  it.effect(
+    "fires Tier 1 after 15s of silence on interactive prompt without echoing raw argv or terminal text",
+    () =>
+      Effect.gen(function* () {
+        const stalls: Array<CommandStallEvent> = [];
+        const watchdog = makeCommandStallWatchdog({
+          promptSilenceTimeout: Duration.seconds(15),
+          silentCommandTimeout: Duration.minutes(3),
+          onStall: (stall) => Effect.sync(() => void stalls.push(stall)),
+        });
 
-      yield* watchdog.observeEvent(makeCommandEvent());
-      yield* TestClock.adjust("2 seconds");
-      assert.equal(stalls.length, 0);
+        yield* watchdog.observeEvent(makeCommandEvent());
+        yield* TestClock.adjust("2 seconds");
+        assert.equal(stalls.length, 0);
 
-      // Interactive prompt appears mid-command -> transitions to 15s Tier 1 window.
-      yield* watchdog.observeEvent({
-        type: "command_output.delta",
-        driver: "antigravity",
-        threadId: THREAD_ID,
-        itemId: ITEM_ID,
-        chunk: "Password:",
-      });
+        // Interactive prompt appears mid-command -> transitions to 15s Tier 1 window.
+        yield* watchdog.observeEvent({
+          type: "command_output.delta",
+          driver: "antigravity",
+          threadId: THREAD_ID,
+          itemId: ITEM_ID,
+          chunk: "Password for 'https://private.corp': ",
+        });
 
-      yield* TestClock.adjust("14 seconds");
-      assert.equal(stalls.length, 0);
+        yield* TestClock.adjust("14 seconds");
+        assert.equal(stalls.length, 0);
 
-      yield* TestClock.adjust("1 second");
-      assert.equal(stalls.length, 1);
-      assert.equal(stalls[0]!.reason, "interactive_prompt");
-      assert.equal(stalls[0]!.detectedPrompt?.kind, "credential");
-      assert.equal(stalls[0]!.detectedPrompt?.promptLine, "Password:");
+        yield* TestClock.adjust("1 second");
+        assert.equal(stalls.length, 1);
+        assert.equal(stalls[0]!.reason, "interactive_prompt");
+        assert.equal(stalls[0]!.detectedPrompt?.kind, "credential");
 
-      const steerMessage = formatCommandStallSteerMessage(stalls[0]!);
-      assert.include(steerMessage, "Password:");
-      assert.include(steerMessage, "request_secret");
+        const steerMessage = formatCommandStallSteerMessage(stalls[0]!);
+        assert.include(steerMessage, "credential");
+        assert.include(steerMessage, "request_secret");
+        // Must never echo raw argv secrets or untrusted terminal URLs back as user input.
+        assert.notInclude(steerMessage, "secret-123");
+        assert.notInclude(steerMessage, "private.corp");
 
-      // Fires at most once per command item, even if the command remains running.
-      yield* TestClock.adjust("10 minutes");
-      assert.equal(stalls.length, 1);
+        // Confirmation prompts must NOT direct the agent to call request_secret.
+        const confirmSteer = formatCommandStallSteerMessage({
+          ...stalls[0]!,
+          detectedPrompt: { kind: "confirmation", promptLine: "Proceed? [y/N]" },
+        });
+        assert.notInclude(confirmSteer, "request_secret");
 
-      yield* watchdog.stopAll;
-    }),
+        // Fires at most once per turn, even if the command remains running.
+        yield* TestClock.adjust("10 minutes");
+        assert.equal(stalls.length, 1);
+
+        yield* watchdog.stopAll;
+      }),
   );
 
   it.effect("disarms Tier 1 if output resumes after a partial line resembling a prompt", () =>
@@ -126,7 +138,6 @@ describe("CommandStallWatchdog", () => {
         chunk: "Password:",
       });
       yield* TestClock.adjust("5 seconds");
-      // Output continues past the apparent prompt -> no longer blocked!
       yield* watchdog.observeEvent({
         type: "command_output.delta",
         driver: "antigravity",
@@ -142,8 +153,39 @@ describe("CommandStallWatchdog", () => {
     }),
   );
 
+  it.effect("sibling output on the same thread does not postpone Tier 1 prompt detection", () =>
+    Effect.gen(function* () {
+      const stalls: Array<CommandStallEvent> = [];
+      const watchdog = makeCommandStallWatchdog({
+        promptSilenceTimeout: Duration.seconds(15),
+        silentCommandTimeout: Duration.minutes(3),
+        onStall: (stall) => Effect.sync(() => void stalls.push(stall)),
+      });
+
+      const siblingId = TurnItemId.make("item-sibling-chatty");
+      yield* watchdog.observeEvent(makeCommandEvent({ id: ITEM_ID, output: "Password:" }));
+      yield* watchdog.observeEvent(makeCommandEvent({ id: siblingId, input: "tail -f log" }));
+
+      yield* TestClock.adjust("10 seconds");
+      yield* watchdog.observeEvent({
+        type: "command_output.delta",
+        driver: "antigravity",
+        threadId: THREAD_ID,
+        itemId: siblingId,
+        chunk: "tick 1\n",
+      });
+      yield* TestClock.adjust("5 seconds");
+
+      assert.equal(stalls.length, 1);
+      assert.equal(stalls[0]!.itemId, ITEM_ID);
+      assert.equal(stalls[0]!.reason, "interactive_prompt");
+
+      yield* watchdog.stopAll;
+    }),
+  );
+
   it.effect(
-    "fires Tier 2 after 3 minutes of total command + thread silence, ignoring identical refresh snapshots",
+    "handles out-of-order delta before empty snapshot and ignores stale running snapshot after completion",
     () =>
       Effect.gen(function* () {
         const stalls: Array<CommandStallEvent> = [];
@@ -153,23 +195,35 @@ describe("CommandStallWatchdog", () => {
           onStall: (stall) => Effect.sync(() => void stalls.push(stall)),
         });
 
-        yield* watchdog.observeEvent(makeCommandEvent({ output: "Running uninstall..." }));
-        yield* TestClock.adjust("2 minutes");
-        // Identical duplicate snapshot must not reset the stall timer.
-        yield* watchdog.observeEvent(makeCommandEvent({ output: "Running uninstall..." }));
-        yield* TestClock.adjust("59 seconds");
-        assert.equal(stalls.length, 0);
-
-        yield* TestClock.adjust("1 second");
+        // 1. Delta arrives before initial snapshot with output: "".
+        const earlyId = TurnItemId.make("item-early-delta");
+        yield* watchdog.observeEvent({
+          type: "command_output.delta",
+          driver: "antigravity",
+          threadId: THREAD_ID,
+          itemId: earlyId,
+          chunk: "Password:",
+        });
+        yield* watchdog.observeEvent(makeCommandEvent({ id: earlyId, output: "" }));
+        yield* TestClock.adjust("15 seconds");
         assert.equal(stalls.length, 1);
-        assert.equal(stalls[0]!.reason, "silent_command");
+        assert.equal(stalls[0]!.reason, "interactive_prompt");
+
+        // 2. Settled item cannot be resurrected by a late/replayed running snapshot.
+        const doneId = TurnItemId.make("item-already-done");
+        yield* watchdog.observeEvent(makeCommandEvent({ id: doneId, status: "completed" }));
+        yield* watchdog.observeEvent(
+          makeCommandEvent({ id: doneId, status: "running", output: "Password:" }),
+        );
+        yield* TestClock.adjust("5 minutes");
+        assert.equal(stalls.length, 1);
 
         yield* watchdog.stopAll;
       }),
   );
 
   it.effect(
-    "does not fire while streaming builds emit output, thread stays active, command is a monitor, or runtime request is pending",
+    "deduplicates multiple silent commands within the same turn to at most one stall event",
     () =>
       Effect.gen(function* () {
         const stalls: Array<CommandStallEvent> = [];
@@ -179,7 +233,70 @@ describe("CommandStallWatchdog", () => {
           onStall: (stall) => Effect.sync(() => void stalls.push(stall)),
         });
 
-        // 1. Monitor commands are intentionally long-lived and never nudged.
+        yield* watchdog.observeEvent(makeCommandEvent({ id: TurnItemId.make("item-a") }));
+        yield* watchdog.observeEvent(makeCommandEvent({ id: TurnItemId.make("item-b") }));
+        yield* TestClock.adjust("3 minutes");
+        assert.equal(stalls.length, 1);
+
+        yield* watchdog.stopAll;
+      }),
+  );
+
+  it.effect(
+    "recovers after Codex-style approval resolution when authoritative pending state clears without a resolved adapter event",
+    () =>
+      Effect.gen(function* () {
+        const stalls: Array<CommandStallEvent> = [];
+        const pendingRef = yield* Ref.make(true);
+        const watchdog = makeCommandStallWatchdog({
+          promptSilenceTimeout: Duration.seconds(15),
+          silentCommandTimeout: Duration.minutes(3),
+          hasPendingUserInteraction: () => Ref.get(pendingRef),
+          onStall: (stall) => Effect.sync(() => void stalls.push(stall)),
+        });
+
+        // Adapter emits pending request, but (like Codex) never emits a resolved adapter event.
+        yield* watchdog.observeEvent({
+          type: "runtime_request.updated",
+          driver: "codex",
+          threadId: THREAD_ID,
+          runtimeRequest: {
+            id: RuntimeRequestId.make("codex-req-1"),
+            nodeId: NodeId.make("node-watchdog"),
+            providerTurnId: PROVIDER_TURN_ID,
+            nativeRequestRef: null,
+            kind: "command",
+            status: "pending",
+            responseCapability: { type: "message" },
+          },
+        });
+        yield* watchdog.observeEvent(makeCommandEvent({ output: "Password:" }));
+
+        yield* TestClock.adjust("30 seconds");
+        assert.equal(stalls.length, 0);
+
+        // User approves via RuntimeRequestService -> authoritative projection clears pending state.
+        yield* Ref.set(pendingRef, false);
+        // Next poll observes resolution, gives a full fresh 15s window, then fires!
+        yield* TestClock.adjust("30 seconds");
+        assert.equal(stalls.length, 1);
+        assert.equal(stalls[0]!.reason, "interactive_prompt");
+
+        yield* watchdog.stopAll;
+      }),
+  );
+
+  it.effect(
+    "does not fire while streaming builds emit output, command is a monitor, or unrelated thread emits noise",
+    () =>
+      Effect.gen(function* () {
+        const stalls: Array<CommandStallEvent> = [];
+        const watchdog = makeCommandStallWatchdog({
+          promptSilenceTimeout: Duration.seconds(15),
+          silentCommandTimeout: Duration.minutes(3),
+          onStall: (stall) => Effect.sync(() => void stalls.push(stall)),
+        });
+
         yield* watchdog.observeEvent(
           makeCommandEvent({
             id: TurnItemId.make("item-monitor"),
@@ -190,9 +307,8 @@ describe("CommandStallWatchdog", () => {
         yield* TestClock.adjust("5 minutes");
         assert.equal(stalls.length, 0);
 
-        // 2. Normal command kept alive by periodic build output (never false-kills long builds).
-        yield* watchdog.observeEvent(makeCommandEvent());
-        for (let i = 0; i < 4; i += 1) {
+        yield* watchdog.observeEvent(makeCommandEvent({ output: "Running uninstall..." }));
+        for (let i = 0; i < 3; i += 1) {
           yield* TestClock.adjust("2 minutes");
           yield* watchdog.observeEvent({
             type: "command_output.delta",
@@ -204,42 +320,9 @@ describe("CommandStallWatchdog", () => {
         }
         assert.equal(stalls.length, 0);
 
-        // 3. Activity on a DIFFERENT thread does not reset this thread's silence,
-        //    but an open pending runtime request on THIS thread pauses the watchdog.
-        const requestId = RuntimeRequestId.make("req-approval-1");
-        yield* watchdog.observeEvent({
-          type: "runtime_request.updated",
-          driver: "antigravity",
-          threadId: THREAD_ID,
-          runtimeRequest: {
-            id: requestId,
-            nodeId: NodeId.make("node-watchdog"),
-            providerTurnId: PROVIDER_TURN_ID,
-            nativeRequestRef: null,
-            kind: "user_input",
-            status: "pending",
-            responseCapability: { type: "message" },
-          },
-        });
-        yield* TestClock.adjust("10 minutes");
-        assert.equal(stalls.length, 0);
-
-        // Resolving the request (even when resolved event omits threadId) resumes a fresh window.
-        yield* watchdog.observeEvent({
-          type: "runtime_request.updated",
-          driver: "antigravity",
-          runtimeRequest: {
-            id: requestId,
-            nodeId: NodeId.make("node-watchdog"),
-            providerTurnId: PROVIDER_TURN_ID,
-            nativeRequestRef: null,
-            kind: "user_input",
-            status: "resolved",
-            responseCapability: { type: "message" },
-          },
-        });
-
-        // Unrelated thread activity must not delay firing on THREAD_ID.
+        // Identical duplicate snapshot and unrelated thread output must not reset the timer.
+        yield* TestClock.adjust("2 minutes");
+        yield* watchdog.observeEvent(makeCommandEvent({ output: "Running uninstall..." }));
         yield* watchdog.observeEvent({
           type: "command_output.delta",
           driver: "antigravity",
@@ -247,9 +330,9 @@ describe("CommandStallWatchdog", () => {
           itemId: TurnItemId.make("other-item"),
           chunk: "noise\n",
         });
-
-        yield* TestClock.adjust("3 minutes");
+        yield* TestClock.adjust("1 minute");
         assert.equal(stalls.length, 1);
+        assert.equal(stalls[0]!.reason, "silent_command");
 
         yield* watchdog.stopAll;
       }),
@@ -270,7 +353,6 @@ describe("CommandStallWatchdog", () => {
       yield* TestClock.adjust("5 minutes");
       assert.equal(stalls.length, 0);
 
-      // Second command cancelled by turn.terminal before window elapses.
       const secondId = TurnItemId.make("item-cmd-2");
       yield* watchdog.observeEvent(makeCommandEvent({ id: secondId, output: "Password:" }));
       yield* TestClock.adjust("10 seconds");

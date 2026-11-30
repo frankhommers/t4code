@@ -23,9 +23,9 @@ export const DEFAULT_PROMPT_SILENCE_TIMEOUT = Duration.seconds(15);
 export const DEFAULT_SILENT_COMMAND_TIMEOUT = Duration.minutes(3);
 
 const MAX_BUFFERED_OUTPUT_TAILS = 64;
-const MAX_NUDGED_ITEMS = 256;
-const MAX_PROMPT_SNIPPET_CHARS = 160;
-const MAX_COMMAND_SNIPPET_CHARS = 120;
+const MAX_NUDGED_TURNS = 256;
+const MAX_SETTLED_ITEMS = 512;
+const NANOS_PER_MILLI = 1_000_000n;
 
 export type CommandStallReason = "interactive_prompt" | "silent_command";
 
@@ -35,7 +35,6 @@ export interface CommandStallEvent {
   readonly providerThreadId: ProviderThreadId;
   readonly providerTurnId: ProviderTurnId;
   readonly itemId: TurnItemId;
-  readonly command: string;
   readonly reason: CommandStallReason;
   readonly detectedPrompt?: DetectedInteractivePrompt;
   readonly silenceDuration: Duration.Duration;
@@ -44,7 +43,14 @@ export interface CommandStallEvent {
 export interface CommandStallWatchdogOptions {
   readonly promptSilenceTimeout?: Duration.Input;
   readonly silentCommandTimeout?: Duration.Input;
+  /** Authoritative check for pending approvals, user questions, or secret cards on the thread. */
+  readonly hasPendingUserInteraction?: (threadId: ThreadId) => Effect.Effect<boolean>;
   readonly onStall: (stall: CommandStallEvent) => Effect.Effect<void>;
+}
+
+interface SnapshotFingerprint {
+  readonly length: number;
+  readonly tail: string;
 }
 
 interface TrackedCommand {
@@ -53,19 +59,17 @@ interface TrackedCommand {
   runId: RunId | null;
   providerThreadId: ProviderThreadId;
   providerTurnId: ProviderTurnId;
-  command: string;
+  commandLength: number;
   lastStatus: string;
-  lastSnapshotOutput: string | undefined;
-  lastActivityAtMillis: number;
+  lastSnapshot: SnapshotFingerprint | undefined;
+  lastActivityAtNanos: bigint;
   detectedPrompt: DetectedInteractivePrompt | undefined;
   sleepingMode: "prompt" | "silent" | undefined;
   fiber: Fiber.Fiber<void> | undefined;
 }
 
-function sanitizeInlineSnippet(text: string, maxChars: number): string {
-  const collapsed = text.replace(/\s+/g, " ").trim();
-  if (collapsed.length <= maxChars) return collapsed;
-  return `${collapsed.slice(0, maxChars - 1)}…`;
+function turnDedupKey(providerThreadId: ProviderThreadId, providerTurnId: ProviderTurnId): string {
+  return `${providerThreadId}:${providerTurnId}`;
 }
 
 function formatDurationBrief(duration: Duration.Duration): string {
@@ -78,37 +82,67 @@ function formatDurationBrief(duration: Duration.Duration): string {
 
 /**
  * Formats a non-destructive steering hint sent to the active agent turn when a
- * running command stalls on an interactive prompt or extended total silence.
+ * running command stalls. Deliberately omits raw argv and terminal text so secrets
+ * or untrusted stdout cannot be echoed back as user input.
  */
 export function formatCommandStallSteerMessage(stall: CommandStallEvent): string {
   const durationText = formatDurationBrief(stall.silenceDuration);
-  const commandSnippet = sanitizeInlineSnippet(stall.command, MAX_COMMAND_SNIPPET_CHARS);
-  const commandClause = commandSnippet.length > 0 ? ` (\`${commandSnippet}\`)` : "";
 
   if (stall.reason === "interactive_prompt" && stall.detectedPrompt !== undefined) {
-    const promptSnippet = sanitizeInlineSnippet(
-      stall.detectedPrompt.promptLine,
-      MAX_PROMPT_SNIPPET_CHARS,
-    );
+    const kind = stall.detectedPrompt.kind;
+    const actionAdvice =
+      kind === "credential"
+        ? "terminate it and either run it non-interactively or call request_secret if credentials are required."
+        : "terminate it and either pass non-interactive flags or ask the user via normal question/approval tools if confirmation is needed.";
     return (
-      `[Runtime watchdog] A running command${commandClause} appears blocked waiting for interactive input ` +
-      `(detected ${stall.detectedPrompt.kind} prompt: ${JSON.stringify(promptSnippet)}) with no activity for ${durationText}. ` +
-      `Inspect the command or background task: if it is waiting on stdin or /dev/tty, terminate it and either run it non-interactively ` +
-      `or call request_secret if credentials/confirmation are required. If it is legitimately still making progress, ignore this notice and keep waiting.`
+      `[Runtime watchdog] Active command item ${stall.itemId} appears blocked on a ${kind} interactive prompt ` +
+      `with no output for ${durationText}. Inspect the running command or background task: if it is waiting on stdin or /dev/tty, ` +
+      `${actionAdvice} If it is legitimately still making progress, ignore this notice and keep waiting.`
     );
   }
 
   return (
-    `[Runtime watchdog] A running command${commandClause} has had no output or thread activity for ${durationText}. ` +
+    `[Runtime watchdog] Active command item ${stall.itemId} has had no output or thread activity for ${durationText}. ` +
     `Check whether it is still making progress (such as a legitimate build, test, or server) or silently stuck waiting for interactive input ` +
     `(e.g. a password or confirmation prompt on /dev/tty). If it is legitimately working, keep waiting; if it is stuck on interactive input, ` +
-    `terminate it and either rerun non-interactively or call request_secret if credentials are needed.`
+    `terminate it and either rerun non-interactively or use request_secret (for credentials) / ask the user (for confirmation).`
   );
 }
 
 /**
- * Two-tier stall watchdog for active non-monitor commands: 15s on interactive prompt
- * morphology, 3m on total command + thread silence; pauses during pending runtime requests.
+ * Formats a user-visible warning notice when a stalled command cannot be steered
+ * safely or automatically (e.g., provider lacks non-interrupting active steering).
+ */
+export function formatCommandStallSystemNotice(stall: CommandStallEvent): {
+  readonly title: string;
+  readonly message: string;
+} {
+  const durationText = formatDurationBrief(stall.silenceDuration);
+  if (stall.reason === "interactive_prompt" && stall.detectedPrompt !== undefined) {
+    return {
+      title: "Command may be waiting for input",
+      message: `A running command appears blocked on an interactive ${stall.detectedPrompt.kind} prompt with no output for ${durationText}. Check the command output or stop the turn if it is stuck.`,
+    };
+  }
+  return {
+    title: "Command has been silent",
+    message: `A running command has produced no output or thread activity for ${durationText}. If it is a long build or server, let it continue; otherwise stop the turn or inspect the command.`,
+  };
+}
+
+function durationToMinNanos(duration: Duration.Duration): bigint {
+  const nanos = Duration.toNanosUnsafe(duration);
+  return nanos > 0n ? nanos : NANOS_PER_MILLI;
+}
+
+function nanosToPositiveDuration(nanos: bigint): Duration.Duration {
+  return Duration.nanos(nanos > 0n ? nanos : 1n);
+}
+
+/**
+ * Two-tier monotonic stall watchdog for active non-monitor commands: 15s on interactive
+ * prompt morphology (per-command silence) and 3m on total command + thread silence.
+ * Deduplicates per active turn and pauses while approvals/questions/secret cards are open.
  */
 export function makeCommandStallWatchdog(options: CommandStallWatchdogOptions) {
   const promptSilenceTimeout = Duration.fromInputUnsafe(
@@ -117,23 +151,27 @@ export function makeCommandStallWatchdog(options: CommandStallWatchdogOptions) {
   const silentCommandTimeout = Duration.fromInputUnsafe(
     options.silentCommandTimeout ?? DEFAULT_SILENT_COMMAND_TIMEOUT,
   );
-  const promptSilenceMillis = Math.max(1, Duration.toMillis(promptSilenceTimeout));
-  const silentCommandMillis = Math.max(1, Duration.toMillis(silentCommandTimeout));
+  const promptSilenceNanos = durationToMinNanos(promptSilenceTimeout);
+  const silentCommandNanos = durationToMinNanos(silentCommandTimeout);
 
   const activeCommands = new Map<TurnItemId, TrackedCommand>();
+  const activeCountByThread = new Map<ThreadId, number>();
   const outputTails = new Map<TurnItemId, string>();
-  const nudgedItems = new Set<TurnItemId>();
-  const threadLastActivityAtMillis = new Map<ThreadId, number>();
+  const nudgedTurns = new Set<string>();
+  const settledItems = new Set<TurnItemId>();
+  const threadLastActivityAtNanos = new Map<ThreadId, bigint>();
   const openRequestsByThread = new Map<ThreadId, Set<RuntimeRequestId>>();
   const requestMetaById = new Map<
     RuntimeRequestId,
     { readonly threadId: ThreadId; readonly providerTurnId: ProviderTurnId | null }
   >();
 
-  const recordThreadActivity = (threadId: ThreadId, nowMillis: number) => {
-    const prev = threadLastActivityAtMillis.get(threadId) ?? 0;
-    if (nowMillis >= prev) {
-      threadLastActivityAtMillis.set(threadId, nowMillis);
+  const recordThreadActivity = (threadId: ThreadId, nowNanos: bigint) => {
+    // Only retain thread timestamps for threads that currently have tracked commands.
+    if ((activeCountByThread.get(threadId) ?? 0) === 0) return;
+    const prev = threadLastActivityAtNanos.get(threadId) ?? 0n;
+    if (nowNanos >= prev) {
+      threadLastActivityAtNanos.set(threadId, nowNanos);
     }
   };
 
@@ -147,18 +185,20 @@ export function makeCommandStallWatchdog(options: CommandStallWatchdogOptions) {
     outputTails.set(itemId, tail);
   };
 
-  const rememberNudgedItem = (itemId: TurnItemId) => {
-    if (nudgedItems.size >= MAX_NUDGED_ITEMS) {
-      const oldest = nudgedItems.values().next().value;
-      if (oldest !== undefined) nudgedItems.delete(oldest);
+  const rememberBounded = <T>(set: Set<T>, value: T, maxSize: number) => {
+    if (set.has(value)) {
+      set.delete(value);
+    } else if (set.size >= maxSize) {
+      const oldest = set.values().next().value;
+      if (oldest !== undefined) set.delete(oldest);
     }
-    nudgedItems.add(itemId);
+    set.add(value);
   };
 
-  const hasOpenRuntimeRequests = (threadId: ThreadId): boolean =>
+  const hasLocalOpenRequests = (threadId: ThreadId): boolean =>
     (openRequestsByThread.get(threadId)?.size ?? 0) > 0;
 
-  const clearOpenRequest = (requestId: RuntimeRequestId, nowMillis: number) => {
+  const clearOpenRequest = (requestId: RuntimeRequestId, nowNanos: bigint) => {
     const meta = requestMetaById.get(requestId);
     if (meta === undefined) return;
     requestMetaById.delete(requestId);
@@ -167,7 +207,16 @@ export function makeCommandStallWatchdog(options: CommandStallWatchdogOptions) {
       set.delete(requestId);
       if (set.size === 0) openRequestsByThread.delete(meta.threadId);
     }
-    recordThreadActivity(meta.threadId, nowMillis);
+    recordThreadActivity(meta.threadId, nowNanos);
+  };
+
+  const clearAllLocalOpenRequestsForThread = (threadId: ThreadId) => {
+    const set = openRequestsByThread.get(threadId);
+    if (set === undefined) return;
+    for (const requestId of set) {
+      requestMetaById.delete(requestId);
+    }
+    openRequestsByThread.delete(threadId);
   };
 
   const stopCommandFiber = (cmd: TrackedCommand) => {
@@ -182,34 +231,85 @@ export function makeCommandStallWatchdog(options: CommandStallWatchdogOptions) {
     activeCommands.delete(itemId);
     outputTails.delete(itemId);
     if (existing === undefined) return Effect.void;
+    const remaining = (activeCountByThread.get(existing.threadId) ?? 1) - 1;
+    if (remaining <= 0) {
+      activeCountByThread.delete(existing.threadId);
+      threadLastActivityAtNanos.delete(existing.threadId);
+    } else {
+      activeCountByThread.set(existing.threadId, remaining);
+    }
     return stopCommandFiber(existing);
   };
 
+  const checkPendingUserInteraction = Effect.fnUntraced(function* (
+    threadId: ThreadId,
+    nowNanos: bigint,
+  ) {
+    if (options.hasPendingUserInteraction === undefined) {
+      return hasLocalOpenRequests(threadId);
+    }
+    const authoritativePending = yield* options
+      .hasPendingUserInteraction(threadId)
+      .pipe(Effect.orElseSucceed(() => hasLocalOpenRequests(threadId)));
+    if (!authoritativePending && hasLocalOpenRequests(threadId)) {
+      // Providers like Codex resolve requests via RuntimeRequestService without echoing
+      // a resolved event back on the adapter stream; clear stale local markers once resolved.
+      clearAllLocalOpenRequestsForThread(threadId);
+      recordThreadActivity(threadId, nowNanos);
+    }
+    return authoritativePending;
+  });
+
   const armCommand = Effect.fnUntraced(function* (cmd: TrackedCommand) {
-    if (nudgedItems.has(cmd.itemId)) return;
+    const dedupKey = turnDedupKey(cmd.providerThreadId, cmd.providerTurnId);
+    if (nudgedTurns.has(dedupKey)) return;
     if (activeCommands.get(cmd.itemId) !== cmd) return;
     yield* stopCommandFiber(cmd);
 
     const fiber = yield* Effect.gen(function* () {
-      while (activeCommands.get(cmd.itemId) === cmd && !nudgedItems.has(cmd.itemId)) {
+      let pausedForInteraction = false;
+      while (activeCommands.get(cmd.itemId) === cmd) {
+        const currentDedupKey = turnDedupKey(cmd.providerThreadId, cmd.providerTurnId);
+        if (nudgedTurns.has(currentDedupKey)) return;
+
         const promptBeforeSleep = cmd.detectedPrompt;
         const mode = promptBeforeSleep !== undefined ? "prompt" : "silent";
-        const windowMillis = mode === "prompt" ? promptSilenceMillis : silentCommandMillis;
+        const windowNanos = mode === "prompt" ? promptSilenceNanos : silentCommandNanos;
         cmd.sleepingMode = mode;
 
-        const now = yield* Clock.currentTimeMillis;
-        if (hasOpenRuntimeRequests(cmd.threadId)) {
-          yield* Effect.sleep(Duration.millis(windowMillis));
+        const nowNanos = yield* Clock.monotonicTimeNanos;
+        // Tier 1 (detected interactive prompt) tracks only this command's own silence so
+        // sibling output on the same thread cannot starve a blocked password prompt.
+        // Tier 2 (generic silent command) tracks whole-thread silence.
+        const lastActivity =
+          mode === "prompt"
+            ? cmd.lastActivityAtNanos
+            : (() => {
+                const threadActivity = threadLastActivityAtNanos.get(cmd.threadId) ?? 0n;
+                return threadActivity > cmd.lastActivityAtNanos
+                  ? threadActivity
+                  : cmd.lastActivityAtNanos;
+              })();
+        const remainingNanos = lastActivity + windowNanos - nowNanos;
+        if (remainingNanos > 0n) {
+          yield* Effect.sleep(nanosToPositiveDuration(remainingNanos));
           continue;
         }
 
-        const lastActivity = Math.max(
-          cmd.lastActivityAtMillis,
-          threadLastActivityAtMillis.get(cmd.threadId) ?? 0,
-        );
-        const remaining = lastActivity + windowMillis - now;
-        if (remaining > 0) {
-          yield* Effect.sleep(Duration.millis(remaining));
+        const pendingInteraction = yield* checkPendingUserInteraction(cmd.threadId, nowNanos);
+        if (activeCommands.get(cmd.itemId) !== cmd) return;
+        if (pendingInteraction) {
+          pausedForInteraction = true;
+          const pollNanos = windowNanos < promptSilenceNanos ? windowNanos : promptSilenceNanos;
+          yield* Effect.sleep(nanosToPositiveDuration(pollNanos));
+          continue;
+        }
+        if (pausedForInteraction) {
+          // Give the command a full fresh window once the pending approval/question clears.
+          pausedForInteraction = false;
+          const resumedAt = yield* Clock.monotonicTimeNanos;
+          cmd.lastActivityAtNanos = resumedAt;
+          recordThreadActivity(cmd.threadId, resumedAt);
           continue;
         }
 
@@ -219,11 +319,14 @@ export function makeCommandStallWatchdog(options: CommandStallWatchdogOptions) {
           continue;
         }
 
+        const finalDedupKey = turnDedupKey(cmd.providerThreadId, cmd.providerTurnId);
+        if (nudgedTurns.has(finalDedupKey)) return;
+
         // Release fiber handle before invoking callback so a terminal event during steer
         // does not interrupt the steer callback itself.
         cmd.fiber = undefined;
         cmd.sleepingMode = undefined;
-        rememberNudgedItem(cmd.itemId);
+        rememberBounded(nudgedTurns, finalDedupKey, MAX_NUDGED_TURNS);
 
         const stall: CommandStallEvent =
           latestPrompt !== undefined
@@ -233,7 +336,6 @@ export function makeCommandStallWatchdog(options: CommandStallWatchdogOptions) {
                 providerThreadId: cmd.providerThreadId,
                 providerTurnId: cmd.providerTurnId,
                 itemId: cmd.itemId,
-                command: cmd.command,
                 reason: "interactive_prompt",
                 detectedPrompt: latestPrompt,
                 silenceDuration: promptSilenceTimeout,
@@ -244,7 +346,6 @@ export function makeCommandStallWatchdog(options: CommandStallWatchdogOptions) {
                 providerThreadId: cmd.providerThreadId,
                 providerTurnId: cmd.providerTurnId,
                 itemId: cmd.itemId,
-                command: cmd.command,
                 reason: "silent_command",
                 silenceDuration: silentCommandTimeout,
               };
@@ -259,14 +360,21 @@ export function makeCommandStallWatchdog(options: CommandStallWatchdogOptions) {
 
   const settleTurn = Effect.fnUntraced(function* (
     providerTurnId: ProviderTurnId,
-    nowMillis: number,
+    nowNanos: bigint,
+    retainedRequestIds?: ReadonlyArray<RuntimeRequestId>,
   ) {
+    const retained =
+      retainedRequestIds === undefined || retainedRequestIds.length === 0
+        ? undefined
+        : new Set(retainedRequestIds);
     const requestIds: Array<RuntimeRequestId> = [];
     for (const [requestId, meta] of requestMetaById.entries()) {
-      if (meta.providerTurnId === providerTurnId) requestIds.push(requestId);
+      if (meta.providerTurnId === providerTurnId && !retained?.has(requestId)) {
+        requestIds.push(requestId);
+      }
     }
     for (const requestId of requestIds) {
-      clearOpenRequest(requestId, nowMillis);
+      clearOpenRequest(requestId, nowNanos);
     }
     const matching: Array<TurnItemId> = [];
     for (const [itemId, cmd] of activeCommands.entries()) {
@@ -282,15 +390,16 @@ export function makeCommandStallWatchdog(options: CommandStallWatchdogOptions) {
       ProviderAdapter.ProviderAdapterV2Event,
       { readonly type: "command_output.delta" }
     >,
-    nowMillis: number,
+    nowNanos: bigint,
   ) {
-    recordThreadActivity(event.threadId, nowMillis);
+    recordThreadActivity(event.threadId, nowNanos);
+    if (settledItems.has(event.itemId)) return;
     const nextTail = appendCommandOutputTail(outputTails.get(event.itemId) ?? "", event.chunk);
     rememberOutputTail(event.itemId, nextTail);
 
     const cmd = activeCommands.get(event.itemId);
     if (cmd === undefined) return;
-    cmd.lastActivityAtMillis = nowMillis;
+    cmd.lastActivityAtNanos = nowNanos;
     const prevPrompt = cmd.detectedPrompt;
     cmd.detectedPrompt = detectInteractivePrompt(nextTail);
     // Only restart the fiber when transitioning from the long silent wait into the short prompt wait.
@@ -304,10 +413,10 @@ export function makeCommandStallWatchdog(options: CommandStallWatchdogOptions) {
   });
 
   const observeEvent = Effect.fnUntraced(function* (event: ProviderAdapter.ProviderAdapterV2Event) {
-    const nowMillis = yield* Clock.currentTimeMillis;
+    const nowNanos = yield* Clock.monotonicTimeNanos;
 
     if (event.type === "command_output.delta") {
-      yield* observeCommandOutput(event, nowMillis);
+      yield* observeCommandOutput(event, nowNanos);
       return;
     }
 
@@ -327,61 +436,75 @@ export function makeCommandStallWatchdog(options: CommandStallWatchdogOptions) {
           });
         }
       } else {
-        clearOpenRequest(request.id, nowMillis);
+        clearOpenRequest(request.id, nowNanos);
       }
       return;
     }
 
     if (event.type === "provider_turn.updated") {
       if (event.providerTurn.status !== "running") {
-        yield* settleTurn(event.providerTurn.id, nowMillis);
+        yield* settleTurn(event.providerTurn.id, nowNanos);
       }
       return;
     }
 
     if (event.type === "turn.terminal") {
-      yield* settleTurn(event.providerTurnId, nowMillis);
+      yield* settleTurn(event.providerTurnId, nowNanos, event.retainedRuntimeRequestIds);
       return;
     }
 
     if (event.type === "message.updated") {
-      recordThreadActivity(event.message.threadId, nowMillis);
+      recordThreadActivity(event.message.threadId, nowNanos);
       return;
     }
     if (event.type === "node.updated") {
-      recordThreadActivity(event.node.threadId, nowMillis);
+      recordThreadActivity(event.node.threadId, nowNanos);
       return;
     }
     if (event.type === "plan.updated") {
-      recordThreadActivity(event.plan.threadId, nowMillis);
+      recordThreadActivity(event.plan.threadId, nowNanos);
       return;
     }
 
     if (event.type !== "turn_item.updated") return;
     const item = event.turnItem;
     if (item.type !== "command_execution") {
-      recordThreadActivity(item.threadId, nowMillis);
+      recordThreadActivity(item.threadId, nowNanos);
       return;
     }
 
-    if (item.monitor === true || !isOrchestrationV2WorkActive(item.status)) {
-      recordThreadActivity(item.threadId, nowMillis);
+    if (item.monitor === true) {
+      // Explicit monitor commands run indefinitely and should neither trigger nor mask stalls.
       yield* removeCommand(item.id);
       return;
     }
 
+    if (!isOrchestrationV2WorkActive(item.status)) {
+      rememberBounded(settledItems, item.id, MAX_SETTLED_ITEMS);
+      recordThreadActivity(item.threadId, nowNanos);
+      yield* removeCommand(item.id);
+      return;
+    }
+
+    if (settledItems.has(item.id)) {
+      // Ignore stale replayed active snapshots for an already-settled command item.
+      return;
+    }
+
     if (item.providerThreadId === null || item.providerTurnId === null) {
-      recordThreadActivity(item.threadId, nowMillis);
+      recordThreadActivity(item.threadId, nowNanos);
       return;
     }
 
     const existing = activeCommands.get(item.id);
     if (existing === undefined) {
-      recordThreadActivity(item.threadId, nowMillis);
-      const initialTail =
-        item.output !== undefined
+      const bufferedTail = outputTails.get(item.id) ?? "";
+      // Preserve buffered deltas if the initial snapshot arrives with empty output.
+      const snapshotTail =
+        item.output !== undefined && item.output.length > 0
           ? appendCommandOutputTail("", item.output)
-          : (outputTails.get(item.id) ?? "");
+          : "";
+      const initialTail = snapshotTail.length > 0 ? snapshotTail : bufferedTail;
       if (initialTail.length > 0) {
         rememberOutputTail(item.id, initialTail);
       }
@@ -391,62 +514,86 @@ export function makeCommandStallWatchdog(options: CommandStallWatchdogOptions) {
         runId: item.runId,
         providerThreadId: item.providerThreadId,
         providerTurnId: item.providerTurnId,
-        command: item.input,
+        commandLength: item.input.length,
         lastStatus: item.status,
-        lastSnapshotOutput: item.output,
-        lastActivityAtMillis: nowMillis,
+        lastSnapshot:
+          item.output === undefined
+            ? undefined
+            : { length: item.output.length, tail: snapshotTail },
+        lastActivityAtNanos: nowNanos,
         detectedPrompt: detectInteractivePrompt(initialTail),
         sleepingMode: undefined,
         fiber: undefined,
       };
       activeCommands.set(item.id, tracked);
+      activeCountByThread.set(item.threadId, (activeCountByThread.get(item.threadId) ?? 0) + 1);
+      recordThreadActivity(item.threadId, nowNanos);
       yield* armCommand(tracked);
       return;
     }
 
-    const outputChanged = item.output !== undefined && item.output !== existing.lastSnapshotOutput;
+    const nextSnapshot: SnapshotFingerprint | undefined =
+      item.output === undefined
+        ? undefined
+        : {
+            length: item.output.length,
+            tail: item.output.length > 0 ? appendCommandOutputTail("", item.output) : "",
+          };
+    const outputChanged =
+      nextSnapshot !== undefined &&
+      nextSnapshot.length > 0 &&
+      (existing.lastSnapshot === undefined ||
+        nextSnapshot.length !== existing.lastSnapshot.length ||
+        nextSnapshot.tail !== existing.lastSnapshot.tail);
     const stateChanged =
-      item.status !== existing.lastStatus || item.input !== existing.command || outputChanged;
+      item.status !== existing.lastStatus ||
+      item.input.length !== existing.commandLength ||
+      outputChanged;
+
     existing.runId = item.runId ?? existing.runId;
     existing.providerThreadId = item.providerThreadId;
     existing.providerTurnId = item.providerTurnId;
-    existing.command = item.input;
+    existing.commandLength = item.input.length;
     existing.lastStatus = item.status;
 
-    if (outputChanged && item.output !== undefined) {
-      existing.lastSnapshotOutput = item.output;
-      const nextTail = appendCommandOutputTail("", item.output);
-      rememberOutputTail(item.id, nextTail);
+    if (outputChanged && nextSnapshot !== undefined) {
+      existing.lastSnapshot = nextSnapshot;
+      rememberOutputTail(item.id, nextSnapshot.tail);
       const prevPrompt = existing.detectedPrompt;
-      existing.detectedPrompt = detectInteractivePrompt(nextTail);
+      existing.detectedPrompt = detectInteractivePrompt(nextSnapshot.tail);
       if (
         prevPrompt === undefined &&
         existing.detectedPrompt !== undefined &&
         existing.sleepingMode === "silent"
       ) {
-        existing.lastActivityAtMillis = nowMillis;
-        recordThreadActivity(item.threadId, nowMillis);
+        existing.lastActivityAtNanos = nowNanos;
+        recordThreadActivity(item.threadId, nowNanos);
         yield* armCommand(existing);
         return;
       }
     }
 
     if (stateChanged) {
-      existing.lastActivityAtMillis = nowMillis;
-      recordThreadActivity(item.threadId, nowMillis);
+      existing.lastActivityAtNanos = nowNanos;
+      recordThreadActivity(item.threadId, nowNanos);
     }
   });
+
+  const isCommandActive = (itemId: TurnItemId): boolean => activeCommands.has(itemId);
 
   const stopAll = Effect.gen(function* () {
     for (const itemId of Array.from(activeCommands.keys())) {
       yield* removeCommand(itemId);
     }
+    activeCountByThread.clear();
+    threadLastActivityAtNanos.clear();
     openRequestsByThread.clear();
     requestMetaById.clear();
   });
 
   return {
     observeEvent,
+    isCommandActive,
     stopAll,
   };
 }

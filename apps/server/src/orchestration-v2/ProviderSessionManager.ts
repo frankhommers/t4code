@@ -69,6 +69,7 @@ import {
 import * as CommandOutputHub from "./CommandOutputHub.ts";
 import {
   formatCommandStallSteerMessage,
+  formatCommandStallSystemNotice,
   makeCommandStallWatchdog,
   type CommandStallEvent,
 } from "./CommandStallWatchdog.ts";
@@ -3035,29 +3036,147 @@ export const layerWithOptions = (
         };
       };
 
-      const steerStalledCommand = Effect.fn("ProviderSessionManager.steerStalledCommand")(
-        function* (entry: LiveSessionEntry, stall: CommandStallEvent) {
-          if (shutdownSignal.received) return;
+      const hasPendingUserInteraction = Effect.fn(
+        "ProviderSessionManager.hasPendingUserInteraction",
+      )(function* (threadId: ThreadId) {
+        const projection = yield* projectionStore.getThreadRecords(
+          threadId,
+          ["runtimeRequests", "turnItems"],
+          {
+            turnItemTypes: [
+              "secret_request",
+              "link_request",
+              "handoff_request",
+              "feedback_request",
+            ],
+            turnItemStatuses: ["waiting", "pending"],
+          },
+        );
+        return (
+          projection.runtimeRequests.some((request) => request.status === "pending") ||
+          projection.turnItems.length > 0
+        );
+      });
+
+      const writeCommandStallNotice = Effect.fn("ProviderSessionManager.writeCommandStallNotice")(
+        function* (
+          entry: LiveSessionEntry,
+          stall: CommandStallEvent,
+          runId: RunId,
+          nodeId: OrchestrationV2TurnItem["nodeId"],
+        ) {
+          const { turnItems } = yield* projectionStore.getThreadRecords(
+            stall.threadId,
+            ["turnItems"],
+            { runIds: [runId] },
+          );
+          const now = yield* DateTime.now;
+          const notice = formatCommandStallSystemNotice(stall);
+          yield* eventSink.write({
+            events: [
+              {
+                id: yield* idAllocator.allocate.event({
+                  threadId: stall.threadId,
+                  providerSessionId: entry.runtime.providerSessionId,
+                }),
+                type: "turn-item.updated",
+                threadId: stall.threadId,
+                runId,
+                providerInstanceId: entry.runtime.instanceId,
+                occurredAt: now,
+                payload: {
+                  id: idAllocator.derive.runSignalTurnItem({
+                    runId,
+                    signal: "command-stall-watchdog",
+                  }),
+                  threadId: stall.threadId,
+                  runId,
+                  nodeId,
+                  providerThreadId: stall.providerThreadId,
+                  providerTurnId: stall.providerTurnId,
+                  nativeItemRef: null,
+                  parentItemId: null,
+                  ordinal: Math.max(0, ...turnItems.map((item) => item.ordinal)) + 1,
+                  status: "completed",
+                  title: notice.title,
+                  startedAt: now,
+                  completedAt: now,
+                  updatedAt: now,
+                  type: "system_notice",
+                  level: "warning",
+                  message: notice.message,
+                },
+              },
+            ],
+          });
+        },
+      );
+
+      const handleStalledCommand = Effect.fn("ProviderSessionManager.handleStalledCommand")(
+        function* (
+          entry: LiveSessionEntry,
+          stall: CommandStallEvent,
+          isCommandStillActive: () => boolean,
+        ) {
+          if (shutdownSignal.received || !isCommandStillActive()) return;
           const current = (yield* Ref.get(sessions)).get(
             sessionKey(entry.runtime.providerSessionId),
           );
           if (current?.runtime !== entry.runtime || !current.attachedThreadIds.has(stall.threadId))
             return;
-          const { providerThread, run, providerTurn } =
-            yield* projectionStore.getProviderControlContext(stall.threadId, {
-              providerThreadId: stall.providerThreadId,
-              providerTurnId: stall.providerTurnId,
-            });
-          const runId = stall.runId ?? run?.id;
+
+          const [{ providerThread, run, providerTurn }, runningContext, pendingInteraction] =
+            yield* Effect.all([
+              projectionStore.getProviderControlContext(stall.threadId, {
+                providerThreadId: stall.providerThreadId,
+                providerTurnId: stall.providerTurnId,
+              }),
+              stall.runId === null
+                ? projectionStore
+                    .getRunningTurnContext(stall.threadId)
+                    .pipe(Effect.orElseSucceed(() => undefined))
+                : Effect.succeed(undefined),
+              hasPendingUserInteraction(stall.threadId).pipe(Effect.orElseSucceed(() => false)),
+            ]);
+
+          if (pendingInteraction || !isCommandStillActive()) return;
+
+          const runId = stall.runId ?? run?.id ?? runningContext?.run?.id;
           if (
             providerThread === undefined ||
             runId === undefined ||
-            (providerTurn !== undefined && providerTurn.status !== "running")
+            (providerTurn !== undefined &&
+              (providerTurn.id !== stall.providerTurnId || providerTurn.status !== "running"))
           ) {
             return;
           }
+
+          const nodeId = providerTurn?.nodeId ?? idAllocator.derive.rootNode({ runId });
+          const turnsCaps = entry.runtime.providerSession.capabilities.turns;
+          // Mirror Orchestrator system-steer capability gating and avoid Claude steer side effects
+          // (backgrounding foreground subagents + priority:"next" queuing behind blocked Bash).
+          const canSafelyAutoSteer =
+            turnsCaps.supportsActiveSteering &&
+            turnsCaps.activeSteeringInterruptsTools !== true &&
+            entry.runtime.driver !== "claudeAgent";
+
+          if (!canSafelyAutoSteer) {
+            yield* writeCommandStallNotice(entry, stall, runId, nodeId);
+            yield* Effect.logInfo("orchestration-v2.command-stall-watchdog.noticed", {
+              providerSessionId: entry.runtime.providerSessionId,
+              driver: entry.runtime.driver,
+              threadId: stall.threadId,
+              itemId: stall.itemId,
+              reason: stall.reason,
+              cause: "steer_capability_ineligible",
+            });
+            return;
+          }
+
           const messageId = yield* idAllocator.allocate.message({ threadId: stall.threadId });
-          yield* entry.exposedRuntime
+          if (!isCommandStillActive()) return;
+
+          const steerOutcome = yield* entry.exposedRuntime
             .steerTurn({
               threadId: stall.threadId,
               runId,
@@ -3072,36 +3191,45 @@ export const layerWithOptions = (
               },
             })
             .pipe(
-              Effect.tap(() =>
-                Effect.logInfo("orchestration-v2.command-stall-watchdog.steered", {
-                  providerSessionId: entry.runtime.providerSessionId,
-                  threadId: stall.threadId,
-                  itemId: stall.itemId,
-                  reason: stall.reason,
-                  ...(stall.detectedPrompt === undefined
-                    ? {}
-                    : { promptKind: stall.detectedPrompt.kind }),
-                }),
-              ),
+              Effect.as("steered" as const),
+              Effect.timeoutOption(Duration.seconds(10)),
+              Effect.map(Option.getOrElse(() => "timed_out" as const)),
               Effect.catchTags({
                 ProviderAdapterSteerRunUnsupportedError: () =>
-                  Effect.logInfo("orchestration-v2.command-stall-watchdog.steer-unsupported", {
-                    providerSessionId: entry.runtime.providerSessionId,
-                    driver: entry.runtime.driver,
-                    threadId: stall.threadId,
-                    itemId: stall.itemId,
-                    reason: stall.reason,
-                  }),
-                ProviderAdapterSteerDeclinedError: () =>
-                  Effect.logInfo("orchestration-v2.command-stall-watchdog.steer-declined", {
-                    providerSessionId: entry.runtime.providerSessionId,
-                    driver: entry.runtime.driver,
-                    threadId: stall.threadId,
-                    itemId: stall.itemId,
-                    reason: stall.reason,
-                  }),
+                  Effect.succeed("unsupported" as const),
+                ProviderAdapterSteerDeclinedError: () => Effect.succeed("declined" as const),
               }),
             );
+
+          if (steerOutcome === "steered") {
+            yield* Effect.logInfo("orchestration-v2.command-stall-watchdog.steered", {
+              providerSessionId: entry.runtime.providerSessionId,
+              threadId: stall.threadId,
+              itemId: stall.itemId,
+              reason: stall.reason,
+              ...(stall.detectedPrompt === undefined
+                ? {}
+                : { promptKind: stall.detectedPrompt.kind }),
+            });
+            return;
+          }
+
+          // Re-check before surfacing a user-visible warning so resolved commands or open user
+          // cards do not receive a redundant notice.
+          if (!isCommandStillActive()) return;
+          if (
+            yield* hasPendingUserInteraction(stall.threadId).pipe(Effect.orElseSucceed(() => false))
+          )
+            return;
+          yield* writeCommandStallNotice(entry, stall, runId, nodeId);
+          yield* Effect.logInfo("orchestration-v2.command-stall-watchdog.noticed", {
+            providerSessionId: entry.runtime.providerSessionId,
+            driver: entry.runtime.driver,
+            threadId: stall.threadId,
+            itemId: stall.itemId,
+            reason: stall.reason,
+            cause: steerOutcome,
+          });
         },
         (effect, entry, stall) =>
           effect.pipe(
@@ -3122,7 +3250,10 @@ export const layerWithOptions = (
         let lastSessionStatus = entry.runtime.providerSession.status;
         const retryStalls = makeRetryStallWatch(entry);
         const commandStalls = makeCommandStallWatchdog({
-          onStall: (stall) => steerStalledCommand(entry, stall),
+          hasPendingUserInteraction: (threadId) =>
+            hasPendingUserInteraction(threadId).pipe(Effect.orElseSucceed(() => false)),
+          onStall: (stall) =>
+            handleStalledCommand(entry, stall, () => commandStalls.isCommandActive(stall.itemId)),
         });
         return entry.runtime.events.pipe(
           // Several adapters never end their event stream, and a parked pump retains the whole session.

@@ -318,6 +318,22 @@ printf '%s\\n' "$@"
         assert.deepEqual(yield* runSudo(["--help"]), ["--help"]);
         assert.deepEqual(yield* runSudo(["-V"]), ["-V"]);
         assert.deepEqual(yield* runSudo(["--version"]), ["--version"]);
+        // BSD option-taking flags (`-a`/`--auth-type`, `-c`/`--login-class`):
+        assert.deepEqual(yield* runSudo(["-a", "passwd", "-S", "id"]), [
+          "-a",
+          "passwd",
+          "-S",
+          "id",
+        ]);
+        assert.deepEqual(yield* runSudo(["-a", "-S", "id"]), ["-n", "-a", "-S", "id"]);
+        assert.deepEqual(yield* runSudo(["--login-class", "daemon", "-S", "id"]), [
+          "--login-class",
+          "daemon",
+          "-S",
+          "id",
+        ]);
+        assert.deepEqual(yield* runSudo(["-cdaemon", "id"]), ["-n", "-cdaemon", "id"]);
+
         // Explicit opt-out env var:
         assert.deepEqual(yield* runSudo(["echo", "hi"], { [AGENT_SUDO_SHIM_ALLOW_ENV]: "1" }), [
           "echo",
@@ -337,6 +353,34 @@ printf '%s\\n' "$@"
         });
         assert.equal(viaSymlink.exitCode, 0);
         assert.deepEqual(viaSymlink.lines, ["-n", "echo", "ok"]);
+
+        // File-level symlink to shim in another PATH dir must be skipped rather than shadowing real sudo!
+        const aliasBin = path.join(tmpRoot, "alias-bin");
+        yield* fs.makeDirectory(aliasBin, { recursive: true });
+        yield* fs.symlink(shimBinary, path.join(aliasBin, "sudo"));
+        const viaFileAlias = yield* runCommand(shimBinary, ["echo", "alias-ok"], {
+          PATH: `${shimDir}:${aliasBin}:${realBin}:/usr/bin:/bin`,
+        });
+        assert.equal(viaFileAlias.exitCode, 0);
+        assert.deepEqual(viaFileAlias.lines, ["-n", "echo", "alias-ok"]);
+
+        // Group/world-writable stale shim is atomically replaced with 0o755.
+        yield* fs.chmod(shimBinary, 0o777);
+        yield* mergeAgentProviderEnvironment(undefined, { PATH: basePath }, { shimDir });
+        const refreshedStat = yield* fs.stat(shimBinary);
+        assert.equal(refreshedStat.mode & 0o022, 0);
+
+        // Unset PATH preserves POSIX default `/usr/bin:/bin` behind shimDir; explicit empty PATH omits shim.
+        if (yield* fs.exists("/usr/bin/sudo")) {
+          const unsetPath = yield* mergeAgentProviderEnvironment(undefined, {}, { shimDir });
+          assert.equal(unsetPath.PATH, `${shimDir}:/usr/bin:/bin`);
+        }
+        const emptyPath = yield* mergeAgentProviderEnvironment(
+          undefined,
+          { PATH: "" },
+          { shimDir },
+        );
+        assert.equal(emptyPath.PATH, "");
 
         // When PATH only contains the shim dir (no real sudo), exit 127 cleanly without looping.
         const missing = yield* runCommand(shimBinary, ["echo", "nope"], {

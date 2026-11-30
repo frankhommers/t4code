@@ -38,6 +38,7 @@ const AGENT_NON_INTERACTIVE_WIN32_PAGER_ENV: Readonly<Record<string, string>> = 
   AWS_PAGER: "",
 };
 
+const DEFAULT_POSIX_PATH = "/usr/bin:/bin";
 const FALSE_BINARY_CANDIDATES = ["/usr/bin/false", "/bin/false"] as const;
 
 export const AGENT_SUDO_SHIM_ALLOW_ENV = "T4_ALLOW_INTERACTIVE_SUDO";
@@ -77,7 +78,7 @@ REAL_SUDO=""
 OLD_IFS=$IFS
 IFS=:
 set -f
-for dir in \${PATH:-/usr/bin:/bin}; do
+for dir in \${PATH:-${DEFAULT_POSIX_PATH}}; do
   [ -z "$dir" ] && dir=.
   canon_dir=$(CDPATH= cd -P -- "$dir" 2>/dev/null && pwd -P)
   if [ -n "$CANON_BAKED_SHIM_DIR" ] && [ "$canon_dir" = "$CANON_BAKED_SHIM_DIR" ]; then
@@ -86,8 +87,12 @@ for dir in \${PATH:-/usr/bin:/bin}; do
   if [ -n "$SELF_SHIM_DIR" ] && [ "$canon_dir" = "$SELF_SHIM_DIR" ]; then
     continue
   fi
-  if [ -f "$dir/sudo" ] && [ -x "$dir/sudo" ]; then
-    REAL_SUDO="$dir/sudo"
+  candidate="$dir/sudo"
+  if [ -f "$candidate" ] && [ -x "$candidate" ]; then
+    if [ "$candidate" -ef "$0" ] 2>/dev/null; then
+      continue
+    fi
+    REAL_SUDO="$candidate"
     break
   fi
 done
@@ -127,7 +132,7 @@ for arg in "$@"; do
     --reset-timestamp)
       continue
       ;;
-    --chdir|--close-from|--group|--host|--other-user|--prompt|--chroot|--role|--command-timeout|--type|--user)
+    --auth-type|--chdir|--close-from|--group|--host|--login-class|--other-user|--prompt|--chroot|--role|--command-timeout|--type|--user)
       only_timestamp_reset=0
       expect_arg=1
       continue
@@ -165,7 +170,7 @@ for arg in "$@"; do
           k)
             continue
             ;;
-          C|D|g|p|R|r|T|t|U|u)
+          a|c|C|D|g|p|R|r|T|t|U|u)
             only_timestamp_reset=0
             if [ -n "$rest" ]; then
               break
@@ -217,13 +222,17 @@ const findFalseBinary = Effect.fnUntraced(function* (fileSystem: FileSystem.File
 const hasRealSudoInPath = Effect.fnUntraced(function* (
   fileSystem: FileSystem.FileSystem,
   path: Path.Path,
-  pathValue: string | undefined,
+  effectivePath: string,
   shimDir: string,
 ) {
+  if (effectivePath.length === 0) return false;
   const resolvedShimDir = yield* fileSystem
     .realPath(shimDir)
     .pipe(Effect.orElseSucceed(() => path.resolve(shimDir)));
-  const entries = (pathValue ?? "/usr/bin:/bin").split(":");
+  const resolvedShimFile = yield* fileSystem
+    .realPath(path.join(shimDir, "sudo"))
+    .pipe(Effect.orElseSucceed(() => path.join(resolvedShimDir, "sudo")));
+  const entries = effectivePath.split(":");
   for (const rawEntry of entries) {
     const entry = rawEntry.length === 0 ? "." : rawEntry;
     const resolvedEntry = yield* fileSystem
@@ -231,6 +240,10 @@ const hasRealSudoInPath = Effect.fnUntraced(function* (
       .pipe(Effect.orElseSucceed(() => path.resolve(entry)));
     if (resolvedEntry === resolvedShimDir) continue;
     const candidate = path.join(entry, "sudo");
+    const resolvedCandidate = yield* fileSystem
+      .realPath(candidate)
+      .pipe(Effect.orElseSucceed(() => path.resolve(candidate)));
+    if (resolvedCandidate === resolvedShimFile) continue;
     const stat = yield* fileSystem.stat(candidate).pipe(Effect.orElseSucceed(() => undefined));
     if (stat !== undefined && stat.type === "File" && (stat.mode & 0o111) !== 0) {
       return true;
@@ -248,15 +261,26 @@ const ensureAgentSudoShim = Effect.fn("ensureAgentSudoShim")(function* (
 ) {
   const shimPath = path.join(shimDir, "sudo");
   const expectedScript = buildAgentSudoShimScript(shimDir);
-  const existing = yield* fileSystem
-    .readFileString(shimPath)
-    .pipe(Effect.orElseSucceed(() => undefined));
-  if (existing === expectedScript) {
-    const stat = yield* fileSystem.stat(shimPath).pipe(Effect.orElseSucceed(() => undefined));
-    if (stat !== undefined && stat.type === "File" && (stat.mode & 0o111) === 0o111) {
+  const expectedBytes = Buffer.byteLength(expectedScript, "utf8");
+
+  // Inspect stat BEFORE reading so a stale FIFO cannot block provider startup and
+  // group/world-writable files are always atomically replaced.
+  const existingStat = yield* fileSystem.stat(shimPath).pipe(Effect.orElseSucceed(() => undefined));
+  if (
+    existingStat !== undefined &&
+    existingStat.type === "File" &&
+    Number(existingStat.size) === expectedBytes &&
+    (existingStat.mode & 0o022) === 0 &&
+    (existingStat.mode & 0o700) === 0o700
+  ) {
+    const existing = yield* fileSystem
+      .readFileString(shimPath)
+      .pipe(Effect.orElseSucceed(() => undefined));
+    if (existing === expectedScript) {
       return shimDir;
     }
   }
+
   yield* fileSystem.makeDirectory(shimDir, { recursive: true });
   tempShimSequence += 1;
   const tempPath = path.join(shimDir, `.sudo.tmp.${process.pid}.${tempShimSequence}`);
@@ -273,11 +297,11 @@ const ensureAgentSudoShim = Effect.fn("ensureAgentSudoShim")(function* (
   return shimDir;
 });
 
-function prependPosixPath(pathValue: string | undefined, dir: string): string {
-  if (!pathValue || pathValue.length === 0) return dir;
-  const parts = pathValue.split(":");
-  if (parts[0] === dir) return pathValue;
-  return `${dir}:${pathValue}`;
+function prependPosixPath(effectivePath: string, dir: string): string {
+  if (effectivePath.length === 0) return dir;
+  const parts = effectivePath.split(":");
+  if (parts[0] === dir) return effectivePath;
+  return `${dir}:${effectivePath}`;
 }
 
 function getEnvValue(env: NodeJS.ProcessEnv, key: string, windows: boolean): string | undefined {
@@ -403,10 +427,12 @@ export const mergeAgentProviderEnvironment = Effect.fn("mergeAgentProviderEnviro
     Option.isSome(fileSystem) &&
     Option.isSome(path)
   ) {
+    // Distinguish unset PATH (POSIX default search path) from explicit empty PATH="".
+    const effectivePath = merged.PATH === undefined ? DEFAULT_POSIX_PATH : merged.PATH;
     const realSudoPresent = yield* hasRealSudoInPath(
       fileSystem.value,
       path.value,
-      merged.PATH,
+      effectivePath,
       resolvedShimDir,
     ).pipe(Effect.orElseSucceed(() => false));
     if (realSudoPresent) {
@@ -414,11 +440,18 @@ export const mergeAgentProviderEnvironment = Effect.fn("mergeAgentProviderEnviro
         fileSystem.value,
         path.value,
         resolvedShimDir,
-      ).pipe(Effect.orElseSucceed(() => undefined));
+      ).pipe(
+        Effect.catchCause((cause) =>
+          Effect.logWarning("provider.non-interactive-env.sudo-shim-failed", {
+            shimDir: resolvedShimDir,
+            cause,
+          }).pipe(Effect.as(undefined)),
+        ),
+      );
       if (materialized !== undefined) {
         return {
           ...merged,
-          PATH: prependPosixPath(merged.PATH, materialized),
+          PATH: prependPosixPath(effectivePath, materialized),
         };
       }
     }
