@@ -11,6 +11,7 @@ import * as Stream from "effect/Stream";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 
 import { findErrorTraceId } from "../errors/errorTrace.ts";
+import type { ClerkAuthLoadState } from "./clerkLoadRecovery.ts";
 import * as ManagedRelay from "./managedRelay.ts";
 import { relayProtectedErrorText } from "./errorPresentation.ts";
 
@@ -72,6 +73,19 @@ export const managedRelaySessionAtom = Atom.make<ManagedRelaySession | null>(nul
   Atom.keepAlive,
   Atom.withLabel("managed-relay:session"),
 );
+
+export const managedRelayAuthLoadStateAtom = Atom.make<ClerkAuthLoadState>("idle").pipe(
+  Atom.keepAlive,
+  Atom.withLabel("managed-relay:auth-load-state"),
+);
+
+export function setManagedRelayAuthLoadState(
+  registry: AtomRegistry.AtomRegistry,
+  state: ClerkAuthLoadState,
+): void {
+  if (registry.get(managedRelayAuthLoadStateAtom) === state) return;
+  registry.set(managedRelayAuthLoadStateAtom, state);
+}
 
 const managedRelaySessionControls = new WeakMap<ManagedRelaySession, ManagedRelaySessionControl>();
 

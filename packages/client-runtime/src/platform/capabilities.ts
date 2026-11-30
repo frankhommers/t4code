@@ -30,6 +30,7 @@ export class CloudSession extends Context.Service<
   {
     readonly identity: Effect.Effect<Option.Option<CloudSessionIdentity>>;
     readonly clerkToken: Effect.Effect<string, ConnectionAttemptError>;
+    readonly loadError?: Effect.Effect<boolean>;
   }
 >()("@t3tools/client-runtime/platform/capabilities/CloudSession") {}
 

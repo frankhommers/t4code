@@ -125,6 +125,7 @@ interface Located {
     | "outdated"
     | "released"
     | "session_pending"
+    | "session_load_failed"
     | null;
   /** The failure named no hop, so the hops before this one were never probed. */
   readonly guessed?: true;
@@ -142,6 +143,9 @@ function locate(input: ConnectionDiagnosisInput): Located | null {
   }
   if (failure?._tag === "ConnectionBlockedError" && failure.serverUpdateRequired) {
     return { hop: "server", cause: "outdated" };
+  }
+  if (failure?.reason === "session-load-failed") {
+    return { hop: "device", cause: "session_load_failed" };
   }
   if (failure?.reason === "session-pending") {
     return { hop: "device", cause: "session_pending" };
@@ -180,6 +184,8 @@ function headline(
       return resolve(msg("This device is offline"));
     case "session_pending":
       return resolve(msg("This device is still loading its T4 Connect sign-in"));
+    case "session_load_failed":
+      return resolve(msg("T4 Connect sign-in failed to load on this device"));
     case "approval_pending":
       return resolve(msg("{host} is waiting for someone to approve this device", { host }));
     case "outdated":
@@ -250,6 +256,15 @@ function steps(
       return [
         resolve(msg("Wait a moment. T4 Code retries on its own.")),
         resolve(msg("If it keeps waiting, reload or restart T4 Code on this device.")),
+      ];
+    case "session_load_failed":
+      return [
+        resolve(
+          msg(
+            "Check your internet connection. T4 Code retries signing in automatically once the network is available.",
+          ),
+        ),
+        resolve(msg("Use Retry T4 Connect, or reload T4 Code if it keeps failing.")),
       ];
     case "approval_pending": {
       const code =
@@ -385,6 +400,8 @@ function helpSection(
       return "the-host-runs-an-older-t3-code";
     case "clock_skew":
       return "the-clock-is-off";
+    case "session_load_failed":
+      return "this-device-cant-reach-t3-connect";
     case "session_pending":
     case "approval_pending":
     case "not_linked":
@@ -762,7 +779,9 @@ export function presentConnectionDiagnosis(
     moreInfoUrl:
       tailnet || refusal !== undefined
         ? TAILSCALE_TROUBLESHOOTING_URL
-        : relayPath || located.cause === "session_pending"
+        : relayPath ||
+            located.cause === "session_pending" ||
+            located.cause === "session_load_failed"
           ? t3ConnectTroubleshootingUrl(helpSection(located, failure))
           : null,
     policySnippet: refusal === undefined ? null : (failure?.suggestedGrant ?? null),

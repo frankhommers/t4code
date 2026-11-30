@@ -163,6 +163,7 @@ const makeHarness = Effect.fn("TestRemoteAuthorization.makeHarness")(function* (
   const session = yield* Ref.make<Option.Option<ClientCapabilities.CloudSessionIdentity>>(
     Option.some({ accountId: "account-1" }),
   );
+  const loadError = yield* Ref.make(false);
   const thumbprint = yield* Ref.make("thumbprint-1");
   const tokenReads = yield* Queue.unbounded<EnvironmentId>();
   const proofInputs = yield* Ref.make<
@@ -241,6 +242,7 @@ const makeHarness = Effect.fn("TestRemoteAuthorization.makeHarness")(function* (
         Layer.succeed(ClientCapabilities.CloudSession, {
           identity: Ref.get(session),
           clerkToken: input.clerkToken ?? Effect.succeed("clerk-session"),
+          loadError: Ref.get(loadError),
         }),
         Layer.succeed(ClientCapabilities.RelayDeviceIdentity, {
           deviceId: Effect.succeedSome("device-1"),
@@ -289,6 +291,7 @@ const makeHarness = Effect.fn("TestRemoteAuthorization.makeHarness")(function* (
     fetch,
     relayInputs,
     session,
+    loadError,
     thumbprint,
     tokenReads,
   };
@@ -1228,6 +1231,33 @@ describe("RemoteEnvironmentAuthorization", () => {
         yield* Ref.set(harness.session, Option.some({ accountId: "account-1" }));
         const loaded = yield* remote.authorizeDpopHttp({ expectedEnvironmentId: ENVIRONMENT_ID });
         expect(loaded.httpAuthorization.accessToken).toBe("loaded-token");
+      }).pipe(Effect.provide(harness.layer));
+      expect(yield* Ref.get(harness.bootstrapCalls)).toBe(1);
+    }),
+  );
+
+  it.effect("surfaces session-load-failed when cloud sign-in failed to load", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({
+        responses: [Response.json(DESCRIPTOR), accessToken("recovered-token")],
+      });
+      yield* Ref.set(harness.session, Option.none());
+      yield* Ref.set(harness.loadError, true);
+      yield* Effect.gen(function* () {
+        const remote = yield* RemoteEnvironmentAuthorization.RemoteEnvironmentAuthorization;
+        const failed = yield* remote
+          .authorizeDpopHttp({ expectedEnvironmentId: ENVIRONMENT_ID })
+          .pipe(Effect.flip);
+        expect(failed).toMatchObject({
+          _tag: "ConnectionTransientError",
+          reason: "session-load-failed",
+        });
+        yield* Ref.set(harness.loadError, false);
+        yield* Ref.set(harness.session, Option.some({ accountId: "account-1" }));
+        const recovered = yield* remote.authorizeDpopHttp({
+          expectedEnvironmentId: ENVIRONMENT_ID,
+        });
+        expect(recovered.httpAuthorization.accessToken).toBe("recovered-token");
       }).pipe(Effect.provide(harness.layer));
       expect(yield* Ref.get(harness.bootstrapCalls)).toBe(1);
     }),

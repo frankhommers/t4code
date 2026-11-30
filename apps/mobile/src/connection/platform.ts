@@ -5,7 +5,11 @@ import {
   Connectivity,
   Wakeups,
 } from "@t3tools/client-runtime/connection";
-import { managedRelayAccountChanges, managedRelaySessionAtom } from "@t3tools/client-runtime/relay";
+import {
+  managedRelayAccountChanges,
+  managedRelayAuthLoadStateAtom,
+  managedRelaySessionAtom,
+} from "@t3tools/client-runtime/relay";
 import * as Clock from "effect/Clock";
 import { msg } from "gt-react-native";
 import { m } from "../i18n/messages";
@@ -154,6 +158,9 @@ const layerCapabilities = Layer.effectContext(
       ClientCapabilities.CloudSession.of({
         identity: Effect.sync(() =>
           Option.fromNullishOr(appAtomRegistry.get(managedRelaySessionAtom)),
+        ),
+        loadError: Effect.sync(
+          () => appAtomRegistry.get(managedRelayAuthLoadStateAtom) === "error",
         ),
         clerkToken: Effect.gen(function* () {
           const session = appAtomRegistry.get(managedRelaySessionAtom);

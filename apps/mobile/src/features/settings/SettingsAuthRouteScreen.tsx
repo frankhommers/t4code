@@ -4,10 +4,16 @@ import {
   type UserProfileCustomPage,
   UserProfileView,
 } from "@clerk/expo/native-components";
+import { useAtomValue } from "@effect/atom-react";
+import { managedRelayAuthLoadStateAtom } from "@t3tools/client-runtime/relay";
 import { useNavigation } from "@react-navigation/native";
+import { useGT } from "gt-react-native";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
 
+import { AppText as Text } from "../../components/ui/AppText";
+import { Button } from "../../components/ui/Button";
+import { retryMobileClerkLoad } from "../cloud/clerkLoadRecovery";
 import { hasCloudPublicConfig } from "../cloud/publicConfig";
 import { T3ConnectProfilePage } from "../cloud/T3ConnectProfilePage";
 
@@ -26,7 +32,9 @@ export function SettingsAuthRouteScreen() {
 }
 
 function ConfiguredSettingsAuthRouteScreen() {
+  const gt = useGT();
   const { isLoaded, isSignedIn } = useAuth({ treatPendingAsSignedOut: false });
+  const authLoadState = useAtomValue(managedRelayAuthLoadStateAtom);
   const navigation = useNavigation();
   const handleHostBack = () => navigation.goBack();
   // Once signed in, stay on the profile view so signing out pops back instead of
@@ -55,6 +63,19 @@ function ConfiguredSettingsAuthRouteScreen() {
         ) : (
           <AuthView isDismissible={false} onHostBack={handleHostBack} />
         )
+      ) : authLoadState === "error" ? (
+        <View className="flex-1 items-center justify-center gap-4 px-6">
+          <Text className="text-center text-sm text-foreground-muted">
+            {gt("T4 Connect sign-in did not load. Check your connection, then try again.")}
+          </Text>
+          <Button
+            label={gt("Retry T4 Connect")}
+            icon="arrow.clockwise"
+            onPress={() => {
+              void retryMobileClerkLoad();
+            }}
+          />
+        </View>
       ) : null}
     </View>
   );

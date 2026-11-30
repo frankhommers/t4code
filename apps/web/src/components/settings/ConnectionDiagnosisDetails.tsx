@@ -9,12 +9,14 @@ import {
   hasRelayRoute,
   presentConnectionDiagnosis,
 } from "@t3tools/client-runtime/connection";
+import { managedRelayAuthLoadStateAtom } from "@t3tools/client-runtime/relay";
 import * as Option from "effect/Option";
 import { AsyncResult } from "effect/reactivity";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { ChevronRightIcon } from "lucide-react";
 
 import { APP_VERSION } from "~/branding";
+import { retryClerkLoad } from "~/components/clerk/clerkLoadFailure";
 import { environmentCatalog } from "~/connection/catalog";
 import { desktopTailscaleStatusAtom, noDesktopTailscaleStatusAtom } from "~/state/desktopTailscale";
 import { type EnvironmentPresentation, useRelayEnvironmentDiscovery } from "~/state/environments";
@@ -199,6 +201,7 @@ export function ConnectionDiagnosisPanel({
 }) {
   const gt = useGT();
   const m = useMessages();
+  const authLoadState = useAtomValue(managedRelayAuthLoadStateAtom);
   const { copyToClipboard } = useCopyToClipboard({
     target: {
       target: "connection diagnostics",
@@ -267,6 +270,11 @@ export function ConnectionDiagnosisPanel({
         ))}
       </dl>
       <div className="flex flex-wrap gap-2">
+        {authLoadState === "error" ? (
+          <Button type="button" size="xs" variant="outline" onClick={retryClerkLoad}>
+            <T>Retry T4 Connect</T>
+          </Button>
+        ) : null}
         <Button type="button" size="xs" variant="outline" onClick={onRetry}>
           <T>Retry now</T>
         </Button>

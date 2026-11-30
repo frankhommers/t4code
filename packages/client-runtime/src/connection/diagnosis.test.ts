@@ -395,6 +395,18 @@ describe("offTailnetHint", () => {
     );
   });
 
+  it("reports a device-side sign-in load failure distinctly from normal initial loading", () => {
+    const failure = new ConnectionTransientError({
+      reason: "session-load-failed",
+      detail: "Could not load the T4 Connect sign-in. Retrying automatically.",
+    });
+    const diagnosis = diagnose(backoff(failure));
+    expect(diagnosis?.headline).toBe("T4 Connect sign-in failed to load on this device");
+    expect(diagnosis?.hops.find((hop) => hop.result === "failed")?.hop).toBe("device");
+    expect(diagnosis?.steps.join(" ")).toContain("Retry T4 Connect");
+    expect(diagnosis?.moreInfoUrl).toContain("this-device-cant-reach-t3-connect");
+  });
+
   it("asks for approval on the host instead of reporting it unreachable", () => {
     const diagnosis = diagnose(
       backoff(

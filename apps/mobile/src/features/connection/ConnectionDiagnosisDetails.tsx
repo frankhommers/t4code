@@ -10,6 +10,7 @@ import {
   presentConnectionDiagnosis,
   type EnvironmentPresentation,
 } from "@t3tools/client-runtime/connection";
+import { managedRelayAuthLoadStateAtom } from "@t3tools/client-runtime/relay";
 import { type EnvironmentId, resolveEnvironmentLabel } from "@t3tools/contracts";
 import Constants from "expo-constants";
 import * as Option from "effect/Option";
@@ -20,6 +21,7 @@ import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
 import { AppText as Text } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import { environmentCatalog } from "../../connection/catalog";
+import { retryMobileClerkLoad } from "../cloud/clerkLoadRecovery";
 import { cn } from "../../lib/cn";
 import { useNowMinuteMs } from "../../lib/clock";
 import { copyTextWithHaptic } from "../../lib/copyTextWithHaptic";
@@ -47,7 +49,10 @@ export function useConnectionDiagnosis(
     connectionRoutes(presentation.entry).length === 1 && hasRelayRoute(presentation.entry);
   const diagnosis = presentConnectionDiagnosis(
     {
-      hostLabel: resolveEnvironmentLabel(presentation.serverConfig, presentation.entry.target.label),
+      hostLabel: resolveEnvironmentLabel(
+        presentation.serverConfig,
+        presentation.entry.target.label,
+      ),
       state,
       via: relayOnly ? "relay" : "direct",
       relayStatus: hasRelayRoute(presentation.entry)
@@ -99,6 +104,7 @@ export function ConnectionDiagnosisDetails(props: {
   readonly diagnosis: ConnectionDiagnosis;
 }) {
   const gt = useGT();
+  const authLoadState = useAtomValue(managedRelayAuthLoadStateAtom);
   const { diagnosis } = props;
   const { moreInfoUrl } = diagnosis;
   return (
@@ -138,6 +144,15 @@ export function ConnectionDiagnosisDetails(props: {
       <Text selectable className="font-mono text-xs text-foreground-muted">
         {diagnosis.facts.map(([label, value]) => `${label}: ${value}`).join("\n")}
       </Text>
+      {authLoadState === "error" ? (
+        <Button
+          label={gt("Retry T4 Connect")}
+          icon="arrow.clockwise"
+          onPress={() => {
+            void retryMobileClerkLoad();
+          }}
+        />
+      ) : null}
       <Button
         label={gt("Copy diagnostics")}
         icon="doc.on.doc"

@@ -354,6 +354,12 @@ export const make = Effect.gen(function* () {
       ...translatableDetail(msg("Waiting for the T4 Connect sign-in to load.")),
     });
 
+  const sessionLoadFailed = () =>
+    new ConnectionTransientError({
+      reason: "session-load-failed",
+      ...translatableDetail(msg("Could not load the T4 Connect sign-in. Retrying automatically.")),
+    });
+
   const assertSession = Effect.fnUntraced(function* (
     identity: ClientCapabilities.CloudSessionIdentity,
   ) {
@@ -470,7 +476,8 @@ export const make = Effect.gen(function* () {
   ) {
     const session = yield* cloudSession.identity;
     if (Option.isNone(session)) {
-      return yield* sessionPending();
+      const loadFailed = cloudSession.loadError ? yield* cloudSession.loadError : false;
+      return yield* loadFailed ? sessionLoadFailed() : sessionPending();
     }
     const identity = session.value;
     const thumbprint = yield* signer.thumbprint.pipe(
