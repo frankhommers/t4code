@@ -52,19 +52,66 @@ const WINDOW_KIND_ORDER: Record<ServerProviderUsageWindow["kind"], number> = {
   other: 3,
 };
 
+const CURSOR_WINDOW_ORDER = ["autoPercentUsed", "apiPercentUsed", "totalPercentUsed"] as const;
+
+function cursorWindowRank(id: string): number {
+  const rank = CURSOR_WINDOW_ORDER.indexOf(id as (typeof CURSOR_WINDOW_ORDER)[number]);
+  return rank < 0 ? CURSOR_WINDOW_ORDER.length : rank;
+}
+
+function hasDuplicateCursorTotalWindow(windows: readonly ServerProviderUsageWindow[]): boolean {
+  if (windows.length !== 2) return false;
+  const total = windows.find((window) => window.id === "totalPercentUsed");
+  const auto = windows.find((window) => window.id === "autoPercentUsed");
+  return (
+    total !== undefined &&
+    auto !== undefined &&
+    total.kind === auto.kind &&
+    total.usedPercent === auto.usedPercent &&
+    total.resetsAt === auto.resetsAt
+  );
+}
+
+function isWindowHidden(
+  driver: ProviderDriverKind,
+  window: Pick<ServerProviderUsageWindow, "id" | "kind">,
+  hiddenSet: ReadonlySet<string>,
+): boolean {
+  if (hiddenSet.size === 0) return false;
+  const driverKey = String(driver);
+  if (hiddenSet.has(limitWindowVisibilityKey(driverKey, window.id))) return true;
+  if (driver === "codex") {
+    if (hiddenSet.has(limitWindowVisibilityKey(driverKey, window.kind))) return true;
+    if (hiddenSet.has(limitWindowVisibilityKey(driverKey, `${window.kind}:${window.id}`))) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function orderInstanceWindows(
   driver: ProviderDriverKind,
   windows: readonly ServerProviderUsageWindow[],
 ): readonly ServerProviderUsageWindow[] {
-  if (driver !== "antigravity") return windows;
-  return [...windows].toSorted(
-    (left, right) =>
-      Number(!left.id.startsWith("gemini-")) - Number(!right.id.startsWith("gemini-")) ||
-      left.id
-        .replace(/-(5h|weekly|quota)$/, "")
-        .localeCompare(right.id.replace(/-(5h|weekly|quota)$/, "")) ||
-      WINDOW_KIND_ORDER[left.kind] - WINDOW_KIND_ORDER[right.kind],
-  );
+  if (driver === "antigravity") {
+    return [...windows].toSorted(
+      (left, right) =>
+        Number(!left.id.startsWith("gemini-")) - Number(!right.id.startsWith("gemini-")) ||
+        left.id
+          .replace(/-(5h|weekly|quota)$/, "")
+          .localeCompare(right.id.replace(/-(5h|weekly|quota)$/, "")) ||
+        WINDOW_KIND_ORDER[left.kind] - WINDOW_KIND_ORDER[right.kind],
+    );
+  }
+  if (driver === "cursor") {
+    const hasAuto = windows.some((window) => window.id === "autoPercentUsed");
+    const hasApi = windows.some((window) => window.id === "apiPercentUsed");
+    const hideTotal = (hasAuto && hasApi) || hasDuplicateCursorTotalWindow(windows);
+    return windows
+      .filter((window) => !hideTotal || window.id !== "totalPercentUsed")
+      .toSorted((left, right) => cursorWindowRank(left.id) - cursorWindowRank(right.id));
+  }
+  return windows;
 }
 
 function filterInstanceLimits(
@@ -78,40 +125,68 @@ function filterInstanceLimits(
     driver === "antigravity"
       ? limits.windows.filter((window) => antigravityWindowLimitsModel(window, model))
       : limits.windows;
-  const visible = orderInstanceWindows(
-    driver,
-    modelFiltered.filter(
-      (window) => !hiddenSet.has(limitWindowVisibilityKey(String(driver), window.id)),
-    ),
-  );
+  const ordered = orderInstanceWindows(driver, modelFiltered);
+  const visible = ordered.filter((window) => !isWindowHidden(driver, window, hiddenSet));
   if (visible.length === 0) return null;
-  return visible === limits.windows ? limits : { ...limits, windows: visible };
+  return visible.length === limits.windows.length &&
+    visible.every((window, index) => window === limits.windows[index])
+    ? limits
+    : { ...limits, windows: visible };
 }
 
 function filterPoolWindows(
   windows: readonly LimitPoolWindow[],
+  model: string | null,
   hiddenSet: ReadonlySet<string>,
 ): readonly LimitPoolWindow[] {
-  if (hiddenSet.size === 0) return windows;
   return windows.filter((window) => {
     const driver = window.members[0]?.account.driver;
     if (driver === undefined) return true;
-    return !hiddenSet.has(limitWindowVisibilityKey(String(driver), window.id));
+    if (driver === "antigravity" && !antigravityWindowLimitsModel(window, model)) {
+      return false;
+    }
+    return !isWindowHidden(driver, window, hiddenSet);
   });
 }
 
+function normalizedEmail(provider: ServerProvider): string | null {
+  const email = provider.auth.email?.trim().toLowerCase();
+  return email && email.length > 0 ? email : null;
+}
+
+function normalizedWorkspaceId(provider: ServerProvider): string | null {
+  const workspaceId = provider.auth.workspaceId?.trim();
+  return workspaceId && workspaceId.length > 0 ? workspaceId : null;
+}
+
 function sameProviderAccount(local: ServerProvider, remote: ServerProvider): boolean {
-  const localEmail = local.auth.email?.trim().toLowerCase();
-  const remoteEmail = remote.auth.email?.trim().toLowerCase();
+  const localEmail = normalizedEmail(local);
+  const remoteEmail = normalizedEmail(remote);
+  const localWorkspace = normalizedWorkspaceId(local);
+  const remoteWorkspace = normalizedWorkspaceId(remote);
   if (localEmail && remoteEmail) {
     if (localEmail !== remoteEmail) return false;
-    const localWorkspace = local.auth.workspaceId?.trim();
-    const remoteWorkspace = remote.auth.workspaceId?.trim();
     return !localWorkspace || !remoteWorkspace || localWorkspace === remoteWorkspace;
   }
-  const localWorkspace = local.auth.workspaceId?.trim();
-  const remoteWorkspace = remote.auth.workspaceId?.trim();
   return Boolean(localWorkspace && remoteWorkspace && localWorkspace === remoteWorkspace);
+}
+
+interface CrossEnvironmentCandidate {
+  readonly resolved: ThreadDetailsLimits;
+  readonly checkedAtMs: number;
+  readonly exactMatch: boolean;
+  readonly workspaceId: string | null;
+}
+
+function latestPoolCheckedAtMs(windows: readonly LimitPoolWindow[]): number {
+  let latest = 0;
+  for (const window of windows) {
+    for (const member of window.members) {
+      const ts = Date.parse(member.account.limits.checkedAt);
+      if (Number.isFinite(ts) && ts > latest) latest = ts;
+    }
+  }
+  return latest;
 }
 
 function resolveCrossEnvironmentFallback(
@@ -126,16 +201,14 @@ function resolveCrossEnvironmentFallback(
   );
   if (peers.length === 0) return null;
 
-  const candidates: Array<{
-    readonly env: CrossEnvironmentUsageSource;
-    readonly provider: ServerProvider;
-    readonly limits: ServerProviderUsageLimits;
-    readonly exactMatch: boolean;
-  }> = [];
+  const candidates: CrossEnvironmentCandidate[] = [];
 
   for (const env of peers) {
     for (const remoteProvider of env.providers) {
       if (remoteProvider.driver !== localProvider.driver) continue;
+      const exactMatch = sameProviderAccount(localProvider, remoteProvider);
+      const workspaceId = normalizedWorkspaceId(remoteProvider);
+
       const report = collectProviderUsageLimits(
         remoteProvider.instanceId,
         env.providers,
@@ -146,38 +219,72 @@ function resolveCrossEnvironmentFallback(
       const limits =
         report?.accounts.find((entry) => entry.instanceId === remoteProvider.instanceId)?.limits ??
         remoteProvider.usageLimits;
-      if (!limits || limitsNotice(limits) !== null) continue;
-      candidates.push({
-        env,
-        provider: remoteProvider,
-        limits,
-        exactMatch: sameProviderAccount(localProvider, remoteProvider),
-      });
+
+      if (limits && limitsNotice(limits) === null) {
+        const filtered = filterInstanceLimits(localProvider.driver, limits, model, hiddenSet);
+        if (filtered !== null) {
+          const checkedAtMs = Date.parse(filtered.checkedAt);
+          candidates.push({
+            resolved: {
+              kind: "instance",
+              limits: filtered,
+              sourceLabel: env.label,
+            },
+            checkedAtMs: Number.isFinite(checkedAtMs) ? checkedAtMs : 0,
+            exactMatch,
+            workspaceId,
+          });
+        }
+        continue;
+      }
+
+      const peerHubs = instanceHubs(remoteProvider, env.sources);
+      if (peerHubs.length > 0) {
+        const pooled = hubPool(
+          remoteProvider.driver,
+          model,
+          env.providers,
+          peerHubs,
+          now,
+          hiddenSet,
+        );
+        if (pooled !== null && pooled.kind === "pool") {
+          candidates.push({
+            resolved: pooled,
+            checkedAtMs: latestPoolCheckedAtMs(pooled.windows),
+            exactMatch,
+            workspaceId,
+          });
+        }
+      }
     }
   }
 
   if (candidates.length === 0) return null;
 
+  const localWorkspace = normalizedWorkspaceId(localProvider);
+  const localHasIdentity = Boolean(normalizedEmail(localProvider) || localWorkspace);
   const exactMatches = candidates.filter((candidate) => candidate.exactMatch);
-  const localHasIdentity = Boolean(
-    localProvider.auth.email?.trim() || localProvider.auth.workspaceId?.trim(),
-  );
+
+  // When local only knows its email (no workspaceId) and peers match that email across distinct
+  // workspaces, we cannot tell which workspace this machine spends from.
+  if (exactMatches.length > 1 && localWorkspace === null) {
+    const distinctWorkspaces = new Set(
+      exactMatches
+        .map((candidate) => candidate.workspaceId)
+        .filter((workspaceId): workspaceId is string => workspaceId !== null),
+    );
+    if (distinctWorkspaces.size > 1) {
+      return null;
+    }
+  }
+
   // If local knows its account identity and peers have a different account, only match exact peers.
   const selected = exactMatches.length > 0 ? exactMatches : localHasIdentity ? [] : candidates;
   if (selected.length === 0) return null;
 
-  const best = [...selected].toSorted(
-    (left, right) => Date.parse(right.limits.checkedAt) - Date.parse(left.limits.checkedAt),
-  )[0];
-  if (!best) return null;
-
-  const filtered = filterInstanceLimits(localProvider.driver, best.limits, model, hiddenSet);
-  if (filtered === null) return null;
-  return {
-    kind: "instance",
-    limits: filtered,
-    sourceLabel: best.env.label,
-  };
+  const best = [...selected].toSorted((left, right) => right.checkedAtMs - left.checkedAtMs)[0];
+  return best?.resolved ?? null;
 }
 
 export function resolveThreadDetailsLimits(
@@ -273,15 +380,29 @@ function hubPool(
     .filter((account) => limitsNotice(account.usageLimits) === null);
   if (readable.length === 0) return null;
   // A signed-in login joins the pool only as a fresher reading of an account the hub routes to.
-  const signedIn = providers.filter((provider) =>
-    readable.some(
-      (account) =>
-        account.driver === provider.driver &&
-        account.workspaceId === provider.auth.workspaceId &&
-        account.email !== undefined &&
-        account.email.toLowerCase() === provider.auth.email?.toLowerCase(),
-    ),
-  );
+  const signedIn = providers
+    .filter((provider) =>
+      readable.some(
+        (account) =>
+          account.driver === provider.driver &&
+          account.workspaceId === provider.auth.workspaceId &&
+          account.email !== undefined &&
+          account.email.toLowerCase() === provider.auth.email?.toLowerCase(),
+      ),
+    )
+    .map((provider) =>
+      provider.driver === "antigravity" && provider.usageLimits !== undefined
+        ? {
+            ...provider,
+            usageLimits: {
+              ...provider.usageLimits,
+              windows: provider.usageLimits.windows.filter((window) =>
+                antigravityWindowLimitsModel(window, model),
+              ),
+            },
+          }
+        : provider,
+    );
   const presentations = new Map([
     [
       CARD_ENVIRONMENT,
@@ -294,6 +415,7 @@ function hubPool(
   const pools = collectLimitPools(collectLimitAccounts(presentations), now);
   const windows = filterPoolWindows(
     pools.flatMap((pool) => displayLimitWindows(pool)),
+    model,
     hiddenSet,
   );
   return windows.length > 0 ? { kind: "pool", windows } : null;

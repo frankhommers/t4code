@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import type {
   EnvironmentId,
   ProviderInstanceId,
@@ -6,6 +7,7 @@ import type {
   ServerProviderUsageWindow,
   UsageLimitSourceSnapshots,
 } from "@t3tools/contracts";
+import { resolveEnvironmentLabel } from "@t3tools/contracts";
 import {
   type LimitPace,
   type LimitPoolWindow,
@@ -22,7 +24,7 @@ import { usePrimarySettings } from "../../hooks/useSettings";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/context-window";
 import { cn } from "../../lib/utils";
-import { useEnvironmentProviders, useEnvironments } from "../../state/environments";
+import { environmentPresentations } from "../../state/presentation";
 import { formatUpcomingTimestamp } from "../../timestampFormat";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { useUsagePagePreferences } from "../usage/usagePagePreferences";
@@ -68,15 +70,19 @@ export function ThreadDetailsUsage({
   const gt = useGT();
   const nowMinute = useNowMinute();
   const now = Date.parse(`${nowMinute}:00Z`);
-  const { environments } = useEnvironments();
-  const providersByEnvironment = useEnvironmentProviders();
+  // Enabled environments only, matching /usage so disabled connections' cached snapshots are ignored.
+  const presentationsWithProviders = useAtomValue(
+    environmentPresentations.presentationsWithProvidersAtom,
+  );
   const usagePreferences = useUsagePagePreferences();
-  const otherEnvironments = environments.map((env) => ({
-    environmentId: env.environmentId,
-    label: env.label,
-    providers: providersByEnvironment.get(env.environmentId) ?? [],
-    sources: env.serverConfig?.usageLimitSources ?? [],
-  }));
+  const otherEnvironments = [...presentationsWithProviders.entries()].map(
+    ([peerEnvironmentId, presentation]) => ({
+      environmentId: peerEnvironmentId,
+      label: resolveEnvironmentLabel(presentation.serverConfig, presentation.entry.target.label),
+      providers: presentation.serverConfig?.providers ?? [],
+      sources: presentation.serverConfig?.usageLimitSources ?? [],
+    }),
+  );
   const resolved = resolveThreadDetailsLimits(providerInstanceId, model, providers, sources, now, {
     ...(environmentId !== undefined ? { currentEnvironmentId: environmentId } : {}),
     otherEnvironments,

@@ -275,6 +275,99 @@ describe("ThreadInspector service", () => {
   );
 
   it.effect(
+    "invalidates a cached native snapshot when idle contextUsage diverges and never backfills empty native categories with estimates",
+    () =>
+      Effect.gen(function* () {
+        let active = true;
+        let usedTokens = 80_000;
+        let nativeCategories: Array<{
+          readonly id: "messages";
+          readonly name: string;
+          readonly tokens: number;
+          readonly kind: "used";
+        }> = [{ id: "messages", name: "Messages", tokens: 80_000, kind: "used" }];
+
+        const runtime = {
+          driver: ProviderDriverKind.make("claudeAgent"),
+          threadInspector: {
+            inspect: () =>
+              Effect.succeed({
+                context: {
+                  source: "provider" as const,
+                  model: "claude-opus-4-6",
+                  totalTokens: usedTokens,
+                  maxTokens: 200_000,
+                  percentage: Math.round((usedTokens / 200_000) * 100),
+                  autoCompactThreshold: 167_000,
+                  isAutoCompactEnabled: true,
+                  categories: nativeCategories,
+                  mcpTools: [],
+                  memoryFiles: [],
+                  skills: [],
+                },
+                mcpServers: [],
+              }),
+          },
+        } as unknown as ProviderAdapter.ProviderAdapterV2SessionRuntime;
+
+        const testLayer = ThreadInspector.layer.pipe(
+          Layer.provide(
+            Layer.mergeAll(
+              Layer.mock(ThreadManagementService.ThreadManagementService)({
+                getThreadRecords: () =>
+                  Effect.succeed({
+                    thread: {
+                      id: threadId,
+                      projectId,
+                      activeProviderThreadId: providerThreadId,
+                      worktreePath: null,
+                      modelSelection: { instanceId, model: "claude-opus-4-6" },
+                    },
+                    providerThreads: [
+                      {
+                        id: providerThreadId,
+                        driver: ProviderDriverKind.make("claudeAgent"),
+                        providerInstanceId: instanceId,
+                        providerSessionId,
+                        contextUsage: {
+                          usedTokens,
+                          maxTokens: 200_000,
+                        },
+                      } as unknown as OrchestrationV2ProviderThread,
+                    ],
+                  } as never),
+              }),
+              Layer.mock(ProviderSessionManager.ProviderSessionManagerV2)({
+                get: () => (active ? Effect.succeedSome(runtime) : Effect.succeedNone),
+              }),
+            ),
+          ),
+        );
+
+        yield* Effect.gen(function* () {
+          const inspector = yield* ThreadInspector.ThreadInspector;
+          const live = yield* inspector.inspect({ threadId });
+          assert.equal(live.context?.source, "provider");
+          assert.equal(live.context?.totalTokens, 80_000);
+
+          // After compaction updates usedTokens to 20_000 and session goes idle, stale 80_000 must not win.
+          usedTokens = 20_000;
+          active = false;
+          const idleAfterCompact = yield* inspector.inspect({ threadId });
+          assert.equal(idleAfterCompact.context?.totalTokens, 20_000);
+          assert.equal(idleAfterCompact.context?.source, "estimated");
+
+          // An active provider returning empty native categories must stay empty rather than injecting estimates.
+          active = true;
+          nativeCategories = [];
+          const emptyNative = yield* inspector.inspect({ threadId });
+          assert.equal(emptyNative.context?.source, "provider");
+          assert.equal(emptyNative.context?.categories.length, 0);
+        }).pipe(Effect.provide(testLayer));
+      }),
+  );
+
+  it.effect(
     "enriches idle or non-inspector providers with estimated breakdown, deduped memory files, and workspace skills",
     () =>
       Effect.scoped(

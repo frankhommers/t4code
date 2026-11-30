@@ -97,6 +97,30 @@ describe("ThreadDetailsContext.logic", () => {
     expect(view!.deferredRows).toEqual([]);
   });
 
+  it("hides autocompact countdown and tick when auto-compact is disabled", () => {
+    const view = buildContextBreakdownView(
+      {
+        source: "provider",
+        model: "claude-opus-4-6",
+        totalTokens: 10_000,
+        maxTokens: 200_000,
+        percentage: 5,
+        autoCompactThreshold: 80_000,
+        isAutoCompactEnabled: false,
+        categories: [{ id: "messages", name: "Messages", tokens: 10_000, kind: "used" }],
+        mcpTools: [],
+        memoryFiles: [],
+        skills: [],
+      },
+      null,
+    );
+
+    expect(view).not.toBeNull();
+    expect(view!.autoCompactThreshold).toBeNull();
+    expect(view!.autoCompactTickPercent).toBeNull();
+    expect(view!.tokensUntilAutoCompact).toBeNull();
+  });
+
   it("strips wire prefixes and groups tools without token counts cleanly", () => {
     expect(stripMcpToolWirePrefix("mcp__my-server__run_query", "my-server")).toBe("run_query");
     expect(stripMcpToolWirePrefix("mcp__my_server__run_query", "my-server")).toBe("run_query");

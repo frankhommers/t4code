@@ -288,6 +288,238 @@ describe("resolveThreadDetailsLimits", () => {
       expect(resolved.limits.windows.map((w) => w.id)).toEqual(["gemini-5h", "gemini-weekly"]);
     }
   });
+
+  it("refuses ambiguous email-only peer fallback across distinct workspaces", () => {
+    const workId = EnvironmentId.make("env:work");
+    const teamAId = EnvironmentId.make("env:team-a");
+    const teamBId = EnvironmentId.make("env:team-b");
+
+    const localProvider: ServerProvider = {
+      ...claudeInstance(unsupported),
+      auth: { status: "authenticated", email: "user@example.com" },
+    };
+    const teamAProvider: ServerProvider = {
+      ...claudeInstance(limitsAt(20)),
+      auth: { status: "authenticated", email: "user@example.com", workspaceId: "teamA" },
+    };
+    const teamBProvider: ServerProvider = {
+      ...claudeInstance({
+        ...limitsAt(80),
+        checkedAt: "2026-10-30T11:59:59.000Z",
+      }),
+      auth: { status: "authenticated", email: "user@example.com", workspaceId: "teamB" },
+    };
+
+    const resolved = resolveThreadDetailsLimits(instanceId, null, [localProvider], [], now, {
+      currentEnvironmentId: workId,
+      otherEnvironments: [
+        { environmentId: teamAId, label: "Team A", providers: [teamAProvider], sources: [] },
+        { environmentId: teamBId, label: "Team B", providers: [teamBProvider], sources: [] },
+      ],
+    });
+
+    expect(resolved).toEqual({ kind: "instance", limits: unsupported });
+  });
+
+  it("filters peer windows before picking freshest peer and supports peer hub pools", () => {
+    const antigravity = ProviderDriverKind.make("antigravity");
+    const agInstanceId = ProviderInstanceId.make("antigravity");
+    const workId = EnvironmentId.make("env:work");
+    const olderPeerId = EnvironmentId.make("env:older");
+    const newerPeerId = EnvironmentId.make("env:newer");
+    const hubPeerId = EnvironmentId.make("env:hub");
+
+    const workProvider: ServerProvider = {
+      ...claudeInstance(unsupported),
+      instanceId: agInstanceId,
+      driver: antigravity,
+      auth: { status: "authenticated" },
+    };
+    const olderPeerProvider: ServerProvider = {
+      ...claudeInstance({
+        checkedAt: "2026-10-30T11:50:00.000Z",
+        windows: [{ id: "gemini-5h", kind: "session", label: "Gemini · 5-hour", usedPercent: 12 }],
+      }),
+      instanceId: agInstanceId,
+      driver: antigravity,
+      auth: { status: "authenticated", email: "user@example.com" },
+    };
+    const newerThirdPartyOnlyProvider: ServerProvider = {
+      ...claudeInstance({
+        checkedAt: "2026-10-30T11:59:59.000Z",
+        windows: [
+          { id: "3p-weekly", kind: "weekly", label: "Claude & GPT · Weekly", usedPercent: 90 },
+        ],
+      }),
+      instanceId: agInstanceId,
+      driver: antigravity,
+      auth: { status: "authenticated", email: "user@example.com" },
+    };
+
+    const picked = resolveThreadDetailsLimits(
+      agInstanceId,
+      "gemini-4-neon",
+      [workProvider],
+      [],
+      now,
+      {
+        currentEnvironmentId: workId,
+        otherEnvironments: [
+          {
+            environmentId: olderPeerId,
+            label: "Older",
+            providers: [olderPeerProvider],
+            sources: [],
+          },
+          {
+            environmentId: newerPeerId,
+            label: "Newer",
+            providers: [newerThirdPartyOnlyProvider],
+            sources: [],
+          },
+        ],
+      },
+    );
+    expect(picked?.kind).toBe("instance");
+    if (picked?.kind === "instance") {
+      expect(picked.sourceLabel).toBe("Older");
+      expect(picked.limits.windows.map((w) => w.id)).toEqual(["gemini-5h"]);
+    }
+
+    const peerHubProvider = claudeInstance(unsupported);
+    const peerHubSources = [hub("PeerHub", [{ id: "a.json", limits: limitsAt(25) }])];
+    const fromPeerHub = resolveThreadDetailsLimits(
+      instanceId,
+      null,
+      [claudeInstance(unsupported)],
+      [],
+      now,
+      {
+        currentEnvironmentId: workId,
+        otherEnvironments: [
+          {
+            environmentId: hubPeerId,
+            label: "Home",
+            providers: [peerHubProvider],
+            sources: peerHubSources,
+          },
+        ],
+      },
+    );
+    expect(fromPeerHub?.kind).toBe("pool");
+    if (fromPeerHub?.kind === "pool") {
+      expect(fromPeerHub.windows.map((w) => [w.label, w.remainingPercent])).toEqual([
+        ["Session", 75],
+      ]);
+    }
+  });
+
+  it("keeps Antigravity hub pools filtered by active model even when a fresher signed-in login joins", () => {
+    const antigravity = ProviderDriverKind.make("antigravity");
+    const agInstanceId = ProviderInstanceId.make("antigravity");
+    const hubBackedProvider: ServerProvider = {
+      ...claudeInstance(unsupported),
+      instanceId: agInstanceId,
+      driver: antigravity,
+      auth: {
+        status: "authenticated",
+        type: "customEndpoint",
+        endpoint: "http://127.0.0.1:8317",
+      },
+    };
+    const signedInProvider: ServerProvider = {
+      ...claudeInstance({
+        checkedAt: "2026-10-30T11:59:59.000Z",
+        windows: [
+          { id: "gemini-5h", kind: "session", label: "Gemini · 5-hour", usedPercent: 10 },
+          { id: "3p-5h", kind: "session", label: "Claude & GPT · 5-hour", usedPercent: 80 },
+        ],
+      }),
+      instanceId: ProviderInstanceId.make("antigravity-signed-in"),
+      driver: antigravity,
+      auth: { status: "authenticated", email: "user@example.com" },
+    };
+    const agHub: UsageLimitSourceSnapshot = {
+      id: UsageLimitSourceId.make("ag-hub"),
+      kind: "cliproxy",
+      label: "AG Hub",
+      origin: "http://127.0.0.1:8317",
+      checkedAt,
+      accounts: [
+        {
+          id: "ag.json",
+          driver: antigravity,
+          email: "user@example.com",
+          usageLimits: {
+            checkedAt: "2026-10-30T11:50:00.000Z",
+            windows: [
+              { id: "gemini-5h", kind: "session", label: "Gemini · 5-hour", usedPercent: 20 },
+              { id: "3p-5h", kind: "session", label: "Claude & GPT · 5-hour", usedPercent: 95 },
+            ],
+          },
+        },
+      ],
+    };
+
+    const resolved = resolveThreadDetailsLimits(
+      agInstanceId,
+      "gemini-4-neon",
+      [hubBackedProvider, signedInProvider],
+      [agHub],
+      now,
+    );
+    expect(resolved?.kind).toBe("pool");
+    if (resolved?.kind === "pool") {
+      expect(resolved.windows.map((w) => w.id)).toEqual(["gemini-5h"]);
+    }
+  });
+
+  it("matches Codex hiddenLimitWindows by window kind and normalizes Cursor instance windows", () => {
+    const codexId = ProviderInstanceId.make("codex");
+    const codexProvider: ServerProvider = {
+      ...claudeInstance({
+        checkedAt,
+        windows: [
+          { id: "primary", kind: "session", label: "5h", usedPercent: 20 },
+          { id: "secondary", kind: "weekly", label: "Weekly", usedPercent: 40 },
+        ],
+      }),
+      instanceId: codexId,
+      driver: codex,
+      auth: { status: "authenticated" },
+    };
+    const codexResolved = resolveThreadDetailsLimits(codexId, null, [codexProvider], [], now, {
+      hiddenWindowKeys: ["codex:session"],
+    });
+    expect(codexResolved?.kind).toBe("instance");
+    if (codexResolved?.kind === "instance") {
+      expect(codexResolved.limits.windows.map((w) => w.id)).toEqual(["secondary"]);
+    }
+
+    const cursor = ProviderDriverKind.make("cursor");
+    const cursorId = ProviderInstanceId.make("cursor");
+    const cursorProvider: ServerProvider = {
+      ...claudeInstance({
+        checkedAt,
+        windows: [
+          { id: "totalPercentUsed", kind: "monthly", label: "Overall", usedPercent: 30 },
+          { id: "apiPercentUsed", kind: "monthly", label: "API", usedPercent: 25 },
+          { id: "autoPercentUsed", kind: "monthly", label: "Auto", usedPercent: 35 },
+        ],
+      }),
+      instanceId: cursorId,
+      driver: cursor,
+      auth: { status: "authenticated" },
+    };
+    const cursorResolved = resolveThreadDetailsLimits(cursorId, null, [cursorProvider], [], now);
+    expect(cursorResolved?.kind).toBe("instance");
+    if (cursorResolved?.kind === "instance") {
+      expect(cursorResolved.limits.windows.map((w) => w.id)).toEqual([
+        "autoPercentUsed",
+        "apiPercentUsed",
+      ]);
+    }
+  });
 });
 
 describe("resolveThreadHttpQuotas", () => {

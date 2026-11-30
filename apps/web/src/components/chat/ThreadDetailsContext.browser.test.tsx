@@ -48,6 +48,7 @@ import "../../index.css";
 import { useRightPanelStore } from "../../rightPanelStore";
 import { ThreadDetailsConnectors } from "./ThreadDetailsConnectors";
 import { ThreadDetailsContext } from "./ThreadDetailsContext";
+import { useUsagePagePreferences } from "../usage/usagePagePreferences";
 
 const environmentId = EnvironmentId.make("env:test");
 const threadId = ThreadId.make("thread:test");
@@ -238,5 +239,21 @@ describe("ThreadDetailsContext & ThreadDetailsConnectors", () => {
       environmentId,
       input: { threadId, providerThreadId, server: "linear", enabled: false },
     });
+  });
+
+  it("falls back safely in useUsagePagePreferences when localStorage throws SecurityError", async () => {
+    const spy = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new DOMException("Storage access denied", "SecurityError");
+    });
+    function Probe() {
+      const prefs = useUsagePagePreferences();
+      return <div data-testid="prefs">{`${prefs.metric}:${prefs.window}`}</div>;
+    }
+    try {
+      await using _screen = await render(<Probe />);
+      await expect.element(page.getByTestId("prefs")).toHaveTextContent("limits:30d");
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

@@ -74,7 +74,12 @@ let cachedPreferencesRaw: string | null | undefined;
 let cachedPreferencesValue: UsagePagePreferences = DEFAULT_PREFERENCES;
 
 function readCachedUsagePagePreferences(): UsagePagePreferences {
-  const raw = typeof window === "undefined" ? null : window.localStorage.getItem(STORAGE_KEY);
+  let raw: string | null = null;
+  try {
+    raw = typeof window === "undefined" ? null : window.localStorage.getItem(STORAGE_KEY);
+  } catch {
+    return DEFAULT_PREFERENCES;
+  }
   if (raw === cachedPreferencesRaw) {
     return cachedPreferencesValue;
   }
@@ -84,7 +89,9 @@ function readCachedUsagePagePreferences(): UsagePagePreferences {
 }
 
 function subscribeUsagePagePreferences(listener: () => void): () => void {
-  if (typeof window === "undefined") return () => {};
+  if (typeof window === "undefined" || typeof window.addEventListener !== "function") {
+    return () => {};
+  }
   const onStorage = (event: StorageEvent) => {
     if (event.key === null || event.key === STORAGE_KEY) {
       cachedPreferencesRaw = undefined;
@@ -115,7 +122,7 @@ export function saveUsagePagePreferences(preferences: UsagePagePreferences): voi
   try {
     setLocalStorageItem(STORAGE_KEY, preferences, UsagePagePreferencesSchema);
     cachedPreferencesRaw = undefined;
-    if (typeof window !== "undefined") {
+    if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
       window.dispatchEvent(new Event(PREFERENCES_CHANGE_EVENT));
     }
   } catch (error) {

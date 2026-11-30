@@ -155,21 +155,48 @@ const make = Effect.gen(function* () {
   const providerRegistry = yield* Effect.serviceOption(ProviderRegistry.ProviderRegistry);
   const fileSystem = yield* Effect.serviceOption(FileSystem.FileSystem);
   const path = yield* Effect.serviceOption(Path.Path);
-  // Retains the latest live provider breakdown so idle or sleeping sessions keep their native segments.
-  const nativeContextCache = new Map<ProviderThreadId, ProviderContextBreakdown>();
+  // Retains the latest live provider breakdown so idle or sleeping sessions keep their native
+  // segments, keyed with sequence + usage watermark so out-of-order or stale reads never win.
+  interface CachedNativeContext {
+    readonly breakdown: ProviderContextBreakdown;
+    readonly usageTokens: number | null;
+    readonly sequence: number;
+  }
+  const nativeContextCache = new Map<ProviderThreadId, CachedNativeContext>();
+  let nextInspectSequence = 0;
 
   const rememberNativeContext = (
     providerThreadId: ProviderThreadId,
     breakdown: ProviderContextBreakdown,
+    usageTokens: number | null,
+    sequence: number,
   ) => {
+    const existing = nativeContextCache.get(providerThreadId);
+    if (existing !== undefined && existing.sequence > sequence) return;
     nativeContextCache.delete(providerThreadId);
-    nativeContextCache.set(providerThreadId, breakdown);
+    nativeContextCache.set(providerThreadId, { breakdown, usageTokens, sequence });
     if (nativeContextCache.size > MAX_CACHED_NATIVE_BREAKDOWNS) {
       const oldestKey = nativeContextCache.keys().next().value;
       if (oldestKey !== undefined) {
         nativeContextCache.delete(oldestKey);
       }
     }
+  };
+
+  const readCachedNativeContext = (
+    providerThreadId: ProviderThreadId,
+    usage: ThreadTokenUsageSnapshot | null,
+  ): ProviderContextBreakdown | null => {
+    const cached = nativeContextCache.get(providerThreadId);
+    if (cached === undefined) return null;
+    if (usage !== null) {
+      const recordedTokens = cached.usageTokens ?? cached.breakdown.totalTokens;
+      if (usage.usedTokens !== recordedTokens) {
+        nativeContextCache.delete(providerThreadId);
+        return null;
+      }
+    }
+    return cached.breakdown;
   };
 
   const discoverWorkspaceMemoryFiles = Effect.fn("ThreadInspector.discoverWorkspaceMemoryFiles")(
@@ -249,6 +276,7 @@ const make = Effect.gen(function* () {
         : undefined;
       const cwd = projection.thread.worktreePath ?? project?.workspaceRoot ?? null;
 
+      const inspectSequence = ++nextInspectSequence;
       let sessionActive = false;
       let providerContext: ProviderContextBreakdown | null = null;
       let mcpServers: ReadonlyArray<ProviderMcpServerEntry> = [];
@@ -275,11 +303,18 @@ const make = Effect.gen(function* () {
         }
       }
 
+      const usage = providerThread?.contextUsage ?? null;
+
       if (providerThread !== null) {
         if (providerContext !== null && providerContext.source === "provider") {
-          rememberNativeContext(providerThread.id, providerContext);
+          rememberNativeContext(
+            providerThread.id,
+            providerContext,
+            usage?.usedTokens ?? null,
+            inspectSequence,
+          );
         } else if (providerContext === null) {
-          providerContext = nativeContextCache.get(providerThread.id) ?? null;
+          providerContext = readCachedNativeContext(providerThread.id, usage);
         }
       }
 
@@ -298,11 +333,10 @@ const make = Effect.gen(function* () {
         { concurrency: "unbounded" },
       );
 
-      const usage = providerThread?.contextUsage ?? null;
       let context: ProviderContextBreakdown | null = providerContext;
       if (context !== null) {
         const categories =
-          context.categories.length > 0
+          context.categories.length > 0 || context.source === "provider"
             ? context.categories
             : usage !== null
               ? buildEstimatedContextCategories(usage)

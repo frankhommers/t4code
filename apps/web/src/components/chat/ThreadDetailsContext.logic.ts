@@ -142,11 +142,15 @@ export function buildContextBreakdownView(
             ? Math.round(Math.max(0, Math.min(100, breakdown.percentage)))
             : null;
 
+  const autoCompactEnabled =
+    nativeBreakdown?.isAutoCompactEnabled ?? fallbackUsage?.compactsAutomatically ?? true;
   const autoCompactThreshold =
-    nativeBreakdown?.autoCompactThreshold ??
-    fallbackUsage?.autoCompactThreshold ??
-    breakdown?.autoCompactThreshold ??
-    null;
+    autoCompactEnabled === false
+      ? null
+      : (nativeBreakdown?.autoCompactThreshold ??
+        fallbackUsage?.autoCompactThreshold ??
+        breakdown?.autoCompactThreshold ??
+        null);
   const autoCompactTickPercent =
     maxTokens !== null &&
     autoCompactThreshold !== null &&
