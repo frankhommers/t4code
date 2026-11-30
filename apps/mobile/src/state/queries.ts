@@ -10,7 +10,7 @@ import {
 import { resolveFilesystemReadAccess } from "@t3tools/client-runtime/state/filesystem";
 import { environmentSession } from "./session";
 import { useEnvironmentPresentation } from "./presentation";
-import type { VcsRefTarget } from "@t3tools/client-runtime/state/vcs";
+import { mergeBranchRefPages, type VcsRefTarget } from "@t3tools/client-runtime/state/vcs";
 import type {
   EnvironmentId,
   OrchestrationV2ProjectedTurnItem,
@@ -349,19 +349,13 @@ export function usePaginatedBranches(target: VcsRefTarget) {
     const value = AsyncResult.getOrElse(result, () => null);
     return value === null ? [] : [value];
   });
-  const refs = new Map<string, VcsRef>();
-  for (const value of values) {
-    for (const ref of value.refs) {
-      refs.set(ref.name, ref);
-    }
-  }
   const first = values[0] ?? null;
   const last = values.at(-1) ?? null;
   const data: VcsListRefsResult | null =
     first === null || last === null
       ? null
       : {
-          refs: [...refs.values()],
+          refs: mergeBranchRefPages(values),
           isRepo: first.isRepo,
           hasPrimaryRemote: first.hasPrimaryRemote,
           nextCursor: last.nextCursor,

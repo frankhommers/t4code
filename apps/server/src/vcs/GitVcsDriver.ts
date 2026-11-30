@@ -441,7 +441,10 @@ export class GitVcsDriver extends Context.Service<
     readonly listRefs: (
       input: VcsListRefsInput,
     ) => Effect.Effect<VcsListRefsResult, GitCommandError>;
-    readonly pullCurrentBranch: (cwd: string) => Effect.Effect<VcsPullResult, GitCommandError>;
+    readonly pullCurrentBranch: (
+      cwd: string,
+      options?: { readonly expectedBranch?: string | null },
+    ) => Effect.Effect<VcsPullResult, GitCommandError>;
     readonly createWorktree: (
       input: VcsCreateWorktreeInput,
       options?: CreateWorktreeOptions,
@@ -1080,6 +1083,32 @@ export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* (
       .filter((entry) => entry !== "" && !entry.startsWith("../"))
       .map((entry) => path.join(cwd, entry));
   });
+
+  // `submodule foreach` costs a shell per call, so skip it where no `.gitmodules` can name any.
+  const mayHaveSubmodules = Effect.fn("GitVcsDriver.mayHaveSubmodules")(
+    function* (cwd: string) {
+      const isTopLevel = yield* fileSystem.exists(path.join(cwd, ".git"));
+      const topLevel = isTopLevel
+        ? cwd
+        : (yield* execute({
+            operation: "GitVcsDriver.checkpoints.mayHaveSubmodules",
+            cwd,
+            args: ["rev-parse", "--show-toplevel"],
+          })).stdout.replace(/\n$/, "");
+      if (yield* fileSystem.exists(path.join(topLevel, ".gitmodules"))) {
+        return true;
+      }
+      // A working-tree deletion still leaves `.gitmodules` in the index for checked-out submodules.
+      const indexed = yield* execute({
+        operation: "GitVcsDriver.checkpoints.mayHaveSubmodules.index",
+        cwd: topLevel,
+        args: ["ls-files", "--error-unmatch", "--", ".gitmodules"],
+        allowNonZeroExit: true,
+      });
+      return indexed.exitCode === 0;
+    },
+    Effect.orElseSucceed(() => true),
+  );
 
   // Git defaults and macOS writeout-only can leave empty refs after crashes; flush before publication.
   // Set fsync first: Git 2.36 ignores unknown batch without resetting the method.
@@ -2819,6 +2848,7 @@ export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* (
             }),
           { discard: true },
         );
+        if (!(yield* mayHaveSubmodules(input.cwd))) return;
         const submodules = yield* listSubmodules(input.cwd).pipe(Effect.orElseSucceed(() => []));
         for (const cwd of submodules) {
           yield* checkpoints.deleteCheckpointRefs({ cwd, checkpointRefs: input.checkpointRefs });

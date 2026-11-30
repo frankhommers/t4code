@@ -224,15 +224,20 @@ export function AddProviderInstanceDialog({
     instanceIdOverride: null,
   };
   const { label, accentColor, instanceIdOverride } = identityByDriver[driver] ?? defaultIdentity;
+  const deriveDriverInstanceId = (
+    targetDriver: ProviderDriverKind,
+    candidateLabel: string,
+    defaultLabel?: string,
+  ) => {
+    const fallback =
+      targetDriver === ACP_REGISTRY_DRIVER_KIND ? `${targetDriver}_custom` : targetDriver;
+    if (defaultLabel !== undefined && candidateLabel === defaultLabel) return fallback;
+    return deriveInstanceId(targetDriver, candidateLabel) || fallback;
+  };
   const instanceId =
     instanceIdOverride ??
     deriveAvailableInstanceId(
-      (candidateLabel) => {
-        if (!candidateLabel.trim() || candidateLabel === driverOption.label) {
-          return isAcpRegistry ? `${driver}_custom` : driver;
-        }
-        return deriveInstanceId(driver, candidateLabel);
-      },
+      (candidateLabel) => deriveDriverInstanceId(driver, candidateLabel, driverOption.label),
       label,
       existingIds,
     );
@@ -319,7 +324,7 @@ export function AddProviderInstanceDialog({
     const nextLabel = agent.name;
     const registryIconUrl = resolveOfficialAcpRegistryIconUrl(agent.icon);
     const nextInstanceId = deriveAvailableInstanceId(
-      (candidateLabel) => deriveInstanceId(ACP_REGISTRY_DRIVER_KIND, candidateLabel),
+      (candidateLabel) => deriveDriverInstanceId(ACP_REGISTRY_DRIVER_KIND, candidateLabel),
       nextLabel,
       existingIds,
     );

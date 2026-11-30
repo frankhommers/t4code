@@ -20,7 +20,7 @@ import {
   THREAD_SEARCH_QUERY_MAX_LENGTH,
 } from "@t3tools/contracts";
 import { messageSearchTokens } from "@t3tools/shared/paletteSearch";
-import { type VcsRefTarget } from "@t3tools/client-runtime/state/vcs";
+import { mergeBranchRefPages, type VcsRefTarget } from "@t3tools/client-runtime/state/vcs";
 import type {
   EnvironmentId,
   OrchestrationV2GetTurnItemResult,
@@ -225,19 +225,13 @@ export function usePaginatedBranches(target: VcsRefTarget, resolve: MessageResol
     const value = AsyncResult.getOrElse(result, () => null);
     return value === null ? [] : [value];
   });
-  const refs = new Map<string, VcsRef>();
-  for (const value of values) {
-    for (const ref of value.refs) {
-      refs.set(ref.name, ref);
-    }
-  }
   const first = values[0] ?? null;
   const last = values.at(-1) ?? null;
   const data: VcsListRefsResult | null =
     first === null || last === null
       ? null
       : {
-          refs: [...refs.values()],
+          refs: mergeBranchRefPages(values),
           isRepo: first.isRepo,
           hasPrimaryRemote: first.hasPrimaryRemote,
           nextCursor: last.nextCursor,
@@ -432,6 +426,24 @@ export function useProjectContentSearch(
       : null,
     resolve,
   );
+  // A longer query keeps showing the last matches for the same folder and options until it answers.
+  const sourceKey = JSON.stringify([
+    target.environmentId,
+    target.cwd,
+    target.caseSensitive,
+    target.wholeWord,
+    target.useRegex,
+  ]);
+  const [settled, setSettled] = useState<{
+    readonly sourceKey: string;
+    readonly data: NonNullable<typeof result.data>;
+  } | null>(null);
+  if (result.data !== null && settled?.data !== result.data) {
+    setSettled({ sourceKey, data: result.data });
+  }
+  const shownData =
+    result.data ??
+    (result.isPending && !result.error && settled?.sourceKey === sourceKey ? settled.data : null);
   // Only once the timeout has come back: a refresh restarts a search still in flight.
   const settledScanTimeout =
     !result.isPending &&
@@ -452,7 +464,7 @@ export function useProjectContentSearch(
   return {
     canReadFiles,
     isCheckingAccess,
-    matches: result.data?.matches ?? EMPTY_CONTENT_MATCHES,
+    matches: shownData?.matches ?? EMPTY_CONTENT_MATCHES,
     error:
       !hasTarget || isCheckingAccess
         ? null
@@ -469,8 +481,8 @@ export function useProjectContentSearch(
       isCheckingAccess ||
       (canReadFiles && hasQuery && !queryTooLong && (query !== debouncedQuery || result.isPending)),
     hasQuery,
-    truncated: result.data?.truncated ?? false,
-    invalidRegex: target.useRegex && result.data?.regexFallbackError !== undefined,
+    truncated: shownData?.truncated ?? false,
+    invalidRegex: target.useRegex && shownData?.regexFallbackError !== undefined,
   };
 }
 

@@ -61,6 +61,12 @@ vi.mock(import("./AcpRegistrySearchStep"), async (original) => ({
       <button type="button" onClick={() => props.onPrepared(preparedAgent)}>
         Use Kilo Code
       </button>
+      <button
+        type="button"
+        onClick={() => props.onPrepared({ ...preparedAgent, id: "zh-agent", name: "智能助手" })}
+      >
+        Use Non-Latin Agent
+      </button>
       <button type="button" onClick={props.onManualConfiguration}>
         Enter registry agent
       </button>
@@ -304,5 +310,41 @@ describe("AddProviderInstanceDialog environment routing", () => {
     expect(actions.onOpenChange).not.toHaveBeenCalled();
     await screen.rerender(dialog());
     expect(button("Add instance").disabled).toBe(true);
+  });
+
+  it("derives a fallback instance ID for non-Latin labels and advances to Config", async () => {
+    setup();
+    settingsHooks.read.mockReturnValue({
+      providerInstances: { codex: { driver: "codex", enabled: true } },
+    });
+    await using _screen = await render(dialog());
+    await click("Configure manually");
+    await type("#add-provider-label", "工作");
+
+    expect(input("#add-provider-instance-id").value).toBe("codex_2");
+    await click("Next");
+    expect(document.querySelector("#add-provider-instance-id-error")).toBeNull();
+    expect(button("Add instance")).toBeDefined();
+  });
+
+  it("derives a fallback instance ID for non-Latin ACP registry agents", async () => {
+    setup();
+    settingsHooks.read.mockReturnValue({
+      providerInstances: { acpRegistry_custom: { driver: "acpRegistry", enabled: true } },
+    });
+    await using _screen = await render(dialog());
+    await click("Show more");
+    await click("Use Non-Latin Agent");
+
+    expect(input("#add-provider-instance-id").value).toBe("acpRegistry_custom_2");
+    await click("Continue to sign-in");
+    expect(settingsHooks.mutate).toHaveBeenCalledWith({
+      operation: "create",
+      instanceId: "acpRegistry_custom_2",
+      instance: expect.objectContaining({
+        driver: ProviderDriverKind.make("acpRegistry"),
+        displayName: "智能助手",
+      }),
+    });
   });
 });

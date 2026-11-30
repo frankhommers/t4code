@@ -3117,6 +3117,103 @@ it.effect("restores and deletes checkpoints inside populated submodules", () =>
   }).pipe(Effect.scoped, Effect.provide(layerGitContract)),
 );
 
+// A rewind deletes refs in every repository of a project; most hold no submodules.
+it.effect("deletes checkpoint refs without walking submodules in a repository that has none", () =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const liveProcess = yield* VcsProcess.VcsProcess;
+    const commands: Array<ReadonlyArray<string>> = [];
+    const driver = yield* GitVcsDriver.makeVcsDriverShape().pipe(
+      Effect.provideService(VcsProcess.VcsProcess, {
+        run: (input) => {
+          commands.push(input.args);
+          return liveProcess.run(input);
+        },
+      }),
+    );
+    const cwd = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-checkpoint-delete-" });
+    const { git, checkpointRef } = yield* makeCheckpointFixture(driver, cwd);
+    yield* driver.checkpoints.captureCheckpoint({ cwd, checkpointRef });
+    commands.length = 0;
+
+    yield* driver.checkpoints.deleteCheckpointRefs({ cwd, checkpointRefs: [checkpointRef] });
+
+    assert.strictEqual((yield* git(["for-each-ref", "refs/t3"])).stdout, "");
+    assert.deepStrictEqual(
+      commands.filter((args) => args.includes("submodule")),
+      [],
+    );
+  }).pipe(Effect.scoped, Effect.provide(layerGitContract)),
+);
+
+it.effect(
+  "still deletes submodule checkpoint refs when .gitmodules is deleted only in the working tree",
+  () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const gitDriver = yield* GitVcsDriver.GitVcsDriver;
+      const driver = yield* GitVcsDriver.makeVcsDriverShape();
+      const git = (cwd: string, args: ReadonlyArray<string>) =>
+        gitDriver.execute({ operation: "test", cwd, args });
+      const makeRepository = Effect.fn("test.makeIndexedGitmodulesRepo")(function* (
+        prefix: string,
+      ) {
+        const cwd = yield* fileSystem.makeTempDirectoryScoped({ prefix });
+        yield* git(cwd, ["init", "--initial-branch=main"]);
+        yield* git(cwd, ["config", "user.email", "test@example.com"]);
+        yield* git(cwd, ["config", "user.name", "Test User"]);
+        yield* fileSystem.writeFileString(path.join(cwd, "file.txt"), "original\n");
+        yield* git(cwd, ["add", "."]);
+        yield* git(cwd, ["commit", "-m", "initial"]);
+        return cwd;
+      });
+      const library = yield* makeRepository("t3-submodule-indexed-lib-");
+      const root = yield* makeRepository("t3-submodule-indexed-root-");
+      yield* git(root, [
+        "-c",
+        "protocol.file.allow=always",
+        "submodule",
+        "add",
+        library,
+        "library",
+      ]);
+      yield* git(root, ["commit", "-m", "add library"]);
+      const checkpointRef = CheckpointRef.make("refs/t3/checkpoints/indexed-gitmodules");
+      yield* driver.checkpoints.captureCheckpoint({ cwd: root, checkpointRef });
+      yield* fileSystem.remove(path.join(root, ".gitmodules"));
+
+      yield* driver.checkpoints.deleteCheckpointRefs({
+        cwd: root,
+        checkpointRefs: [checkpointRef],
+      });
+
+      for (const cwd of [root, path.join(root, "library")]) {
+        assert.strictEqual((yield* git(cwd, ["for-each-ref", "refs/t3"])).stdout, "");
+      }
+    }).pipe(Effect.scoped, Effect.provide(layerGitContract)),
+);
+
+it.effect("refuses pullCurrentBranch when HEAD switched away from expectedBranch", () =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const driver = yield* GitVcsDriver.GitVcsDriver;
+    const cwd = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-pull-expected-branch-" });
+    const git = (args: ReadonlyArray<string>) => driver.execute({ operation: "test", cwd, args });
+    yield* git(["init", "--initial-branch=main"]);
+    yield* git(["config", "user.email", "test@example.com"]);
+    yield* git(["config", "user.name", "Test User"]);
+    yield* fileSystem.writeFileString(path.join(cwd, "file.txt"), "v1\n");
+    yield* git(["add", "."]);
+    yield* git(["commit", "-m", "initial"]);
+    yield* git(["checkout", "-b", "feature"]);
+
+    const error = yield* Effect.flip(driver.pullCurrentBranch(cwd, { expectedBranch: "main" }));
+    assert.include(error.detail, "expected main, found feature");
+  }).pipe(Effect.scoped, Effect.provide(layerGitContract)),
+);
+
 // The real VCS process, spawning `command` wherever the driver runs git.
 const vcsProcessSpawning = (command: string) =>
   Layer.effect(
