@@ -1,11 +1,48 @@
 import { expect, it } from "vite-plus/test";
 
-import { compactMenuBranchLabel, threadHandoffMenuAction } from "./ThreadGitControls.logic";
+import {
+  compactMenuBranchLabel,
+  formatBranchMenuCopy,
+  threadHandoffMenuAction,
+} from "./ThreadGitControls.logic";
 
 it("keeps emoji whole at both cuts of a long branch name", () => {
   expect(compactMenuBranchLabel("feature/abc😀-long-branch-name-😀-for-menus")).toBe(
     "feature/abc…-for-menus",
   );
+});
+
+it("puts the branch name in a compact single-line title and git counts in the subtitle", () => {
+  expect(
+    formatBranchMenuCopy({
+      branchHeading: "分支",
+      branchName: "main",
+      statusSummary: "23 个已更改 · 领先 8 个",
+    }),
+  ).toEqual({
+    title: "分支 · main",
+    subtitle: "23 个已更改 · 领先 8 个",
+  });
+
+  expect(
+    formatBranchMenuCopy({
+      branchHeading: "Branch",
+      branchName: "t4/mobile-chat-sort-and-tabs",
+      statusSummary: "3 changed · 2 ahead",
+    }),
+  ).toEqual({
+    title: "Branch · t4/mobil…nd-tabs",
+    subtitle: "3 changed · 2 ahead",
+  });
+
+  expect(
+    formatBranchMenuCopy({
+      branchHeading: "分支",
+      branchName: "main",
+    }),
+  ).toEqual({
+    title: "分支 · main",
+  });
 });
 
 it("only offers a move on a permitted, movable thread and disables it during a turn", () => {

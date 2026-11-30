@@ -23,6 +23,7 @@ import {
   type ReactNode,
 } from "react";
 import { useGT, useMessages } from "gt-react-native";
+import * as Haptics from "expo-haptics";
 import * as Option from "effect/Option";
 import {
   AuthOrchestrationOperateScope,
@@ -120,6 +121,7 @@ import {
   threadRouteOpensDraft,
 } from "./thread-route-hydration";
 import { ThreadHeader } from "./ThreadHeader";
+import { resolveThreadTitleRename } from "./thread-title-rename";
 import { resumeThread } from "./resume-thread";
 import {
   useAndroidWorkspaceBack,
@@ -921,6 +923,41 @@ function ThreadRouteContent(
     });
   };
   const startLocalThread = useAtomCommand(threadEnvironment.startTurn, "work locally");
+  const updateThreadMetadata = useAtomCommand(threadEnvironment.updateMetadata, {
+    reportFailure: false,
+  });
+  const handleRenameThread = () => {
+    if (!selectedThread || !canOperateThread) return;
+    const commit = (title: string) => {
+      const resolution = resolveThreadTitleRename({ title, originalTitle: selectedThread.title });
+      if (resolution.action === "reject-empty") {
+        Dialog.alert(gt("Could not rename thread"), gt("Thread title cannot be empty."));
+        return;
+      }
+      if (resolution.action === "noop") return;
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      void updateThreadMetadata({
+        environmentId: selectedThread.environmentId,
+        input: { threadId: selectedThread.id, title: resolution.title },
+      }).then((result) => {
+        if (result._tag === "Success") return;
+        const error = squashAtomCommandFailure(result);
+        Dialog.alert(
+          gt("Could not rename thread"),
+          error instanceof Error && errorDisplayMessage(error, m) !== null
+            ? (errorDisplayMessage(error, m) ?? error.message)
+            : gt("The thread could not be renamed."),
+        );
+      });
+    };
+
+    Dialog.prompt({
+      title: gt("Rename thread"),
+      initialValue: selectedThread.title,
+      confirmText: gt("Rename", { $context: "verb, confirms renaming a thread" }),
+      onConfirm: commit,
+    });
+  };
   const localResendBusy = useRef(false);
   const setupMessage = selectedThreadDetail?.messages.find((message) => message.role === "user");
   const handleWorkLocally = async () => {
@@ -1063,6 +1100,8 @@ function ThreadRouteContent(
                 hasThreadCwd={selectedThreadCwd !== null}
                 inspectorMode={inspectorMode}
                 onOpenFilesInspector={handleOpenFilesInspector}
+                onRenameThread={handleRenameThread}
+                canRenameThread={canOperateThread}
                 onReturnToThread={props.onReturnToThread}
               />
             )

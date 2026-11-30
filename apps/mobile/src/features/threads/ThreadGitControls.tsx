@@ -25,7 +25,7 @@ import { useEnvironmentScope } from "../../state/session";
 import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
 import { projectScriptMenuIcon, type TerminalMenuSession } from "../terminal/terminalMenu";
 import { projectScriptMenuLabel } from "@t3tools/shared/projectScriptsCopy";
-import { compactMenuBranchLabel } from "./ThreadGitControls.logic";
+import { formatBranchMenuCopy } from "./ThreadGitControls.logic";
 
 function compactMenuStatus(gitStatus: VcsStatusResult | null, resolve: MessageResolver): string {
   if (!gitStatus) {
@@ -320,9 +320,11 @@ export function useThreadGitMenuDefinition(props: ThreadGitMenuProps): AppBarMen
       : [
           {
             id: "git-status",
-            title: gt("Branch"),
+            ...formatBranchMenuCopy({
+              branchHeading: gt("Branch"),
+              branchName: props.currentBranch,
+            }),
             icon: "point.topleft.down.curvedto.point.bottomright.up",
-            subtitle: compactMenuBranchLabel(props.currentBranch, 20),
             disabled: props.hasThread === false,
             onPress: model.openGitInspector,
           },
@@ -330,9 +332,12 @@ export function useThreadGitMenuDefinition(props: ThreadGitMenuProps): AppBarMen
     : [
         {
           id: "git-status",
-          title: `${gt("Branch")} · ${compactMenuStatus(props.gitStatus, messages)}`,
+          ...formatBranchMenuCopy({
+            branchHeading: gt("Branch"),
+            branchName: model.currentBranchLabel,
+            statusSummary: compactMenuStatus(props.gitStatus, messages),
+          }),
           icon: "point.topleft.down.curvedto.point.bottomright.up",
-          subtitle: compactMenuBranchLabel(model.currentBranchLabel, 20),
           disabled: props.hasThread === false,
           onPress: model.openGitInspector,
         },

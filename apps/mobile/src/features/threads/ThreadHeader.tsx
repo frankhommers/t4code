@@ -24,6 +24,8 @@ export function ThreadHeader(props: {
   readonly subtitle: string;
   readonly gitControls: ThreadGitControlsProps;
   readonly onReturnToThread?: () => void;
+  readonly onRenameThread?: () => void;
+  readonly canRenameThread?: boolean;
   readonly draft?: boolean;
   readonly hasThreadCwd: boolean;
   readonly inspectorMode: ThreadInspectorMode | null;
@@ -39,6 +41,15 @@ export function ThreadHeader(props: {
   const terminalMenu = threadTerminalMenu(props.gitControls, m);
   const filesVisible = props.inspectorMode === "files" && panes.auxiliaryPaneVisible;
   const compactToolsMenu = deviceType !== "pad";
+  const renameAction: AppBarAction | null = props.onRenameThread
+    ? {
+        accessibilityLabel: gt("Rename thread"),
+        icon: "pencil",
+        disabled: props.canRenameThread === false,
+        separateBackground: false,
+        onPress: props.onRenameThread,
+      }
+    : null;
   const filesAction: AppBarAction | null = props.hasThreadCwd
     ? {
         accessibilityLabel: filesVisible ? gt("Close files") : gt("Open files"),
@@ -54,6 +65,17 @@ export function ThreadHeader(props: {
   let menus: AppBarMenu[];
   if (compactToolsMenu) {
     const unifiedItems: AppBarMenuItem[] = [
+      ...(renameAction
+        ? [
+            {
+              id: "workspace-rename",
+              title: renameAction.accessibilityLabel,
+              icon: "pencil",
+              disabled: renameAction.disabled,
+              onPress: renameAction.onPress,
+            },
+          ]
+        : []),
       ...(filesAction
         ? [
             {
@@ -102,7 +124,9 @@ export function ThreadHeader(props: {
           ]
         : [];
   } else {
-    actions = filesAction ? [filesAction] : [];
+    actions = [renameAction, filesAction].filter(
+      (action): action is AppBarAction => action !== null,
+    );
     menus = [gitMenu, terminalMenu].filter((menu): menu is AppBarMenu => menu !== null);
   }
 
