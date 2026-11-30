@@ -699,6 +699,7 @@ function codexReplayPreamble(input: {
   readonly prompt: string;
   readonly sentPrompt?: string;
   readonly effort?: string;
+  readonly interactionMode?: "plan" | "default";
   readonly turnPolicy?: Pick<
     typeof CodexClient.V2TurnStartParams.Type,
     "approvalPolicy" | "sandboxPolicy"
@@ -804,7 +805,7 @@ function codexReplayPreamble(input: {
           summary: "auto",
           ...(input.effort === undefined ? {} : { effort: input.effort }),
           collaborationMode: {
-            mode: "default",
+            mode: input.interactionMode ?? "default",
             settings: {
               model: "gpt-5.4",
               ...(input.effort === undefined ? {} : { reasoning_effort: input.effort }),
@@ -2490,6 +2491,116 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       assert.lengthOf(images, 1);
       assert.equal(images[0]?.viewedImagePath, imagePath);
       assert.equal(images[0]?.status, "completed");
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(
+        Layer.mergeAll(
+          IdAllocator.layer,
+          McpProviderSessions.layer,
+          NodeServices.layer,
+          NodeCrypto.layer,
+        ),
+      ),
+    ),
+  );
+
+  it.effect("stops a partial proposed plan when its turn is interrupted", () =>
+    Effect.gen(function* () {
+      const nativeThreadId = "partial-plan-thread";
+      const nativeTurnId = "partial-plan-turn";
+      const prompt = "Plan the change.";
+      const harness = yield* makeCodexReplayHarness(
+        makeCodexReplayTranscript({
+          scenario: "partial-plan-interrupted",
+          entries: [
+            ...codexReplayPreamble({
+              nativeThreadId,
+              nativeTurnId,
+              prompt,
+              interactionMode: "plan",
+              turnPolicy: {
+                approvalPolicy: {
+                  granular: {
+                    mcp_elicitations: true,
+                    request_permissions: false,
+                    rules: false,
+                    sandbox_approval: false,
+                    skill_approval: false,
+                  },
+                },
+                sandboxPolicy: { type: "dangerFullAccess" },
+              },
+            }),
+            {
+              type: "emit_inbound",
+              label: "plan started",
+              frame: {
+                method: "item/started",
+                params: {
+                  threadId: nativeThreadId,
+                  turnId: nativeTurnId,
+                  item: { type: "plan", id: "probe-plan", text: "" },
+                },
+              },
+            },
+            {
+              type: "emit_inbound",
+              label: "plan delta",
+              frame: {
+                method: "item/plan/delta",
+                params: {
+                  threadId: nativeThreadId,
+                  turnId: nativeTurnId,
+                  itemId: "probe-plan",
+                  delta: "Partial plan",
+                },
+              },
+            },
+            {
+              type: "emit_inbound",
+              label: "turn interrupted",
+              frame: {
+                method: "turn/completed",
+                params: {
+                  threadId: nativeThreadId,
+                  turn: makeCodexReplayTurn({ id: nativeTurnId, status: "interrupted" }),
+                },
+              },
+            },
+          ],
+        }),
+      );
+      const turnInput = makeCodexTestTurnInput({
+        threadId: harness.threadId,
+        providerThread: harness.providerThread,
+        now: yield* DateTime.now,
+        attemptId: RunAttemptId.make("partial-plan-attempt"),
+        text: prompt,
+      });
+      yield* harness.runtime.startTurn({
+        ...turnInput,
+        runtimePolicy: { ...turnInput.runtimePolicy, interactionMode: "plan" },
+      });
+      yield* harness.firstTerminal;
+      assert.equal(harness.terminalEvents()[0]?.status, "interrupted");
+      const planItems = harness.events.flatMap((event) =>
+        event.type === "turn_item.updated" && event.turnItem.type === "proposed_plan"
+          ? [event.turnItem]
+          : [],
+      );
+      const planNodes = harness.events.flatMap((event) =>
+        event.type === "node.updated" && event.node.kind === "plan" ? [event.node] : [],
+      );
+      const lastItem = planItems.at(-1);
+      const lastNode = planNodes.at(-1);
+      assert.deepInclude(lastItem, {
+        markdown: "Partial plan",
+        status: "interrupted",
+        streaming: false,
+      });
+      assert.isNotNull(lastItem?.completedAt);
+      assert.equal(lastNode?.status, "interrupted");
+      assert.isNotNull(lastNode?.completedAt);
     }).pipe(
       Effect.scoped,
       Effect.provide(

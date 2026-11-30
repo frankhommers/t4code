@@ -129,7 +129,10 @@ function readPersistedEntries(): ReadonlyArray<PromptStashEntry> | null {
  * Starts each write from storage so other tabs' stashes, takes and finalized images survive.
  * Local encoding and failed finalize writes retain ownership while the stored entry exists.
  */
-function latestEntries(memory: ReadonlyArray<PromptStashEntry>): ReadonlyArray<PromptStashEntry> {
+function latestEntries(
+  memory: ReadonlyArray<PromptStashEntry>,
+  options?: { readonly preserveRemotePending?: boolean },
+): ReadonlyArray<PromptStashEntry> {
   const stored = readStoredEntries();
   if (!stored) return memory;
   const storedIds = new Set(stored.map((entry) => entry.id));
@@ -146,6 +149,9 @@ function latestEntries(memory: ReadonlyArray<PromptStashEntry>): ReadonlyArray<P
         unpersistedFinalizedEntryIds.has(entry.id))
     ) {
       return local;
+    }
+    if (options?.preserveRemotePending && entry.pendingImageCount > 0) {
+      return entry;
     }
     return clearOrphanedPendingImages(entry);
   });
@@ -228,6 +234,20 @@ export const usePromptStashStore = create<PromptStashStoreState>()((set, get) =>
   const persisted = readPersistedEntries();
   if (persisted) {
     usePromptStashStore.setState({ entries: persisted });
+  }
+  // Storage events fire only for other tabs' writes; a null key means storage was cleared.
+  if (storageIsDurable && typeof window !== "undefined") {
+    window.addEventListener("storage", (event) => {
+      if (event.key !== PROMPT_STASH_STORAGE_KEY && event.key !== null) return;
+      if (event.key === null || baseStashStorage.getItem(PROMPT_STASH_STORAGE_KEY) === null) {
+        unpersistedFinalizedEntryIds.clear();
+        usePromptStashStore.setState({ entries: [] });
+        return;
+      }
+      usePromptStashStore.setState((state) => ({
+        entries: latestEntries(state.entries, { preserveRemotePending: true }),
+      }));
+    });
   }
 }
 

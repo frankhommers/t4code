@@ -15,6 +15,7 @@ import {
   filterPullRequestsByInvolvement,
   findProjectForRepository,
   findScopedProject,
+  matchesPullRequestQuery,
   mergePullRequestLists,
   pullRequestEntryKey,
   pullRequestListAnsweredEmpty,
@@ -262,6 +263,13 @@ describe("ranking what a search found", () => {
     });
 
     expect(entries.map((entry) => entry.number)).toEqual([1, 2, 3]);
+  });
+
+  it("matches whitespace-separated terms anywhere in a pull request", () => {
+    const pr = row({ number: 42, title: "Fix bitbucket pull request commit links" });
+    expect(matchesPullRequestQuery(pr, "bitbucket comm")).toBe(true);
+    expect(matchesPullRequestQuery(pr, "commit   octo")).toBe(true);
+    expect(matchesPullRequestQuery(pr, "bitbucket missing")).toBe(false);
   });
 });
 
