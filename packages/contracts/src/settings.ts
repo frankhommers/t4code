@@ -718,6 +718,8 @@ export interface ProviderSettingsFormAnnotation {
   readonly placeholder?: string | undefined;
   readonly hidden?: boolean | undefined;
   readonly clearWhenEmpty?: "omit" | "persist" | undefined;
+  readonly defaultValue?: string | undefined;
+  readonly visibleWhen?: { readonly field: string; readonly equals: string } | undefined;
 
   readonly options?: ReadonlyArray<ProviderSettingsFormOption> | undefined;
 }
@@ -950,6 +952,22 @@ export const AntigravityUsageProbeMode = Schema.Literals(
 );
 export type AntigravityUsageProbeMode = typeof AntigravityUsageProbeMode.Type;
 
+export const DEFAULT_ANTIGRAVITY_USAGE_PROBE_INTERVAL_MINUTES = "60" as const;
+export const ANTIGRAVITY_USAGE_PROBE_INTERVAL_OPTIONS = [
+  { value: "15", label: "Every 15 minutes" },
+  { value: "30", label: "Every 30 minutes" },
+  { value: "60", label: "Every 1 hour (recommended)" },
+  { value: "120", label: "Every 2 hours" },
+  { value: "240", label: "Every 4 hours" },
+  { value: "360", label: "Every 6 hours" },
+  { value: "720", label: "Every 12 hours" },
+  { value: "1440", label: "Every 24 hours" },
+] as const satisfies ReadonlyArray<ProviderSettingsFormOption>;
+export const AntigravityUsageProbeIntervalMinutes = Schema.Literals(
+  ANTIGRAVITY_USAGE_PROBE_INTERVAL_OPTIONS.map((option) => option.value),
+);
+export type AntigravityUsageProbeIntervalMinutes = typeof AntigravityUsageProbeIntervalMinutes.Type;
+
 export const AntigravitySettings = makeProviderSettingsSchema(
   {
     enabled: Schema.Boolean.pipe(
@@ -1012,11 +1030,26 @@ export const AntigravitySettings = makeProviderSettingsSchema(
       Schema.annotateKey({
         title: "Quota checks",
         description:
-          "Off uses ACP only with zero extra CLI calls. Manual runs the official agy CLI `/usage` command only when you click Refresh. Automatic also runs it about every 15 minutes, backing off after failures.",
+          "Off uses ACP only with zero extra CLI calls. Manual runs the official agy CLI `/usage` command only when you click Refresh. Automatic also runs it on your chosen interval, backing off after failures.",
         providerSettingsForm: {
           control: "select",
           options: ANTIGRAVITY_USAGE_PROBE_MODES,
           clearWhenEmpty: "omit",
+        },
+      }),
+    ),
+    usageProbeIntervalMinutes: AntigravityUsageProbeIntervalMinutes.pipe(
+      Schema.withDecodingDefault(Effect.succeed(DEFAULT_ANTIGRAVITY_USAGE_PROBE_INTERVAL_MINUTES)),
+      Schema.annotateKey({
+        title: "Auto-refresh interval",
+        description:
+          "How often automatic quota checks run. Longer intervals (1–2 hours or more) reduce Google account risk.",
+        providerSettingsForm: {
+          control: "select",
+          options: ANTIGRAVITY_USAGE_PROBE_INTERVAL_OPTIONS,
+          defaultValue: DEFAULT_ANTIGRAVITY_USAGE_PROBE_INTERVAL_MINUTES,
+          clearWhenEmpty: "omit",
+          visibleWhen: { field: "usageProbeMode", equals: "auto" },
         },
       }),
     ),
@@ -1025,7 +1058,17 @@ export const AntigravitySettings = makeProviderSettingsSchema(
       Schema.annotateKey({ providerSettingsForm: { hidden: true } }),
     ),
   },
-  { order: ["authMethod", "apiKey", "gcpProject", "gcpLocation", "binaryPath", "usageProbeMode"] },
+  {
+    order: [
+      "authMethod",
+      "apiKey",
+      "gcpProject",
+      "gcpLocation",
+      "binaryPath",
+      "usageProbeMode",
+      "usageProbeIntervalMinutes",
+    ],
+  },
 );
 export type AntigravitySettings = typeof AntigravitySettings.Type;
 

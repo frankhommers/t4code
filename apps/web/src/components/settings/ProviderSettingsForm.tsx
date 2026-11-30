@@ -44,6 +44,7 @@ export interface ProviderSettingsFieldModel {
   /** Typed `SettingsSecretValue`: may name a secret provider reference instead of a value. */
   readonly acceptsSecretReference?: boolean | undefined;
   readonly defaultBooleanValue?: boolean | undefined;
+  readonly defaultValue?: string | undefined;
   /** Whether the field's schema decodes a typed string; one it rejects is never stored. */
   readonly accepts?: ((value: string) => boolean) | undefined;
 
@@ -93,6 +94,15 @@ function readFieldBooleanDefault(
   return Option.isSome(decoded) && typeof decoded.value === "boolean" ? decoded.value : undefined;
 }
 
+function readFieldStringDefault(
+  fieldSchema: ProviderClientDefinition["settingsSchema"]["fields"][string] | undefined,
+): string | undefined {
+  if (!fieldSchema) return undefined;
+  const decodeDefault = Schema.decodeUnknownOption(fieldSchema as Schema.Decoder<unknown>);
+  const decoded = decodeDefault(undefined);
+  return Option.isSome(decoded) && typeof decoded.value === "string" ? decoded.value : undefined;
+}
+
 function fieldAcceptsString(
   fieldSchema: ProviderClientDefinition["settingsSchema"]["fields"][string],
 ): (value: string) => boolean {
@@ -115,6 +125,7 @@ const PACKAGE_FIELD_TEXT: ReadonlyMap<string, string> = new Map([
   ["GCP project", msg("GCP project")],
   ["GCP location", msg("GCP location")],
   ["Quota checks", msg("Quota checks")],
+  ["Auto-refresh interval", msg("Auto-refresh interval")],
   ["ACP source", msg("ACP source")],
   ["Registry agent ID", msg("Registry agent ID")],
   ["Executable override", msg("Executable override")],
@@ -183,9 +194,15 @@ const PACKAGE_FIELD_TEXT: ReadonlyMap<string, string> = new Map([
     msg("Custom ACP executable. Leave empty to select automatically."),
   ],
   [
-    "Off uses ACP only with zero extra CLI calls. Manual runs the official agy CLI `/usage` command only when you click Refresh. Automatic also runs it about every 15 minutes, backing off after failures.",
+    "Off uses ACP only with zero extra CLI calls. Manual runs the official agy CLI `/usage` command only when you click Refresh. Automatic also runs it on your chosen interval, backing off after failures.",
     msg(
-      "Off uses ACP only with zero extra CLI calls. Manual runs the official agy CLI `/usage` command only when you click Refresh. Automatic also runs it about every 15 minutes, backing off after failures.",
+      "Off uses ACP only with zero extra CLI calls. Manual runs the official agy CLI `/usage` command only when you click Refresh. Automatic also runs it on your chosen interval, backing off after failures.",
+    ),
+  ],
+  [
+    "How often automatic quota checks run. Longer intervals (1–2 hours or more) reduce Google account risk.",
+    msg(
+      "How often automatic quota checks run. Longer intervals (1–2 hours or more) reduce Google account risk.",
     ),
   ],
   [
@@ -261,6 +278,14 @@ const PACKAGE_FIELD_TEXT: ReadonlyMap<string, string> = new Map([
   ["Off (ACP only, recommended)", msg("Off (ACP only, recommended)")],
   ["Manual refresh via agy CLI", msg("Manual refresh via agy CLI")],
   ["Automatic via agy CLI", msg("Automatic via agy CLI")],
+  ["Every 15 minutes", msg("Every 15 minutes")],
+  ["Every 30 minutes", msg("Every 30 minutes")],
+  ["Every 1 hour (recommended)", msg("Every 1 hour (recommended)")],
+  ["Every 2 hours", msg("Every 2 hours")],
+  ["Every 4 hours", msg("Every 4 hours")],
+  ["Every 6 hours", msg("Every 6 hours")],
+  ["Every 12 hours", msg("Every 12 hours")],
+  ["Every 24 hours", msg("Every 24 hours")],
   ["Local command", msg("Local command")],
 ]);
 
@@ -296,6 +321,15 @@ export function deriveProviderSettingsFields(
       const formAnnotation = readProviderSettingsFormAnnotation(fieldSchema);
       if (formAnnotation.hidden) return [];
       if (isLocalAcp && key !== "source" && key !== "commandPath") return [];
+      if (formAnnotation.visibleWhen !== undefined) {
+        const controllingValue =
+          readProviderConfigString(value, formAnnotation.visibleWhen.field) ||
+          readFieldStringDefault(
+            definition.settingsSchema.fields[formAnnotation.visibleWhen.field],
+          ) ||
+          "";
+        if (controllingValue !== formAnnotation.visibleWhen.equals) return [];
+      }
 
       const annotatedTitle = readFieldAnnotationString(fieldSchema, "title");
       const annotatedDescription = readFieldAnnotationString(fieldSchema, "description");
@@ -324,6 +358,9 @@ export function deriveProviderSettingsFields(
           ...(acceptsSecretReference(fieldSchema) ? { acceptsSecretReference: true } : {}),
           ...(formAnnotation.control === "switch"
             ? { defaultBooleanValue: readFieldBooleanDefault(fieldSchema) }
+            : {}),
+          ...(formAnnotation.defaultValue !== undefined
+            ? { defaultValue: formAnnotation.defaultValue }
             : {}),
           accepts: fieldAcceptsString(fieldSchema),
           ...(formAnnotation.control === "select" && formAnnotation.options
@@ -601,7 +638,7 @@ function ProviderSettingsSelect({
   readonly onChange: ProviderSettingsFormProps["onChange"];
 }) {
   const options = field.options ?? [];
-  const fallback = options[0]?.value ?? "";
+  const fallback = field.defaultValue ?? options[0]?.value ?? "";
   const current = readProviderConfigString(value, field.key) || fallback;
   const label = options.find((option) => option.value === current)?.label ?? current;
   return (

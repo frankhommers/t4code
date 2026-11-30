@@ -344,59 +344,90 @@ describe("makeAntigravityCliUsageProbe", () => {
       }),
   );
 
-  it.effect("automatic mode runs on its interval and backs off after failures", () =>
-    Effect.gen(function* () {
-      const replies = yield* Ref.make<FakeProcessReply>({ stdout: VALID_USAGE_JSON });
-      const spawned = yield* Ref.make<
-        ReadonlyArray<{ readonly command: string; readonly args: ReadonlyArray<string> }>
-      >([]);
-      const spawner = makeFakeSpawner(replies, spawned);
-      const context = { version: "1.5.15", authenticated: true };
+  it.effect(
+    "automatic mode defaults to 60 minutes, honors custom intervals, and backs off safely after failures",
+    () =>
+      Effect.gen(function* () {
+        const replies = yield* Ref.make<FakeProcessReply>({ stdout: VALID_USAGE_JSON });
+        const spawned = yield* Ref.make<
+          ReadonlyArray<{ readonly command: string; readonly args: ReadonlyArray<string> }>
+        >([]);
+        const spawner = makeFakeSpawner(replies, spawned);
+        const context = { version: "1.5.15", authenticated: true };
 
-      const manualOnly = yield* makeAntigravityCliUsageProbe({
-        usageProbeMode: "manual",
-        authMethod: "oauth-personal",
-        prepareSpawn: Effect.succeed(DEFAULT_SPAWN),
-      }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner));
-      expect(yield* manualOnly.probe(context, "automatic")).toBeUndefined();
-      expect(yield* Ref.get(spawned)).toHaveLength(0);
+        const manualOnly = yield* makeAntigravityCliUsageProbe({
+          usageProbeMode: "manual",
+          authMethod: "oauth-personal",
+          prepareSpawn: Effect.succeed(DEFAULT_SPAWN),
+        }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner));
+        expect(yield* manualOnly.probe(context, "automatic")).toBeUndefined();
+        expect(yield* Ref.get(spawned)).toHaveLength(0);
 
-      const probe = yield* makeAntigravityCliUsageProbe({
-        usageProbeMode: "auto",
-        authMethod: "oauth-personal",
-        prepareSpawn: Effect.succeed(DEFAULT_SPAWN),
-      }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner));
+        // Default automatic interval is 60 minutes (1 hour).
+        const defaultProbe = yield* makeAntigravityCliUsageProbe({
+          usageProbeMode: "auto",
+          authMethod: "oauth-personal",
+          prepareSpawn: Effect.succeed(DEFAULT_SPAWN),
+        }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner));
 
-      expect((yield* probe.probe(context, "automatic"))?.windows).toHaveLength(3);
-      expect(yield* Ref.get(spawned)).toHaveLength(1);
+        expect((yield* defaultProbe.probe(context, "automatic"))?.windows).toHaveLength(3);
+        expect(yield* Ref.get(spawned)).toHaveLength(1);
 
-      yield* TestClock.adjust("14 minutes");
-      expect(yield* probe.probe(context, "automatic")).toBeUndefined();
-      expect(yield* Ref.get(spawned)).toHaveLength(1);
+        yield* TestClock.adjust("59 minutes");
+        expect(yield* defaultProbe.probe(context, "automatic")).toBeUndefined();
+        expect(yield* Ref.get(spawned)).toHaveLength(1);
 
-      yield* TestClock.adjust("1 minute");
-      yield* Ref.set(replies, { exitCode: 1, stderr: "boom" });
-      expect((yield* probe.probe(context, "automatic"))?.unavailable).toBeDefined();
-      expect(yield* Ref.get(spawned)).toHaveLength(2);
+        yield* TestClock.adjust("1 minute");
+        yield* Ref.set(replies, { exitCode: 1, stderr: "boom" });
+        expect((yield* defaultProbe.probe(context, "automatic"))?.unavailable).toBeDefined();
+        expect(yield* Ref.get(spawned)).toHaveLength(2);
 
-      // First failure waits 10 minutes before the next automatic run.
-      yield* TestClock.adjust("9 minutes");
-      expect(yield* probe.probe(context, "automatic")).toBeUndefined();
-      expect(yield* Ref.get(spawned)).toHaveLength(2);
-      yield* TestClock.adjust("1 minute");
-      expect((yield* probe.probe(context, "automatic"))?.unavailable).toBeDefined();
-      expect(yield* Ref.get(spawned)).toHaveLength(3);
+        // Failure backoff never runs faster than the configured interval (60m -> 120m).
+        yield* TestClock.adjust("59 minutes");
+        expect(yield* defaultProbe.probe(context, "automatic")).toBeUndefined();
+        expect(yield* Ref.get(spawned)).toHaveLength(2);
+        yield* TestClock.adjust("1 minute");
+        expect((yield* defaultProbe.probe(context, "automatic"))?.unavailable).toBeDefined();
+        expect(yield* Ref.get(spawned)).toHaveLength(3);
 
-      // Second failure doubles to 20 minutes.
-      yield* TestClock.adjust("19 minutes");
-      expect(yield* probe.probe(context, "automatic")).toBeUndefined();
-      expect(yield* Ref.get(spawned)).toHaveLength(3);
+        // Second failure doubles to 120 minutes.
+        yield* TestClock.adjust("119 minutes");
+        expect(yield* defaultProbe.probe(context, "automatic")).toBeUndefined();
+        expect(yield* Ref.get(spawned)).toHaveLength(3);
 
-      // Manual refresh still works regardless of the automatic schedule.
-      yield* Ref.set(replies, { stdout: VALID_USAGE_JSON });
-      expect((yield* probe.probe(context, "manual"))?.windows).toHaveLength(3);
-      expect(yield* Ref.get(spawned)).toHaveLength(4);
-    }),
+        // Manual refresh still works regardless of the automatic schedule.
+        yield* Ref.set(replies, { stdout: VALID_USAGE_JSON });
+        expect((yield* defaultProbe.probe(context, "manual"))?.windows).toHaveLength(3);
+        expect(yield* Ref.get(spawned)).toHaveLength(4);
+
+        // Custom 2-hour interval waits 120 minutes and backs off at least 120 minutes on failure.
+        const twoHourProbe = yield* makeAntigravityCliUsageProbe({
+          usageProbeMode: "auto",
+          usageProbeIntervalMinutes: "120",
+          authMethod: "oauth-personal",
+          prepareSpawn: Effect.succeed(DEFAULT_SPAWN),
+        }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner));
+
+        expect((yield* twoHourProbe.probe(context, "automatic"))?.windows).toHaveLength(3);
+        expect(yield* Ref.get(spawned)).toHaveLength(5);
+
+        yield* TestClock.adjust("119 minutes");
+        expect(yield* twoHourProbe.probe(context, "automatic")).toBeUndefined();
+        expect(yield* Ref.get(spawned)).toHaveLength(5);
+
+        yield* TestClock.adjust("1 minute");
+        yield* Ref.set(replies, { exitCode: 1, stderr: "boom" });
+        expect((yield* twoHourProbe.probe(context, "automatic"))?.unavailable).toBeDefined();
+        expect(yield* Ref.get(spawned)).toHaveLength(6);
+
+        // 1st failure under a 2h schedule waits a full 2h (not 10m).
+        yield* TestClock.adjust("119 minutes");
+        expect(yield* twoHourProbe.probe(context, "automatic")).toBeUndefined();
+        expect(yield* Ref.get(spawned)).toHaveLength(6);
+        yield* TestClock.adjust("1 minute");
+        expect((yield* twoHourProbe.probe(context, "automatic"))?.unavailable).toBeDefined();
+        expect(yield* Ref.get(spawned)).toHaveLength(7);
+      }),
   );
 
   it.effect("enforces 60s cooldown and reads quota after cooldown expires", () =>

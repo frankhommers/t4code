@@ -687,6 +687,7 @@ export const AntigravityDriver: ProviderDriver<
       );
     const usage = yield* makeAntigravityCliUsageProbe({
       usageProbeMode: settings.usageProbeMode,
+      usageProbeIntervalMinutes: settings.usageProbeIntervalMinutes,
       authMethod: auth.authMethod,
       prepareSpawn: prepareCliUsageSpawn,
       withProcess: authFlow.withProcess,

@@ -85,6 +85,38 @@ describe("ProviderSettingsForm helpers", () => {
 
     expect(next).toEqual({ experimental: false });
   });
+
+  it("shows Antigravity auto-refresh interval only when usageProbeMode is auto and defaults to 60 minutes", () => {
+    const antigravity = providerClients.get(ProviderDriverKind.make("antigravity"));
+    expect(antigravity).toBeDefined();
+
+    expect(
+      deriveProviderSettingsFields(antigravity!, undefined).some(
+        (field) => field.key === "usageProbeIntervalMinutes",
+      ),
+    ).toBe(false);
+    expect(
+      deriveProviderSettingsFields(antigravity!, { usageProbeMode: "manual" }).some(
+        (field) => field.key === "usageProbeIntervalMinutes",
+      ),
+    ).toBe(false);
+
+    const intervalField = deriveProviderSettingsFields(antigravity!, {
+      usageProbeMode: "auto",
+    }).find((field) => field.key === "usageProbeIntervalMinutes");
+    expect(intervalField).toBeDefined();
+    expect(intervalField?.defaultValue).toBe("60");
+    expect(intervalField?.options?.map((option) => option.value)).toEqual([
+      "15",
+      "30",
+      "60",
+      "120",
+      "240",
+      "360",
+      "720",
+      "1440",
+    ]);
+  });
 });
 
 describe("reconcileRowsDraft", () => {

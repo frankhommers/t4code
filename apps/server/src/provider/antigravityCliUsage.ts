@@ -24,9 +24,29 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 // Pre-1.1.11 agy binaries do not handle `/usage` locally in `-p` mode and send it to the model.
 export const MIN_ANTIGRAVITY_USAGE_CLI_VERSION = [1, 1, 11] as const;
 export const ANTIGRAVITY_CLI_USAGE_COOLDOWN_MS = 60_000;
-const ANTIGRAVITY_CLI_USAGE_AUTO_INTERVAL_MS = 15 * 60_000;
+export const DEFAULT_ANTIGRAVITY_CLI_USAGE_AUTO_INTERVAL_MINUTES = 60;
+const MIN_ANTIGRAVITY_CLI_USAGE_AUTO_INTERVAL_MINUTES = 15;
+const MAX_ANTIGRAVITY_CLI_USAGE_AUTO_INTERVAL_MINUTES = 24 * 60;
 const AUTO_FAILURE_BACKOFF_MS = 10 * 60_000;
 const AUTO_FAILURE_BACKOFF_MAX_MS = 6 * 60 * 60_000;
+
+export function resolveAntigravityCliUsageAutoIntervalMs(
+  intervalMinutes?: AntigravitySettings["usageProbeIntervalMinutes"] | number,
+): number {
+  const parsed =
+    typeof intervalMinutes === "number"
+      ? intervalMinutes
+      : typeof intervalMinutes === "string"
+        ? Number.parseInt(intervalMinutes, 10)
+        : Number.NaN;
+  const minutes = Number.isFinite(parsed)
+    ? Math.min(
+        MAX_ANTIGRAVITY_CLI_USAGE_AUTO_INTERVAL_MINUTES,
+        Math.max(MIN_ANTIGRAVITY_CLI_USAGE_AUTO_INTERVAL_MINUTES, Math.trunc(parsed)),
+      )
+    : DEFAULT_ANTIGRAVITY_CLI_USAGE_AUTO_INTERVAL_MINUTES;
+  return minutes * 60_000;
+}
 export const ANTIGRAVITY_CLI_USAGE_PRINT_TIMEOUT = "20s";
 export const ANTIGRAVITY_CLI_USAGE_PROCESS_TIMEOUT_MS = 25_000;
 export const ANTIGRAVITY_CLI_USAGE_MAX_OUTPUT_BYTES = 512 * 1024;
@@ -326,6 +346,7 @@ const UNSUPPORTED_VERSION_MESSAGE = "Antigravity CLI 1.1.11 or newer is required
 export const makeAntigravityCliUsageProbe = Effect.fn("makeAntigravityCliUsageProbe")(
   function* (input: {
     readonly usageProbeMode: AntigravitySettings["usageProbeMode"];
+    readonly usageProbeIntervalMinutes?: AntigravitySettings["usageProbeIntervalMinutes"];
     readonly authMethod: AntigravitySettings["authMethod"];
     readonly prepareSpawn: Effect.Effect<AntigravityCliUsageSpawnConfig, unknown, Scope.Scope>;
     readonly withProcess?: <A, E, R>(
@@ -345,6 +366,9 @@ export const makeAntigravityCliUsageProbe = Effect.fn("makeAntigravityCliUsagePr
       quarantine: input.persistedQuarantine ?? null,
       ...INITIAL_PROBE_STATE,
     });
+    const autoIntervalMs = resolveAntigravityCliUsageAutoIntervalMs(
+      input.usageProbeIntervalMinutes,
+    );
     const cooldownMs = input.cooldownMs ?? ANTIGRAVITY_CLI_USAGE_COOLDOWN_MS;
     const processTimeoutMs = input.processTimeoutMs ?? ANTIGRAVITY_CLI_USAGE_PROCESS_TIMEOUT_MS;
     const maxOutputBytes = input.maxOutputBytes ?? ANTIGRAVITY_CLI_USAGE_MAX_OUTPUT_BYTES;
@@ -384,19 +408,18 @@ export const makeAntigravityCliUsageProbe = Effect.fn("makeAntigravityCliUsagePr
             return {
               ...current,
               automaticFailures: 0,
-              nextAutomaticAtMs: nowMs + ANTIGRAVITY_CLI_USAGE_AUTO_INTERVAL_MS,
+              nextAutomaticAtMs: nowMs + autoIntervalMs,
             };
           }
           const automaticFailures = current.automaticFailures + 1;
+          // Never retry faster on failure than the user's configured automatic interval.
+          const baseBackoffMs = Math.max(autoIntervalMs, AUTO_FAILURE_BACKOFF_MS);
+          const maxBackoffMs = Math.max(autoIntervalMs, AUTO_FAILURE_BACKOFF_MAX_MS);
           return {
             ...current,
             automaticFailures,
             nextAutomaticAtMs:
-              nowMs +
-              Math.min(
-                AUTO_FAILURE_BACKOFF_MS * 2 ** (automaticFailures - 1),
-                AUTO_FAILURE_BACKOFF_MAX_MS,
-              ),
+              nowMs + Math.min(baseBackoffMs * 2 ** (automaticFailures - 1), maxBackoffMs),
           };
         });
       }

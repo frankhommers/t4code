@@ -368,3 +368,19 @@ Each entry uses `<!-- t4-lock: <id> -->` and explicit path prefixes/files so `sc
   - Usage page environment dropdown omits the verbose shared-transcript-directory deduplication dump so the menu stays compact, and both environment & provider filter menus follow exclusive-from-All multi-select semantics: while `All` is checked, individual entries render unchecked; clicking an entry selects only that entry; clicking additional entries multi-selects them; unchecking the last entry (or selecting all) resets back to `All`.
   - Context menus across both Desktop and Web render the unified Codex-aligned frosted popover (`rounded-2xl` surface, `min-h-8` rows with concentric `10px` hover pills, `16px` `1.65`-stroke monochrome outline icons on every action including `window-plus` for `Open in separate window` and `eye` for `Mark unread`, and aligned leading spacers for any iconless sibling), rather than Electron's icon-stripping native `NSMenu` (while keeping native text-editing context menus in inputs/webviews intact).
   - Quoting an image via right-click (`Quote image`) or `ExpandedImageDialog` inserts the inline image chip AND immediately moves keyboard focus/caret into the composer without `ExpandedImageDialog`'s close handler pulling focus back to the timeline thumbnail.
+
+### 20. Customizable Antigravity Quota Auto-Refresh Interval (Contracts, Server & Web/Desktop Settings)
+
+<!-- t4-lock: antigravity-usage-probe-interval -->
+
+- **Status**: `Locked`
+- **Surfaces**: Contracts, Server, Web, Desktop
+- **Protected Paths**:
+  - `packages/contracts/src/settings.ts`
+  - `apps/server/src/provider/antigravityCliUsage.ts`
+  - `apps/server/src/provider/Drivers/AntigravityDriver.ts`
+  - `apps/web/src/components/settings/ProviderSettingsForm.tsx`
+- **Non-Negotiable Invariants**:
+  - `AntigravitySettings.usageProbeIntervalMinutes` defaults to `"60"` (1 hour) and lets users choose safe auto-refresh intervals (`15`, `30`, `60`, `120`, `240`, `360`, `720`, `1440` minutes) to reduce Google account suspension risk.
+  - The `Auto-refresh interval` selector in `ProviderSettingsForm` is shown only when `usageProbeMode === "auto"` (via `visibleWhen`) and preserves ascending option order with `defaultValue: "60"`.
+  - Automatic failure backoff in `antigravityCliUsage.ts` never retries faster than the user's configured `usageProbeIntervalMinutes`.
