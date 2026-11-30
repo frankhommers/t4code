@@ -943,6 +943,57 @@ describe("buildThreadFeed", () => {
     ]);
   });
 
+  it("keeps substantive mid-run assistant replies visible while still folding brief commentary", () => {
+    const draftText = [
+      "### Ideas Discussion 草稿",
+      "",
+      "先给你看完整草稿，确认没问题我再帮你发到上游仓库：",
+      "- 问题背景：非交互式命令卡在 /dev/tty 导致会话假死。",
+      "- 解决方案：增加无输出 watchdog 并自动提示切换凭证输入。",
+    ].join("\n");
+    const draft = {
+      ...assistantMessage("2026-06-20T00:00:02.000Z"),
+      id: TurnItemId.make("item-draft"),
+      messageId: MessageId.make("message-draft"),
+      text: draftText,
+    };
+    const explicitCommentary = {
+      ...assistantMessage("2026-06-20T00:00:02.200Z"),
+      id: TurnItemId.make("item-commentary"),
+      messageId: MessageId.make("message-commentary"),
+      phase: "commentary" as const,
+      text: `${draftText}\n\n${"x".repeat(300)}`,
+    };
+    const followUpCommand = {
+      ...command(),
+      id: TurnItemId.make("item-command-2"),
+      createdAt: DateTime.makeUnsafe("2026-06-20T00:00:02.500Z"),
+      updatedAt: DateTime.makeUnsafe("2026-06-20T00:00:02.500Z"),
+    };
+    const feed = buildThreadFeed([
+      projected(userMessage(), 0),
+      projected(command(), 1),
+      projected(draft, 2),
+      projected(explicitCommentary, 3),
+      projected(followUpCommand, 4),
+      projected(assistantMessage("2026-06-20T00:00:03.000Z"), 5),
+    ]);
+    const latestRun = {
+      runId,
+      status: "completed" as const,
+      startedAt: "2026-06-20T00:00:01.000Z",
+      completedAt: "2026-06-20T00:00:03.000Z",
+    };
+
+    const collapsed = deriveThreadFeedPresentation(feed, latestRun, new Set());
+    expect(collapsed.map((entry) => entry.id)).toEqual([
+      "message-user",
+      "run-fold:run-1",
+      "message-draft",
+      "message-assistant",
+    ]);
+  });
+
   // regression: #21393 show plans and fold settled progress notes
   it("folds progress even when a response has no tool calls", () => {
     const feed = buildThreadFeed([

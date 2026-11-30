@@ -29,6 +29,7 @@ import {
   toolGroupAction,
   toolGroupSummaryKind,
   contextCompactionTokenCounts,
+  isSubstantiveAssistantReply,
   workEntriesViewedImagePaths,
   type ToolGroupSummaryKind,
   liveThoughtLine,
@@ -1198,11 +1199,21 @@ function deriveTurnFolds(input: {
       if (!isCompaction && index > terminalEntryIndex && !isFoldableTrailingActivity) {
         continue;
       }
+      const isSubstantiveReply =
+        entry.kind === "message" &&
+        entry.message.role === "assistant" &&
+        isSubstantiveAssistantReply(
+          entry.message.text,
+          entry.projectedItem?.item.type === "assistant_message"
+            ? entry.projectedItem.item.phase
+            : undefined,
+        );
       if (
         entry.id === visibleCompactionId ||
         timelineEntryIsPersistentResourceCard(entry) ||
         input.liveSubagentEntryIds.has(entry.id) ||
-        input.retainedAssistantReplyEntryIds.has(entry.id)
+        input.retainedAssistantReplyEntryIds.has(entry.id) ||
+        isSubstantiveReply
       ) {
         continue;
       }

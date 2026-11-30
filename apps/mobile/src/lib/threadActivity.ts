@@ -22,6 +22,7 @@ import {
 import {
   commandlessCommandLabel,
   contextCompactionLabel,
+  isSubstantiveAssistantReply,
   liveThoughtLine,
   toolItemForDisplay,
   workEntryDisplayIndicatesToolFailure,
@@ -1220,12 +1221,12 @@ function feedEntryFoldRunId(entry: ThreadFeedEntry, runlessKey: RunId | null): R
 function finalAnswerIds(feed: ReadonlyArray<ThreadFeedEntry>): ReadonlySet<MessageId> {
   const ids = new Set<MessageId>();
   for (const entry of feed) {
-    if (
-      entry.type === "message" &&
-      entry.message.role === "assistant" &&
-      entry.message.projectedItem?.item.type === "assistant_message" &&
-      entry.message.projectedItem.item.phase === "final_answer"
-    ) {
+    if (entry.type !== "message" || entry.message.role !== "assistant") continue;
+    const phase =
+      entry.message.projectedItem?.item.type === "assistant_message"
+        ? entry.message.projectedItem.item.phase
+        : undefined;
+    if (isSubstantiveAssistantReply(entry.message.text, phase)) {
       ids.add(entry.message.id);
     }
   }

@@ -882,3 +882,29 @@ export function liveThoughtLine(markdown: string): string {
   const end = /[.?!]["'”’)]?(?=\s)|[。！？]["'”’）」』]?/.exec(text);
   return end ? text.slice(0, end.index + end[0].length) : text;
 }
+
+const SUBSTANTIVE_REPLY_CHAR_THRESHOLD = 280;
+const SUBSTANTIVE_STRUCTURED_CHAR_THRESHOLD = 40;
+const SUBSTANTIVE_MULTIPARAGRAPH_CHAR_THRESHOLD = 80;
+
+/**
+ * Providers without explicit `final_answer` phase tags can emit a full draft or report mid-run
+ * before running another tool call. Keep those substantive replies visible instead of hiding them
+ * inside the collapsed "Worked for" fold alongside brief progress commentary.
+ */
+export function isSubstantiveAssistantReply(text: string, phase?: string | null): boolean {
+  if (phase === "final_answer") return true;
+  if (phase === "commentary") return false;
+  const trimmed = text.trim();
+  if (trimmed.length >= SUBSTANTIVE_REPLY_CHAR_THRESHOLD) return true;
+  if (
+    trimmed.length >= SUBSTANTIVE_STRUCTURED_CHAR_THRESHOLD &&
+    (/^#{1,6}\s/m.test(trimmed) || /```/.test(trimmed))
+  ) {
+    return true;
+  }
+  if (trimmed.length < SUBSTANTIVE_MULTIPARAGRAPH_CHAR_THRESHOLD) return false;
+  if (!/\n\s*\n/.test(trimmed)) return false;
+  const nonEmptyLines = trimmed.split(/\r?\n/).filter((line) => line.trim().length > 0);
+  return nonEmptyLines.length >= 4;
+}

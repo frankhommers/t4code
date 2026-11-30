@@ -10,6 +10,7 @@ import {
   markdownWithFileEmbeds,
   markdownForNativeParsing,
   markdownWithInlineFileLinks,
+  markdownWithNativeAutolinks,
   markdownWithTableBreaks,
   markdownWithTextDirection,
 } from "../lib/markdownDocument";
@@ -284,7 +285,9 @@ export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
       return {
         markdown: markdownWithTextDirection(
           markdownWithEscapedSingleTildes(
-            markdownForNativeRendering(props.markdown, ENRICHED_INLINE_FILE_LINK_REGEX),
+            markdownWithNativeAutolinks(
+              markdownForNativeRendering(props.markdown, ENRICHED_INLINE_FILE_LINK_REGEX),
+            ),
           ),
         ),
         fileHrefs: new Set<string>(),
@@ -298,7 +301,9 @@ export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
     return {
       ...files,
       markdown: markdownWithTextDirection(
-        markdownWithEscapedSingleTildes(markdownWithTableBreaks(files.markdown)),
+        markdownWithEscapedSingleTildes(
+          markdownWithNativeAutolinks(markdownWithTableBreaks(files.markdown)),
+        ),
       ),
     };
   }, [props.markdown, fileEmbedLabel]);

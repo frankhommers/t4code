@@ -15,6 +15,7 @@ const parser = unified()
   .use(remarkParse)
   .use(remarkGfm, { singleTilde: false })
   .use(remarkKeepWindowsProsePaths);
+const bareUrlParser = unified().use(remarkParse).use(remarkKeepWindowsProsePaths);
 export type MarkdownNode = Root | RootContent;
 
 interface MarkdownEdit {
@@ -569,6 +570,106 @@ export function markdownForNativeRendering(markdown: string, fileLink: RegExp): 
 }
 
 const MATH_SPAN_IN_TEXT = /\$\$[\s\S]*?\$\$|(?<!\\)\$(?!\s)(?:\\.|[^$\\\n])+(?<!\s)\$/g;
+
+// Stop bare URLs before whitespace, delimiters, CJK/fullwidth/Arabic script punctuation, or smart quotes.
+const BARE_HTTP_URL =
+  /https?:\/\/(?:localhost(?::\d+)?|\[[0-9a-fA-F:]+\](?::\d+)?|[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?:\d+|[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)+(?::\d+)?)(?:[/?#][^\s\x00-\x1f\x7f<>"'`|\\　-〿＀-￯،؛؟۔“”‘’—…]*)?/gi;
+
+function countChar(value: string, char: string): number {
+  let count = 0;
+  for (let i = 0; i < value.length; i += 1) {
+    if (value[i] === char) count += 1;
+  }
+  return count;
+}
+
+function trimBareUrlTrailingPunctuation(rawUrl: string): string {
+  let url = rawUrl;
+  while (url.length > 0) {
+    const last = url[url.length - 1]!;
+    if ("?!.,:;*".includes(last)) {
+      url = url.slice(0, -1);
+      continue;
+    }
+    if (url.endsWith("~~") || url.endsWith("__")) {
+      url = url.slice(0, -2);
+      continue;
+    }
+    if (
+      (last === ")" && countChar(url, ")") > countChar(url, "(")) ||
+      (last === "]" && countChar(url, "]") > countChar(url, "[")) ||
+      (last === "}" && countChar(url, "}") > countChar(url, "{"))
+    ) {
+      url = url.slice(0, -1);
+      continue;
+    }
+    break;
+  }
+  return url;
+}
+
+/**
+ * md4c only autolinks bare URLs bounded by ASCII whitespace or `({[`/`)}].!?,;:*_~'"`<>`, so
+ * URLs next to CJK text/punctuation (`中文：https://...`, `（https://...）`, `https://...，请看`)
+ * or closing emphasis render as unclickable plain text. Wrap bare http(s) URLs in CommonMark
+ * angle-bracket autolinks (`<https://...>`) so md4c always parses them as tappable links.
+ */
+export function markdownWithNativeAutolinks(markdown: string): string {
+  if (!/https?:\/\//i.test(markdown)) return markdown;
+  const bomOffset = markdown.startsWith("\uFEFF") ? 1 : 0;
+  const source = bomOffset ? markdown.slice(bomOffset) : markdown;
+  const edits: MarkdownEdit[] = [];
+  const visit = (node: MarkdownNode) => {
+    if (node.type === "text") {
+      const start = node.position?.start.offset;
+      const end = node.position?.end.offset;
+      if (start === undefined || end === undefined) return;
+      const raw = source.slice(start, end);
+      if (!/https?:\/\//i.test(raw)) return;
+      const mathRanges: Array<readonly [number, number]> = [];
+      if (raw.includes("$")) {
+        for (const match of raw.matchAll(MATH_SPAN_IN_TEXT)) {
+          if (match.index !== undefined) {
+            mathRanges.push([match.index, match.index + match[0].length]);
+          }
+        }
+      }
+      for (const match of raw.matchAll(BARE_HTTP_URL)) {
+        if (match.index === undefined) continue;
+        const relStart = match.index;
+        const absStart = bomOffset + start + relStart;
+        const prev = absStart > 0 ? markdown[absStart - 1] : undefined;
+        if (prev && (/[A-Za-z0-9+.-]/.test(prev) || prev === "<" || prev === "\\")) continue;
+        if (prev === "(" && absStart > 1 && markdown[absStart - 2] === "]") continue;
+        const url = trimBareUrlTrailingPunctuation(match[0]);
+        if (!/^https?:\/\/[^/\s]+/i.test(url)) continue;
+        const relEnd = relStart + url.length;
+        if (mathRanges.some(([from, to]) => relStart < to && relEnd > from)) continue;
+        edits.push({
+          start: absStart,
+          end: absStart + url.length,
+          content: `<${url}>`,
+        });
+      }
+      return;
+    }
+    if (
+      node.type === "code" ||
+      node.type === "inlineCode" ||
+      node.type === "html" ||
+      node.type === "link" ||
+      node.type === "linkReference" ||
+      node.type === "image" ||
+      node.type === "imageReference" ||
+      node.type === "definition"
+    ) {
+      return;
+    }
+    if ("children" in node) node.children.forEach(visit);
+  };
+  visit(bareUrlParser.parse(source));
+  return applyMarkdownEdits(markdown, edits);
+}
 
 function hasOddPrecedingBackslashes(source: string, index: number): boolean {
   let count = 0;

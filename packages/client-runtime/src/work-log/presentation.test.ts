@@ -5,6 +5,7 @@ import * as DateTime from "effect/DateTime";
 import { compactT3McpToolOutput } from "@t3tools/shared/toolOutput";
 
 import {
+  isSubstantiveAssistantReply,
   resolveViewedImageAsset,
   resolveWorkEntryToolPresentation,
   summarizeToolGroup,
@@ -278,5 +279,31 @@ describe("summarizeToolGroup approvals", () => {
 
   it("still summarizes a group that only holds an approval", () => {
     expect(summarizeToolGroup([approval]).summary).toBe("Used 1 tool");
+  });
+});
+
+describe("isSubstantiveAssistantReply", () => {
+  it("always retains final_answer and always folds explicit commentary", () => {
+    expect(isSubstantiveAssistantReply("Done.", "final_answer")).toBe(true);
+    expect(isSubstantiveAssistantReply(`${"# Heading\n\n"}${"x".repeat(400)}`, "commentary")).toBe(
+      false,
+    );
+  });
+
+  it("folds brief progress narration and retains long or structured mid-run replies", () => {
+    expect(isSubstantiveAssistantReply("I will check the deployment configuration.")).toBe(false);
+    expect(isSubstantiveAssistantReply("先查一下 PR 状态，然后再看日志。")).toBe(false);
+    expect(isSubstantiveAssistantReply("Checked A.\n\nNow checking B.")).toBe(false);
+    expect(isSubstantiveAssistantReply("a".repeat(280))).toBe(true);
+    expect(
+      isSubstantiveAssistantReply(
+        "### 草稿\n\n先给你看完整内容：\n- 第一条改动说明和上下文\n- 第二条验证步骤和预期结果，确保清晰无歧义，涵盖所有边界情况与验收标准。",
+      ),
+    ).toBe(true);
+    expect(
+      isSubstantiveAssistantReply(
+        `Here is the full snippet before I run one more check:\n\n\`\`\`ts\nexport const value = "${"x".repeat(80)}";\n\`\`\``,
+      ),
+    ).toBe(true);
   });
 });

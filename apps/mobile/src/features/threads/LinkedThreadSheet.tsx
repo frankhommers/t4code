@@ -27,6 +27,8 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import { SelectableMarkdownText } from "../../native/SelectableMarkdownText";
+import { resolveMarkdownLinkPresentation } from "../../lib/markdownLinks";
+import { tryOpenWebLink } from "../../lib/openExternalUrl";
 import { useEnvironments } from "../../state/environments";
 import {
   buildThreadFeed,
@@ -167,9 +169,19 @@ function LinkedThreadEntry(props: {
       </View>
     );
   }
+  const openLink = (href: string) => {
+    const link = resolveMarkdownLinkPresentation(href);
+    if (link.href) void tryOpenWebLink(link.href, "markdown-link");
+  };
   // A message the agent sent with a tool reads as its own words, as on the thread screen.
   if (entry.type === "sent-message") {
-    return <SelectableMarkdownText markdown={entry.text} textStyle={styles.nativeTextStyle} />;
+    return (
+      <SelectableMarkdownText
+        markdown={entry.text}
+        textStyle={styles.nativeTextStyle}
+        onLinkPress={openLink}
+      />
+    );
   }
   if (entry.type !== "message" || entry.message.text.trim() === "") return null;
   return entry.message.role === "user" ? (
@@ -179,7 +191,11 @@ function LinkedThreadEntry(props: {
       </Text>
     </View>
   ) : (
-    <SelectableMarkdownText markdown={entry.message.text} textStyle={styles.nativeTextStyle} />
+    <SelectableMarkdownText
+      markdown={entry.message.text}
+      textStyle={styles.nativeTextStyle}
+      onLinkPress={openLink}
+    />
   );
 }
 

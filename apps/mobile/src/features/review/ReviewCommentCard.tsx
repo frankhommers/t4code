@@ -3,6 +3,8 @@ import { memo, useMemo, useState } from "react";
 import { getFiletypeFromFileName } from "@pierre/diffs/utils/getFiletypeFromFileName";
 import { ScrollView, StyleSheet, Text as NativeText, View, type ColorValue } from "react-native";
 import { SelectableMarkdownText } from "../../native/SelectableMarkdownText";
+import { resolveMarkdownLinkPresentation } from "../../lib/markdownLinks";
+import { tryOpenWebLink } from "../../lib/openExternalUrl";
 import { useMarkdownPreviewStyles } from "../files/FileMarkdownPreview";
 import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
@@ -170,6 +172,10 @@ export const ReviewCommentCard = memo(function ReviewCommentCard(props: {
           <SelectableMarkdownText
             markdown={props.comment.text}
             textStyle={markdownStyles.nativeTextStyle}
+            onLinkPress={(href) => {
+              const link = resolveMarkdownLinkPresentation(href);
+              if (link.href) void tryOpenWebLink(link.href, "markdown-link");
+            }}
           />
         </View>
       ) : null}
