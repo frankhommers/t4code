@@ -19,6 +19,7 @@ import * as GitHubRest from "./GitHubRest.ts";
 import * as GitHubHttpClient from "./GitHubHttpClient.ts";
 import * as GitHubIssueTracker from "./GitHubIssueTracker.ts";
 import * as GitHubSourceControlProvider from "./GitHubSourceControlProvider.ts";
+import * as GitHubWorkflowRuns from "./gitHubWorkflowRuns.ts";
 
 // `GitHubRest.layerWithDependencies` carries the quota reserve every GitHub reader shares, so it
 // must be built once; the driver is.
@@ -106,6 +107,7 @@ const makeInstance = Effect.gen(function* () {
       discovery: GitHubSourceControlProvider.makeDiscovery,
       pullRequests: GitHubPullRequestProvider.make,
       issues: GitHubIssueTracker.make,
+      workflowRuns: GitHubWorkflowRuns.make,
       fetchMedia: GitHubMediaFetch.make.pipe(
         Effect.provideService(HttpClient.HttpClient, mediaHttpClient),
       ),

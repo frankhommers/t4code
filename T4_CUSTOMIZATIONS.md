@@ -400,3 +400,21 @@ Each entry uses `<!-- t4-lock: <id> -->` and explicit path prefixes/files so `sc
   - Durable reserve-before-dispatch in `T4Sqlite` migration `003_ThreadTasks` (`t4_thread_tasks`, per-round `t4_thread_task_rounds` with `(subscriber_thread_id, request_key)` idempotency & request fingerprint, `t4_thread_task_wakes` frozen-payload outbox, and `t4_thread_causal_budget` tracking both outbound sends & inbound wakes across hops with `MAX_CHAIN_DEPTH = 5` and active dependency graph cycle check).
   - Event-driven `ThreadTaskReactor` with O(1) in-memory active watch routing, strict per-run attribution (explicit `queue` mode, `redirected` detection, `latestRestartContinuation` + `awaitRestartContinuation`, delayed `run.output-submitted` with `>8KB` `outputOmitted`), owned live runtime-request & `queue_held` blocking wakes, and post-commit non-blocking `ThreadStopObserver` (exported via `Orchestrator.layer` `provideMerge`) covering both `thread.stop` and `run.interrupt({ holdQueue: true })` with lock-free stop fencing & `NotificationAdmission`.
   - Preserves Locked #7 (`agentMessageSenderNote: "off"`) and Locked #17 (`CommandStallWatchdog`) untouched.
+
+### 22. Bot-Extensible External Watch Kernel & Zero-Token CI Run Watch (`T4 External Watches`)
+
+<!-- t4-lock: t4-external-watches -->
+
+- **Status**: `Locked`
+- **Surfaces**: Contracts, Source Control Core & GitHub Driver, Server, MCP Tools, Orchestration V2, Provider Instructions, Evals
+- **Protected Paths**:
+  - `packages/contracts/src/t4/externalWatch.ts`
+  - `packages/source-control-github/src/server/gitHubWorkflowRuns.ts`
+  - `apps/server/src/t4/externalWatches/`
+  - `apps/server/src/t4/mcp/ExternalWatchToolkit.ts`
+- **Non-Negotiable Invariants**:
+  - Zero-token server-side external watch kernel in `T4Sqlite` migration `004_ExternalWatches` (`t4_external_watches`, `t4_external_watch_wakes` with foreign-key cascade and 7-day retention pruning) exposed via local-only MCP tools `t4_ci_watch`, `t4_ci_unwatch`, and `t4_ci_watch_list` (`McpToolAccess.actsAsCaller` / `readsAsCaller`, rejecting subagent, linked, non-live, and read-only callers).
+  - Reuses the single shared `GitHubRest` quota reserve via `SourceControlDrivers` (`packages/source-control-github/src/server/driver.ts`), conditional `If-None-Match` HTTP 304 polling, and `PullRequestService.addressedProject` default repository resolution.
+  - Strict failure and security policy: `rate-limited` (including local 10% reserve pauses) and transport/5xx errors are uncounted with backoff, while auth/404/forbidden/missing-tool failures transition to `unreadable` after 3 consecutive errors; workflow discovery enforces `headRepositoryFullName` matching (blocking fork PR hijacking) and excludes stale pre-registration completed runs when `headSha` is absent.
+  - Approval-waiting wakes fire at most once per `(runId, runAttempt)` and are voided/cancelled when terminal completes; TTL expiry performs one final non-ETag read; `thread.stop`, `run.interrupt({ holdQueue: true })`, `thread.archived`, and `thread.deleted` cancel active watches with lock-free Stop fencing and cold-start Stop recovery.
+  - Interoperates cleanly with Phase 1 (`ThreadTaskReactor` checks `ExternalWatchReactor.hasActiveWatch` for `targetStillWaiting`, CI wakes never write `t4_thread_causal_budget` or reset Phase 1 `chainDepth`) and preserves Locked #7 (`agentMessageSenderNote: "off"`) and Locked #17 (`CommandStallWatchdog`).

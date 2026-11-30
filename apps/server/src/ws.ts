@@ -280,6 +280,7 @@ import * as TriageService from "./triage/TriageService.ts";
 import * as PullRequestService from "./pullRequest/PullRequestService.ts";
 import * as IssueService from "./issue/IssueService.ts";
 import * as ThreadIssueService from "./orchestration-v2/ThreadIssueService.ts";
+import * as ExternalWatchService from "./t4/externalWatches/ExternalWatchService.ts";
 import * as ThreadTaskService from "./t4/threadTasks/ThreadTaskService.ts";
 import * as ProjectTodoService from "./t4/todo/ProjectTodoService.ts";
 import * as SyncedDraftService from "./t4/drafts/SyncedDraftService.ts";
@@ -4137,6 +4138,7 @@ export const layer = Layer.unwrap(
     const issues = yield* IssueService.IssueService;
     const threadIssues = yield* ThreadIssueService.ThreadIssueService;
     const threadTasks = yield* ThreadTaskService.ThreadTaskService;
+    const externalWatches = yield* ExternalWatchService.ExternalWatchService;
     const projectTodos = yield* ProjectTodoService.ProjectTodoService;
     const syncedDrafts = yield* SyncedDraftService.SyncedDraftService;
     const issueTrackers = yield* IssueTrackerConnections.IssueTrackerConnections;
@@ -4251,6 +4253,7 @@ export const layer = Layer.unwrap(
                   Layer.succeed(IssueService.IssueService, issues),
                   Layer.succeed(ThreadIssueService.ThreadIssueService, threadIssues),
                   Layer.succeed(ThreadTaskService.ThreadTaskService, threadTasks),
+                  Layer.succeed(ExternalWatchService.ExternalWatchService, externalWatches),
                   Layer.succeed(ProjectTodoService.ProjectTodoService, projectTodos),
                   Layer.succeed(SyncedDraftService.SyncedDraftService, syncedDrafts),
                 ),

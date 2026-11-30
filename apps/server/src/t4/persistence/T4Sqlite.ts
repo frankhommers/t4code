@@ -138,6 +138,61 @@ const migrateThreadTasks = Effect.fn("T4Sqlite.migration.003_ThreadTasks")(funct
   yield* sql`CREATE INDEX IF NOT EXISTS idx_t4_thread_causal_budget_thread_created ON t4_thread_causal_budget(thread_id,created_at)`;
 });
 
+const migrateExternalWatches = Effect.fn("T4Sqlite.migration.004_ExternalWatches")(function* (
+  sql: SqlClient.SqlClient,
+) {
+  yield* sql`CREATE TABLE IF NOT EXISTS t4_external_watches (
+    id TEXT PRIMARY KEY,
+    subscriber_thread_id TEXT NOT NULL,
+    subscriber_project_id TEXT NOT NULL,
+    watch_kind TEXT NOT NULL,
+    request_key TEXT,
+    request_fingerprint TEXT NOT NULL,
+    target_key TEXT NOT NULL,
+    spec_json TEXT NOT NULL,
+    cursor_json TEXT NOT NULL DEFAULT '{}',
+    state TEXT NOT NULL CHECK (state IN ('active','completed','failed','cancelled','expired','unreadable')),
+    terminal_reason TEXT,
+    resume_hint TEXT,
+    next_poll_at TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL
+  )`;
+  yield* sql`CREATE UNIQUE INDEX IF NOT EXISTS idx_t4_external_watches_request_dedupe
+    ON t4_external_watches (subscriber_thread_id, request_key)
+    WHERE request_key IS NOT NULL`;
+  yield* sql`CREATE UNIQUE INDEX IF NOT EXISTS idx_t4_external_watches_active_target
+    ON t4_external_watches (subscriber_thread_id, watch_kind, target_key)
+    WHERE state = 'active'`;
+  yield* sql`CREATE INDEX IF NOT EXISTS idx_t4_external_watches_due
+    ON t4_external_watches (next_poll_at)
+    WHERE state = 'active'`;
+  yield* sql`CREATE INDEX IF NOT EXISTS idx_t4_external_watches_active_subscriber
+    ON t4_external_watches (subscriber_thread_id, state)
+    WHERE state = 'active'`;
+  yield* sql`CREATE TABLE IF NOT EXISTS t4_external_watch_wakes (
+    id TEXT PRIMARY KEY,
+    watch_id TEXT NOT NULL REFERENCES t4_external_watches(id) ON DELETE CASCADE,
+    subscriber_thread_id TEXT NOT NULL,
+    wake_seq INTEGER NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('waiting','terminal')),
+    command_id TEXT NOT NULL UNIQUE,
+    message_id TEXT NOT NULL UNIQUE,
+    payload_text TEXT NOT NULL,
+    notification_json TEXT NOT NULL,
+    attempt_count INTEGER NOT NULL DEFAULT 0,
+    delivery_status TEXT NOT NULL CHECK (delivery_status IN ('pending','committed','voided','rejected')),
+    error_reason TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE (watch_id, wake_seq)
+  )`;
+  yield* sql`CREATE INDEX IF NOT EXISTS idx_t4_external_watch_wakes_pending
+    ON t4_external_watch_wakes (delivery_status, created_at)
+    WHERE delivery_status = 'pending'`;
+});
+
 const T4_MIGRATIONS: ReadonlyArray<T4Migration> = [
   {
     id: 1,
@@ -150,6 +205,7 @@ const T4_MIGRATIONS: ReadonlyArray<T4Migration> = [
     up: migrateSyncedComposerDrafts,
   },
   { id: 3, name: "003_ThreadTasks", up: migrateThreadTasks },
+  { id: 4, name: "004_ExternalWatches", up: migrateExternalWatches },
 ];
 
 export class T4Sqlite extends Context.Service<

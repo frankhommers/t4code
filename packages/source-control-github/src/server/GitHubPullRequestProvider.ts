@@ -123,7 +123,7 @@ export function gitHubViewerPermissions(
   };
 }
 
-function gitHubProviderFailure(
+export function gitHubProviderFailure(
   error: GitHubPullRequestApi.GitHubPullRequestApiError,
 ): PullRequestProviderFailure {
   switch (error._tag) {

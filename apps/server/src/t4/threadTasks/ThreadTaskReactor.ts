@@ -32,6 +32,7 @@ import {
 } from "../../orchestration-v2/ThreadManagementService.ts";
 import { userFacingDispatchErrorMessage } from "../../orchestration-v2/UserFacingErrors.ts";
 import * as T4Sqlite from "../persistence/T4Sqlite.ts";
+import * as ExternalWatchReactor from "../externalWatches/ExternalWatchReactor.ts";
 import {
   activeStates,
   bindRun,
@@ -91,6 +92,7 @@ const make = Effect.gen(function* () {
   const events = yield* EventSink.EventSinkV2;
   const orch = yield* Orchestrator.OrchestratorV2;
   const observer = yield* Orchestrator.ThreadStopObserver;
+  const externalWatches = yield* Effect.serviceOption(ExternalWatchReactor.ExternalWatchReactor);
   const scope = yield* Effect.scope;
   const lock = yield* KeyedLock.make<ThreadId>();
   const evaluations = yield* KeyedLock.make<T4ThreadTaskId>();
@@ -177,7 +179,10 @@ const make = Effect.gen(function* () {
       effectiveRunId: run?.id ?? row.target_run_id,
       outcome,
       reason,
-      ...(bySubscriber.has(row.target_thread_id) ? { targetStillWaiting: true } : {}),
+      ...(bySubscriber.has(row.target_thread_id) ||
+      Option.exists(externalWatches, (ew) => ew.hasActiveWatch(row.target_thread_id))
+        ? { targetStillWaiting: true }
+        : {}),
       ...(row.resume_hint ? { resumeHint: row.resume_hint } : {}),
       ...block,
       ...output,

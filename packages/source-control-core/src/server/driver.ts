@@ -17,7 +17,10 @@ import type { SourceControlDefinition } from "../shared/definition.ts";
 
 import type { SourceControlProviderDiscoverySpec } from "./discovery.ts";
 import type { IssueTrackerApi } from "./IssueTracker.ts";
-import type { PullRequestProviderApi } from "./PullRequestProvider.ts";
+import type {
+  PullRequestProviderApi,
+  PullRequestProviderError,
+} from "./PullRequestProvider.ts";
 import type * as SourceControlHost from "./SourceControlHost.ts";
 import type * as SourceControlProvider from "./SourceControlProvider.ts";
 import type * as SourceControlRateLimit from "./SourceControlRateLimit.ts";
@@ -50,6 +53,58 @@ export interface SourceControlSignIn {
   ) => Effect.Effect<SourceControlAppAccess["status"]>;
 }
 
+export interface WorkflowRunSummary {
+  readonly id: number;
+  readonly runAttempt: number;
+  readonly name: string | null;
+  readonly status: string;
+  readonly conclusion: string | null;
+  readonly headBranch: string | null;
+  readonly headSha: string | null;
+  readonly headRepositoryFullName: string | null;
+  readonly htmlUrl: string;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export type WorkflowRunReadResult =
+  | { readonly kind: "not_modified"; readonly etag: string | undefined }
+  | { readonly kind: "ok"; readonly etag: string | undefined; readonly run: WorkflowRunSummary };
+
+export interface WorkflowFailedJob {
+  readonly id: number;
+  readonly name: string;
+  readonly conclusion: string;
+  readonly htmlUrl: string;
+  readonly failedSteps: ReadonlyArray<string>;
+}
+
+export interface SourceControlWorkflowRunsApi {
+  readonly supportsHost: (host: string) => boolean;
+  readonly readRun: (input: {
+    readonly host: string;
+    readonly repository: string;
+    readonly runId: number;
+    readonly ifNoneMatch?: string;
+    readonly allowReserve?: boolean;
+  }) => Effect.Effect<WorkflowRunReadResult, PullRequestProviderError>;
+  readonly listRuns: (input: {
+    readonly host: string;
+    readonly repository: string;
+    readonly workflow: string;
+    readonly branch?: string;
+    readonly headSha?: string;
+    readonly perPage?: number;
+    readonly allowReserve?: boolean;
+  }) => Effect.Effect<ReadonlyArray<WorkflowRunSummary>, PullRequestProviderError>;
+  readonly readFailedJobs: (input: {
+    readonly host: string;
+    readonly repository: string;
+    readonly runId: number;
+    readonly allowReserve?: boolean;
+  }) => Effect.Effect<ReadonlyArray<WorkflowFailedJob>, PullRequestProviderError>;
+}
+
 export interface SourceControlDriverInstance {
   readonly sourceControl: SourceControlProvider.SourceControlProvider["Service"];
   readonly discovery: SourceControlProviderDiscoverySpec;
@@ -57,6 +112,8 @@ export interface SourceControlDriverInstance {
   readonly pullRequests: PullRequestProviderApi | null;
   /** Absent for a host whose issues this build cannot read. */
   readonly issues?: IssueTrackerApi;
+  /** Absent for a host whose CI workflow runs this build cannot poll directly. */
+  readonly workflowRuns?: SourceControlWorkflowRunsApi;
   /**
    * Fetches media the definition's `mediaUrl` claimed, with the credential the host serves it
    * to. Null when the fetch went nowhere a response could come from, such as a redirect loop.
