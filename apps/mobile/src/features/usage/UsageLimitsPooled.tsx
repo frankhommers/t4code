@@ -221,6 +221,7 @@ function PoolWindowCard({
       column.window !== null,
   );
   const singleAccount = activeColumns.length === 1 ? activeColumns[0] : undefined;
+  const defaultAccount = singleAccount?.account ?? activeColumns[0]?.account;
   const singleReset = singleAccount ? resetLabels(singleAccount.window, now, m) : null;
   const singleCredits = singleAccount?.account.limits.resetCredits?.availableCount ?? 0;
 
@@ -324,36 +325,11 @@ function PoolWindowCard({
         const timeLeft = paceRemainingPercent(window, now);
         const credits = account.limits.resetCredits?.availableCount ?? 0;
         const resetsIn = resetLabels(window, now, m)?.compact;
-        return (
-          <Pressable
-            key={account.key}
-            accessibilityRole="button"
-            accessibilityLabel={
-              timeLeft === null
-                ? gt("Segment {index}, {account}, {remaining}% left", {
-                    index: index + 1,
-                    account: accountName(account, m),
-                    remaining: remainingPercent(window),
-                  })
-                : gt(
-                    "Segment {index}, {account}, {remaining}% left, {timeLeft}% of the window left",
-                    {
-                      index: index + 1,
-                      account: accountName(account, m),
-                      remaining: remainingPercent(window),
-                      timeLeft,
-                    },
-                  )
-            }
-            accessibilityHint={gt("Show account details")}
-            hitSlop={singleAccount ? { top: 8, bottom: 8 } : 4}
-            onPress={() => openAccount(account)}
-            className={
-              wide
-                ? "h-9 min-w-0 flex-1 rounded-md"
-                : `${compactBarHeightClass} min-w-0 flex-1 rounded-md`
-            }
-          >
+        const segmentClassName = wide
+          ? "h-9 min-w-0 flex-1 rounded-md"
+          : `${compactBarHeightClass} min-w-0 flex-1 rounded-md`;
+        const segmentBody = (
+          <>
             <PaceGap timeLeft={timeLeft}>
               <View className="absolute inset-0 rounded-md bg-subtle" />
               <View className="absolute inset-0 overflow-hidden rounded-md">
@@ -421,6 +397,42 @@ function PoolWindowCard({
                 </Text>
               </View>
             )}
+          </>
+        );
+        if (singleAccount) {
+          return (
+            <View key={account.key} className={segmentClassName}>
+              {segmentBody}
+            </View>
+          );
+        }
+        return (
+          <Pressable
+            key={account.key}
+            accessibilityRole="button"
+            accessibilityLabel={
+              timeLeft === null
+                ? gt("Segment {index}, {account}, {remaining}% left", {
+                    index: index + 1,
+                    account: accountName(account, m),
+                    remaining: remainingPercent(window),
+                  })
+                : gt(
+                    "Segment {index}, {account}, {remaining}% left, {timeLeft}% of the window left",
+                    {
+                      index: index + 1,
+                      account: accountName(account, m),
+                      remaining: remainingPercent(window),
+                      timeLeft,
+                    },
+                  )
+            }
+            accessibilityHint={gt("Show account details")}
+            hitSlop={4}
+            onPress={() => openAccount(account)}
+            className={segmentClassName}
+          >
+            {segmentBody}
           </Pressable>
         );
       })}
@@ -567,22 +579,54 @@ function PoolWindowCard({
     </View>
   );
   if (wide) {
-    return (
-      <View className="flex-row items-center gap-6 rounded-[24px] border-continuous bg-grouped-card p-4">
+    const content = (
+      <>
         <View className="w-44 gap-1">{summary}</View>
         <View className="min-w-0 flex-1 gap-1">
           {bar}
           {inlineLabels ? null : legend}
         </View>
+      </>
+    );
+    if (!defaultAccount) {
+      return (
+        <View className="flex-row items-center gap-6 rounded-[24px] border-continuous bg-grouped-card p-4">
+          {content}
+        </View>
+      );
+    }
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityHint={gt("Show account details")}
+        onPress={() => openAccount(defaultAccount)}
+        className="flex-row items-center gap-6 rounded-[24px] border-continuous bg-grouped-card p-4 active:opacity-80"
+      >
+        {content}
+      </Pressable>
+    );
+  }
+  if (!defaultAccount) {
+    return (
+      <View className="gap-1.5">
+        {summary}
+        {bar}
+        {singleAccount ? null : legend}
       </View>
     );
   }
   return (
-    <View className="gap-1.5">
+    <Pressable
+      accessibilityRole="button"
+      accessibilityHint={gt("Show account details")}
+      hitSlop={{ top: 4, bottom: 4, left: 14, right: 14 }}
+      onPress={() => openAccount(defaultAccount)}
+      className="gap-1.5 py-0.5 active:opacity-75"
+    >
       {summary}
       {bar}
       {singleAccount ? null : legend}
-    </View>
+    </Pressable>
   );
 }
 
@@ -613,6 +657,7 @@ export function UsageLimitsSection({
 }) {
   const compactGrid = wide && viewMode === "compact";
   const detailedWide = wide && viewMode === "standard";
+  const navigation = useNavigation();
   const presentations = useAtomValue(environmentPresentations.presentationsWithProvidersAtom);
   const preferencesResult = useAtomValue(mobilePreferencesAtom);
   const savePreferences = useAtomCommand(saveMobilePreferences, "usage limits provider order");
@@ -694,6 +739,35 @@ export function UsageLimitsSection({
           ]
         : []),
     ];
+    const primaryWindow = windows.find((window) =>
+      window.columns.some((column) => column.window !== null),
+    );
+    const primaryAccount = primaryWindow?.columns.find((column) => column.window !== null)?.account;
+    const openPrimaryAccount =
+      primaryWindow && primaryAccount
+        ? () =>
+            navigation.navigate("SettingsUsageAccount", {
+              accountKey: primaryAccount.key,
+              windowId: primaryWindow.id,
+              windowKind: primaryWindow.kind,
+              environmentIds: selectedEnvironmentIds === null ? null : [...selectedEnvironmentIds],
+            })
+        : null;
+    const headerTitle = (
+      <>
+        <ProviderIcon provider={pool.driver} size={detailedWide ? 18 : 16} />
+        <Text
+          className={
+            detailedWide
+              ? "shrink text-base font-t3-medium text-foreground"
+              : "shrink text-sm font-t3-semibold text-foreground"
+          }
+          numberOfLines={1}
+        >
+          {label}
+        </Text>
+      </>
+    );
     const header = (
       <View
         className={
@@ -702,19 +776,20 @@ export function UsageLimitsSection({
             : "flex-row items-center justify-between gap-2"
         }
       >
-        <View className="min-w-0 flex-1 flex-row items-center gap-2">
-          <ProviderIcon provider={pool.driver} size={detailedWide ? 18 : 16} />
-          <Text
-            className={
-              detailedWide
-                ? "shrink text-base font-t3-medium text-foreground"
-                : "shrink text-sm font-t3-semibold text-foreground"
-            }
-            numberOfLines={1}
+        {openPrimaryAccount ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={label}
+            accessibilityHint={gt("Show account details")}
+            hitSlop={{ top: 10, bottom: 6, left: 14, right: 8 }}
+            onPress={openPrimaryAccount}
+            className="min-w-0 flex-1 flex-row items-center gap-2 active:opacity-70"
           >
-            {label}
-          </Text>
-        </View>
+            {headerTitle}
+          </Pressable>
+        ) : (
+          <View className="min-w-0 flex-1 flex-row items-center gap-2">{headerTitle}</View>
+        )}
         <View className="flex-row items-center gap-1.5">
           {hasAntigravityThirdParty ? (
             <Pressable
