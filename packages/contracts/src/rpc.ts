@@ -533,6 +533,12 @@ import {
   SyncedDraftUpsertInput,
   SyncedDraftUpsertResult,
 } from "./t4/syncedDraft.ts";
+import {
+  T4ActiveWaitError,
+  T4ActiveWaitEvent,
+  T4ActiveWaitUnwatchInput,
+  T4ActiveWaitUnwatchResult,
+} from "./t4/activeWait.ts";
 
 export const WS_METHODS = {
   projectsListEntries: "projects.listEntries",
@@ -787,6 +793,8 @@ export const WS_METHODS = {
   syncedDraftsSubscribe: "t4.syncedDrafts.subscribe",
   syncedDraftsUpsert: "t4.syncedDrafts.upsert",
   syncedDraftsClear: "t4.syncedDrafts.clear",
+  activeWaitsSubscribe: "t4.activeWaits.subscribe",
+  activeWaitsUnwatch: "t4.activeWaits.unwatch",
 
   sourceControlLookupRepository: "sourceControl.lookupRepository",
   sourceControlCloneRepository: "sourceControl.cloneRepository",
@@ -1725,6 +1733,20 @@ const WsSyncedDraftsClearRpc = Rpc.make(WS_METHODS.syncedDraftsClear, {
   payload: SyncedDraftClearInput,
   success: SyncedDraftClearResult,
   error: SyncedDraftRpcError,
+});
+
+const ActiveWaitRpcError = Schema.Union([T4ActiveWaitError, EnvironmentAuthorizationError]);
+
+const WsActiveWaitsSubscribeRpc = Rpc.make(WS_METHODS.activeWaitsSubscribe, {
+  success: T4ActiveWaitEvent,
+  error: ActiveWaitRpcError,
+  stream: true,
+});
+
+const WsActiveWaitsUnwatchRpc = Rpc.make(WS_METHODS.activeWaitsUnwatch, {
+  payload: T4ActiveWaitUnwatchInput,
+  success: T4ActiveWaitUnwatchResult,
+  error: ActiveWaitRpcError,
 });
 
 const IssueTrackerRpcError = Schema.Union([
@@ -2738,6 +2760,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsSyncedDraftsSubscribeRpc,
   WsSyncedDraftsUpsertRpc,
   WsSyncedDraftsClearRpc,
+  WsActiveWaitsSubscribeRpc,
+  WsActiveWaitsUnwatchRpc,
   WsGuestShareCreateRpc,
   WsServerProbeRpc,
   WsServerGetConfigRpc,

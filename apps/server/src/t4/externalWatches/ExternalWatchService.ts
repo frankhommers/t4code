@@ -25,6 +25,7 @@ import type * as Schema from "effect/Schema";
 import * as ProjectionStore from "../../orchestration-v2/ProjectionStore.ts";
 import * as PullRequestService from "../../pullRequest/PullRequestService.ts";
 import { ownPullRequestRepositories } from "../../pullRequest/pullRequestSyncKey.ts";
+import * as ActiveWaitBus from "../activeWaits/ActiveWaitBus.ts";
 import * as T4Sqlite from "../persistence/T4Sqlite.ts";
 import { localPeer } from "../threadTasks/ThreadTaskService.ts";
 import * as ExternalWatchReactor from "./ExternalWatchReactor.ts";
@@ -76,6 +77,7 @@ const make = Effect.gen(function* () {
   const store = yield* ProjectionStore.ProjectionStoreV2;
   const pullRequests = yield* Effect.serviceOption(PullRequestService.PullRequestService);
   const digest = yield* Digest.Digest;
+  const bus = yield* ActiveWaitBus.ActiveWaitBus;
 
   const hash = Effect.fn("ExternalWatchService.hash")(function* (value: Schema.Json) {
     const serialized = yield* encodeJson(value);
@@ -439,7 +441,7 @@ const make = Effect.gen(function* () {
                       "clientRequestId was already used with different CI watch parameters.",
                     );
                   }
-                  return { row: replayed, inserted: false };
+                  return { row: replayed, inserted: false, changed: false };
                 }
               }
               const [existingActive] = yield* sql<ExternalWatchRow>`
@@ -461,9 +463,13 @@ const make = Effect.gen(function* () {
                     WHERE id=${existingActive.id}`;
                   const [updated] = yield* sql<ExternalWatchRow>`
                     SELECT * FROM t4_external_watches WHERE id=${existingActive.id}`;
-                  return { row: updated ?? existingActive, inserted: false };
+                  return {
+                    row: updated ?? existingActive,
+                    inserted: false,
+                    changed: nextHint !== existingActive.resume_hint,
+                  };
                 }
-                return { row: existingActive, inserted: false };
+                return { row: existingActive, inserted: false, changed: false };
               }
               const [activeCount] = yield* sql<{ n: number }>`
                 SELECT count(*) AS n FROM t4_external_watches
@@ -486,7 +492,7 @@ const make = Effect.gen(function* () {
                 VALUES (${watchId}, ${caller.id}, ${caller.projectId}, 'github_workflow_run', ${input.clientRequestId ?? null}, ${fingerprint}, ${targetKey}, ${specJson}, ${cursorJson}, 'active', ${resumeHint}, ${nextPollAt}, ${now}, ${now}, ${expiresAt})`;
               const [inserted] = yield* sql<ExternalWatchRow>`
                 SELECT * FROM t4_external_watches WHERE id=${watchId}`;
-              return { row: inserted!, inserted: true };
+              return { row: inserted!, inserted: true, changed: true };
             }),
           )
           .pipe(
@@ -498,6 +504,7 @@ const make = Effect.gen(function* () {
           ),
       )
       .pipe(Effect.mapError((e) => (e._tag === "T4ExternalWatchError" ? e : storageError(e))));
+    if (saved.changed) yield* bus.notify(caller.id);
 
     return yield* rowToResult(saved.row, candidateCount);
   });

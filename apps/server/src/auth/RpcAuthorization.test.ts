@@ -92,6 +92,15 @@ describe("RPC authorization scopes", () => {
     }
   });
 
+  it("lets thread readers see active waits and takes operate scope to unwatch them", () => {
+    expect(requiredScopeForRpcMethod(WS_METHODS.activeWaitsSubscribe)).toBe(
+      AuthOrchestrationReadScope,
+    );
+    expect(requiredScopeForRpcMethod(WS_METHODS.activeWaitsUnwatch)).toBe(
+      AuthOrchestrationOperateScope,
+    );
+  });
+
   it("requires source-control write access to delete a local branch", () => {
     expect(requiredScopeForRpcMethod(WS_METHODS.vcsDeleteLocalBranch)).toBe(
       AuthSourceControlWriteScope,

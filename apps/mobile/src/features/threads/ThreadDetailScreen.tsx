@@ -28,6 +28,7 @@ import {
 } from "@t3tools/client-runtime/state/thread-settled";
 import { threadHandoffClosesComposer } from "@t3tools/client-runtime/state/peerLinks";
 import { ThreadHandoffCard } from "./ThreadHandoffCard";
+import { ActiveWaitsCard } from "./ActiveWaitsCard";
 import { THREAD_PULL_DEFAULT_ACTION, useThreadPullActions } from "./useThreadPullActions";
 import type { WorktreeSetupCardProps } from "./worktree-setup-card";
 import type { ComposerTextPaste } from "../../native/T3ComposerEditor.types";
@@ -1798,6 +1799,7 @@ function ThreadDetailBody(
                         }
                       >
                         <ThreadHandoffCard thread={props.selectedThread} />
+                        <ActiveWaitsCard thread={props.selectedThread} />
                       </View>
                       <UsageLimitRecoveryCard
                         key={props.selectedThread.latestRun?.runId}

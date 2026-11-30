@@ -15,15 +15,20 @@ import {
   useSortable,
 } from "@dnd-kit/sortable";
 import { CSS as DndCss } from "@dnd-kit/utilities";
+import { useAtomValue } from "@effect/atom-react";
 import {
   scopeProjectRef,
   scopeThreadRef,
   scopedProjectKey,
   scopedThreadKey,
 } from "@t3tools/client-runtime/environment";
+import {
+  formatActiveWaitBadge,
+  summarizeThreadActiveWaits,
+} from "@t3tools/client-runtime/t4/active-waits";
 import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
-import { T, useGT } from "gt-react";
+import { T, useGT, useMessages } from "gt-react";
 import {
   AlertCircleIcon,
   CheckCircle2Icon,
@@ -60,6 +65,7 @@ import {
   useQuietThreadShell,
   useQuietThreadShells,
 } from "../../state/entities";
+import { threadActiveWaitsAtom } from "../../state/activeWaits";
 import { useEnvironments } from "../../state/environments";
 import { registerCommands } from "../../shortcuts/dispatcher";
 import { buildThreadRouteParams } from "../../threadRoutes";
@@ -228,6 +234,18 @@ function SortableTaskBoardColumn({
       </div>
       {children}
     </section>
+  );
+}
+
+function TaskBoardActiveWaitBadge({ scopedKey }: { readonly scopedKey: string }) {
+  const messages = useMessages();
+  const activeWaits = useAtomValue(threadActiveWaitsAtom(scopedKey));
+  const summary = summarizeThreadActiveWaits(activeWaits);
+  if (!summary) return null;
+  return (
+    <Badge size="sm" variant={summary.needsAttention ? "warning" : "info"}>
+      {formatActiveWaitBadge(summary, messages)}
+    </Badge>
   );
 }
 
@@ -714,6 +732,7 @@ export function TaskBoardPage() {
                           {attentionText}
                         </Badge>
                       ) : null}
+                      <TaskBoardActiveWaitBadge scopedKey={scopedThreadKey(threadRef)} />
                       {item.thread.branch ? (
                         <span className="inline-flex max-w-32 items-center gap-1 truncate rounded bg-muted/60 px-1.5 py-0.5 font-mono text-3xs">
                           <GitBranchIcon className="size-2.5 shrink-0" />

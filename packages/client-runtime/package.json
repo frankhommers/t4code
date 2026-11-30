@@ -3,6 +3,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./t4/active-waits": {
+      "types": "./src/t4/activeWaits.ts",
+      "default": "./src/t4/activeWaits.ts"
+    },
     "./t4/project-todos": {
       "types": "./src/t4/projectTodos.ts",
       "default": "./src/t4/projectTodos.ts"

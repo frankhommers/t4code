@@ -149,6 +149,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { useActiveWaitsBannerItem } from "./chat/ActiveWaitsBanner";
 import { BackgroundThreadContext } from "./chat/backgroundThread";
 import { WorkspaceMutationIdContext } from "./chat/ChatMarkdownMedia";
 import {
@@ -2928,6 +2929,7 @@ export default function ChatView(props: ChatViewProps) {
     messages,
   );
   const threadHandoffBannerItem = useThreadHandoffBannerItem(activeThreadShell);
+  const activeWaitsBannerItem = useActiveWaitsBannerItem(activeThreadShell);
   const composerBannerItems = (() => {
     const fallbackSelection = draftFallback?.selection;
     const defaultSelection =
@@ -2981,6 +2983,7 @@ export default function ChatView(props: ChatViewProps) {
         : [];
     const limitRecoveryItems = limitRecoveryBanner === null ? [] : [limitRecoveryBanner];
     const handoffItems = threadHandoffBannerItem === null ? [] : [threadHandoffBannerItem];
+    const activeWaitsItems = activeWaitsBannerItem === null ? [] : [activeWaitsBannerItem];
     const extensionStatusBanner = extensionStatusBannerItem(
       deriveProviderExtensionStatuses(serverProjection),
     );
@@ -3013,6 +3016,7 @@ export default function ChatView(props: ChatViewProps) {
         ...systemComposerBannerItems,
         // After the system notices, so a reconnect or update notice wins a priority tie.
         ...handoffItems,
+        ...activeWaitsItems,
       ];
     }
     return [
@@ -3026,6 +3030,7 @@ export default function ChatView(props: ChatViewProps) {
       ...heldSendItems,
       ...systemComposerBannerItems,
       ...handoffItems,
+      ...activeWaitsItems,
       branchMismatchBannerItem(
         {
           mismatchKey: activeBranchMismatchKey,

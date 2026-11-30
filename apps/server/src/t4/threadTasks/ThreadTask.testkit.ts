@@ -27,6 +27,7 @@ import * as Threads from "../../orchestration-v2/ThreadManagementService.ts";
 import * as Replay from "../../orchestration-v2/testkit/ProviderReplayHarness.ts";
 import * as Sqlite from "../../persistence/Sqlite.ts";
 import * as ServerSettings from "../../serverSettings.ts";
+import * as ActiveWaitBus from "../activeWaits/ActiveWaitBus.ts";
 import * as T4Sqlite from "../persistence/T4Sqlite.ts";
 import * as Reactor from "./ThreadTaskReactor.ts";
 import * as Service from "./ThreadTaskService.ts";
@@ -55,7 +56,7 @@ export const makeTaskLayer = (database: Layer.Layer<T4Sqlite.T4Sqlite>) =>
   Service.layer.pipe(
     Layer.provideMerge(Reactor.layer),
     Layer.provideMerge(Threads.layer),
-    Layer.provideMerge(Layer.merge(core, database)),
+    Layer.provideMerge(Layer.mergeAll(core, database, ActiveWaitBus.layer)),
   );
 
 export const layer = makeTaskLayer(T4Sqlite.layerMemory);

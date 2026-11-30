@@ -35,6 +35,7 @@ import * as Sqlite from "../../persistence/Sqlite.ts";
 import * as PullRequestService from "../../pullRequest/PullRequestService.ts";
 import * as ServerSettings from "../../serverSettings.ts";
 import * as BuiltInDrivers from "../../sourceControl/builtInDrivers.ts";
+import * as ActiveWaitBus from "../activeWaits/ActiveWaitBus.ts";
 import * as T4Sqlite from "../persistence/T4Sqlite.ts";
 import * as ThreadTaskReactor from "../threadTasks/ThreadTaskReactor.ts";
 import * as ThreadTaskService from "../threadTasks/ThreadTaskService.ts";
@@ -42,7 +43,7 @@ import * as ExternalWatchReactor from "./ExternalWatchReactor.ts";
 import * as ExternalWatchService from "./ExternalWatchService.ts";
 
 export const instanceId = ProviderInstanceId.make("codex");
-const adapter = {
+export const adapter = {
   instanceId,
   driver: ProviderDriverKind.make("codex"),
   getCapabilities: () => Effect.succeed(CodexProviderCapabilitiesV2),
@@ -160,6 +161,7 @@ export const makeExternalWatchLayer = (options?: {
     NodeCrypto.layer,
     makeDriversLayer(controller),
     database,
+    ActiveWaitBus.layer,
   );
   const base = options?.pullRequests ? Layer.merge(core, options.pullRequests) : core;
   const reactorLayer = ExternalWatchReactor.layer.pipe(Layer.provideMerge(base));

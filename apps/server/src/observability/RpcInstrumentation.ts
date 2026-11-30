@@ -292,6 +292,8 @@ const RPC_AGGREGATES = {
   [WS_METHODS.syncedDraftsSubscribe]: "syncedDrafts",
   [WS_METHODS.syncedDraftsUpsert]: "syncedDrafts",
   [WS_METHODS.syncedDraftsClear]: "syncedDrafts",
+  [WS_METHODS.activeWaitsSubscribe]: "activeWaits",
+  [WS_METHODS.activeWaitsUnwatch]: "activeWaits",
 } as const satisfies Readonly<Record<WsRpcMethod, string>>;
 
 const RPC_SPAN_PREFIX = "ws.rpc";

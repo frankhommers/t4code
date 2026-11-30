@@ -31,6 +31,7 @@ import {
 } from "../../orchestration-v2/DispatchModeLimit.ts";
 import * as ProjectionStore from "../../orchestration-v2/ProjectionStore.ts";
 import * as ThreadManagement from "../../orchestration-v2/ThreadManagementService.ts";
+import * as ActiveWaitBus from "../activeWaits/ActiveWaitBus.ts";
 import * as T4Sqlite from "../persistence/T4Sqlite.ts";
 import * as ThreadTaskReactor from "./ThreadTaskReactor.ts";
 import {
@@ -70,6 +71,7 @@ const make = Effect.gen(function* () {
   const store = yield* ProjectionStore.ProjectionStoreV2;
   const receipts = yield* CommandReceipts.CommandReceiptStoreV2;
   const digest = yield* Digest.Digest;
+  const bus = yield* ActiveWaitBus.ActiveWaitBus;
   const hash = Effect.fn("ThreadTaskService.fingerprint")(function* (value: Schema.Json) {
     const serialized = yield* encodeJson(value);
     return Hex.encode(yield* digest.digest(Digest.sha256, new TextEncoder().encode(serialized)));
@@ -259,6 +261,7 @@ const make = Effect.gen(function* () {
         )
         .pipe(Effect.mapError((e) => (e._tag === "T4ThreadTaskError" ? e : storageError(e))));
       const { row, replay } = reserved;
+      if (!replay) yield* bus.notify(caller.id);
       const execute = Effect.gen(function* () {
         if (!replay) {
           const sent = yield* threads
@@ -326,6 +329,7 @@ const make = Effect.gen(function* () {
                   .pipe(Effect.tap(() => Effect.sync(() => reactor.track(row, false)))),
               )
               .pipe(Effect.mapError(storageError));
+            yield* bus.notify(caller.id);
             return yield* error;
           }
           const sentRun = sent.success.run;
@@ -344,6 +348,7 @@ const make = Effect.gen(function* () {
               ),
             )
             .pipe(Effect.mapError(storageError));
+          yield* bus.notify(caller.id);
         } else {
           const active = pending.get(command);
           if (active) yield* Deferred.await(active);

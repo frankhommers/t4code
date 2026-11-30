@@ -31,6 +31,7 @@ import * as ProjectionStore from "../../orchestration-v2/ProjectionStore.ts";
 import { isTerminalRunStatus } from "../../orchestration-v2/ThreadManagementService.ts";
 import { userFacingDispatchErrorMessage } from "../../orchestration-v2/UserFacingErrors.ts";
 import * as BuiltInDrivers from "../../sourceControl/builtInDrivers.ts";
+import * as ActiveWaitBus from "../activeWaits/ActiveWaitBus.ts";
 import * as T4Sqlite from "../persistence/T4Sqlite.ts";
 import {
   AUTH_FAILURE_LIMIT,
@@ -178,6 +179,7 @@ const make = Effect.gen(function* () {
   const observer = yield* Orchestrator.ThreadStopObserver;
   const drivers = yield* BuiltInDrivers.SourceControlDrivers;
   const scope = yield* Effect.scope;
+  const bus = yield* ActiveWaitBus.ActiveWaitBus;
 
   const subscriberLock = yield* KeyedLock.make<ThreadId>();
   const pollSemaphore = yield* Semaphore.make(4);
@@ -344,6 +346,7 @@ const make = Effect.gen(function* () {
           ),
         ),
     );
+    if (rows.length > 0) yield* bus.notify(thread);
     yield* drainVoided(wakes);
     return rows.length;
   });
@@ -518,6 +521,7 @@ const make = Effect.gen(function* () {
     };
     const notificationJson = yield* encodeNotification(notification);
     const cursorJson = yield* encodeCursor(input.cursor);
+    let committed = false;
     const voided = yield* subscriberLock.withLock(
       input.row.subscriber_thread_id,
       sql
@@ -529,6 +533,7 @@ const make = Effect.gen(function* () {
               WHERE id=${input.row.id} AND state='active'
               RETURNING id`;
             if (updated.length === 0) return [];
+            committed = true;
             const stale = yield* sql<ExternalWatchWakeRow>`
               UPDATE t4_external_watch_wakes
               SET delivery_status='voided',
@@ -557,6 +562,7 @@ const make = Effect.gen(function* () {
           ),
         ),
     );
+    if (committed) yield* bus.notify(input.row.subscriber_thread_id);
     yield* drainVoided(voided);
   });
 
@@ -588,6 +594,11 @@ const make = Effect.gen(function* () {
       consecutiveTransientErrors: 0,
       pollCount,
     };
+    const projectedChanged =
+      (input.cursor.runId ?? null) !== nextCursor.runId ||
+      (input.cursor.runUrl ?? null) !== nextCursor.runUrl ||
+      (input.cursor.workflowName ?? null) !== nextCursor.workflowName ||
+      (input.cursor.lastStatus ?? null) !== nextCursor.lastStatus;
     if (input.run.status === "completed") {
       const succeeded = input.run.conclusion === "success";
       const failedJobs = succeeded
@@ -673,6 +684,7 @@ const make = Effect.gen(function* () {
           }),
         ),
       );
+      if (projectedChanged) yield* bus.notify(input.row.subscriber_thread_id);
       return;
     }
     const cursorJson = yield* encodeCursor(nextCursor);
@@ -697,6 +709,7 @@ const make = Effect.gen(function* () {
         )
         .pipe(Effect.tap((stale) => Effect.sync(() => invalidate(stale)))),
     );
+    if (projectedChanged) yield* bus.notify(input.row.subscriber_thread_id);
     yield* drainVoided(voided);
   });
 
@@ -923,6 +936,7 @@ const make = Effect.gen(function* () {
             ),
           ),
       );
+      if (boundResult === "superseded") yield* bus.notify(row.subscriber_thread_id);
       if (boundResult !== "bound") return;
       yield* handleRunSnapshot({
         row: { ...row, target_key: boundKey },

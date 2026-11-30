@@ -418,3 +418,25 @@ Each entry uses `<!-- t4-lock: <id> -->` and explicit path prefixes/files so `sc
   - Strict failure and security policy: `rate-limited` (including local 10% reserve pauses) and transport/5xx errors are uncounted with backoff, while auth/404/forbidden/missing-tool failures transition to `unreadable` after 3 consecutive errors; workflow discovery enforces `headRepositoryFullName` matching (blocking fork PR hijacking) and excludes stale pre-registration completed runs when `headSha` is absent.
   - Approval-waiting wakes fire at most once per `(runId, runAttempt)` and are voided/cancelled when terminal completes; TTL expiry performs one final non-ETag read; `thread.stop`, `run.interrupt({ holdQueue: true })`, `thread.archived`, and `thread.deleted` cancel active watches with lock-free Stop fencing and cold-start Stop recovery.
   - Interoperates cleanly with Phase 1 (`ThreadTaskReactor` checks `ExternalWatchReactor.hasActiveWatch` for `targetStillWaiting`, CI wakes never write `t4_thread_causal_budget` or reset Phase 1 `chainDepth`) and preserves Locked #7 (`agentMessageSenderNote: "off"`) and Locked #17 (`CommandStallWatchdog`).
+
+### 23. Cross-Surface Active Waits & One-Click Unwatch (`T4 Active Waits`)
+
+<!-- t4-lock: t4-active-waits -->
+
+- **Status**: `Locked`
+- **Surfaces**: Contracts, Server, Client Runtime, Web/Desktop (composer banner, sidebar badge, Task Board badge), Mobile (thread detail card, thread list pill), i18n
+- **Protected Paths**:
+  - `packages/contracts/src/t4/activeWait.ts`
+  - `apps/server/src/t4/activeWaits/`
+  - `apps/server/src/t4/T4Services.ts`
+  - `packages/client-runtime/src/t4/activeWaits.ts`
+  - `apps/web/src/state/activeWaits.ts`
+  - `apps/web/src/components/chat/ActiveWaitsBanner.tsx`
+  - `apps/mobile/src/state/activeWaits.ts`
+  - `apps/mobile/src/features/threads/ActiveWaitsCard.tsx`
+  - `apps/mobile/src/features/threads/ActiveWaitsRowPill.tsx`
+- **Non-Negotiable Invariants**:
+  - One read-only projection of Phase 1 peer-thread tasks (Locked #21) and Phase 2 CI watches (Locked #22) streamed over `t4.activeWaits.subscribe` (snapshot, then per-subscriber-thread `thread_updated` deltas) and gated by the optional `capabilities.activeWaits` flag, so older servers show nothing instead of erroring. `t4.activeWaits.unwatch` (single wait or `all`) requires `AuthOrchestrationOperateScope` in `CLIENT_GUARDED_RPC_SCOPES`, and clients hide Unwatch without it.
+  - The locked Phase 1/2 services and reactors gain only additive `ActiveWaitBus.notify` calls after each committed state change, with no behavior change. Unwatch reuses their existing cancel paths, so stop fencing, wake outboxes and causal budgets stay untouched.
+  - Per-thread derived atoms keep array identity for unchanged threads. Mobile list rows subscribe to their own primitive badge key (`threadActiveWaitsBadgeKeyAtom`) in a separate pill component and never pass the wait map through list data or `extraData`. The UI uses only static icons, with no continuous animation.
+  - Unwatch all always asks for confirmation (web AlertDialog, mobile `Dialog.confirm`); mobile also confirms a single Unwatch. Failures are reported (web toast, mobile alert).

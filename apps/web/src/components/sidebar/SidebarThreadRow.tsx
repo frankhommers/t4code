@@ -28,6 +28,10 @@ import {
   resolveThreadWaitingStartedAt,
 } from "@t3tools/client-runtime/state/models";
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
+import {
+  formatActiveWaitBadge,
+  summarizeThreadActiveWaits,
+} from "@t3tools/client-runtime/t4/active-waits";
 import { toServerClock } from "@t3tools/client-runtime/clock";
 import {
   AuthOrchestrationOperateScope,
@@ -138,6 +142,7 @@ import {
 } from "../ThreadStatusIndicators";
 import { pickSnoozePreset, resolveSnoozePresets, type SnoozePreset } from "../Sidebar.snooze";
 import { useThreadShell } from "../../state/entities";
+import { threadActiveWaitsAtom } from "../../state/activeWaits";
 import { ProjectFavicon, type ProjectFaviconProject } from "../ProjectFavicon";
 import { ThreadSearchMatchExcerpt } from "../ThreadSearchMatch";
 import { makeWorkspaceFileDropHandlers } from "../chat/workspaceFileDrop";
@@ -145,6 +150,7 @@ import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { getTriggerDisplayModelName } from "../chat/providerIconUtils";
 import { shouldShowInstanceBadge, type ProviderInstanceEntry } from "../../providerInstances";
 import { useThreadRunningTerminalIds } from "../../state/terminalSessions";
+import { Badge } from "../ui/badge";
 import { InlineButton } from "../ui/button";
 import { Kbd } from "../ui/kbd";
 import { Menu, MenuItem, MenuItemDetail, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
@@ -920,6 +926,9 @@ export const SidebarThreadRow = memo(
     } = props;
     const threadRef = scopeThreadRef(thread.environmentId, thread.id);
     const threadKey = scopedThreadKey(threadRef);
+    const activeWaits = useAtomValue(threadActiveWaitsAtom(threadKey));
+    const activeWaitsSummary =
+      activeWaits.length > 0 ? summarizeThreadActiveWaits(activeWaits) : null;
     const canOperateThread = useEnvironmentScope(
       thread.environmentId,
       AuthOrchestrationOperateScope,
@@ -1745,6 +1754,14 @@ export const SidebarThreadRow = memo(
                 <span role="status" className="sr-only">
                   <T>Regenerating title</T>
                 </span>
+              ) : null}
+              {activeWaitsSummary ? (
+                <Badge
+                  size="sm"
+                  variant={activeWaitsSummary.needsAttention ? "warning" : "info"}
+                >
+                  {formatActiveWaitBadge(activeWaitsSummary, messages)}
+                </Badge>
               ) : null}
             </>
           );

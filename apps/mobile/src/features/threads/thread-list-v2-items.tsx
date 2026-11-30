@@ -10,6 +10,7 @@ import {
   getThreadListV2RowAppearance,
 } from "./thread-list-v2-row-appearance";
 import { RowPressable } from "../../components/ui/RowPressable";
+import { ActiveWaitsRowPill } from "./ActiveWaitsRowPill";
 import { CustomSnoozeSheet } from "./CustomSnoozeSheet";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { threadArrangementOpenAtom } from "../../state/thread-order";
@@ -1845,6 +1846,11 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
             </Text>
           </View>
         ) : null}
+        <ActiveWaitsRowPill
+          environmentId={thread.environmentId}
+          threadId={thread.id}
+          selected={selected}
+        />
         {providerInstance ? (
           <View className="flex-row items-center">
             {providerDrivers.slice(0, -1).map(
@@ -2026,6 +2032,11 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
                   </Text>
                 </View>
               ) : null}
+              <ActiveWaitsRowPill
+                environmentId={thread.environmentId}
+                threadId={thread.id}
+                selected={selected}
+              />
               {props.hasQueuedMessages ? <QueuedMessageIcon selected={selected} /> : null}
               {groupCount}
               <Text

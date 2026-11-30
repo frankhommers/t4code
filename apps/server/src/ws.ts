@@ -283,6 +283,7 @@ import * as ThreadIssueService from "./orchestration-v2/ThreadIssueService.ts";
 import * as ExternalWatchService from "./t4/externalWatches/ExternalWatchService.ts";
 import * as ThreadTaskService from "./t4/threadTasks/ThreadTaskService.ts";
 import * as ProjectTodoService from "./t4/todo/ProjectTodoService.ts";
+import * as ActiveWaitService from "./t4/activeWaits/ActiveWaitService.ts";
 import * as SyncedDraftService from "./t4/drafts/SyncedDraftService.ts";
 import * as IssueTrackerConnections from "./issue/IssueTrackerConnections.ts";
 import * as PullRequestReviewGuideService from "./pullRequest/PullRequestReviewGuideService.ts";
@@ -1684,6 +1685,7 @@ export const layerWsRpc = (
       const issueTrackers = yield* IssueTrackerConnections.IssueTrackerConnections;
       const projectTodos = yield* ProjectTodoService.ProjectTodoService;
       const syncedDrafts = yield* SyncedDraftService.SyncedDraftService;
+      const activeWaits = yield* ActiveWaitService.ActiveWaitService;
       const reviewGuides = yield* PullRequestReviewGuideService.PullRequestReviewGuideService;
       const pullRequestSync = yield* PullRequestSyncReactor.PullRequestSyncReactor;
       const deviceService = yield* DeviceService.DeviceService;
@@ -2256,6 +2258,8 @@ export const layerWsRpc = (
         [WS_METHODS.syncedDraftsSubscribe]: () => syncedDrafts.subscribe(),
         [WS_METHODS.syncedDraftsUpsert]: (input) => syncedDrafts.upsert(input),
         [WS_METHODS.syncedDraftsClear]: (input) => syncedDrafts.clear(input),
+        [WS_METHODS.activeWaitsSubscribe]: () => activeWaits.subscribe(),
+        [WS_METHODS.activeWaitsUnwatch]: (input) => activeWaits.unwatch(input),
         [ORCHESTRATION_V2_WS_METHODS.dispatchCommand]: (command) =>
           Effect.annotateCurrentSpan({
             "orchestration_v2.command_id": command.commandId,
@@ -4141,6 +4145,7 @@ export const layer = Layer.unwrap(
     const externalWatches = yield* ExternalWatchService.ExternalWatchService;
     const projectTodos = yield* ProjectTodoService.ProjectTodoService;
     const syncedDrafts = yield* SyncedDraftService.SyncedDraftService;
+    const activeWaits = yield* ActiveWaitService.ActiveWaitService;
     const issueTrackers = yield* IssueTrackerConnections.IssueTrackerConnections;
     const reviewGuides = yield* PullRequestReviewGuideService.PullRequestReviewGuideService;
     const peerLinks = yield* PeerLinks.PeerLinks;
@@ -4256,6 +4261,7 @@ export const layer = Layer.unwrap(
                   Layer.succeed(ExternalWatchService.ExternalWatchService, externalWatches),
                   Layer.succeed(ProjectTodoService.ProjectTodoService, projectTodos),
                   Layer.succeed(SyncedDraftService.SyncedDraftService, syncedDrafts),
+                  Layer.succeed(ActiveWaitService.ActiveWaitService, activeWaits),
                 ),
               ),
               Layer.provide(

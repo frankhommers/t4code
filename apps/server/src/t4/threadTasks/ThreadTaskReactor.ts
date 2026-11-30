@@ -31,6 +31,7 @@ import {
   latestRestartContinuation,
 } from "../../orchestration-v2/ThreadManagementService.ts";
 import { userFacingDispatchErrorMessage } from "../../orchestration-v2/UserFacingErrors.ts";
+import * as ActiveWaitBus from "../activeWaits/ActiveWaitBus.ts";
 import * as T4Sqlite from "../persistence/T4Sqlite.ts";
 import * as ExternalWatchReactor from "../externalWatches/ExternalWatchReactor.ts";
 import {
@@ -94,6 +95,7 @@ const make = Effect.gen(function* () {
   const observer = yield* Orchestrator.ThreadStopObserver;
   const externalWatches = yield* Effect.serviceOption(ExternalWatchReactor.ExternalWatchReactor);
   const scope = yield* Effect.scope;
+  const bus = yield* ActiveWaitBus.ActiveWaitBus;
   const lock = yield* KeyedLock.make<ThreadId>();
   const evaluations = yield* KeyedLock.make<T4ThreadTaskId>();
   const byTarget = new Map<ThreadId, Set<T4ThreadTaskId>>();
@@ -283,6 +285,7 @@ const make = Effect.gen(function* () {
           ),
         ),
     );
+    if (rows.length > 0) yield* bus.notify(thread);
     yield* drainVoided(wakes);
     return rows.length;
   });
@@ -545,9 +548,9 @@ const make = Effect.gen(function* () {
           Effect.gen(function* () {
             const row = yield* getRound(sql, taskId);
             if (!row || row.round !== initial.round || !isActive(row.state))
-              return { wakes: [], terminal: false };
+              return { wakes: [], terminal: false, changed: false };
             if (bound && row.target_run_id && row.target_run_id !== bound.id)
-              return { wakes: [], terminal: false };
+              return { wakes: [], terminal: false, changed: false };
             if (bound && !row.target_run_id)
               yield* bindRun(
                 sql,
@@ -584,7 +587,7 @@ const make = Effect.gen(function* () {
               yield* sql`UPDATE t4_thread_tasks SET state=${state},terminal_reason=${terminal?.reason ?? null},updated_at=${at} WHERE id=${taskId}`;
               yield* sql`UPDATE t4_thread_task_rounds SET state=${state},terminal_reason=${terminal?.reason ?? null},notified_block_keys_json=${yield* encodeJson([...notified])},updated_at=${at} WHERE task_id=${taskId} AND round=${row.round}`;
             }
-            return { wakes, terminal: Boolean(terminal) };
+            return { wakes, terminal: Boolean(terminal), changed: row.state !== state };
           }),
         )
         .pipe(
@@ -596,6 +599,7 @@ const make = Effect.gen(function* () {
           ),
         ),
     );
+    if (result.changed) yield* bus.notify(initial.subscriber_thread_id);
     if (waitFor) {
       const key = taskId + ":" + waitFor.id;
       if (!awaiting.has(key)) {

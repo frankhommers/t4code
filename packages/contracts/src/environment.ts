@@ -104,6 +104,8 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   projectTodos: Schema.optionalKey(Schema.Boolean),
   /** T4 Code Telegram-style cross-device composer draft sync. */
   syncedDrafts: Schema.optionalKey(Schema.Boolean),
+  /** T4 Code live peer-thread and CI waits with one-click unwatch. */
+  activeWaits: Schema.optionalKey(Schema.Boolean),
   /** Side chats: hidden `lineage.sideChat` forks. Older servers ignore the fork flag. */
   sideChats: Schema.optionalKey(Schema.Boolean),
   vcsBranchStatus: Schema.optionalKey(Schema.Boolean),
