@@ -715,6 +715,59 @@ describe("v2 thread shell lists", () => {
       harness.registry.dispose();
     }
   });
+
+  it("keeps the quiet navigation shell list stable through streaming ticks and hides subagents", () => {
+    const harness = makeHarness();
+    const runId = RunId.make("streaming-nav-run");
+    const running: OrchestrationV2ThreadShell = {
+      ...v2ThreadShell,
+      latestRunId: runId,
+      activeRunId: runId,
+      status: "running",
+      itemCount: 1,
+      visibleItemCount: 1,
+    };
+    const subagent: OrchestrationV2ThreadShell = {
+      ...running,
+      id: ThreadId.make("nav-subagent"),
+      lineage: {
+        ...running.lineage,
+        parentThreadId: running.id,
+        relationshipToParent: "subagent",
+      },
+    };
+    const setThreads = (threads: ReadonlyArray<OrchestrationV2ThreadShell>, sequence: number) =>
+      harness.registry.set(harness.snapshotAtom(environmentId), {
+        ...v2ShellSnapshot,
+        snapshotSequence: sequence,
+        threads,
+      });
+    setThreads([running, subagent], 1);
+    const navAtom = harness.threads.quietNavigationThreadShellsAtom;
+    const dispose = harness.registry.mount(navAtom);
+    try {
+      const first = harness.registry.get(navAtom);
+      expect(first.map((t) => t.id)).toEqual([running.id]);
+      expect(isThreadWorking(first[0]!)).toBe(true);
+
+      setThreads(
+        [
+          { ...running, updatedAt: DateTime.add(v2Now, { seconds: 1 }), itemCount: 5 },
+          { ...subagent, updatedAt: DateTime.add(v2Now, { seconds: 1 }), itemCount: 9 },
+        ],
+        2,
+      );
+      expect(harness.registry.get(navAtom)).toBe(first);
+
+      setThreads([{ ...running, activeRunId: null, status: "completed", itemCount: 5 }], 3);
+      const afterComplete = harness.registry.get(navAtom);
+      expect(afterComplete).not.toBe(first);
+      expect(isThreadWorking(afterComplete[0]!)).toBe(false);
+    } finally {
+      dispose();
+      harness.registry.dispose();
+    }
+  });
 });
 
 describe("movedThreadCopyKeys", () => {

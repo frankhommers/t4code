@@ -77,12 +77,12 @@ export async function restoreNowFromICloud(): Promise<{
 }
 
 async function syncOnForegroundOrLaunch(): Promise<void> {
-  const status = icloudBackup.getStatus();
+  const status = await icloudBackup.getStatusAsync();
   if (!status.available || !status.config.enabled) return;
 
   // 1. Pull newer preferences written by another device (e.g. iPhone <-> iPad).
   if (status.config.includePreferences) {
-    const remotePrefs = icloudBackup.readPreferencesBackup();
+    const remotePrefs = await icloudBackup.readPreferencesBackupAsync();
     if (remotePrefs && remotePrefs.updatedAt > lastSyncedRemotePrefsAt) {
       lastSyncedRemotePrefsAt = remotePrefs.updatedAt;
       const parsed = parsePreferencesJson(remotePrefs.payload);
@@ -97,29 +97,31 @@ async function syncOnForegroundOrLaunch(): Promise<void> {
       if (preferences && Object.keys(preferences).length > 0) {
         const now = Date.now();
         lastSyncedRemotePrefsAt = now;
-        icloudBackup.writePreferencesBackup(JSON.stringify(preferences), now);
+        await icloudBackup.writePreferencesBackupAsync(JSON.stringify(preferences), now);
       }
     }
   }
 
   // 2. Keep local environments, DPoP key, relay tokens, and Clerk session backed up.
   if (status.config.includeEnvironments) {
-    icloudBackup.backupAllLocalSecrets();
+    await icloudBackup.backupAllLocalSecretsAsync();
   }
 }
 
 export function installICloudBackupSync(): () => void {
   if (Platform.OS !== "ios") return () => {};
-  const initialRemote = icloudBackup.readPreferencesBackup();
-  if (initialRemote) {
-    lastSyncedRemotePrefsAt = initialRemote.updatedAt;
-  }
-  const initialTimer = setTimeout(() => {
-    void syncOnForegroundOrLaunch();
-  }, 1_500);
+  let syncInFlight = false;
+  const runSync = () => {
+    if (syncInFlight) return;
+    syncInFlight = true;
+    void syncOnForegroundOrLaunch().finally(() => {
+      syncInFlight = false;
+    });
+  };
+  const initialTimer = setTimeout(runSync, 1_500);
   const subscription = AppState.addEventListener("change", (nextState) => {
     if (nextState === "active") {
-      void syncOnForegroundOrLaunch();
+      runSync();
     }
   });
   return () => {

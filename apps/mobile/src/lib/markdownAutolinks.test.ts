@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vite-plus/test";
+import { ENRICHED_INLINE_FILE_LINK_REGEX } from "./enrichedLinkPresentation";
 import {
+  inlineCodeWebUrl,
   markdownWithEscapedSingleTildes,
   markdownWithNativeAutolinks,
   parseMarkdownDocument,
+  prepareNativeMarkdown,
 } from "./markdownDocument";
 
 describe("markdownWithNativeAutolinks", () => {
@@ -81,5 +84,84 @@ describe("markdownWithNativeAutolinks", () => {
     expect(JSON.stringify(parsed)).toContain(
       '"type":"link","title":null,"url":"https://example.com/contributors/"',
     );
+  });
+});
+
+describe("inlineCodeWebUrl & prepareNativeMarkdown", () => {
+  it("recognizes inline-code URLs and bare web domains while rejecting code tokens and cookie prefixes", () => {
+    expect(inlineCodeWebUrl("https://calends.date/")).toBe("https://calends.date/");
+    expect(inlineCodeWebUrl("https://calends.date/contributors/")).toBe(
+      "https://calends.date/contributors/",
+    );
+    expect(inlineCodeWebUrl("calends.date")).toBe("https://calends.date");
+    expect(inlineCodeWebUrl("docs.calends.date")).toBe("https://docs.calends.date");
+    expect(inlineCodeWebUrl("calends.date/contributors/")).toBe(
+      "https://calends.date/contributors/",
+    );
+    expect(inlineCodeWebUrl("innei.in/posts/tech/lody-ios")).toBe(
+      "https://innei.in/posts/tech/lody-ios",
+    );
+
+    for (const nonUrl of [
+      ".calends.date",
+      "/en/...",
+      "4fd29cd",
+      "origin/main",
+      "bash deploy/deploy.sh --rollback",
+      "deploy/deploy.sh",
+      "package.json",
+      "App.tsx",
+      "v1.9.2",
+      "1.2.3",
+      "user.id",
+      "arr.at",
+      "console.log",
+    ]) {
+      expect(inlineCodeWebUrl(nonUrl), nonUrl).toBeNull();
+    }
+  });
+
+  it("links inline-code URLs subtly in one cached AST pass without breaking prose links or tildes", () => {
+    const sample = [
+      "- **官网（`calends.date`）**：`https://calends.date/` 与 `https://calends.date/contributors/`",
+      "- **文档站（`docs.calends.date`）**：`https://docs.calends.date/` 与 `.calends.date` Cookie",
+      "- 打开 `calends.date/contributors/`，耗时 10~20ms，访问：https://example.com/~user/a~b",
+      "- 回滚：`bash deploy/deploy.sh --rollback`（分支 `origin/main`）",
+    ].join("\n");
+
+    const first = prepareNativeMarkdown(sample, ENRICHED_INLINE_FILE_LINK_REGEX);
+    expect(first.markdown).toContain("[`calends.date`](<https://calends.date>)");
+    expect(first.markdown).toContain("[`https://calends.date/`](<https://calends.date/>)");
+    expect(first.markdown).toContain(
+      "[`https://calends.date/contributors/`](<https://calends.date/contributors/>)",
+    );
+    expect(first.markdown).toContain("[`docs.calends.date`](<https://docs.calends.date>)");
+    expect(first.markdown).toContain(
+      "[`calends.date/contributors/`](<https://calends.date/contributors/>)",
+    );
+    expect(first.markdown).toContain("`.calends.date` Cookie");
+    expect(first.markdown).toContain("`bash deploy/deploy.sh --rollback`");
+    expect(first.markdown).toContain("`origin/main`");
+    expect(first.markdown).toContain("10\\~20ms");
+    expect(first.markdown).toContain("<https://example.com/~user/a~b>");
+    expect(first.inlineCodeUrls).toEqual(
+      new Set([
+        "https://calends.date",
+        "https://calends.date/",
+        "https://calends.date/contributors/",
+        "https://docs.calends.date",
+        "https://docs.calends.date/",
+      ]),
+    );
+
+    // Module-level LRU cache returns the exact prepared object on repeat scrolls.
+    const second = prepareNativeMarkdown(sample, ENRICHED_INLINE_FILE_LINK_REGEX);
+    expect(second).toBe(first);
+  });
+
+  it("keeps explicit prose links styled normally even if the same URL also appears in inline code", () => {
+    const md = "点击 [官网](https://calends.date/) 或查看 `https://calends.date/`";
+    const prepared = prepareNativeMarkdown(md, ENRICHED_INLINE_FILE_LINK_REGEX);
+    expect(prepared.inlineCodeUrls.has("https://calends.date/")).toBe(false);
   });
 });

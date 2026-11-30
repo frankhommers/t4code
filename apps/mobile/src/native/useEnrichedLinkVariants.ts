@@ -118,11 +118,12 @@ export function useEnrichedLinkVariants(
   urls: ReadonlyArray<string>,
   props: SelectableMarkdownTextProps,
   fileHrefs: ReadonlySet<string>,
+  inlineCodeUrls?: ReadonlySet<string>,
 ) {
   const { linkCustomization, skills, models, textStyle, fileEmbedLabel } = props;
   const theme = useUniwindTheme();
   const links = useMemo(() => {
-    const byUrl = new Map<string, MarkdownLinkCustomization>();
+    const byUrl = new Map<string, MarkdownLinkCustomization & { readonly plainInline?: boolean }>();
     for (const url of urls) {
       if (byUrl.has(url)) continue;
       const label = fileHrefs.has(url) ? fileEmbedLabel?.(url, false) : null;
@@ -132,11 +133,22 @@ export function useEnrichedLinkVariants(
             color: textStyle.fileTextColor,
             icon: markdownFileIconSource(resolveMarkdownFileIcon(label)),
           }
-        : presentation(url, { linkCustomization, skills, models, textStyle });
+        : inlineCodeUrls?.has(url)
+          ? { color: textStyle.inlineCodeColor, plainInline: true }
+          : presentation(url, { linkCustomization, skills, models, textStyle });
       if (value) byUrl.set(url, value);
     }
     return byUrl;
-  }, [urls, linkCustomization, skills, models, textStyle, fileHrefs, fileEmbedLabel]);
+  }, [
+    urls,
+    linkCustomization,
+    skills,
+    models,
+    textStyle,
+    fileHrefs,
+    inlineCodeUrls,
+    fileEmbedLabel,
+  ]);
   const chipForegrounds = useMemo(
     () =>
       new Map(
@@ -168,6 +180,16 @@ export function useEnrichedLinkVariants(
     () =>
       Object.fromEntries(
         [...links].map(([url, link]) => {
+          if (link.plainInline) {
+            return [
+              enrichedLinkVariantPattern(url),
+              {
+                color: link.color ?? textStyle.inlineCodeColor,
+                underline: false,
+                backgroundColor: "transparent",
+              },
+            ];
+          }
           const chipForeground = chipForegrounds.get(url);
           const icon = icons.get(url);
           const inlineIconUri = link.label === undefined && icon?.iconUri;
@@ -198,7 +220,9 @@ export function useEnrichedLinkVariants(
   const linkPillContent = useMemo<Record<string, LinkPillContent>>(
     () =>
       Object.fromEntries(
-        [...links].map(([url, link]) => [url, { label: link.label, ...icons.get(url) }]),
+        [...links]
+          .filter(([, link]) => !link.plainInline)
+          .map(([url, link]) => [url, { label: link.label, ...icons.get(url) }]),
       ),
     [icons, links],
   );

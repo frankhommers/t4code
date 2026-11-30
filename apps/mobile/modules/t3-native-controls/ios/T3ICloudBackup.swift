@@ -10,13 +10,36 @@ import UIKit
 enum T3ICloudBackupStore {
   private static let service = "com.frameflowtech.t4code.icloud-backup"
   private static let compressedPrefix = Data("t4z1:".utf8)
+  static let queue = DispatchQueue(label: "com.frameflowtech.t4code.icloud-backup", qos: .utility)
+  private static let deviceNameLock = NSLock()
+  private static var cachedDeviceName: String?
+
+  private static func resolveDeviceName() -> String {
+    deviceNameLock.lock()
+    if let existing = cachedDeviceName {
+      deviceNameLock.unlock()
+      return existing
+    }
+    deviceNameLock.unlock()
+
+    let name: String
+    if Thread.isMainThread {
+      name = MainActor.assumeIsolated { UIDevice.current.name }
+    } else {
+      name = DispatchQueue.main.sync { UIDevice.current.name }
+    }
+    deviceNameLock.lock()
+    cachedDeviceName = name
+    deviceNameLock.unlock()
+    return name
+  }
 
   static func status() -> [String: Any] {
     let signedIn = FileManager.default.ubiquityIdentityToken != nil
     return [
       "available": true,
       "icloudSignedIn": signedIn,
-      "deviceName": UIDevice.current.name,
+      "deviceName": resolveDeviceName(),
     ]
   }
 

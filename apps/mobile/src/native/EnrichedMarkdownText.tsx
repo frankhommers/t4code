@@ -4,16 +4,7 @@ import {
   formatComposerContextHref,
   formatComposerContextReference,
 } from "@t3tools/shared/composerContextReferences";
-import {
-  markdownForNativeRendering,
-  markdownWithEscapedSingleTildes,
-  markdownWithFileEmbeds,
-  markdownForNativeParsing,
-  markdownWithInlineFileLinks,
-  markdownWithNativeAutolinks,
-  markdownWithTableBreaks,
-  markdownWithTextDirection,
-} from "../lib/markdownDocument";
+import { prepareNativeMarkdown } from "../lib/markdownDocument";
 import { useGT } from "gt-react-native";
 import { isValidElement, useMemo, useState, type ReactElement, type ReactNode } from "react";
 import { Platform, Share, StyleSheet, useWindowDimensions, View } from "react-native";
@@ -280,33 +271,10 @@ export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
     }),
     [gt],
   );
-  const { markdown, fileHrefs } = useMemo(() => {
-    if (!fileEmbedLabel) {
-      return {
-        markdown: markdownWithTextDirection(
-          markdownWithEscapedSingleTildes(
-            markdownWithNativeAutolinks(
-              markdownForNativeRendering(props.markdown, ENRICHED_INLINE_FILE_LINK_REGEX),
-            ),
-          ),
-        ),
-        fileHrefs: new Set<string>(),
-      };
-    }
-    const content = markdownWithInlineFileLinks(
-      markdownForNativeParsing(props.markdown),
-      ENRICHED_INLINE_FILE_LINK_REGEX,
-    );
-    const files = markdownWithFileEmbeds(content, fileEmbedLabel);
-    return {
-      ...files,
-      markdown: markdownWithTextDirection(
-        markdownWithEscapedSingleTildes(
-          markdownWithNativeAutolinks(markdownWithTableBreaks(files.markdown)),
-        ),
-      ),
-    };
-  }, [props.markdown, fileEmbedLabel]);
+  const { markdown, fileHrefs, inlineCodeUrls } = useMemo(
+    () => prepareNativeMarkdown(props.markdown, ENRICHED_INLINE_FILE_LINK_REGEX, fileEmbedLabel),
+    [props.markdown, fileEmbedLabel],
+  );
   const [parsedLinkUrls, setParsedLinkUrls] = useState<ReadonlyArray<string>>([]);
   const onLinksChange = (links: MarkdownLinkOccurrence[]) => {
     const urls = [...new Set(links.map((link) => link.url))];
@@ -329,10 +297,22 @@ export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
         : "",
     [markdown, textLinkRegex],
   );
-  const linkUrls = textLinkKey
-    ? [...new Set([...parsedLinkUrls, ...textLinkKey.split("\n")])]
-    : parsedLinkUrls;
-  const { linkVariants, linkPillContent } = useEnrichedLinkVariants(linkUrls, props, fileHrefs);
+  const linkUrls =
+    textLinkKey || inlineCodeUrls.size > 0
+      ? [
+          ...new Set([
+            ...parsedLinkUrls,
+            ...(textLinkKey ? textLinkKey.split("\n") : []),
+            ...inlineCodeUrls,
+          ]),
+        ]
+      : parsedLinkUrls;
+  const { linkVariants, linkPillContent } = useEnrichedLinkVariants(
+    linkUrls,
+    props,
+    fileHrefs,
+    inlineCodeUrls,
+  );
   const linkRecognition = useMemo(() => ({ text: textLinkRegex ?? undefined }), [textLinkRegex]);
   const [activeMenu, setActiveMenu] = useState<{
     url: string;

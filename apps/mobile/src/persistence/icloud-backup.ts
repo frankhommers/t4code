@@ -59,6 +59,9 @@ export interface ICloudBackupBackend {
   icloudBackupSetItem(key: string, value: string): boolean;
   icloudBackupRemoveItem(key: string): boolean;
   icloudBackupClearAll(): boolean;
+  icloudBackupStatusAsync?(): Promise<ICloudNativeStatus>;
+  icloudBackupGetItemAsync?(key: string): Promise<string | null>;
+  icloudBackupSetItemAsync?(key: string, value: string): Promise<boolean>;
 }
 
 interface LocalSecretStore {
@@ -336,50 +339,137 @@ export function createICloudBackupController(deps?: {
   const localSecrets = deps?.localSecrets ?? defaultLocalSecrets;
   const now = deps?.now ?? Date.now;
 
-  const readConfig = (): ICloudBackupConfig => {
+  let cachedConfig: ICloudBackupConfig | null = null;
+  let cachedNativeStatus: ICloudNativeStatus | null = null;
+  let cachedManifest: ICloudBackupManifest | null | undefined;
+  const lastWrittenPayloadByKey = new Map<string, string>();
+  let pendingPrefsTimer: ReturnType<typeof setTimeout> | null = null;
+  let pendingPrefsPayload: { payload: string; updatedAt: number } | null = null;
+  let pendingCatalogTimer: ReturnType<typeof setTimeout> | null = null;
+  let pendingCatalogPayload: { payload: string; updatedAt: number } | null = null;
+
+  const getItemAsync = (backend: ICloudBackupBackend, key: string): Promise<string | null> =>
+    typeof backend.icloudBackupGetItemAsync === "function"
+      ? backend.icloudBackupGetItemAsync(key)
+      : Promise.resolve(backend.icloudBackupGetItem(key));
+
+  const setItemAsync = (
+    backend: ICloudBackupBackend,
+    key: string,
+    value: string,
+  ): Promise<boolean> =>
+    typeof backend.icloudBackupSetItemAsync === "function"
+      ? backend.icloudBackupSetItemAsync(key, value)
+      : Promise.resolve(backend.icloudBackupSetItem(key, value));
+
+  const statusAsync = (backend: ICloudBackupBackend): Promise<ICloudNativeStatus> =>
+    typeof backend.icloudBackupStatusAsync === "function"
+      ? backend.icloudBackupStatusAsync()
+      : Promise.resolve(backend.icloudBackupStatus());
+
+  const readConfig = (options?: { readonly force?: boolean }): ICloudBackupConfig => {
     const backend = resolveBackend();
     if (!backend) return { ...DEFAULT_ICLOUD_BACKUP_CONFIG, enabled: false };
+    if (!options?.force && cachedConfig !== null) return cachedConfig;
     try {
-      return parseConfig(backend.icloudBackupGetItem(ICLOUD_BACKUP_KEYS.config));
+      cachedConfig = parseConfig(backend.icloudBackupGetItem(ICLOUD_BACKUP_KEYS.config));
+      return cachedConfig;
     } catch {
-      return DEFAULT_ICLOUD_BACKUP_CONFIG;
+      return cachedConfig ?? DEFAULT_ICLOUD_BACKUP_CONFIG;
     }
   };
 
-  const readManifest = (): ICloudBackupManifest | null => {
+  const readConfigAsync = async (options?: {
+    readonly force?: boolean;
+  }): Promise<ICloudBackupConfig> => {
     const backend = resolveBackend();
-    if (!backend) return null;
+    if (!backend) return { ...DEFAULT_ICLOUD_BACKUP_CONFIG, enabled: false };
+    if (!options?.force && cachedConfig !== null) return cachedConfig;
     try {
-      return parseManifest(backend.icloudBackupGetItem(ICLOUD_BACKUP_KEYS.manifest));
+      cachedConfig = parseConfig(await getItemAsync(backend, ICLOUD_BACKUP_KEYS.config));
+      return cachedConfig;
     } catch {
-      return null;
+      return cachedConfig ?? DEFAULT_ICLOUD_BACKUP_CONFIG;
     }
   };
+
+  const readManifest = (options?: { readonly force?: boolean }): ICloudBackupManifest | null => {
+    const backend = resolveBackend();
+    if (!backend) return null;
+    if (!options?.force && cachedManifest !== undefined) return cachedManifest;
+    try {
+      cachedManifest = parseManifest(backend.icloudBackupGetItem(ICLOUD_BACKUP_KEYS.manifest));
+      return cachedManifest;
+    } catch {
+      return cachedManifest ?? null;
+    }
+  };
+
+  const readManifestAsync = async (options?: {
+    readonly force?: boolean;
+  }): Promise<ICloudBackupManifest | null> => {
+    const backend = resolveBackend();
+    if (!backend) return null;
+    if (!options?.force && cachedManifest !== undefined) return cachedManifest;
+    try {
+      cachedManifest = parseManifest(await getItemAsync(backend, ICLOUD_BACKUP_KEYS.manifest));
+      return cachedManifest;
+    } catch {
+      return cachedManifest ?? null;
+    }
+  };
+
+  const buildNextManifest = (
+    nativeStatus: ICloudNativeStatus,
+    existing: ICloudBackupManifest | null,
+    patch: Partial<Omit<ICloudBackupManifest, "version">>,
+  ): ICloudBackupManifest => ({
+    version: 1,
+    updatedAt: patch.updatedAt ?? now(),
+    deviceName: patch.deviceName ?? nativeStatus.deviceName ?? "iOS",
+    ...(patch.preferencesUpdatedAt !== undefined
+      ? { preferencesUpdatedAt: patch.preferencesUpdatedAt }
+      : existing?.preferencesUpdatedAt !== undefined
+        ? { preferencesUpdatedAt: existing.preferencesUpdatedAt }
+        : {}),
+    ...(patch.catalogUpdatedAt !== undefined
+      ? { catalogUpdatedAt: patch.catalogUpdatedAt }
+      : existing?.catalogUpdatedAt !== undefined
+        ? { catalogUpdatedAt: existing.catalogUpdatedAt }
+        : {}),
+    environmentCount: patch.environmentCount ?? existing?.environmentCount ?? 0,
+    hasCloudSession: patch.hasCloudSession ?? existing?.hasCloudSession ?? false,
+  });
 
   const writeManifestPatch = (patch: Partial<Omit<ICloudBackupManifest, "version">>) => {
     const backend = resolveBackend();
     if (!backend) return false;
     try {
-      const nativeStatus = backend.icloudBackupStatus();
+      const nativeStatus = cachedNativeStatus ?? backend.icloudBackupStatus();
+      cachedNativeStatus = nativeStatus;
       const existing = readManifest();
-      const next: ICloudBackupManifest = {
-        version: 1,
-        updatedAt: patch.updatedAt ?? now(),
-        deviceName: patch.deviceName ?? nativeStatus.deviceName ?? "iOS",
-        ...(patch.preferencesUpdatedAt !== undefined
-          ? { preferencesUpdatedAt: patch.preferencesUpdatedAt }
-          : existing?.preferencesUpdatedAt !== undefined
-            ? { preferencesUpdatedAt: existing.preferencesUpdatedAt }
-            : {}),
-        ...(patch.catalogUpdatedAt !== undefined
-          ? { catalogUpdatedAt: patch.catalogUpdatedAt }
-          : existing?.catalogUpdatedAt !== undefined
-            ? { catalogUpdatedAt: existing.catalogUpdatedAt }
-            : {}),
-        environmentCount: patch.environmentCount ?? existing?.environmentCount ?? 0,
-        hasCloudSession: patch.hasCloudSession ?? existing?.hasCloudSession ?? false,
-      };
-      return backend.icloudBackupSetItem(ICLOUD_BACKUP_KEYS.manifest, JSON.stringify(next));
+      const next = buildNextManifest(nativeStatus, existing, patch);
+      const ok = backend.icloudBackupSetItem(ICLOUD_BACKUP_KEYS.manifest, JSON.stringify(next));
+      if (ok) cachedManifest = next;
+      return ok;
+    } catch {
+      return false;
+    }
+  };
+
+  const writeManifestPatchAsync = async (
+    patch: Partial<Omit<ICloudBackupManifest, "version">>,
+  ): Promise<boolean> => {
+    const backend = resolveBackend();
+    if (!backend) return false;
+    try {
+      const nativeStatus = cachedNativeStatus ?? (await statusAsync(backend));
+      cachedNativeStatus = nativeStatus;
+      const existing = await readManifestAsync();
+      const next = buildNextManifest(nativeStatus, existing, patch);
+      const ok = await setItemAsync(backend, ICLOUD_BACKUP_KEYS.manifest, JSON.stringify(next));
+      if (ok) cachedManifest = next;
+      return ok;
     } catch {
       return false;
     }
@@ -398,11 +488,42 @@ export function createICloudBackupController(deps?: {
     }
     try {
       const nativeStatus = backend.icloudBackupStatus();
+      cachedNativeStatus = nativeStatus;
       return {
         ...nativeStatus,
-        config: readConfig(),
-        manifest: readManifest(),
+        config: readConfig({ force: true }),
+        manifest: readManifest({ force: true }),
       };
+    } catch {
+      return {
+        available: false,
+        icloudSignedIn: false,
+        deviceName: "",
+        config: { ...DEFAULT_ICLOUD_BACKUP_CONFIG, enabled: false },
+        manifest: null,
+      };
+    }
+  };
+
+  const getStatusAsync = async (): Promise<ICloudBackupStatus> => {
+    const backend = resolveBackend();
+    if (!backend) {
+      return {
+        available: false,
+        icloudSignedIn: false,
+        deviceName: "",
+        config: { ...DEFAULT_ICLOUD_BACKUP_CONFIG, enabled: false },
+        manifest: null,
+      };
+    }
+    try {
+      const [nativeStatus, config, manifest] = await Promise.all([
+        statusAsync(backend),
+        readConfigAsync({ force: true }),
+        readManifestAsync({ force: true }),
+      ]);
+      cachedNativeStatus = nativeStatus;
+      return { ...nativeStatus, config, manifest };
     } catch {
       return {
         available: false,
@@ -417,6 +538,7 @@ export function createICloudBackupController(deps?: {
   const updateConfig = (patch: Partial<ICloudBackupConfig>): ICloudBackupConfig => {
     const current = readConfig();
     const next: ICloudBackupConfig = { ...current, ...patch };
+    cachedConfig = next;
     const backend = resolveBackend();
     if (backend) {
       try {
@@ -434,7 +556,27 @@ export function createICloudBackupController(deps?: {
     const config = readConfig();
     if (!config.enabled || !config.includePreferences) return null;
     try {
-      return parseTimestampedPayload(backend.icloudBackupGetItem(ICLOUD_BACKUP_KEYS.preferences));
+      const parsed = parseTimestampedPayload(
+        backend.icloudBackupGetItem(ICLOUD_BACKUP_KEYS.preferences),
+      );
+      if (parsed) lastWrittenPayloadByKey.set(ICLOUD_BACKUP_KEYS.preferences, parsed.payload);
+      return parsed;
+    } catch {
+      return null;
+    }
+  };
+
+  const readPreferencesBackupAsync = async (): Promise<ICloudTimestampedPayload | null> => {
+    const backend = resolveBackend();
+    if (!backend) return null;
+    const config = await readConfigAsync();
+    if (!config.enabled || !config.includePreferences) return null;
+    try {
+      const parsed = parseTimestampedPayload(
+        await getItemAsync(backend, ICLOUD_BACKUP_KEYS.preferences),
+      );
+      if (parsed) lastWrittenPayloadByKey.set(ICLOUD_BACKUP_KEYS.preferences, parsed.payload);
+      return parsed;
     } catch {
       return null;
     }
@@ -445,12 +587,14 @@ export function createICloudBackupController(deps?: {
     if (!backend) return false;
     const config = readConfig();
     if (!config.enabled || !config.includePreferences) return false;
+    if (lastWrittenPayloadByKey.get(ICLOUD_BACKUP_KEYS.preferences) === payload) return true;
     try {
       const ok = backend.icloudBackupSetItem(
         ICLOUD_BACKUP_KEYS.preferences,
         JSON.stringify({ updatedAt, payload } satisfies ICloudTimestampedPayload),
       );
       if (ok) {
+        lastWrittenPayloadByKey.set(ICLOUD_BACKUP_KEYS.preferences, payload);
         writeManifestPatch({ updatedAt, preferencesUpdatedAt: updatedAt });
       }
       return ok;
@@ -459,15 +603,55 @@ export function createICloudBackupController(deps?: {
     }
   };
 
+  const writePreferencesBackupAsync = async (
+    payload: string,
+    updatedAt = now(),
+  ): Promise<boolean> => {
+    const backend = resolveBackend();
+    if (!backend) return false;
+    const config = await readConfigAsync();
+    if (!config.enabled || !config.includePreferences) return false;
+    if (lastWrittenPayloadByKey.get(ICLOUD_BACKUP_KEYS.preferences) === payload) return true;
+    try {
+      const ok = await setItemAsync(
+        backend,
+        ICLOUD_BACKUP_KEYS.preferences,
+        JSON.stringify({ updatedAt, payload } satisfies ICloudTimestampedPayload),
+      );
+      if (ok) {
+        lastWrittenPayloadByKey.set(ICLOUD_BACKUP_KEYS.preferences, payload);
+        await writeManifestPatchAsync({ updatedAt, preferencesUpdatedAt: updatedAt });
+      }
+      return ok;
+    } catch {
+      return false;
+    }
+  };
+
+  const schedulePreferencesBackup = (payload: string, updatedAt = now()): void => {
+    if (!resolveBackend()) return;
+    if (lastWrittenPayloadByKey.get(ICLOUD_BACKUP_KEYS.preferences) === payload) return;
+    pendingPrefsPayload = { payload, updatedAt };
+    if (pendingPrefsTimer !== null) clearTimeout(pendingPrefsTimer);
+    pendingPrefsTimer = setTimeout(() => {
+      pendingPrefsTimer = null;
+      const next = pendingPrefsPayload;
+      pendingPrefsPayload = null;
+      if (next) void writePreferencesBackupAsync(next.payload, next.updatedAt);
+    }, 1_500);
+  };
+
   const readConnectionCatalogBackup = (): ICloudTimestampedPayload | null => {
     const backend = resolveBackend();
     if (!backend) return null;
     const config = readConfig();
     if (!config.enabled || !config.includeEnvironments) return null;
     try {
-      return parseTimestampedPayload(
+      const parsed = parseTimestampedPayload(
         backend.icloudBackupGetItem(ICLOUD_BACKUP_KEYS.connectionCatalog),
       );
+      if (parsed) lastWrittenPayloadByKey.set(ICLOUD_BACKUP_KEYS.connectionCatalog, parsed.payload);
+      return parsed;
     } catch {
       return null;
     }
@@ -478,13 +662,44 @@ export function createICloudBackupController(deps?: {
     if (!backend) return false;
     const config = readConfig();
     if (!config.enabled || !config.includeEnvironments) return false;
+    if (lastWrittenPayloadByKey.get(ICLOUD_BACKUP_KEYS.connectionCatalog) === payload) return true;
     try {
       const ok = backend.icloudBackupSetItem(
         ICLOUD_BACKUP_KEYS.connectionCatalog,
         JSON.stringify({ updatedAt, payload } satisfies ICloudTimestampedPayload),
       );
       if (ok) {
+        lastWrittenPayloadByKey.set(ICLOUD_BACKUP_KEYS.connectionCatalog, payload);
         writeManifestPatch({
+          updatedAt,
+          catalogUpdatedAt: updatedAt,
+          environmentCount: countCatalogEnvironments(payload),
+        });
+      }
+      return ok;
+    } catch {
+      return false;
+    }
+  };
+
+  const writeConnectionCatalogBackupAsync = async (
+    payload: string,
+    updatedAt = now(),
+  ): Promise<boolean> => {
+    const backend = resolveBackend();
+    if (!backend) return false;
+    const config = await readConfigAsync();
+    if (!config.enabled || !config.includeEnvironments) return false;
+    if (lastWrittenPayloadByKey.get(ICLOUD_BACKUP_KEYS.connectionCatalog) === payload) return true;
+    try {
+      const ok = await setItemAsync(
+        backend,
+        ICLOUD_BACKUP_KEYS.connectionCatalog,
+        JSON.stringify({ updatedAt, payload } satisfies ICloudTimestampedPayload),
+      );
+      if (ok) {
+        lastWrittenPayloadByKey.set(ICLOUD_BACKUP_KEYS.connectionCatalog, payload);
+        await writeManifestPatchAsync({
           updatedAt,
           catalogUpdatedAt: updatedAt,
           environmentCount: countCatalogEnvironments(payload),
@@ -502,23 +717,106 @@ export function createICloudBackupController(deps?: {
     const config = readConfig();
     if (!config.enabled || !config.includeEnvironments) return false;
     let hasCloudSession = false;
+    let changed = false;
     try {
       const dpop = localSecrets.getItem(LOCAL_SYNCED_SECRET_KEYS.dpopKey);
-      if (dpop) backend.icloudBackupSetItem(ICLOUD_BACKUP_KEYS.dpopKey, dpop);
+      if (dpop && lastWrittenPayloadByKey.get(ICLOUD_BACKUP_KEYS.dpopKey) !== dpop) {
+        if (backend.icloudBackupSetItem(ICLOUD_BACKUP_KEYS.dpopKey, dpop)) {
+          lastWrittenPayloadByKey.set(ICLOUD_BACKUP_KEYS.dpopKey, dpop);
+          changed = true;
+        }
+      }
 
       const relayTokens = localSecrets.getItem(LOCAL_SYNCED_SECRET_KEYS.relayTokens);
-      if (relayTokens) backend.icloudBackupSetItem(ICLOUD_BACKUP_KEYS.relayTokens, relayTokens);
+      if (
+        relayTokens &&
+        lastWrittenPayloadByKey.get(ICLOUD_BACKUP_KEYS.relayTokens) !== relayTokens
+      ) {
+        if (backend.icloudBackupSetItem(ICLOUD_BACKUP_KEYS.relayTokens, relayTokens)) {
+          lastWrittenPayloadByKey.set(ICLOUD_BACKUP_KEYS.relayTokens, relayTokens);
+          changed = true;
+        }
+      }
 
       const clerkJwt = localSecrets.getItem(LOCAL_SYNCED_SECRET_KEYS.clerkJwt);
       if (clerkJwt) {
-        backend.icloudBackupSetItem(ICLOUD_BACKUP_KEYS.clerkJwt, clerkJwt);
         hasCloudSession = true;
+        if (lastWrittenPayloadByKey.get(ICLOUD_BACKUP_KEYS.clerkJwt) !== clerkJwt) {
+          if (backend.icloudBackupSetItem(ICLOUD_BACKUP_KEYS.clerkJwt, clerkJwt)) {
+            lastWrittenPayloadByKey.set(ICLOUD_BACKUP_KEYS.clerkJwt, clerkJwt);
+            changed = true;
+          }
+        }
       }
-      writeManifestPatch({ hasCloudSession });
+      if (changed || cachedManifest?.hasCloudSession !== hasCloudSession) {
+        writeManifestPatch({ hasCloudSession });
+      }
       return true;
     } catch {
       return false;
     }
+  };
+
+  const backupAuxiliarySecretsAsync = async (): Promise<boolean> => {
+    const backend = resolveBackend();
+    if (!backend) return false;
+    const config = await readConfigAsync();
+    if (!config.enabled || !config.includeEnvironments) return false;
+    let hasCloudSession = false;
+    let changed = false;
+    try {
+      const dpop = localSecrets.getItem(LOCAL_SYNCED_SECRET_KEYS.dpopKey);
+      if (dpop && lastWrittenPayloadByKey.get(ICLOUD_BACKUP_KEYS.dpopKey) !== dpop) {
+        if (await setItemAsync(backend, ICLOUD_BACKUP_KEYS.dpopKey, dpop)) {
+          lastWrittenPayloadByKey.set(ICLOUD_BACKUP_KEYS.dpopKey, dpop);
+          changed = true;
+        }
+      }
+
+      const relayTokens = localSecrets.getItem(LOCAL_SYNCED_SECRET_KEYS.relayTokens);
+      if (
+        relayTokens &&
+        lastWrittenPayloadByKey.get(ICLOUD_BACKUP_KEYS.relayTokens) !== relayTokens
+      ) {
+        if (await setItemAsync(backend, ICLOUD_BACKUP_KEYS.relayTokens, relayTokens)) {
+          lastWrittenPayloadByKey.set(ICLOUD_BACKUP_KEYS.relayTokens, relayTokens);
+          changed = true;
+        }
+      }
+
+      const clerkJwt = localSecrets.getItem(LOCAL_SYNCED_SECRET_KEYS.clerkJwt);
+      if (clerkJwt) {
+        hasCloudSession = true;
+        if (lastWrittenPayloadByKey.get(ICLOUD_BACKUP_KEYS.clerkJwt) !== clerkJwt) {
+          if (await setItemAsync(backend, ICLOUD_BACKUP_KEYS.clerkJwt, clerkJwt)) {
+            lastWrittenPayloadByKey.set(ICLOUD_BACKUP_KEYS.clerkJwt, clerkJwt);
+            changed = true;
+          }
+        }
+      }
+      if (changed || cachedManifest?.hasCloudSession !== hasCloudSession) {
+        await writeManifestPatchAsync({ hasCloudSession });
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const scheduleConnectionCatalogBackup = (payload: string, updatedAt = now()): void => {
+    if (!resolveBackend()) return;
+    pendingCatalogPayload = { payload, updatedAt };
+    if (pendingCatalogTimer !== null) clearTimeout(pendingCatalogTimer);
+    pendingCatalogTimer = setTimeout(() => {
+      pendingCatalogTimer = null;
+      const next = pendingCatalogPayload;
+      pendingCatalogPayload = null;
+      if (next) {
+        void writeConnectionCatalogBackupAsync(next.payload, next.updatedAt).then(() =>
+          backupAuxiliarySecretsAsync(),
+        );
+      }
+    }, 1_000);
   };
 
   /**
@@ -635,12 +933,29 @@ export function createICloudBackupController(deps?: {
     return wrote;
   };
 
+  const backupAllLocalSecretsAsync = async (): Promise<boolean> => {
+    const backend = resolveBackend();
+    if (!backend) return false;
+    const config = await readConfigAsync();
+    if (!config.enabled || !config.includeEnvironments) return false;
+    let wrote = false;
+    const catalog = localSecrets.getItem(LOCAL_SYNCED_SECRET_KEYS.connectionCatalog);
+    if (catalog && hasAnyCatalogTargets(catalog)) {
+      wrote = (await writeConnectionCatalogBackupAsync(catalog, now())) || wrote;
+    }
+    wrote = (await backupAuxiliarySecretsAsync()) || wrote;
+    return wrote;
+  };
+
   const clearBackup = (): boolean => {
     const backend = resolveBackend();
     if (!backend) return false;
     try {
       const config = readConfig();
       const cleared = backend.icloudBackupClearAll();
+      lastWrittenPayloadByKey.clear();
+      cachedManifest = null;
+      cachedConfig = config;
       // Preserve the user's toggle preferences after wiping backup snapshots.
       backend.icloudBackupSetItem(ICLOUD_BACKUP_KEYS.config, JSON.stringify(config));
       return cleared;
@@ -651,15 +966,25 @@ export function createICloudBackupController(deps?: {
 
   return {
     getStatus,
+    getStatusAsync,
     readConfig,
+    readConfigAsync,
     updateConfig,
     readManifest,
+    readManifestAsync,
     readPreferencesBackup,
+    readPreferencesBackupAsync,
     writePreferencesBackup,
+    writePreferencesBackupAsync,
+    schedulePreferencesBackup,
     readConnectionCatalogBackup,
     writeConnectionCatalogBackup,
+    writeConnectionCatalogBackupAsync,
+    scheduleConnectionCatalogBackup,
     backupAuxiliarySecrets,
+    backupAuxiliarySecretsAsync,
     backupAllLocalSecrets,
+    backupAllLocalSecretsAsync,
     restoreSecretsOnBootSync,
     forceRestoreSecretsFromICloud,
     clearBackup,

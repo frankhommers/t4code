@@ -830,6 +830,41 @@ export function createEnvironmentThreadShellAtoms(input: {
     return next;
   }).pipe(Atom.withLabel("environment-navigation-thread-shells"));
 
+  let previousQuietNavigationShells: ReadonlyArray<EnvironmentThreadShell> = [];
+  const quietNavigationThreadShellsAtom = Atom.make((get) => {
+    const next: EnvironmentThreadShell[] = [];
+    const underParent = get(delegatedUnderParentAtom);
+    const hidden = get(hiddenThreadKeysAtom);
+    for (const environmentId of enabledEnvironmentIds(get(input.catalogValueAtom))) {
+      for (const thread of get(environmentThreadsAtom(environmentId))) {
+        const key = threadKey({ environmentId, threadId: thread.id });
+        if (
+          thread.archivedAt !== null ||
+          isShownUnderParent({ environmentId, threadId: thread.id }, thread.lineage, underParent) ||
+          hidden.has(key)
+        ) {
+          continue;
+        }
+        const quiet = get(quietThreadShellAtomFamily(key));
+        if (quiet !== null) next.push(quiet);
+      }
+    }
+    const movedCopies = movedThreadCopyKeys(next);
+    if (movedCopies.size > 0) {
+      const listed = next.filter(
+        (thread) =>
+          !movedCopies.has(threadKey({ environmentId: thread.environmentId, threadId: thread.id })),
+      );
+      next.length = 0;
+      next.push(...listed);
+    }
+    if (arrayElementsEqual(previousQuietNavigationShells, next)) {
+      return previousQuietNavigationShells;
+    }
+    previousQuietNavigationShells = next;
+    return next;
+  }).pipe(Atom.withLabel("environment-quiet-navigation-thread-shells"));
+
   return {
     environmentThreadsAtom,
     environmentThreadIndexAtom,
@@ -841,6 +876,7 @@ export function createEnvironmentThreadShellAtoms(input: {
     hiddenThreadKeysAtom,
     anyEnvironmentHidingAtom,
     quietThreadShellsAtom,
+    quietNavigationThreadShellsAtom,
     navigationThreadShellsAtom,
     delegatedUnderParentAtom,
     pendingSubagentRequestsAtom,

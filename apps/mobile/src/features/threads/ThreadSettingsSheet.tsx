@@ -286,7 +286,7 @@ type ThreadSettingsSessionValue = {
   readonly providerExpansionOverrides: ReadonlySet<string>;
   readonly hasLegacyModels: boolean;
   readonly activeTab: ActiveTab;
-  readonly setActiveTab: (tab: ActiveTab) => void;
+  readonly setActiveTab: (tab: ActiveTab, options?: { readonly persist?: boolean }) => void;
   readonly searchQuery: string;
   readonly setSearchQuery: (query: string) => void;
   readonly showLegacy: boolean;
@@ -483,11 +483,13 @@ function ThreadSettingsSessionProvider(
       props.providerGroups[0]?.providerKey;
     return initialProviderKey ?? "favorites";
   });
-  const setActiveTab = (nextTab: ActiveTab) => {
+  const setActiveTab = (nextTab: ActiveTab, options?: { readonly persist?: boolean }) => {
     setActiveTabState(nextTab);
     if (props.lockedProviderInstanceId === undefined) {
       lastModelPickerTabInMemory = nextTab;
-      void savePreferences({ modelPickerLastTab: nextTab });
+      if (options?.persist !== false) {
+        void savePreferences({ modelPickerLastTab: nextTab });
+      }
     }
   };
   const [searchQuery, setSearchQuery] = useState("");
@@ -1815,14 +1817,17 @@ function ThreadSettingsSheetBody(props: { readonly onClose: () => void }) {
     }
   }, [isSearching, pagerWidth, session.activeTab, tabKeys]);
 
-  const commitLiveTabForOffset = (offsetX: number, withHaptic: boolean) => {
+  const commitLiveTabForOffset = (offsetX: number, withHaptic: boolean, persist: boolean) => {
     if (pagerWidth <= 0) return;
     const nextIndex = Math.max(0, Math.min(tabKeys.length - 1, Math.round(offsetX / pagerWidth)));
     const nextTab = tabKeys[nextIndex];
-    if (nextTab && nextTab !== lastScrolledTabRef.current) {
+    if (!nextTab) return;
+    if (nextTab !== lastScrolledTabRef.current) {
       lastScrolledTabRef.current = nextTab;
       if (withHaptic) void Haptics.selectionAsync();
-      session.setActiveTab(nextTab);
+      session.setActiveTab(nextTab, { persist });
+    } else if (persist) {
+      session.setActiveTab(nextTab, { persist: true });
     }
   };
 
@@ -1835,18 +1840,18 @@ function ThreadSettingsSheetBody(props: { readonly onClose: () => void }) {
       }
       return;
     }
-    commitLiveTabForOffset(offsetX, true);
+    commitLiveTabForOffset(offsetX, true, false);
   };
 
   const handlePagerEndDrag = (offsetX: number, targetOffsetX: number | undefined) => {
     if (pagerWidth <= 0) return;
     programmaticTargetIndexRef.current = null;
-    commitLiveTabForOffset(targetOffsetX ?? offsetX, true);
+    commitLiveTabForOffset(targetOffsetX ?? offsetX, true, true);
   };
 
   const handlePagerSettled = (offsetX: number) => {
     programmaticTargetIndexRef.current = null;
-    commitLiveTabForOffset(offsetX, false);
+    commitLiveTabForOffset(offsetX, false, true);
   };
 
   const renderCatalogItem = (itemProps: LegendListRenderItemProps<ThreadSettingsCatalogItem>) => {

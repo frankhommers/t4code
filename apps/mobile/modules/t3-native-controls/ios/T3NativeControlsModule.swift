@@ -97,6 +97,24 @@ public final class T3NativeControlsModule: Module {
       T3ICloudBackupStore.clearAll()
     }
 
+    AsyncFunction("icloudBackupStatusAsync") { (promise: Promise) in
+      T3ICloudBackupStore.queue.async {
+        promise.resolve(T3ICloudBackupStore.status())
+      }
+    }
+
+    AsyncFunction("icloudBackupGetItemAsync") { (key: String, promise: Promise) in
+      T3ICloudBackupStore.queue.async {
+        promise.resolve(T3ICloudBackupStore.getItem(key: key))
+      }
+    }
+
+    AsyncFunction("icloudBackupSetItemAsync") { (key: String, value: String, promise: Promise) in
+      T3ICloudBackupStore.queue.async {
+        promise.resolve(T3ICloudBackupStore.setItem(key: key, value: value))
+      }
+    }
+
     AsyncFunction("presentVideo") { (url: URL, title: String, sourceIdentifier: String, identifier: String, promise: Promise) in
       try self.presentVideo(
         url: url,

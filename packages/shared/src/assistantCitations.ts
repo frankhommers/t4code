@@ -103,16 +103,158 @@ export function parseAssistantCitationHref(href: string): AssistantCitation | nu
   }
 }
 
-export function assistantCitationLabel(citation: AssistantCitation): string {
-  const preview = (citation.comment?.trim() || citation.text).replace(/\s+/g, " ");
-  if (preview.length <= 64) return preview;
-  let end = 64;
-  const previous = preview.charCodeAt(end - 1);
-  const next = preview.charCodeAt(end);
-  if (previous >= 0xd800 && previous <= 0xdbff && next >= 0xdc00 && next <= 0xdfff) {
-    end -= 1;
+const CITATION_LABEL_MAX_WIDTH = 26;
+const CITATION_LABEL_MIN_CLAUSE_WIDTH = 8;
+const CITATION_LABEL_MIN_WORD_WIDTH = 12;
+
+function isZeroWidthCodePoint(codePoint: number): boolean {
+  return (
+    codePoint === 0x200d ||
+    (codePoint >= 0xfe00 && codePoint <= 0xfe0f) ||
+    (codePoint >= 0x0300 && codePoint <= 0x036f) ||
+    (codePoint >= 0x1f3fb && codePoint <= 0x1f3ff)
+  );
+}
+
+function isWideCodePoint(codePoint: number): boolean {
+  return (
+    (codePoint >= 0x1100 && codePoint <= 0x115f) ||
+    (codePoint >= 0x2e80 && codePoint <= 0x303f) ||
+    (codePoint >= 0x3040 && codePoint <= 0x33ff) ||
+    (codePoint >= 0x3400 && codePoint <= 0x4dbf) ||
+    (codePoint >= 0x4e00 && codePoint <= 0xa4cf) ||
+    (codePoint >= 0xa960 && codePoint <= 0xa97f) ||
+    (codePoint >= 0xac00 && codePoint <= 0xd7af) ||
+    (codePoint >= 0xf900 && codePoint <= 0xfaff) ||
+    (codePoint >= 0xfe10 && codePoint <= 0xfe1f) ||
+    (codePoint >= 0xfe30 && codePoint <= 0xfe6f) ||
+    (codePoint >= 0xff00 && codePoint <= 0xff60) ||
+    (codePoint >= 0xffe0 && codePoint <= 0xffe6) ||
+    (codePoint >= 0x2600 && codePoint <= 0x27bf) ||
+    (codePoint >= 0x1f300 && codePoint <= 0x1faff) ||
+    (codePoint >= 0x20000 && codePoint <= 0x3ffff)
+  );
+}
+
+function codePointDisplayWidth(codePoint: number): number {
+  if (isZeroWidthCodePoint(codePoint)) return 0;
+  return isWideCodePoint(codePoint) ? 2 : 1;
+}
+
+function displayWidth(text: string): number {
+  let width = 0;
+  let afterZwj = false;
+  for (let index = 0; index < text.length;) {
+    const codePoint = text.codePointAt(index)!;
+    const step = codePoint > 0xffff ? 2 : 1;
+    if (codePoint === 0x200d) {
+      afterZwj = true;
+    } else if (afterZwj) {
+      afterZwj = false;
+    } else {
+      width += codePointDisplayWidth(codePoint);
+    }
+    index += step;
   }
-  return `${preview.slice(0, end)}…`;
+  return width;
+}
+
+function isClauseBreakAt(text: string, index: number, step: number, codePoint: number): boolean {
+  if (codePoint === 0x2014) return true;
+  const char = text.slice(index, index + step);
+  if ("，。！？；：".includes(char)) return true;
+  if (",;:.!?".includes(char)) {
+    const nextIndex = index + step;
+    if (nextIndex >= text.length) return true;
+    const nextCodePoint = text.codePointAt(nextIndex)!;
+    return /\s/.test(text[nextIndex]!) || isWideCodePoint(nextCodePoint);
+  }
+  return false;
+}
+
+function isLatinWordSplit(text: string, index: number): boolean {
+  if (index <= 0 || index >= text.length) return false;
+  return (
+    /[A-Za-z0-9_@#$/.('"[-]/u.test(text[index - 1]!) && /[A-Za-z0-9_@#$/.')]/u.test(text[index]!)
+  );
+}
+
+export function assistantCitationLabel(citation: AssistantCitation): string {
+  const raw = (citation.comment?.trim() || citation.text).trim();
+  if (!raw) return "";
+
+  const lines = raw
+    .split(/\r?\n/)
+    .map((line) => line.replace(/\s+/g, " ").trim())
+    .filter((line) => line.length > 0);
+  const firstLine = lines[0] ?? "";
+  const hasMoreLines = lines.length > 1;
+  const collapseAllLines =
+    hasMoreLines && displayWidth(firstLine) < CITATION_LABEL_MIN_CLAUSE_WIDTH;
+  const text = collapseAllLines ? lines.join(" ") : firstLine;
+  const truncatedByLine = hasMoreLines && !collapseAllLines;
+
+  let width = 0;
+  let afterZwj = false;
+  let firstClauseCut: number | null = null;
+  let lastSpaceCut: number | null = null;
+  let overflowIndex: number | null = null;
+
+  for (let index = 0; index < text.length;) {
+    const codePoint = text.codePointAt(index)!;
+    const step = codePoint > 0xffff ? 2 : 1;
+
+    let charWidth = 0;
+    if (codePoint === 0x200d) {
+      afterZwj = true;
+    } else if (afterZwj) {
+      afterZwj = false;
+    } else {
+      charWidth = codePointDisplayWidth(codePoint);
+    }
+
+    if (
+      firstClauseCut === null &&
+      width >= CITATION_LABEL_MIN_CLAUSE_WIDTH &&
+      isClauseBreakAt(text, index, step, codePoint)
+    ) {
+      firstClauseCut = index;
+    }
+
+    if (width + charWidth > CITATION_LABEL_MAX_WIDTH) {
+      overflowIndex = index;
+      break;
+    }
+
+    if (text[index] === " " && width >= CITATION_LABEL_MIN_WORD_WIDTH) {
+      lastSpaceCut = index;
+    }
+
+    width += charWidth;
+    index += step;
+  }
+
+  if (!truncatedByLine && overflowIndex === null) {
+    return text;
+  }
+
+  const cut =
+    firstClauseCut !== null
+      ? firstClauseCut
+      : overflowIndex === null
+        ? text.length
+        : isLatinWordSplit(text, overflowIndex) && lastSpaceCut !== null
+          ? lastSpaceCut
+          : overflowIndex;
+
+  const trimmed = text
+    .slice(0, cut)
+    .replace(/(?:\.\.\.|…)+$/u, "")
+    .replace(/[\s,;:.!?，；：。！？、\u2014-]+$/u, "");
+  const withoutDanglingOpen = trimmed.replace(/[\s([{「『【“‘]+$/u, "");
+  const prefix =
+    withoutDanglingOpen || trimmed || text.slice(0, overflowIndex ?? text.length).trimEnd();
+  return `${prefix}…`;
 }
 
 export function serializeAssistantCitation(citation: AssistantCitation): string {

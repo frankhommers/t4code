@@ -1,16 +1,8 @@
 import * as Haptics from "expo-haptics";
 import { useEffect, useEffectEvent, useId, useState } from "react";
-import { View } from "react-native";
+import { Animated, Easing, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
-import Animated, {
-  Easing,
-  cancelAnimation,
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withRepeat,
-  withTiming,
-} from "react-native-reanimated";
+import { useReducedMotion } from "react-native-reanimated";
 import Svg, { Circle, Defs, G, LinearGradient, Rect, Stop } from "react-native-svg";
 
 import { AppText as Text } from "../../components/ui/AppText";
@@ -161,26 +153,43 @@ export function MobileReasoningPowerSlider(props: {
     trackWidth > 0 ? Math.max(TRACK_HEIGHT, Math.round(trackWidth * visuals.ratio)) : 0;
   const labelFitsInside = visuals.ratio >= 0.28;
   const duration = durationForDensity(visuals.density);
-  const driftProgress = useSharedValue(0);
+  // Use RN's native-driver Animated loop instead of Reanimated withRepeat so 120Hz frames
+  // never starve Fabric shadow-tree commits (see docs/internals/16_performance-regressions.md).
+  const [driftProgress] = useState(() => new Animated.Value(0));
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- drives the open-sheet starfield drift animation on the UI thread
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- drives the open-sheet starfield drift animation via RN native driver
   useEffect(() => {
     if (disableMotion) {
-      cancelAnimation(driftProgress);
-      driftProgress.value = 0;
+      driftProgress.stopAnimation();
+      driftProgress.setValue(0);
       return;
     }
-    driftProgress.value = 0;
-    driftProgress.value = withRepeat(withTiming(1, { duration, easing: Easing.linear }), -1, false);
+    driftProgress.setValue(0);
+    const loop = Animated.loop(
+      Animated.timing(driftProgress, {
+        toValue: 1,
+        duration,
+        easing: Easing.linear,
+        useNativeDriver: true,
+      }),
+    );
+    loop.start();
     return () => {
-      cancelAnimation(driftProgress);
+      loop.stop();
     };
   }, [disableMotion, driftProgress, duration]);
 
   const starfieldWidth = Math.max(trackWidth, 240);
-  const starfieldStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: (driftProgress.value - 1) * starfieldWidth }],
-  }));
+  const starfieldStyle = {
+    transform: [
+      {
+        translateX: driftProgress.interpolate({
+          inputRange: [0, 1],
+          outputRange: [-starfieldWidth, 0],
+        }),
+      },
+    ],
+  };
 
   const pickAtX = useEffectEvent((x: number) => {
     if (props.disabled || props.choices.length === 0 || trackWidth <= 0) return;

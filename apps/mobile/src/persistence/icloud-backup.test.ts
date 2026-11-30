@@ -161,4 +161,65 @@ describe("icloud-backup", () => {
     expect(store.has(ICLOUD_BACKUP_KEYS.manifest)).toBe(false);
     expect(controller.readConfig().enabled).toBe(true);
   });
+
+  it("caches config reads and deduplicates identical async backup writes", async () => {
+    const store = new Map<string, string>();
+    let getCalls = 0;
+    let setCalls = 0;
+    const backend: ICloudBackupBackend = {
+      icloudBackupStatus: () => ({
+        available: true,
+        icloudSignedIn: true,
+        deviceName: "Ethan's iPad",
+      }),
+      icloudBackupStatusAsync: async () => ({
+        available: true,
+        icloudSignedIn: true,
+        deviceName: "Ethan's iPad",
+      }),
+      icloudBackupGetItem: (key) => {
+        getCalls += 1;
+        return store.get(key) ?? null;
+      },
+      icloudBackupGetItemAsync: async (key) => {
+        getCalls += 1;
+        return store.get(key) ?? null;
+      },
+      icloudBackupSetItem: (key, value) => {
+        setCalls += 1;
+        store.set(key, value);
+        return true;
+      },
+      icloudBackupSetItemAsync: async (key, value) => {
+        setCalls += 1;
+        store.set(key, value);
+        return true;
+      },
+      icloudBackupRemoveItem: (key) => {
+        store.delete(key);
+        return true;
+      },
+      icloudBackupClearAll: () => {
+        store.clear();
+        return true;
+      },
+    };
+    const { secrets } = createMemorySecrets();
+    const controller = createICloudBackupController({ backend, localSecrets: secrets });
+
+    const payload = JSON.stringify({ themeMode: "dark", locale: "zh" });
+    expect(await controller.writePreferencesBackupAsync(payload)).toBe(true);
+    const setsAfterFirstWrite = setCalls;
+    const getsAfterFirstWrite = getCalls;
+
+    // Identical payload should short-circuit without touching Keychain again.
+    expect(await controller.writePreferencesBackupAsync(payload)).toBe(true);
+    expect(setCalls).toBe(setsAfterFirstWrite);
+    expect(getCalls).toBe(getsAfterFirstWrite);
+
+    // Changed payload should write again.
+    const nextPayload = JSON.stringify({ themeMode: "light", locale: "zh" });
+    expect(await controller.writePreferencesBackupAsync(nextPayload)).toBe(true);
+    expect(setCalls).toBeGreaterThan(setsAfterFirstWrite);
+  });
 });

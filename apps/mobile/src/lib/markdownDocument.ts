@@ -846,3 +846,433 @@ export function markdownWithTextDirection(markdown: string): string {
   }
   return applyMarkdownEdits(markdown, edits);
 }
+
+const INLINE_CODE_HTTP_URL =
+  /^https?:\/\/(?:localhost(?::\d+)?|\[[0-9a-fA-F:]+\](?::\d+)?|[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?:\d+|[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)+(?::\d+)?)(?:[/?#][^\s\x00-\x1f\x7f<>"'`|\\]*)?$/i;
+
+const INLINE_CODE_BARE_DOMAIN =
+  /^([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+)(?::(\d{2,5}))?([/?#][^\s\x00-\x1f\x7f<>"'`|\\]*)?$/i;
+
+const SAFE_WEB_TLDS = new Set([
+  "ai",
+  "agency",
+  "app",
+  "au",
+  "biz",
+  "blog",
+  "bot",
+  "ca",
+  "ch",
+  "chat",
+  "cloud",
+  "club",
+  "cn",
+  "co",
+  "codes",
+  "com",
+  "date",
+  "de",
+  "design",
+  "dev",
+  "digital",
+  "edu",
+  "es",
+  "eu",
+  "fm",
+  "fr",
+  "fun",
+  "gg",
+  "gov",
+  "hk",
+  "host",
+  "icu",
+  "im",
+  "info",
+  "io",
+  "jp",
+  "kr",
+  "media",
+  "moe",
+  "net",
+  "news",
+  "nl",
+  "online",
+  "org",
+  "pub",
+  "se",
+  "sg",
+  "shop",
+  "site",
+  "store",
+  "studio",
+  "tech",
+  "tools",
+  "tv",
+  "tw",
+  "uk",
+  "us",
+  "vip",
+  "wiki",
+  "xyz",
+]);
+
+// Two-letter ccTLDs that can collide with code property accesses (e.g. `user.id`, `arr.at`, `x.in`)
+// are only treated as web domains when qualified by a subdomain or explicit `/path`.
+const QUALIFIED_WEB_TLDS = new Set([
+  "at",
+  "be",
+  "br",
+  "cz",
+  "dk",
+  "fi",
+  "id",
+  "in",
+  "is",
+  "it",
+  "ly",
+  "me",
+  "my",
+  "no",
+  "nz",
+  "ph",
+  "pl",
+  "th",
+  "to",
+  "vn",
+]);
+
+/** Recognizes standalone URLs or web domains inside inline code spans (e.g. `` `calends.date` ``). */
+export function inlineCodeWebUrl(code: string): string | null {
+  if (!code || /\s/.test(code) || /[<>'"`\\]/.test(code)) return null;
+  if (INLINE_CODE_HTTP_URL.test(code)) return code;
+  if (code.startsWith(".") || code.startsWith("/") || code.includes("://") || code.includes("..")) {
+    return null;
+  }
+  const match = INLINE_CODE_BARE_DOMAIN.exec(code);
+  if (!match) return null;
+  const host = match[1]!.toLowerCase();
+  const suffix = match[3] ?? "";
+  const labels = host.split(".");
+  if (labels.length < 2) return null;
+  if (/^v\d+$/i.test(labels[0]!) || labels.every((label) => /^\d+$/.test(label))) return null;
+  const tld = labels[labels.length - 1]!;
+  if (SAFE_WEB_TLDS.has(tld)) return `https://${code}`;
+  if (QUALIFIED_WEB_TLDS.has(tld) && (labels.length >= 3 || suffix.startsWith("/"))) {
+    return `https://${code}`;
+  }
+  return null;
+}
+
+export interface PreparedNativeMarkdown {
+  readonly markdown: string;
+  readonly fileHrefs: ReadonlySet<string>;
+  readonly inlineCodeUrls: ReadonlySet<string>;
+}
+
+const EMPTY_STRING_SET: ReadonlySet<string> = new Set();
+const PREPARED_MARKDOWN_CACHE_LIMIT = 256;
+const preparedMarkdownCache = new Map<string, PreparedNativeMarkdown>();
+
+function readPreparedCache(key: string): PreparedNativeMarkdown | undefined {
+  const cached = preparedMarkdownCache.get(key);
+  if (!cached) return undefined;
+  preparedMarkdownCache.delete(key);
+  preparedMarkdownCache.set(key, cached);
+  return cached;
+}
+
+function writePreparedCache(key: string, value: PreparedNativeMarkdown): void {
+  if (preparedMarkdownCache.size >= PREPARED_MARKDOWN_CACHE_LIMIT) {
+    const oldest = preparedMarkdownCache.keys().next().value;
+    if (oldest !== undefined) preparedMarkdownCache.delete(oldest);
+  }
+  preparedMarkdownCache.set(key, value);
+}
+
+/**
+ * Unified single-AST-pass native Markdown preparation with a bounded LRU cache so scrolling back
+ * through long sessions avoids re-parsing completed messages on Hermes.
+ */
+export function prepareNativeMarkdown(
+  rawMarkdown: string,
+  fileLink: RegExp,
+  fileEmbedLabel?: (href: string, standalone: boolean) => string | null,
+): PreparedNativeMarkdown {
+  const canCache = !rawMarkdown.includes("![");
+  if (canCache) {
+    const cached = readPreparedCache(rawMarkdown);
+    if (cached) return cached;
+  }
+
+  const normalized = markdownForNativeParsing(rawMarkdown);
+  const breakTables = mayHaveTableUnderText(normalized);
+  const hasBackticks = normalized.includes("`");
+  const hasProseFiles = absoluteFilePathMatches(normalized).length > 0;
+  const hasHttpUrls = /https?:\/\//i.test(normalized);
+  const hasTildes = normalized.includes("~");
+  const hasImageEmbeds = fileEmbedLabel !== undefined && normalized.includes("![");
+
+  let resultMarkdown = normalized;
+  const fileHrefs = new Set<string>();
+  const candidateInlineCodeUrls = new Set<string>();
+  const explicitLinkUrls = new Set<string>();
+
+  if (hasBackticks || hasProseFiles || breakTables || hasHttpUrls || hasTildes || hasImageEmbeds) {
+    const bomOffset = normalized.startsWith("\uFEFF") ? 1 : 0;
+    const source = bomOffset ? normalized.slice(bomOffset) : normalized;
+    const root = parser.parse(source);
+    const topLevelBlocks = hasImageEmbeds ? new Set<MarkdownNode>(root.children) : undefined;
+    const definitions = new Map<string, string>();
+    if (hasImageEmbeds) {
+      const collectDefs = (node: MarkdownNode) => {
+        if (node.type === "definition") {
+          const identifier = node.identifier.toUpperCase();
+          if (!definitions.has(identifier)) definitions.set(identifier, node.url);
+        }
+        if ("children" in node) node.children.forEach(collectDefs);
+      };
+      collectDefs(root);
+    }
+
+    const edits: MarkdownEdit[] = [];
+    let rewritesPipe = false;
+
+    const visit = (node: MarkdownNode, standaloneImage = false, inLink = false) => {
+      if (node.type === "inlineCode") {
+        if (inLink) return;
+        const start = node.position?.start.offset;
+        const end = node.position?.end.offset;
+        if (start === undefined || end === undefined) return;
+        const absStart = bomOffset + start;
+        const absEnd = bomOffset + end;
+        if (
+          isInlineCodeFileLink(node.value, fileLink) &&
+          parseMarkdownFileLink(node.value) !== null &&
+          !/[<>]/.test(node.value)
+        ) {
+          const escaped = node.value.replace(/[\\[\]&]/g, "\\$&");
+          edits.push({ start: absStart, end: absEnd, content: `[${escaped}](<${escaped}>)` });
+          if (node.value.includes("|")) rewritesPipe = true;
+          return;
+        }
+        const webUrl = inlineCodeWebUrl(node.value);
+        if (webUrl !== null) {
+          const rawCodeSpan = normalized.slice(absStart, absEnd);
+          edits.push({
+            start: absStart,
+            end: absEnd,
+            content: `[${rawCodeSpan}](${markdownDestination(webUrl)})`,
+          });
+          candidateInlineCodeUrls.add(webUrl);
+        }
+        return;
+      }
+
+      if (node.type === "link") {
+        const start = node.position?.start.offset;
+        const end = node.position?.end.offset;
+        if (hasHttpUrls && start !== undefined && end !== undefined) {
+          const absStart = bomOffset + start;
+          const absEnd = bomOffset + end;
+          const raw = normalized.slice(absStart, absEnd);
+          // Wrap GFM-autolinked bare URLs in `<...>` so md4c also links them next to CJK text.
+          if (!raw.startsWith("[") && !raw.startsWith("<") && /^https?:\/\//i.test(raw)) {
+            const match = BARE_HTTP_URL.exec(raw);
+            BARE_HTTP_URL.lastIndex = 0;
+            if (match && match.index === 0) {
+              const url = trimBareUrlTrailingPunctuation(match[0]);
+              if (/^https?:\/\/[^/\s]+/i.test(url)) {
+                edits.push({
+                  start: absStart,
+                  end: absStart + url.length,
+                  content: `<${url}>`,
+                });
+                explicitLinkUrls.add(url);
+                return;
+              }
+            }
+          }
+        }
+        explicitLinkUrls.add(node.url);
+        if (hasImageEmbeds && "children" in node) {
+          node.children.forEach((child) => visit(child, false, true));
+        }
+        return;
+      }
+
+      if (node.type === "linkReference") {
+        if (hasImageEmbeds && "children" in node) {
+          node.children.forEach((child) => visit(child, false, true));
+        }
+        return;
+      }
+
+      if (node.type === "image" || node.type === "imageReference") {
+        if (!hasImageEmbeds || !fileEmbedLabel) return;
+        const href =
+          node.type === "image" ? node.url : definitions.get(node.identifier.toUpperCase());
+        const name = href === undefined ? null : fileEmbedLabel(href, standaloneImage);
+        const start = node.position?.start.offset;
+        const end = node.position?.end.offset;
+        if (href !== undefined && name !== null && start !== undefined && end !== undefined) {
+          const text = name.replace(/[\\[\]`*_~|&<>]/g, "\\$&");
+          const url = href.replace(/[\\&]/g, "\\$&").replace(/</g, "%3C").replace(/>/g, "%3E");
+          edits.push({
+            start: bomOffset + start,
+            end: bomOffset + end,
+            content: inLink ? text : `[${text}](<${url}>)`,
+          });
+          fileHrefs.add(href);
+        }
+        return;
+      }
+
+      if (node.type === "code" || node.type === "html" || node.type === "definition") {
+        return;
+      }
+
+      if (node.type === "text") {
+        if (inLink) return;
+        const start = node.position?.start.offset;
+        const end = node.position?.end.offset;
+        if (start === undefined || end === undefined) return;
+        const raw = source.slice(start, end);
+        const needFile = hasProseFiles;
+        const needUrl = hasHttpUrls && /https?:\/\//i.test(raw);
+        const needTilde = hasTildes && raw.includes("~");
+        if (!needFile && !needUrl && !needTilde) return;
+
+        const mathRanges: Array<readonly [number, number]> = [];
+        if ((needUrl || needTilde) && raw.includes("$")) {
+          for (const match of raw.matchAll(MATH_SPAN_IN_TEXT)) {
+            if (match.index !== undefined) {
+              mathRanges.push([match.index, match.index + match[0].length]);
+            }
+          }
+        }
+
+        const localEdits: MarkdownEdit[] = [];
+        const coveredRanges: Array<readonly [number, number]> = [];
+        const overlapsCovered = (from: number, to: number) =>
+          coveredRanges.some(([cStart, cEnd]) => from < cEnd && to > cStart);
+
+        if (needUrl) {
+          for (const match of raw.matchAll(BARE_HTTP_URL)) {
+            if (match.index === undefined) continue;
+            const relStart = match.index;
+            const absStart = bomOffset + start + relStart;
+            const prev = absStart > 0 ? normalized[absStart - 1] : undefined;
+            if (prev && (/[A-Za-z0-9+.-]/.test(prev) || prev === "<" || prev === "\\")) continue;
+            if (prev === "(" && absStart > 1 && normalized[absStart - 2] === "]") continue;
+            const url = trimBareUrlTrailingPunctuation(match[0]);
+            if (!/^https?:\/\/[^/\s]+/i.test(url)) continue;
+            const relEnd = relStart + url.length;
+            if (mathRanges.some(([from, to]) => relStart < to && relEnd > from)) continue;
+            coveredRanges.push([relStart, relEnd]);
+            explicitLinkUrls.add(url);
+            localEdits.push({
+              start: absStart,
+              end: absStart + url.length,
+              content: `<${url}>`,
+            });
+          }
+        }
+
+        if (needFile) {
+          for (const { index, path } of absoluteFilePathMatches(raw)) {
+            if (raw !== node.value && /[\\&]/.test(path)) continue;
+            const relEnd = index + path.length;
+            if (overlapsCovered(index, relEnd)) continue;
+            coveredRanges.push([index, relEnd]);
+            const escaped = path.replace(/[\\[\]&]/g, "\\$&");
+            localEdits.push({
+              start: bomOffset + start + index,
+              end: bomOffset + start + relEnd,
+              content: `[${escaped}](<${escaped}>)`,
+            });
+          }
+        }
+
+        if (needTilde) {
+          for (let i = 0; i < raw.length; i += 1) {
+            if (raw[i] !== "~") continue;
+            if (raw[i - 1] === "~" || raw[i + 1] === "~") continue;
+            if (hasOddPrecedingBackslashes(raw, i)) continue;
+            if (mathRanges.some(([from, to]) => i >= from && i < to)) continue;
+            if (overlapsCovered(i, i + 1)) continue;
+            localEdits.push({
+              start: bomOffset + start + i,
+              end: bomOffset + start + i + 1,
+              content: "\\~",
+            });
+          }
+        }
+
+        if (localEdits.length > 1) {
+          localEdits.sort((a, b) => a.start - b.start);
+        }
+        for (const edit of localEdits) edits.push(edit);
+        return;
+      }
+
+      if ("children" in node) {
+        const isStandaloneParagraph =
+          topLevelBlocks !== undefined &&
+          node.type === "paragraph" &&
+          node.children.length === 1 &&
+          topLevelBlocks.has(node);
+        node.children.forEach((child, index) => {
+          const previous = node.children[index - 1];
+          const childStart = child.position?.start;
+          if (
+            breakTables &&
+            child.type === "table" &&
+            previous?.type === "paragraph" &&
+            childStart?.offset !== undefined &&
+            previous.position?.end.line === childStart.line - 1
+          ) {
+            let lineStart = bomOffset + childStart.offset;
+            while (lineStart > 0 && !/[\r\n]/.test(normalized[lineStart - 1]!)) lineStart -= 1;
+            const [, header = "", , ending = "\n", markers = ""] =
+              /^([ \t>]*)([^\r\n]*)(\r\n|\r|\n)([ \t>]*)/.exec(normalized.slice(lineStart)) ?? [];
+            edits.push({
+              start: lineStart,
+              end: lineStart + header.length,
+              content: `${markers.trimEnd()}${ending}${markers}`,
+            });
+          }
+          visit(child, isStandaloneParagraph, inLink);
+        });
+      }
+    };
+
+    visit(root);
+    if (edits.length > 1) {
+      edits.sort((a, b) => a.start - b.start);
+    }
+    resultMarkdown = applyMarkdownEdits(normalized, edits);
+    if (breakTables && rewritesPipe) {
+      resultMarkdown = markdownWithTableBreaks(resultMarkdown);
+    }
+  }
+
+  resultMarkdown = markdownWithTextDirection(resultMarkdown);
+  let inlineCodeUrls: ReadonlySet<string> = EMPTY_STRING_SET;
+  if (candidateInlineCodeUrls.size > 0) {
+    const filtered = new Set<string>();
+    for (const url of candidateInlineCodeUrls) {
+      if (!explicitLinkUrls.has(url)) filtered.add(url);
+    }
+    if (filtered.size > 0) inlineCodeUrls = filtered;
+  }
+
+  const prepared: PreparedNativeMarkdown = {
+    markdown: resultMarkdown,
+    fileHrefs: fileHrefs.size > 0 ? fileHrefs : EMPTY_STRING_SET,
+    inlineCodeUrls,
+  };
+  if (canCache) {
+    writePreparedCache(rawMarkdown, prepared);
+  }
+  return prepared;
+}

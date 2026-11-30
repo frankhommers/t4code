@@ -639,7 +639,7 @@ const make = Effect.fn("MobilePreferencesStore.make")(function* () {
     yield* Ref.update(lastUpdatedAt, (last) => Math.max(last, timestamp));
     const databaseResult = yield* Effect.result(database.savePreferencesJson(payload, timestamp));
     if (options?.syncToICloud !== false) {
-      icloudBackup.writePreferencesBackup(payload, timestamp);
+      icloudBackup.schedulePreferencesBackup(payload, timestamp);
     }
     if (databaseResult._tag === "Failure") {
       yield* Effect.logWarning("Database unavailable; saving preferences to secure storage.").pipe(

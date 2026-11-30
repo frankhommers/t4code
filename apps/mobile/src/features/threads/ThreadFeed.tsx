@@ -1259,6 +1259,26 @@ function ThreadFeedUndoNotice(props: { readonly bottom: number }) {
 
 const NO_PULL_ACTIONS: ReadonlyArray<PullAction> = [];
 
+function feedRowNeedsMediaVisibility(entry: GroupedThreadFeedRow): boolean {
+  if (entry.type === "viewed-images") return true;
+  if (entry.type === "sent-message") {
+    return entry.text.includes("![") || /<(?:img|video)\b/i.test(entry.text);
+  }
+  if (entry.type !== "message") return false;
+  const { message } = entry;
+  if ((message.attachments?.length ?? 0) > 0) return true;
+  if (message.streaming) return true;
+  if (
+    message.context?.records.some(
+      (record) =>
+        record.kind === "file" || record.kind === "image" || record.kind === "preview-annotation",
+    )
+  ) {
+    return true;
+  }
+  return message.text.includes("![") || /<(?:img|video)\b/i.test(message.text);
+}
+
 function ThreadMediaVisibility(props: {
   readonly rowId: string;
   readonly setRetainedRowId: Dispatch<SetStateAction<string | null>>;
@@ -3919,7 +3939,31 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   const lastAutoLoadHistoryKeyRef = useRef<string | null>(null);
   const prevScrollOffsetYRef = useRef<number | null>(null);
   const lastAutoLoadThreadKeyRef = useRef(feedThreadKey);
+  const isDraggingFeedRef = useRef(false);
+  const pendingLoadEarlierRef = useRef(false);
   const firstFeedEntryId = props.feed[0]?.id ?? "";
+
+  const triggerPendingLoadEarlier = () => {
+    if (!pendingLoadEarlierRef.current || isDraggingFeedRef.current) return;
+    const historyControls = props.historyControls;
+    if (
+      loadedListKey !== feedThreadKey ||
+      !userScrolledUpForHistoryRef.current ||
+      !historyControls ||
+      !historyControls.hasMoreHistory ||
+      historyControls.loading ||
+      historyControls.error !== null
+    ) {
+      pendingLoadEarlierRef.current = false;
+      return;
+    }
+    const loadKey = `${feedThreadKey}:${firstFeedEntryId}`;
+    pendingLoadEarlierRef.current = false;
+    if (lastAutoLoadHistoryKeyRef.current !== loadKey) {
+      lastAutoLoadHistoryKeyRef.current = loadKey;
+      historyControls.onLoadEarlier();
+    }
+  };
 
   const handleMetricsChange = () => reportMetrics(loadedListKey === feedThreadKey);
   const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -3928,6 +3972,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
       userScrolledUpForHistoryRef.current = false;
       lastAutoLoadHistoryKeyRef.current = null;
       prevScrollOffsetYRef.current = null;
+      pendingLoadEarlierRef.current = false;
     }
     if (usesNativeAutomaticInsets) {
       const pastEnd = overscrollPastEnd(event.nativeEvent) > 0;
@@ -3943,7 +3988,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     reportHeaderMaterialVisibility(topOffset > 6);
     handleMetricsChange();
 
-    // Auto-load earlier activity seamlessly when the user scrolls near the top.
+    // Auto-load earlier activity once the user's finger lifts so prepending never jolts an active drag.
     const historyControls = props.historyControls;
     if (
       loadedListKey === feedThreadKey &&
@@ -3954,11 +3999,17 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
       historyControls.error === null &&
       topOffset <= 420
     ) {
-      const loadKey = `${feedThreadKey}:${firstFeedEntryId}`;
-      if (lastAutoLoadHistoryKeyRef.current !== loadKey) {
-        lastAutoLoadHistoryKeyRef.current = loadKey;
-        historyControls.onLoadEarlier();
+      if (isDraggingFeedRef.current) {
+        pendingLoadEarlierRef.current = true;
+      } else {
+        const loadKey = `${feedThreadKey}:${firstFeedEntryId}`;
+        if (lastAutoLoadHistoryKeyRef.current !== loadKey) {
+          lastAutoLoadHistoryKeyRef.current = loadKey;
+          historyControls.onLoadEarlier();
+        }
       }
+    } else if (topOffset > 420) {
+      pendingLoadEarlierRef.current = false;
     }
   };
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes to the list's end state to report it to the parent
@@ -4391,104 +4442,116 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     }
   }, [textSizeKey, contentWidth, hasHtmlRenders, listRef]);
 
-  const renderItem = (info: { item: GroupedThreadFeedRow; index: number }) => (
-    <DisclosureRow
-      key={info.item.id}
-      itemKey={info.item.id}
-      index={info.index}
-      layout={disclosureLayout}
-    >
-      <MessageImageGalleryScope
-        entry={info.item}
-        environmentId={props.environmentId}
-        threadId={props.threadId}
-        workspaceRoot={props.workspaceRoot}
+  const renderItem = (info: { item: GroupedThreadFeedRow; index: number }) => {
+    const content = (
+      <>
+        {info.item.type === "message" &&
+        info.item.message.projectedItem?.item.type === "user_message" &&
+        info.item.message.projectedItem.item.freshContext ? (
+          <ThreadContextDivider
+            label={gt("New session")}
+            icon="arrow.clockwise"
+            iconColor={iconSubtleColor}
+          />
+        ) : null}
+        {info.item.type === "message" &&
+        !isCompactionCommandFeedEntry(info.item) &&
+        info.item.message.projectedItem?.item.type === "user_message" &&
+        info.item.message.projectedItem.item.modelSwitch ? (
+          <ThreadModelSwitchDivider
+            environmentId={props.environmentId}
+            modelSwitch={info.item.message.projectedItem.item.modelSwitch}
+            iconColor={iconSubtleColor}
+          />
+        ) : null}
+        {renderFeedEntry(info, {
+          m,
+          userMessageGrouping: info.item.userMessageGrouping,
+          formatMessageTime,
+          environmentId: props.environmentId,
+          dispatchingMessageId: props.dispatchingMessageId,
+          pendingFoldMessageId,
+          setupFoldRowId,
+          worktreeSetup: props.worktreeSetup,
+          setupDetailsOpen,
+          onOpenSetupDetails: openSetupDetails,
+          onEditPendingMessage: props.onEditPendingMessage,
+          onUseArtifactTemplate: props.onUseArtifactTemplate,
+          onCiteAssistantText: props.onCiteAssistantText,
+          threadId: props.threadId,
+          copiedRowId,
+          expandedWorkRows,
+          workRowSizing,
+          workGroupScrollPositions,
+          terminalAssistantMessageIds,
+          unsettledTurnId,
+          compactionLabelsByEntryId,
+          failedRunIds,
+          onCopyWorkRow,
+          onToggleWorkGroup,
+          onToggleWorkRow,
+          onToggleUserMessage,
+          onToggleTurnFold,
+          onPressPreview,
+          onPlaybackStart: onInlinePlaybackStart,
+          markdownLinkHandlers,
+          renderMarkdownImage,
+          renderViewedImage,
+          renderReasoning,
+          iconSubtleColor,
+          replyActionSize,
+          screenColor,
+          userBubbleColor,
+          markdownStyles,
+          reviewCommentColors,
+          reviewCommentBubbleWidth,
+          themeAppearance,
+          duoColumns,
+          userBubbleMaxWidth,
+          markdownContentWidth,
+          contentWidth,
+          threadTitle: props.threadTitle,
+          skills: props.skills,
+          workspaceRoot: props.workspaceRoot,
+          workflowOpening,
+        })}
+        {props.worktreeSetup && info.index === setupAnchorIndex ? (
+          <WorktreeSetupCard
+            key={props.threadId}
+            {...props.worktreeSetup}
+            detailsOpen={setupDetailsOpen}
+            onOpenDetails={openSetupDetails}
+          />
+        ) : props.preparingWorktree && info.index === setupAnchorIndex ? (
+          <WorktreePreparingHeader />
+        ) : null}
+      </>
+    );
+
+    return (
+      <DisclosureRow
+        key={info.item.id}
+        itemKey={info.item.id}
+        index={info.index}
+        layout={disclosureLayout}
       >
-        <ThreadMediaVisibility rowId={info.item.id} setRetainedRowId={setRetainedMediaRowId}>
-          {info.item.type === "message" &&
-          info.item.message.projectedItem?.item.type === "user_message" &&
-          info.item.message.projectedItem.item.freshContext ? (
-            <ThreadContextDivider
-              label={gt("New session")}
-              icon="arrow.clockwise"
-              iconColor={iconSubtleColor}
-            />
-          ) : null}
-          {info.item.type === "message" &&
-          !isCompactionCommandFeedEntry(info.item) &&
-          info.item.message.projectedItem?.item.type === "user_message" &&
-          info.item.message.projectedItem.item.modelSwitch ? (
-            <ThreadModelSwitchDivider
-              environmentId={props.environmentId}
-              modelSwitch={info.item.message.projectedItem.item.modelSwitch}
-              iconColor={iconSubtleColor}
-            />
-          ) : null}
-          {renderFeedEntry(info, {
-            m,
-            userMessageGrouping: info.item.userMessageGrouping,
-            formatMessageTime,
-            environmentId: props.environmentId,
-            dispatchingMessageId: props.dispatchingMessageId,
-            pendingFoldMessageId,
-            setupFoldRowId,
-            worktreeSetup: props.worktreeSetup,
-            setupDetailsOpen,
-            onOpenSetupDetails: openSetupDetails,
-            onEditPendingMessage: props.onEditPendingMessage,
-            onUseArtifactTemplate: props.onUseArtifactTemplate,
-            onCiteAssistantText: props.onCiteAssistantText,
-            threadId: props.threadId,
-            copiedRowId,
-            expandedWorkRows,
-            workRowSizing,
-            workGroupScrollPositions,
-            terminalAssistantMessageIds,
-            unsettledTurnId,
-            compactionLabelsByEntryId,
-            failedRunIds,
-            onCopyWorkRow,
-            onToggleWorkGroup,
-            onToggleWorkRow,
-            onToggleUserMessage,
-            onToggleTurnFold,
-            onPressPreview,
-            onPlaybackStart: onInlinePlaybackStart,
-            markdownLinkHandlers,
-            renderMarkdownImage,
-            renderViewedImage,
-            renderReasoning,
-            iconSubtleColor,
-            replyActionSize,
-            screenColor,
-            userBubbleColor,
-            markdownStyles,
-            reviewCommentColors,
-            reviewCommentBubbleWidth,
-            themeAppearance,
-            duoColumns,
-            userBubbleMaxWidth,
-            markdownContentWidth,
-            contentWidth,
-            threadTitle: props.threadTitle,
-            skills: props.skills,
-            workspaceRoot: props.workspaceRoot,
-            workflowOpening,
-          })}
-          {props.worktreeSetup && info.index === setupAnchorIndex ? (
-            <WorktreeSetupCard
-              key={props.threadId}
-              {...props.worktreeSetup}
-              detailsOpen={setupDetailsOpen}
-              onOpenDetails={openSetupDetails}
-            />
-          ) : props.preparingWorktree && info.index === setupAnchorIndex ? (
-            <WorktreePreparingHeader />
-          ) : null}
-        </ThreadMediaVisibility>
-      </MessageImageGalleryScope>
-    </DisclosureRow>
-  );
+        <MessageImageGalleryScope
+          entry={info.item}
+          environmentId={props.environmentId}
+          threadId={props.threadId}
+          workspaceRoot={props.workspaceRoot}
+        >
+          {feedRowNeedsMediaVisibility(info.item) ? (
+            <ThreadMediaVisibility rowId={info.item.id} setRetainedRowId={setRetainedMediaRowId}>
+              {content}
+            </ThreadMediaVisibility>
+          ) : (
+            content
+          )}
+        </MessageImageGalleryScope>
+      </DisclosureRow>
+    );
+  };
 
   if (props.contentPresentation.kind === "unavailable" && props.queuedMessages.length === 0) {
     return (
@@ -4559,7 +4622,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
                 : `message:${entry.message.role}`;
             }}
             getFixedItemSize={getFixedItemSize}
-            drawDistance={500}
+            drawDistance={900}
             {...(retainedMediaRowId ? { alwaysRender: { keys: [retainedMediaRowId] } } : {})}
             keyboardShouldPersistTaps="always"
             keyboardDismissMode="none"
@@ -4584,7 +4647,16 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             onLayout={handleMetricsChange}
             onItemSizeChanged={handleItemSizeChanged}
             onScrollBeginDrag={() => {
+              isDraggingFeedRef.current = true;
               userScrolledUpForHistoryRef.current = true;
+            }}
+            onScrollEndDrag={() => {
+              isDraggingFeedRef.current = false;
+              triggerPendingLoadEarlier();
+            }}
+            onMomentumScrollEnd={() => {
+              isDraggingFeedRef.current = false;
+              triggerPendingLoadEarlier();
             }}
             onScroll={handleScroll}
             scrollEventThrottle={16}

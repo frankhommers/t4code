@@ -38,9 +38,7 @@ interface RankedActivityRow {
   readonly row: AgentActivityRowProps;
 }
 
-function activePhaseForThread(
-  thread: EnvironmentThreadShell,
-): {
+function activePhaseForThread(thread: EnvironmentThreadShell): {
   readonly phase: AgentActivityPhase;
   readonly status: string;
   readonly priority: number;
@@ -236,6 +234,8 @@ export function installLocalLiveActivitySync(): () => void {
     }, FOREGROUND_RECONCILE_SETTLE_MS);
   };
 
+  let idleSynced = false;
+
   const sync = (forceUpdate = false) => {
     if (disposed) return;
 
@@ -243,7 +243,10 @@ export function installLocalLiveActivitySync(): () => void {
     if (!enabled) {
       stopKeepalive();
       lastSignature = null;
-      endAllLocalActivities();
+      if (!idleSynced || forceUpdate) {
+        idleSynced = true;
+        endAllLocalActivities();
+      }
       return;
     }
 
@@ -252,15 +255,26 @@ export function installLocalLiveActivitySync(): () => void {
     if (totalActiveCount === 0) {
       stopKeepalive();
       lastSignature = null;
-      if (anyLiveEnvironment || forceDismissIdle) {
+      if ((anyLiveEnvironment || forceDismissIdle) && (!idleSynced || forceUpdate)) {
+        idleSynced = true;
         endAllLocalActivities();
       }
       return;
     }
 
+    idleSynced = false;
     ensureKeepalive();
     const signature = activitySignature(rows, totalActiveCount);
     const now = Date.now();
+    // Skip native ActivityKit bridge queries while streaming ticks leave the live summary unchanged.
+    if (
+      !forceUpdate &&
+      lastSignature !== null &&
+      signature === lastSignature &&
+      now - lastRefreshAt < LIVE_ACTIVITY_KEEPALIVE_MS
+    ) {
+      return;
+    }
     const staleDate = new Date(now + LIVE_ACTIVITY_STALE_AFTER_MS);
     const props = buildLiveActivityProps(rows, totalActiveCount, new Date(now).toISOString());
 

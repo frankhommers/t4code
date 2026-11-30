@@ -136,8 +136,7 @@ export const make = Effect.fn("mobile.connectionStorage.makeCatalogStore")(funct
           const encoded = yield* encodeCatalog(next);
           yield* setItem(CONNECTION_CATALOG_KEY, encoded);
           yield* Ref.set(state, Option.some(next));
-          icloudBackup.writeConnectionCatalogBackup(encoded);
-          icloudBackup.backupAuxiliarySecrets();
+          icloudBackup.scheduleConnectionCatalogBackup(encoded);
         }),
       );
     },
