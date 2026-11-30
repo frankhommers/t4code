@@ -70,7 +70,12 @@ const run = Effect.fn("ios-package.run")(function* (
 
 const ExpoConfig = Schema.fromJsonString(
   Schema.Struct({
-    ios: Schema.Struct({ supportsTablet: Schema.Boolean }),
+    ios: Schema.Struct({
+      supportsTablet: Schema.Boolean,
+      bundleIdentifier: Schema.String,
+      appleTeamId: Schema.String,
+      associatedDomains: Schema.Array(Schema.String),
+    }),
     extra: Schema.Struct({
       clerk: Schema.Struct({ publishableKey: Schema.String, jwtTemplate: Schema.String }),
       relay: Schema.Struct({ url: Schema.String }),
@@ -78,8 +83,15 @@ const ExpoConfig = Schema.fromJsonString(
   }),
 );
 const decodeExpo = Schema.decodeEffect(ExpoConfig);
-const validateCloud = Effect.fn("ios-package.validateCloud")(function* (json: string) {
+const validateExpoConfig = Effect.fn("ios-package.validateExpoConfig")(function* (json: string) {
   const { ios, extra } = yield* decodeExpo(json);
+  yield* ensure(
+    ios.bundleIdentifier === bundleId &&
+      ios.appleTeamId === team &&
+      ios.associatedDomains.includes("webcredentials:" + clerk) &&
+      ios.associatedDomains.includes("applinks:" + clerk),
+    "请检查 Expo 正式版的包名、T3CODE_IOS_TEAM_ID 和 T3CODE_IOS_RELYING_PARTY。",
+  );
   yield* ensure(
     ios.supportsTablet &&
       extra.relay.url.replace(/\/$/u, "") === relay &&
@@ -107,15 +119,6 @@ const decodeEntitlements = Schema.decodeUnknownEffect(Entitlements);
 
 const decodeFamilies = Schema.decodeEffect(Schema.fromJsonString(Schema.Array(Schema.Number)));
 
-const decodeDesktop = Schema.decodeEffect(
-  Schema.fromJsonString(
-    Schema.Struct({
-      customRelayUrl: Schema.String,
-      customClerkPublishableKey: Schema.String,
-    }),
-  ),
-);
-
 export const verifyIpa = Effect.fn("ios-package.verifyIpa")(function* (
   ipa: string,
   devices: readonly string[],
@@ -126,7 +129,9 @@ export const verifyIpa = Effect.fn("ios-package.verifyIpa")(function* (
   yield* run("ditto", ["-x", "-k", ipa, unpack]);
   const app = path.join(unpack, "Payload", "T4Code.app");
   yield* run("codesign", ["--verify", "--strict", "--deep", app]);
-  yield* validateCloud(yield* fs.readFileString(path.join(app, "EXConstants.bundle/app.config")));
+  yield* validateExpoConfig(
+    yield* fs.readFileString(path.join(app, "EXConstants.bundle/app.config")),
+  );
   const plugins = path.join(app, "PlugIns");
   const extensions = (yield* fs.readDirectory(plugins)).filter((n) => n.endsWith(".appex"));
   const expected = new Set([bundleId, bundleId + ".sharing", bundleId + ".widgets"]);
@@ -233,14 +238,6 @@ const command = Command.make(
         message:
           "请在 main 的 apps/mobile/.env.local 配置 T4_IOS_IPHONE_UDID 和 T4_IOS_IPAD_UDID。",
       });
-    const desktop = yield* decodeDesktop(
-      yield* fs.readFileString(path.join(home, ".t3/userdata/desktop-settings.json")),
-    );
-    yield* ensure(
-      desktop.customRelayUrl.replace(/\/$/u, "") === relay &&
-        clerkFrontendApiHostnameFromPublishableKey(desktop.customClerkPublishableKey) === clerk,
-      "本机 T4 桌面配置中的 Relay 或 Clerk 不匹配",
-    );
     const options = {
       cwd: mobile,
       extendEnv: true,
@@ -248,24 +245,21 @@ const command = Command.make(
         NODE_ENV: "production",
         APP_VARIANT: "production",
         DEVELOPER_DIR: yield* developerDir(),
-        T3CODE_IOS_TEAM_ID: team,
-        T3CODE_IOS_RELYING_PARTY: clerk,
-        T3CODE_RELAY_URL: relay,
-        T3CODE_CLERK_PUBLISHABLE_KEY: desktop.customClerkPublishableKey,
-        T3CODE_CLERK_JWT_TEMPLATE: "t3-relay",
       },
     };
     const cache = path.join(home, "Library/Caches/T4Code/ios-packaging");
     yield* acquireDevRunnerLock(cache, "t4-ios-package");
     const revision = yield* mainRevision(root);
+    const config = (yield* capture(
+      "./node_modules/.bin/expo",
+      ["config", "--type", "public", "--json"],
+      options,
+    )).out;
+    yield* validateExpoConfig(config);
     yield* Console.log(`打包来源：${root} · main ${revision}\nRelay：${relay} · Clerk：${clerk}`);
-    yield* validateCloud(
-      (yield* capture(
-        "./node_modules/.bin/expo",
-        ["config", "--type", "public", "--json"],
-        options,
-      )).out,
-    );
+    if (!(yield* fs.exists(path.join(mobile, "ios/T4Code.xcworkspace")))) {
+      yield* run("./node_modules/.bin/expo", ["prebuild", "--platform", "ios"], options);
+    }
     const tmp = yield* fs.makeTempDirectoryScoped({ directory: cache, prefix: "release-" });
     const archive = path.join(tmp, "T4Code.xcarchive");
     const archiveOptions = path.join(tmp, "export.plist");
@@ -330,13 +324,18 @@ const command = Command.make(
     if (Option.isSome(install)) {
       const device = install.value === "iphone" ? iphone : ipad;
       yield* run(
-        "xcrun",
-        ["devicectl", "device", "install", "app", "--device", device, app],
-        options,
-      );
-      yield* run(
-        "xcrun",
-        ["devicectl", "device", "process", "launch", "--device", device, bundleId],
+        "./node_modules/.bin/expo",
+        [
+          "run:ios",
+          "--configuration",
+          "Release",
+          "--no-bundler",
+          "--no-install",
+          "--device",
+          device,
+          "--binary",
+          app,
+        ],
         options,
       );
     }
