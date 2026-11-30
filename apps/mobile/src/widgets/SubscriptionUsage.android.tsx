@@ -100,17 +100,16 @@ export function SubscriptionUsage(props: SubscriptionUsageProps, environment: Wi
       }
     | { type: "note"; provider: string; text: string };
   const lines: Line[] = providers.flatMap((provider): Line[] => {
-    const stale =
-      provider.windows.length > 0 && provider.expiresAt > 0 && now >= provider.expiresAt;
-    if (stale || provider.windows.length === 0)
+    const windows = provider.windows;
+    if (windows.length === 0)
       return [
         {
           type: "note",
           provider: provider.name,
-          text: stale ? text.refresh : provider.detail,
+          text: provider.detail,
         },
       ];
-    return [...provider.windows]
+    return [...windows]
       .sort((a, b) => (kindOrder[a.kind ?? ""] ?? 2) - (kindOrder[b.kind ?? ""] ?? 2))
       .map((window) => ({
         type: "window",
@@ -147,10 +146,11 @@ export function SubscriptionUsage(props: SubscriptionUsageProps, environment: Wi
   );
 
   const low = (remaining: number) => remaining <= 10;
-  const timeLeft = (account: WidgetLimitAccount) =>
-    account.resetsAt && account.durationMs
-      ? Math.max(0, Math.min(1, (account.resetsAt - now) / account.durationMs))
-      : null;
+  const timeLeft = (account: WidgetLimitAccount) => {
+    if (!account.resetsAt || !account.durationMs || account.resetsAt <= now) return null;
+    const ratio = (account.resetsAt - now) / account.durationMs;
+    return ratio > 0 && ratio < 1 ? ratio : null;
+  };
   const paceArrow = (accounts: WidgetLimitAccount[]) => {
     const timed = accounts.flatMap((account) => {
       const left = timeLeft(account);

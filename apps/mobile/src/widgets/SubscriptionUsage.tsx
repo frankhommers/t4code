@@ -291,7 +291,7 @@ export function SubscriptionUsage(
   const paceRemainingFor = (win: SnapshotWindow): number | undefined => {
     if (win.resetsAt !== undefined && win.durationMs !== undefined && win.durationMs > 0) {
       const leftMs = win.resetsAt - now;
-      if (leftMs <= 0) return 0;
+      if (leftMs <= 0) return undefined;
       return Math.max(0, Math.min(100, (leftMs / win.durationMs) * 100));
     }
     return win.paceTimeLeft;
@@ -382,22 +382,21 @@ export function SubscriptionUsage(
   const formatCountdown = (win: SnapshotWindow): string | undefined => {
     if (win.resetsAt !== undefined) {
       const remainingMs = win.resetsAt - now;
-      if (remainingMs > 0) {
-        const totalMinutes = Math.max(1, Math.round(remainingMs / 60_000));
-        const days = Math.floor(totalMinutes / (24 * 60));
-        const hours = Math.floor((totalMinutes % (24 * 60)) / 60);
-        const minutes = totalMinutes % 60;
-        if (days > 0) {
-          const dayUnit = text.unitDay ?? "d";
-          const hourUnit = text.unitDayHour ?? "h";
-          const sep = dayUnit === "d" ? " " : "";
-          return hours > 0 ? `${days}${dayUnit}${sep}${hours}${hourUnit}` : `${days}${dayUnit}`;
-        }
-        if (hours > 0) {
-          return minutes > 0 ? `${hours}h${minutes}m` : `${hours}h`;
-        }
-        return `${minutes}m`;
+      if (remainingMs <= 0) return undefined;
+      const totalMinutes = Math.max(1, Math.round(remainingMs / 60_000));
+      const days = Math.floor(totalMinutes / (24 * 60));
+      const hours = Math.floor((totalMinutes % (24 * 60)) / 60);
+      const minutes = totalMinutes % 60;
+      if (days > 0) {
+        const dayUnit = text.unitDay ?? "d";
+        const hourUnit = text.unitDayHour ?? "h";
+        const sep = dayUnit === "d" ? " " : "";
+        return hours > 0 ? `${days}${dayUnit}${sep}${hours}${hourUnit}` : `${days}${dayUnit}`;
       }
+      if (hours > 0) {
+        return minutes > 0 ? `${hours}h${minutes}m` : `${hours}h`;
+      }
+      return `${minutes}m`;
     }
     return win.shortReset;
   };
@@ -428,25 +427,25 @@ export function SubscriptionUsage(
     win.kind === "weekly" ? text.shortWeekly : win.kind === "session" ? text.shortSession : "";
 
   const pickWindows = (provider: SnapshotProvider) => {
-    const stale = provider.windows.length > 0 && now >= provider.expiresAt;
-    if (stale)
-      return { stale: true, weekly: undefined, session: undefined, shown: [] as SnapshotWindow[] };
+    // Keep every known window visible so the widget always matches the in-app Limits view
+    // instead of blanking out readings after a reset or age deadline.
+    const windows = provider.windows;
     const isOwnGemini = (w: SnapshotWindow) =>
       provider.driver !== "antigravity" || !w.id || /^gemini-/i.test(w.id);
     const weekly =
-      provider.windows.find(
+      windows.find(
         (w) =>
           w.kind === "weekly" && (provider.driver !== "antigravity" || w.id === "gemini-weekly"),
       ) ??
-      provider.windows.find((w) => w.kind === "weekly" && isOwnGemini(w)) ??
-      provider.windows.find((w) => w.kind === "weekly");
+      windows.find((w) => w.kind === "weekly" && isOwnGemini(w)) ??
+      windows.find((w) => w.kind === "weekly");
     const session =
-      provider.windows.find(
+      windows.find(
         (w) => w.kind === "session" && (provider.driver !== "antigravity" || w.id === "gemini-5h"),
       ) ??
-      provider.windows.find((w) => w.kind === "session" && isOwnGemini(w)) ??
-      provider.windows.find((w) => w.kind === "session");
-    const fallback = provider.windows.find((w) => isOwnGemini(w)) ?? provider.windows[0];
+      windows.find((w) => w.kind === "session" && isOwnGemini(w)) ??
+      windows.find((w) => w.kind === "session");
+    const fallback = windows.find((w) => isOwnGemini(w)) ?? windows[0];
     if (period === "weekly") {
       return {
         stale: false,
@@ -460,13 +459,21 @@ export function SubscriptionUsage(
     }
     // Both / Auto: keep 5h session first, then weekly, matching the in-app Limits layout.
     const pair = [session, weekly].filter((w): w is SnapshotWindow => w !== undefined);
-    const extras = provider.windows.filter((w) => !pair.includes(w));
+    const extras = windows.filter((w) => !pair.includes(w));
     return {
       stale: false,
       weekly,
       session,
       shown: pair.length > 0 ? [...pair, ...extras] : fallback ? [fallback] : [],
     };
+  };
+
+  const primaryAutoWindow = (picked: ReturnType<typeof pickWindows>) => {
+    if (period === "session") return picked.session;
+    if (period === "weekly") return picked.weekly ?? picked.shown[0];
+    // Never surface a non-zero 5h window in single-row layouts when weekly quota is already 0%.
+    if (picked.weekly && picked.weekly.remaining <= 0) return picked.weekly;
+    return picked.session ?? picked.weekly ?? picked.shown[0];
   };
 
   // Lock Screen (accessoryRectangular) — Crisp monochrome 2-row segmented scale
@@ -480,12 +487,7 @@ export function SubscriptionUsage(
         ) : (
           visibleProviders.map((provider) => {
             const picked = pickWindows(provider);
-            const target =
-              period === "session"
-                ? picked.session
-                : period === "weekly"
-                  ? (picked.weekly ?? picked.shown[0])
-                  : (picked.session ?? picked.weekly ?? picked.shown[0]);
+            const target = primaryAutoWindow(picked);
             const kindTag = target ? shortKindTag(target) : "";
             return (
               <VStack key={provider.driver} alignment="leading" spacing={3}>
@@ -880,12 +882,7 @@ export function SubscriptionUsage(
     const renderSmallRow = (provider: SnapshotProvider) => {
       const color = providerBarColor(provider);
       const picked = pickWindows(provider);
-      const target =
-        period === "session"
-          ? picked.session
-          : period === "weekly"
-            ? (picked.weekly ?? picked.shown[0])
-            : (picked.session ?? picked.weekly ?? picked.shown[0]);
+      const target = primaryAutoWindow(picked);
       const kindTag = target ? shortKindTag(target) : "";
       return (
         <VStack

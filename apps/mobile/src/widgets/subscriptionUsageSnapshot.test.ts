@@ -278,6 +278,63 @@ describe("subscription widget expiry", () => {
     ).providers[0];
   }
 
+  it("keeps all known windows visible past reset and age deadlines while scheduling live countdown ticks", () => {
+    const snapshot = buildSubscriptionUsageSnapshot(
+      presentations([
+        provider({
+          driver: ProviderDriverKind.make("antigravity"),
+          usageLimits: {
+            checkedAt,
+            windows: [
+              { ...window, id: "gemini-5h", usedPercent: 6 },
+              {
+                ...window,
+                id: "gemini-weekly",
+                kind: "weekly",
+                usedPercent: 49,
+                resetsAt: "2026-09-08T14:00:00.000Z",
+              },
+            ],
+          },
+        }),
+      ]),
+      deepLink,
+    );
+    const timeline = subscriptionUsageTimeline(snapshot, now);
+    expect(timeline.map((entry) => entry.date.getTime())).toContain(Date.parse(window.resetsAt));
+    expect(timeline.every((entry) => entry.props.providers[0]?.windows.length === 2)).toBe(true);
+    const afterMaxAge = subscriptionUsageTimeline(snapshot, maxAgeDeadline + 60_000);
+    expect(afterMaxAge[0]?.props.providers[0]?.windows.map((w) => w.remaining)).toEqual([51, 94]);
+  });
+
+  it("respects hiddenWindowKeys from in-app visibility preferences", () => {
+    const snapshot = buildSubscriptionUsageSnapshot(
+      presentations([
+        provider({
+          driver: ProviderDriverKind.make("antigravity"),
+          usageLimits: {
+            checkedAt,
+            windows: [
+              { ...window, id: "gemini-5h", usedPercent: 6 },
+              {
+                ...window,
+                id: "gemini-weekly",
+                kind: "weekly",
+                usedPercent: 49,
+                resetsAt: "2026-09-08T14:00:00.000Z",
+              },
+            ],
+          },
+        }),
+      ]),
+      deepLink,
+      6,
+      undefined,
+      { hiddenWindowKeys: ["antigravity:gemini-5h"] },
+    );
+    expect(snapshot.providers[0]?.windows.map((w) => w.id)).toEqual(["gemini-weekly"]);
+  });
+
   it("keeps snapshots fresh past a 15-minute Antigravity auto-probe interval", () => {
     const ag = provider({
       instanceId: ProviderInstanceId.make("antigravity"),

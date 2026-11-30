@@ -109,6 +109,59 @@ describe("SubscriptionUsage iOS widget", () => {
     makeProvider("claudeAgent", "Claude", 11),
   ];
 
+  it("keeps known balances visible in parity with the app when a window reset or snapshot age has passed", () => {
+    const ag = makeProvider("antigravity", "Antigravity", 51);
+    ag.expiresAt = now - 60_000;
+    ag.windows = ag.windows.map((w) =>
+      w.kind === "session"
+        ? {
+            ...w,
+            remaining: 94,
+            expiresAt: now - 60_000,
+            resetsAt: now - 60_000,
+            shortReset: "12:45 AM",
+          }
+        : { ...w, expiresAt: now - 60_000 },
+    );
+    const snapshot = makeSnapshot([ag, coreProviders[0]!]);
+    const render = (period: "auto" | "session") =>
+      JSON.stringify(
+        SubscriptionUsage(snapshot, {
+          widgetFamily: "systemMedium",
+          colorScheme: "light",
+          widgetRenderingMode: "fullColor",
+          isLuminanceReduced: false,
+          date: new Date(now),
+          configuration: { period },
+        }),
+      );
+    expect(render("auto")).toContain("51%");
+    expect(render("auto")).toContain("94%");
+    expect(render("auto")).not.toContain("Open T4 to refresh");
+    expect(render("auto")).not.toContain("12:45 AM");
+    expect(render("session")).toContain("94%");
+    expect(render("session")).not.toContain("Open T4 to refresh");
+  });
+
+  it("surfaces 0% weekly exhaustion over non-zero 5h session in single-row auto widgets", () => {
+    const exhaustedWeekly = makeProvider("antigravity", "Antigravity", 0);
+    exhaustedWeekly.windows = exhaustedWeekly.windows.map((w) =>
+      w.kind === "session" ? { ...w, remaining: 10 } : { ...w, remaining: 0 },
+    );
+    const smallTree = JSON.stringify(
+      SubscriptionUsage(makeSnapshot([exhaustedWeekly, coreProviders[0]!]), {
+        widgetFamily: "systemSmall",
+        colorScheme: "light",
+        widgetRenderingMode: "fullColor",
+        isLuminanceReduced: false,
+        date: new Date(now),
+        configuration: { period: "auto" },
+      }),
+    );
+    expect(smallTree).toContain('"0%"');
+    expect(smallTree).not.toContain('"10%"');
+  });
+
   it("renders mini provider icons and segmented scales without timestamps in small 4-in-1 layout", () => {
     const tree = SubscriptionUsage(makeSnapshot(coreProviders), {
       widgetFamily: "systemSmall",

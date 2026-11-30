@@ -882,7 +882,11 @@ function poolMember(account: LimitAccount, reported: ServerProviderUsageWindow, 
             window.usedPercent >= 100 &&
             (account.driver === "claudeAgent"
               ? window.id === "seven_day"
-              : account.driver === "codex" && window.kind === "weekly"),
+              : account.driver === "codex"
+                ? window.kind === "weekly"
+                : account.driver === "antigravity" &&
+                  window.kind === "weekly" &&
+                  window.id.replace(/-weekly$/, "") === reported.id.replace(/-5h$/, "")),
         )
       : undefined;
   if (!spentWeekly) return { account, window: reported, refillPercent: reported.usedPercent };

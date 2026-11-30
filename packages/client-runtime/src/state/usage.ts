@@ -51,7 +51,7 @@ export async function refreshUsageLimits<A>(
         limitsRefreshes.delete(environmentId);
       }
       // @effect-diagnostics-next-line globalDate:off
-      limitsRefreshAfter.set(environmentId, Date.now() + 5 * 60_000);
+      limitsRefreshAfter.set(environmentId, Date.now() + 60_000);
     });
   entry.promise = current;
   limitsRefreshes.set(environmentId, entry);

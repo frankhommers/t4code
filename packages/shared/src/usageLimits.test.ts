@@ -2420,4 +2420,43 @@ describe("cooldown fallback and origin restoration", () => {
       }),
     ).toBe(true);
   });
+
+  it("suppresses Antigravity 5h session balance to 0% when its matching weekly bucket is spent", () => {
+    const ag = provider({
+      instanceId: ProviderInstanceId.make("antigravity"),
+      driver: ProviderDriverKind.make("antigravity"),
+      usageLimits: {
+        checkedAt: "2026-09-03T12:00:00.000Z",
+        windows: [
+          {
+            id: "gemini-5h",
+            kind: "session",
+            label: "Gemini · 5-hour",
+            usedPercent: 10,
+            resetsAt: "2026-09-03T15:00:00.000Z",
+          },
+          {
+            id: "gemini-weekly",
+            kind: "weekly",
+            label: "Gemini · Weekly",
+            usedPercent: 100,
+            resetsAt: "2026-09-07T00:00:00.000Z",
+          },
+        ],
+      },
+    });
+    const pools = collectLimitPools(
+      collectLimitAccounts(
+        new Map([
+          [
+            EnvironmentId.make("env"),
+            { entry: { target: { label: "Local" } }, serverConfig: { providers: [ag] } },
+          ],
+        ]),
+      ),
+      Date.parse("2026-09-03T12:05:00.000Z"),
+    );
+    const sessionWindow = pools[0]?.windows.find((w) => w.id === "gemini-5h");
+    expect(sessionWindow?.remainingPercent).toBe(0);
+  });
 });

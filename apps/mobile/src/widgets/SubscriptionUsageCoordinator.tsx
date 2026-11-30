@@ -31,6 +31,7 @@ function makeSnapshotAtom(resolve: MessageResolver) {
         providerOrder: preferences.usageLimitsProviderOrder,
         // Home screen widgets always show Antigravity's own Gemini quota (never 3P GPT/Claude buckets).
         antigravityOwnModelsOnly: true,
+        hiddenWindowKeys: preferences.hiddenUsageLimitWindows,
       },
     );
   }).pipe(Atom.withEquality((a, b) => JSON.stringify(a) === JSON.stringify(b)));

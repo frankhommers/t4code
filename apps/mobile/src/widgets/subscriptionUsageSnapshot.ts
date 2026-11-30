@@ -76,6 +76,7 @@ export interface SubscriptionUsageSnapshot {
       kind?: string;
       label: string;
       remaining: number;
+      expiresAt?: number;
       reset: string;
       shortReset?: string;
       pace?: "ahead" | "on" | "under";
@@ -92,6 +93,7 @@ export interface SubscriptionUsageSnapshot {
 export interface SubscriptionUsageSnapshotOptions {
   readonly providerOrder?: readonly string[];
   readonly antigravityOwnModelsOnly?: boolean;
+  readonly hiddenWindowKeys?: readonly string[];
 }
 
 // Core subscription providers prioritized in the widget when the user has not customized order.
@@ -125,10 +127,13 @@ function widgetProviderColorKind(driver: string): keyof ReturnType<typeof provid
   }
 }
 
-// Snapshots expire after 4 hours (or earlier at the next window reset) so 15-minute
-// auto-probes like Antigravity and backgrounded mobile sessions do not blank the widget.
+// Keep widget readings aligned with the in-app Limits view: never blank out known quotas,
+// and refresh automatically at most once per minute while the app is active.
 export const SNAPSHOT_MAX_AGE = 4 * 60 * 60_000;
-export const WIDGET_REFRESH_INTERVAL = 5 * 60_000;
+export const WIDGET_REFRESH_INTERVAL = 60_000;
+const COUNTDOWN_TICK_INTERVAL = 15 * 60_000;
+const COUNTDOWN_TICK_HORIZON = 2 * 60 * 60_000;
+const MAX_TIMELINE_ENTRIES = 12;
 
 export function createWidgetRefresher<Id>(refresh: (id: Id) => Promise<unknown>) {
   const attempted = new Map<Id, number>();
@@ -359,15 +364,14 @@ function subscriptionUsageProps(
           expiresAt: 0,
           totalWindows: 0,
         };
-      const visibleWindows = displayLimitWindows(pool, { antigravityOwnModelsOnly });
+      const allVisibleWindows = displayLimitWindows(pool, { antigravityOwnModelsOnly });
+      const hiddenSet = new Set(options.hiddenWindowKeys ?? []);
+      const unhiddenWindows =
+        hiddenSet.size > 0
+          ? allVisibleWindows.filter((window) => !hiddenSet.has(`${driver}:${window.id}`))
+          : allVisibleWindows;
+      const visibleWindows = unhiddenWindows.length > 0 ? unhiddenWindows : allVisibleWindows;
       const checkedAt = Math.min(...pool.accounts.map((a) => Date.parse(a.limits.checkedAt)));
-      const expiresAt = Math.min(
-        checkedAt + SNAPSHOT_MAX_AGE,
-        ...visibleWindows.flatMap((window) =>
-          window.resets.filter(isUpcoming).map((reset) => reset.at),
-        ),
-      );
-      const fresh = Number.isFinite(expiresAt) && expiresAt > now;
       // Preserve displayLimitWindows priority (e.g. primary Gemini before Argon/Carbon) for the
       // primary session/weekly picks, then order the remaining windows by most constrained first.
       const preserveModelPriority = driver === "antigravity" || driver === "cursor";
@@ -384,13 +388,45 @@ function subscriptionUsageProps(
             .filter((window) => window !== undefined)
             .slice(0, maxWindowsPerProvider)
             .sort((a, b) => a.remainingPercent - b.remainingPercent);
+      const windows = selectedWindows.map((window) => {
+        const deadline = Math.min(
+          ...window.members.map(
+            (member) => Date.parse(member.account.limits.checkedAt) + SNAPSHOT_MAX_AGE,
+          ),
+          ...window.resets.filter(isUpcoming).map((reset) => reset.at),
+        );
+        const expiresAt = Number.isFinite(deadline) ? deadline : 0;
+        const firstReset = window.resets[0];
+        const upcoming = firstReset !== undefined && isUpcoming(firstReset);
+        const upcomingReset = upcoming ? firstReset : window.resets.find(isUpcoming);
+        const pace = windowPaceTiming(window);
+        return {
+          expiresAt,
+          id: window.id,
+          kind: window.kind,
+          label: window.label,
+          remaining: Math.round(window.remainingPercent),
+          reset: firstReset
+            ? upcoming
+              ? resolve(msg("Next reset {time}", { time: resetTime(firstReset.at) }))
+              : resolve(msg("Reset {time}", { time: resetTime(firstReset.at) }))
+            : resolve(msg("Reset time unavailable")),
+          ...(upcomingReset && {
+            shortReset: clockLabel(upcomingReset.at, checkedAt),
+            resetsAt: upcomingReset.at,
+          }),
+          ...(window.pace && { pace: window.pace }),
+          ...pace,
+          accounts: widgetAccounts(window, resolve),
+        };
+      });
+      const expiresAt = Math.max(0, ...windows.map((window) => window.expiresAt));
       return {
         driver,
         name,
         colors,
-        detail: !fresh
-          ? resolve(msg("Open {app} to refresh", { app: "T4" }))
-          : pool.accounts.length > 1
+        detail:
+          pool.accounts.length > 1
             ? resolve(
                 msg(
                   "{count, plural, one {{count} account · pooled} other {{count} accounts · pooled}}",
@@ -400,34 +436,9 @@ function subscriptionUsageProps(
                 ),
               )
             : resolve(msg("Subscription remaining")),
-        expiresAt: fresh ? expiresAt : 0,
-        totalWindows: fresh ? visibleWindows.length : 0,
-        windows: fresh
-          ? selectedWindows.map((window) => {
-              const firstReset = window.resets[0];
-              const upcoming = firstReset !== undefined && isUpcoming(firstReset);
-              const upcomingReset = upcoming ? firstReset : window.resets.find(isUpcoming);
-              const pace = windowPaceTiming(window);
-              return {
-                id: window.id,
-                kind: window.kind,
-                label: window.label,
-                remaining: Math.round(window.remainingPercent),
-                reset: firstReset
-                  ? upcoming
-                    ? resolve(msg("Next reset {time}", { time: resetTime(firstReset.at) }))
-                    : resolve(msg("Reset {time}", { time: resetTime(firstReset.at) }))
-                  : resolve(msg("Reset time unavailable")),
-                ...(upcomingReset && {
-                  shortReset: clockLabel(upcomingReset.at, checkedAt),
-                  resetsAt: upcomingReset.at,
-                }),
-                ...(window.pace && { pace: window.pace }),
-                ...pace,
-                accounts: widgetAccounts(window, resolve),
-              };
-            })
-          : [],
+        expiresAt,
+        totalWindows: visibleWindows.length,
+        windows,
       };
     }),
   };
@@ -472,24 +483,35 @@ export function buildSubscriptionUsageSnapshot(
   };
 }
 
-export function subscriptionUsageTimeline(snapshot: SubscriptionUsageSnapshot, now: number) {
-  const deadlines = [...new Set(snapshot.providers.map((p) => p.expiresAt))]
-    .filter((deadline) => deadline > now)
-    .sort((a, b) => a - b);
-  return [now, ...deadlines].map((date) => ({
-    date: new Date(date),
-    props: {
-      ...snapshot,
-      providers: snapshot.providers.map((provider) =>
-        provider.windows.length > 0 && provider.expiresAt <= date
-          ? {
-              ...provider,
-              detail: snapshot.text?.refresh ?? m(msg("Open {app} to refresh", { app: "T4" })),
-              windows: [],
-              totalWindows: 0,
-            }
-          : provider,
+export function subscriptionUsageDeadlines(snapshot: SubscriptionUsageSnapshot) {
+  return [
+    ...new Set(
+      snapshot.providers.flatMap((provider) =>
+        provider.windows.flatMap((window) =>
+          window.resetsAt !== undefined && window.resetsAt > 0 ? [window.resetsAt] : [],
+        ),
       ),
-    },
-  }));
+    ),
+  ].sort((a, b) => a - b);
+}
+
+export function subscriptionUsageTimeline(snapshot: SubscriptionUsageSnapshot, now: number) {
+  const resets = subscriptionUsageDeadlines(snapshot).filter((at) => at > now);
+  const dates = new Set<number>([now, ...resets]);
+  // Refresh countdowns and pace markers smoothly while a reset within 24h is ticking down,
+  // without ever blanking out known provider balances.
+  const hasActiveShortCountdown = resets.some((at) => at - now <= 24 * 60 * 60_000);
+  if (hasActiveShortCountdown) {
+    const horizon = now + COUNTDOWN_TICK_HORIZON;
+    for (let at = now + COUNTDOWN_TICK_INTERVAL; at <= horizon; at += COUNTDOWN_TICK_INTERVAL) {
+      dates.add(at);
+    }
+  }
+  return [...dates]
+    .sort((a, b) => a - b)
+    .slice(0, MAX_TIMELINE_ENTRIES)
+    .map((date) => ({
+      date: new Date(date),
+      props: snapshot,
+    }));
 }
