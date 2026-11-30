@@ -163,11 +163,7 @@ export function SettingsICloudBackupRouteScreen() {
         contentContainerClassName="gap-5 px-4 pt-3"
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
       >
-        <SettingsSection
-          footer={gt(
-            "Uses Apple's end-to-end encrypted iCloud Keychain to sync across your iPhone and iPad and restore everything automatically when you reinstall the app. Make sure Passwords & Keychain is turned on in iOS iCloud Settings.",
-          )}
-        >
+        <SettingsSection>
           <ListToggleRow
             icon="cloud"
             iconTileTone="blue"
@@ -203,7 +199,6 @@ export function SettingsICloudBackupRouteScreen() {
             icon="slider.horizontal.3"
             iconTileTone="indigo"
             label={gt("App settings")}
-            description={gt("Theme, language, font size, chat sorting, and saved views")}
             value={isIOS && status.config.includePreferences}
             disabled={!isIOS || !status.config.enabled || busy !== null}
             onValueChange={togglePreferences}
@@ -213,16 +208,6 @@ export function SettingsICloudBackupRouteScreen() {
             icon="desktopcomputer"
             iconTileTone="purple"
             label={gt("Environments & credentials")}
-            description={
-              manifest && manifest.environmentCount > 0
-                ? gt(
-                    "{count, plural, one {{count} environment backed up} other {{count} environments backed up}}",
-                    {
-                      count: manifest.environmentCount,
-                    },
-                  )
-                : gt("Saved servers, pairing tokens, and T4 Connect session")
-            }
             value={isIOS && status.config.includeEnvironments}
             disabled={!isIOS || !status.config.enabled || busy !== null}
             onValueChange={toggleEnvironments}

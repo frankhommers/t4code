@@ -508,11 +508,12 @@ const command = Command.make(
     // we clone T4Code.app into a standard .xcarchive for official `-exportArchive` re-signing.
     const buildArgs = [
       "-n",
-      "10",
+      "5",
       "xcodebuild",
       "-quiet",
+      "-showBuildTimingSummary",
       "-jobs",
-      "4",
+      "8",
       "-workspace",
       "ios/T4Code.xcworkspace",
       "-scheme",
