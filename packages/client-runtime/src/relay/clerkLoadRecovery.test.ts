@@ -164,4 +164,38 @@ describe("createClerkLoadRecovery", () => {
     await vi.advanceTimersByTimeAsync(10_000);
     expect(reload).not.toHaveBeenCalled();
   });
+
+  it("skips scheduled backoff and non-manual wakeups while offline, and pauses on non-retryable 403 errors", async () => {
+    let online = true;
+    const { clerk, emitStatus, reload } = createFakeClerk("error");
+    const controller = createClerkLoadRecovery({
+      clerk,
+      isOnline: () => online,
+      initialDelayMs: 1_000,
+    });
+
+    // Go offline after backoff timer is scheduled: timer tick and foreground wake must not fire.
+    online = false;
+    await expect(controller.wake("foreground")).resolves.toBe(false);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(reload).not.toHaveBeenCalled();
+
+    // Return online and hit a permanent 403 unsupported_app_version error: stop automatic backoff.
+    online = true;
+    reload.mockRejectedValueOnce({ status: 403, errors: [{ code: "unsupported_app_version" }] });
+    await expect(controller.wake("online")).resolves.toBe(false);
+    expect(reload).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(60_000);
+    await expect(controller.wake("foreground")).resolves.toBe(false);
+    expect(reload).toHaveBeenCalledTimes(1);
+
+    // Explicit manual retry still works and clears the pause on recovery.
+    reload.mockImplementationOnce(async () => {
+      emitStatus("ready");
+    });
+    await expect(controller.retryNow()).resolves.toBe(true);
+    expect(controller.getState()).toBe("ready");
+    controller.dispose();
+  });
 });

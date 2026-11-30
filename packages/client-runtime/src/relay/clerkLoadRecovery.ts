@@ -37,6 +37,34 @@ export interface ClerkLoadRecoveryController {
 const DEFAULT_INITIAL_DELAY_MS = 2_000;
 const DEFAULT_MAX_DELAY_MS = 30_000;
 const DEFAULT_STUCK_LOADING_NUDGE_MS = 5_000;
+const NON_RETRYABLE_CLERK_ERROR_CODES = new Set([
+  "unsupported_app_version",
+  "native_api_disabled",
+  "publishable_key_not_valid",
+]);
+
+function isNonRetryableClerkError(error: unknown): boolean {
+  if (typeof error !== "object" || error === null) return false;
+  const candidate = error as {
+    readonly status?: unknown;
+    readonly code?: unknown;
+    readonly errors?: unknown;
+  };
+  if (candidate.status === 403) return true;
+  if (typeof candidate.code === "string" && NON_RETRYABLE_CLERK_ERROR_CODES.has(candidate.code)) {
+    return true;
+  }
+  if (Array.isArray(candidate.errors)) {
+    return candidate.errors.some(
+      (entry) =>
+        typeof entry === "object" &&
+        entry !== null &&
+        typeof (entry as { readonly code?: unknown }).code === "string" &&
+        NON_RETRYABLE_CLERK_ERROR_CODES.has((entry as { readonly code: string }).code),
+    );
+  }
+  return false;
+}
 
 function normalizeClerkStatus(
   clerk: RecoverableClerkInstance,
@@ -73,6 +101,7 @@ export function createClerkLoadRecovery(
   let state: ClerkAuthLoadState = normalizeClerkStatus(clerk);
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
   let failureCount = 0;
+  let autoRetryPaused = false;
   let inFlight: Promise<boolean> | null = null;
 
   const clearRetryTimer = () => {
@@ -89,12 +118,20 @@ export function createClerkLoadRecovery(
   };
 
   const scheduleBackoffRetry = () => {
-    if (disposed || state !== "error" || retryTimer !== null || inFlight !== null) return;
+    if (
+      disposed ||
+      autoRetryPaused ||
+      state !== "error" ||
+      retryTimer !== null ||
+      inFlight !== null
+    ) {
+      return;
+    }
     if (!isOnline()) return;
     const delay = Math.min(initialDelayMs * 2 ** failureCount, maxDelayMs);
     retryTimer = setTimeoutFn(() => {
       retryTimer = null;
-      if (disposed || state !== "error") return;
+      if (disposed || autoRetryPaused || state !== "error" || !isOnline()) return;
       void attemptReload();
     }, delay);
   };
@@ -119,6 +156,7 @@ export function createClerkLoadRecovery(
         if (disposed) return false;
         if (normalizeClerkStatus(clerk) === "ready") {
           failureCount = 0;
+          autoRetryPaused = false;
           setState("ready");
           return true;
         }
@@ -126,16 +164,18 @@ export function createClerkLoadRecovery(
       } catch (error) {
         if (disposed) return false;
         onRetryError?.(error);
-        failureCount = Math.min(failureCount + 1, 8);
-        if (state === "error") {
-          scheduleBackoffRetry();
+        if (isNonRetryableClerkError(error)) {
+          autoRetryPaused = true;
+          clearRetryTimer();
+          return false;
         }
+        failureCount = Math.min(failureCount + 1, 8);
         return false;
       } finally {
         if (inFlight === run) {
           inFlight = null;
         }
-        if (!disposed && state === "error") {
+        if (!disposed && !autoRetryPaused && state === "error") {
           scheduleBackoffRetry();
         }
       }
@@ -151,6 +191,7 @@ export function createClerkLoadRecovery(
     setState(next);
     if (next === "ready") {
       failureCount = 0;
+      autoRetryPaused = false;
       clearRetryTimer();
       return;
     }
@@ -172,6 +213,12 @@ export function createClerkLoadRecovery(
     if (state === "ready" || normalizeClerkStatus(clerk) === "ready") {
       setState("ready");
       return Promise.resolve(true);
+    }
+    if (reason !== "manual" && (!isOnline() || autoRetryPaused)) {
+      return Promise.resolve(false);
+    }
+    if (reason === "manual") {
+      autoRetryPaused = false;
     }
     if (state === "error") {
       failureCount = 0;

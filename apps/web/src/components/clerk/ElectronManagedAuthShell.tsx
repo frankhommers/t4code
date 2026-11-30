@@ -22,6 +22,7 @@ const SDK_METADATA = { name: "@clerk/electron", version: "0.1.20" } as const;
 const CLERK_CLIENT_JWT_KEY = "__clerk_client_jwt";
 const VIRTUAL_ROUTER_BASE_PATH = "CLERK-ROUTER/VIRTUAL";
 const ALLOWED_PROTOCOLS = ["http:", "https:"];
+const INITIAL_BOOTSTRAP_REQUEST_TIMEOUT_MS = 15_000;
 const UI_SCRIPT_TIMEOUT_MS = 15_000;
 const UI_RETRY_INITIAL_DELAY_MS = 2_000;
 const UI_RETRY_MAX_DELAY_MS = 30_000;
@@ -80,10 +81,20 @@ function getOrCreateElectronClerkInstance(
   }
   const clerk = new Clerk(publishableKey) as ElectronClerkInstance;
   attachPasskeys(clerk, support);
+  const bootstrapRequestTimers = new WeakMap<object, ReturnType<typeof setTimeout>>();
   clerk.__internal_onBeforeRequest(async (request) => {
     request.credentials = "omit";
     request.url?.searchParams.append("_is_native", "1");
     request.url?.searchParams.append("_electron_sdk_version", SDK_METADATA.version);
+    if (!clerk.loaded && !request.signal && typeof AbortController !== "undefined") {
+      const controller = new AbortController();
+      const timer = setTimeout(() => {
+        bootstrapRequestTimers.delete(request);
+        controller.abort();
+      }, INITIAL_BOOTSTRAP_REQUEST_TIMEOUT_MS);
+      bootstrapRequestTimers.set(request, timer);
+      request.signal = controller.signal;
+    }
     const token = await getElectronBridge()?.tokenCache.getToken(CLERK_CLIENT_JWT_KEY);
     if (token) {
       const headers = new Headers(request.headers);
@@ -91,7 +102,14 @@ function getOrCreateElectronClerkInstance(
       request.headers = headers;
     }
   });
-  clerk.__internal_onAfterResponse(async (_request, response) => {
+  clerk.__internal_onAfterResponse(async (request, response) => {
+    if (request) {
+      const timer = bootstrapRequestTimers.get(request);
+      if (timer !== undefined) {
+        clearTimeout(timer);
+        bootstrapRequestTimers.delete(request);
+      }
+    }
     const authorization = response?.headers.get("Authorization");
     if (!authorization) return;
     const token = authorization.startsWith("Bearer ") ? authorization.slice(7) : authorization;
@@ -104,6 +122,7 @@ function getOrCreateElectronClerkInstance(
 interface RetryableClerkUILoader {
   readonly promise: Promise<unknown>;
   readonly retryNow: () => void;
+  readonly acquire: () => () => void;
 }
 
 let cachedUILoader: {
@@ -113,7 +132,8 @@ let cachedUILoader: {
 
 function readLoadedClerkUICtor(): unknown {
   if (typeof window === "undefined") return undefined;
-  return (window as ElectronClerkWindow).__internal_ClerkUICtor;
+  const ctor = (window as ElectronClerkWindow).__internal_ClerkUICtor;
+  return typeof ctor === "function" ? ctor : undefined;
 }
 
 function loadClerkUIScriptOnce(publishableKey: string): Promise<unknown> {
@@ -181,6 +201,7 @@ function getOrCreateRetryableClerkUILoader(publishableKey: string): RetryableCle
 
   let resolved = false;
   let inFlight = false;
+  let activeConsumers = 0;
   let failureCount = 0;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let resolvePromise: (ctor: unknown) => void = () => {};
@@ -189,22 +210,28 @@ function getOrCreateRetryableClerkUILoader(publishableKey: string): RetryableCle
     resolvePromise = resolve;
   });
 
+  const clearTimer = () => {
+    if (timer !== null) {
+      clearTimeout(timer);
+      timer = null;
+    }
+  };
+
   const scheduleRetry = () => {
-    if (resolved || inFlight || timer !== null) return;
+    if (resolved || inFlight || timer !== null || activeConsumers <= 0) return;
     if (typeof navigator !== "undefined" && navigator.onLine === false) return;
     const delay = Math.min(UI_RETRY_INITIAL_DELAY_MS * 2 ** failureCount, UI_RETRY_MAX_DELAY_MS);
     timer = setTimeout(() => {
       timer = null;
+      if (activeConsumers <= 0) return;
+      if (typeof navigator !== "undefined" && navigator.onLine === false) return;
       attempt();
     }, delay);
   };
 
   const attempt = () => {
     if (resolved || inFlight) return;
-    if (timer !== null) {
-      clearTimeout(timer);
-      timer = null;
-    }
+    clearTimer();
     inFlight = true;
     void loadClerkUIScriptOnce(publishableKey)
       .then((ctor) => {
@@ -226,10 +253,21 @@ function getOrCreateRetryableClerkUILoader(publishableKey: string): RetryableCle
       failureCount = 0;
       attempt();
     },
+    acquire: () => {
+      activeConsumers += 1;
+      if (!resolved && !inFlight && timer === null) {
+        attempt();
+      }
+      return () => {
+        activeConsumers = Math.max(0, activeConsumers - 1);
+        if (activeConsumers === 0) {
+          clearTimer();
+        }
+      };
+    },
   };
 
   cachedUILoader = { publishableKey, loader };
-  attempt();
   return loader;
 }
 
@@ -272,9 +310,11 @@ export default function ElectronManagedAuthShell({
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes to Electron Clerk status and browser network/visibility events to recover in-place from offline startup failures
   useEffect(() => {
+    const releaseUiLoader = uiLoader.acquire();
+    const isNavigatorOnline = () => typeof navigator === "undefined" || navigator.onLine !== false;
     const recovery = createClerkLoadRecovery({
       clerk,
-      isOnline: () => typeof navigator === "undefined" || navigator.onLine !== false,
+      isOnline: isNavigatorOnline,
       onStateChange: (state) => {
         setManagedRelayAuthLoadState(appAtomRegistry, state);
       },
@@ -290,11 +330,12 @@ export default function ElectronManagedAuthShell({
       void recovery.wake("online");
     };
     const handleFocus = () => {
+      if (!isNavigatorOnline()) return;
       uiLoader.retryNow();
       void recovery.wake("foreground");
     };
     const handleVisibilityChange = () => {
-      if (document.visibilityState === "visible") {
+      if (document.visibilityState === "visible" && isNavigatorOnline()) {
         uiLoader.retryNow();
         void recovery.wake("foreground");
       }
@@ -310,6 +351,7 @@ export default function ElectronManagedAuthShell({
       document.removeEventListener("visibilitychange", handleVisibilityChange);
       unregisterManualRetry();
       recovery.dispose();
+      releaseUiLoader();
     };
   }, [clerk, uiLoader]);
 
@@ -327,8 +369,14 @@ export default function ElectronManagedAuthShell({
       Clerk={clerkProp}
       standardBrowser={false}
       // Headless load starts clerk.load() without blocking on the CDN UI script and registers
-      // replayWhenLoadIsFinished so __internal_reloadInitialResources recovers in-place.
-      experimental={{ runtimeEnvironment: "headless" } as Record<string, unknown>}
+      // replayWhenLoadIsFinished; rethrowOfflineNetworkErrors prevents offline cold starts from
+      // resolving as a placeholder "ready" client with no client.id.
+      experimental={
+        {
+          runtimeEnvironment: "headless",
+          rethrowOfflineNetworkErrors: true,
+        } as Record<string, unknown>
+      }
       ui={uiProp}
       {...(allowedRedirectProtocols ? { allowedRedirectProtocols } : {})}
       {...(oauthTransport ? { __internal_oauthTransport: oauthTransport } : {})}

@@ -29,7 +29,11 @@ export function CloudAuthProvider(props: { readonly children: ReactNode }) {
   }
 
   return (
-    <ClerkProvider publishableKey={publishableKey} tokenCache={tokenCache}>
+    <ClerkProvider
+      publishableKey={publishableKey}
+      tokenCache={tokenCache}
+      experimental={{ rethrowOfflineNetworkErrors: true }}
+    >
       {props.children}
     </ClerkProvider>
   );

@@ -41,6 +41,18 @@ function ConfiguredSettingsAuthRouteScreen() {
   // flashing the sign-in form.
   const [hasBeenSignedIn, setHasBeenSignedIn] = useState(isSignedIn === true);
   if (isSignedIn && !hasBeenSignedIn) setHasBeenSignedIn(true);
+  const [slowLoading, setSlowLoading] = useState(false);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- surfaces a manual retry action if Clerk stays stuck in loading on a stalled socket
+  useEffect(() => {
+    if (isLoaded) return;
+    const timer = setTimeout(() => {
+      setSlowLoading(true);
+    }, 8_000);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [isLoaded]);
 
   // Clerk reports sign-out only through its auth store (the native profile view
   // and the T3 Connect page can both sign out), so this follows that store.
@@ -63,7 +75,7 @@ function ConfiguredSettingsAuthRouteScreen() {
         ) : (
           <AuthView isDismissible={false} onHostBack={handleHostBack} />
         )
-      ) : authLoadState === "error" ? (
+      ) : authLoadState === "error" || slowLoading ? (
         <View className="flex-1 items-center justify-center gap-4 px-6">
           <Text className="text-center text-sm text-foreground-muted">
             {gt("T4 Connect sign-in did not load. Check your connection, then try again.")}
