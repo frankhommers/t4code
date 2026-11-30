@@ -145,23 +145,25 @@ const projectAt = (id: string, workspaceRoot: string): Project => ({
   deletedAt: null,
 });
 
-/** One project, whose repository identity is read from its real checkout, as the service does. */
-const layerProjects = (project: Project) =>
+/** Projects whose repository identity is read from their real checkouts, as the service does. */
+const layerProjects = (
+  projects: ReadonlyArray<Project>,
+  nextPage = (_cursor: number): number | null => null,
+) =>
   Layer.effect(
     ProjectService.ProjectService,
     Effect.gen(function* () {
       const identities = yield* RepositoryIdentityResolver.RepositoryIdentityResolver;
       return ProjectService.ProjectService.of({
         getById: (id: ProjectId) =>
-          Effect.succeed(id === project.id ? Option.some(project) : Option.none()),
-        snapshot: Effect.succeed({ projects: [project], updatedAt: project.updatedAt }),
-        listPage: () =>
-          identities.resolve(project.workspaceRoot).pipe(
-            Effect.map((repositoryIdentity) => ({
-              projects: [{ ...project, repositoryIdentity }],
-              nextCursor: null,
-            })),
-          ),
+          Effect.succeed(Option.fromNullishOr(projects.find((project) => project.id === id))),
+        snapshot: Effect.succeed({ projects, updatedAt: projects[0]!.updatedAt }),
+        listPage: ({ cursor }: { cursor: number }) =>
+          Effect.forEach(projects, (project) =>
+            identities
+              .resolve(project.workspaceRoot)
+              .pipe(Effect.map((repositoryIdentity) => ({ ...project, repositoryIdentity }))),
+          ).pipe(Effect.map((listed) => ({ projects: listed, nextCursor: nextPage(cursor) }))),
       } as unknown as ProjectService.ProjectService["Service"]);
     }),
   );
@@ -232,6 +234,8 @@ const serveBox = (
   boxRepo: string,
   stateDir: string,
   captured: Ref.Ref<ReadonlyArray<CapturedTurn>>,
+  projects: ReadonlyArray<Project> = [projectAt("project:box", boxRepo)],
+  nextPage?: (cursor: number) => number | null,
 ) =>
   Effect.gen(function* () {
     const core = yield* Layer.mergeAll(
@@ -270,7 +274,7 @@ const serveBox = (
     ).pipe(
       Layer.provide(HandoffImport.layer.pipe(Layer.provide(HandoffGit.layer))),
       Layer.provide(
-        layerProjects(projectAt("project:box", boxRepo)).pipe(
+        layerProjects(projects, nextPage).pipe(
           Layer.provideMerge(RepositoryIdentityResolver.layer),
         ),
       ),
@@ -351,7 +355,7 @@ const makeLaptop = (
       Layer.provideMerge(forwarding),
       Layer.provide(HandoffGit.layer),
       Layer.provide(
-        layerProjects(projectAt("project:laptop", laptopRepo)).pipe(
+        layerProjects([projectAt("project:laptop", laptopRepo)]).pipe(
           Layer.provideMerge(RepositoryIdentityResolver.layer),
         ),
       ),
@@ -561,6 +565,86 @@ it.live.each([0, 2])(
         expect(refused.message).toBe("This thread moved to Box. Continue it there.");
       }),
     ).pipe(Effect.provide(layerTestHost)),
+);
+
+it.live("a move offers every checkout there that has the thread's repository", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const path = yield* Path.Path;
+      const { root, laptopRepo, boxRepo } = yield* makeRepos;
+      const secondRepo = path.join(root, "box-second");
+      yield* git(root, ["clone", "--quiet", boxRepo, secondRepo]);
+      yield* git(secondRepo, [
+        "remote",
+        "set-url",
+        "origin",
+        "https://github.com/acme/handoff-app.git",
+      ]);
+      const turns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
+      const b = yield* serveBox(boxRepo, path.join(root, "box-state"), turns, [
+        projectAt("project:box", boxRepo),
+        projectAt("project:box-second", secondRepo),
+      ]);
+      const a = yield* makeLaptop(laptopRepo, turns);
+      yield* linkTo(a.links, b, "full-access");
+      yield* seedThread(a, laptopRepo);
+
+      expect(yield* a.handoff.options(threadId)).toMatchObject([
+        {
+          environmentId: box.environmentId,
+          projectId: null,
+          projectSelectionRequired: true,
+          projectChoices: [
+            { id: "project:box", workspaceRoot: boxRepo },
+            { id: "project:box-second", workspaceRoot: secondRepo },
+          ],
+        },
+      ]);
+      const projectId = ProjectId.make("project:box-second");
+      const moved = yield* a.handoff.start({
+        threadId,
+        environmentId: box.environmentId,
+        projectId,
+      });
+      if (moved.state !== "departed") return yield* Effect.die("not departed");
+      expect((yield* idle(b.orchestrator, moved.threadId)).thread.projectId).toBe(projectId);
+    }),
+  ).pipe(Effect.provide(layerTestHost)),
+);
+
+it.live.each([20, 21])("checks at most 20 of %i pages before selecting a checkout", (pages) =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { root, laptopRepo, boxRepo } = yield* makeRepos;
+      const path = yield* Path.Path;
+      const turns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
+      const cursors: number[] = [];
+      const b = yield* serveBox(
+        boxRepo,
+        path.join(root, "box-state"),
+        turns,
+        undefined,
+        (cursor) => {
+          cursors.push(cursor);
+          return cursor + 1 < pages ? cursor + 1 : null;
+        },
+      );
+      const a = yield* makeLaptop(laptopRepo, turns);
+      yield* linkTo(a.links, b, "full-access");
+      yield* seedThread(a, laptopRepo);
+      const options = yield* a.handoff.options(threadId);
+      expect(cursors).toEqual(Array.from({ length: 20 }, (_, i) => i));
+      expect(options).toMatchObject([
+        pages === 20
+          ? { projectId: "project:box", reason: null }
+          : {
+              projectId: null,
+              projectSelectionRequired: true,
+              projectChoices: [{ id: "project:box" }],
+            },
+      ]);
+    }),
+  ).pipe(Effect.provide(layerTestHost)),
 );
 
 it.live("a thread moved over a limited link stays fenced until its user there adopts it", () =>
@@ -1036,7 +1120,7 @@ it.live("uploads handoff bundles through the resolved link's pinned httpClient",
         Layer.provideMerge(PeerForwarding.layer),
         Layer.provide(HandoffGit.layer),
         Layer.provide(
-          layerProjects(projectAt("project:laptop", laptopRepo)).pipe(
+          layerProjects([projectAt("project:laptop", laptopRepo)]).pipe(
             Layer.provideMerge(RepositoryIdentityResolver.layer),
           ),
         ),
@@ -1196,6 +1280,88 @@ it.live("PR watch wakes cannot start a turn on a departed thread", () =>
         .pipe(Effect.flip);
       expect(refused._tag).toBe("OrchestratorThreadMovedError");
       expect((yield* Ref.get(laptopTurns)).length).toBe(turnsBeforeWake);
+    }),
+  ).pipe(Effect.provide(layerTestHost)),
+);
+
+it.live("rejects a deleted suggested project before accepting an agent's handoff request", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const path = yield* Path.Path;
+      const { root, laptopRepo, boxRepo } = yield* makeRepos;
+      const turns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
+      const b = yield* serveBox(boxRepo, path.join(root, "box-state"), turns);
+      const releases = yield* Queue.unbounded<void>();
+      const a = yield* makeLaptop(laptopRepo, turns, Queue.take(releases));
+      yield* linkTo(a.links, b, "full-access");
+      yield* a.handoff.start_();
+      yield* createThread(a, laptopRepo);
+      yield* a.orchestrator.dispatch({
+        type: "message.dispatch",
+        createdBy: "user",
+        creationSource: "web",
+        commandId: CommandId.make("command:send:deleted-project-turn"),
+        threadId,
+        messageId: MessageId.make("message:deleted-project-turn"),
+        text: "Move this thread to the box.",
+        attachments: [],
+        dispatchMode: { type: "start_immediately" },
+      });
+      yield* until(a.orchestrator, threadId, (projection) =>
+        projection.runs.some((run) => run.status === "running"),
+      );
+      yield* a.handoff.propose(
+        {
+          environmentId: laptop.environmentId,
+          requestNamespace: "test",
+          thread: {
+            threadId,
+            providerSessionId: "session",
+            providerInstanceId: modelSelection.instanceId,
+          },
+          client: undefined,
+          capabilities: new Set<McpInvocationContext.McpCapability>(["orchestration"]),
+          issuedAt: 0,
+        },
+        {
+          environmentId: box.environmentId,
+          projectId: ProjectId.make("project:deleted"),
+        },
+      );
+      const openCard = (yield* a.orchestrator.getThreadProjection(threadId)).turnItems.find(
+        (item) => item.type === "handoff_request" && item.handoffStatus === "pending",
+      );
+      if (openCard === undefined) return yield* Effect.die("expected pending handoff request");
+
+      const rejected = yield* Effect.flip(
+        a.handoff.start({
+          threadId,
+          environmentId: box.environmentId,
+          turnItemId: openCard.id,
+        }),
+      );
+      expect(rejected).toMatchObject({ reason: "project_required" });
+
+      const afterReject = yield* a.orchestrator.getThreadProjection(threadId);
+      expect(afterReject.thread.handoff).toBeUndefined();
+      expect(afterReject.turnItems.find((item) => item.id === openCard.id)).toMatchObject({
+        type: "handoff_request",
+        handoffStatus: "pending",
+      });
+
+      const accepted = yield* a.handoff.start({
+        threadId,
+        environmentId: box.environmentId,
+        projectId: ProjectId.make("project:box"),
+        turnItemId: openCard.id,
+      });
+      expect(accepted.state).toBe("pending");
+      yield* Queue.offer(releases, undefined);
+      yield* until(
+        a.orchestrator,
+        threadId,
+        (projection) => projection.thread.handoff?.state === "departed",
+      );
     }),
   ).pipe(Effect.provide(layerTestHost)),
 );

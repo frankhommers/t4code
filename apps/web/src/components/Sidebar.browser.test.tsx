@@ -28,7 +28,11 @@ import { DraftId, useComposerDraftStore } from "../composerDraftStore";
 import { makeThreadFixture } from "../test-fixtures";
 import { useHandleNewThread } from "../hooks/useHandleNewThread";
 import { useNowMinute } from "../hooks/useNowMinute";
-import { __setClientSettingsForTests, getClientSettings } from "../hooks/useSettings";
+import {
+  __setClientSettingsForTests,
+  getClientSettings,
+  persistClientSettingsPatch,
+} from "../hooks/useSettings";
 import { useThreadRouteTarget } from "../hooks/useThreadRouteTarget";
 import { useProjects, useServerConfigs, useQuietThreadShells } from "../state/entities";
 import {
@@ -215,7 +219,30 @@ describe("sidebar numbered jumps", () => {
     stack.defer(() => useComposerDraftStore.setState(initial, true));
     const previousSettings = getClientSettings();
     stack.defer(() => __setClientSettingsForTests(previousSettings));
-    __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
+    __setClientSettingsForTests({
+      ...DEFAULT_CLIENT_SETTINGS,
+      sidebarRowLayout: {
+        top: ["title"],
+        middle: [],
+        bottom: [],
+        hidden: [
+          "projectIcon",
+          "projectName",
+          "branch",
+          "terminals",
+          "pullRequest",
+          "issues",
+          "agents",
+          "spacer",
+          "time",
+          "environment",
+        ],
+      },
+    });
+    const style = document.createElement("style");
+    style.textContent = appCss + "\nhtml {font-size:20px !important}";
+    document.head.append(style);
+    stack.defer(() => style.remove());
     using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("Linux x86_64");
     const web = project("web");
     vi.mocked(useProjects).mockReturnValue([web]);
@@ -246,6 +273,13 @@ describe("sidebar numbered jumps", () => {
     );
     const draftRow = screen.getByTestId("sidebar-draft-row");
     await expect.element(draftRow).toBeInTheDocument();
+    const draftContent = draftRow
+      .element()
+      .querySelector<HTMLElement>("[style*='--sidebar-card-height']")!;
+    expect(draftContent.style.getPropertyValue("--sidebar-card-height")).toBe("3.75rem");
+    expect(draftContent.getBoundingClientRect().height).toBe(75);
+    await act(() => persistClientSettingsPatch({ sidebarRowLayout: {} }, async () => {}));
+    await vi.waitFor(() => expect(draftContent.getBoundingClientRect().height).toBe(97.5));
     await expect.element(screen.getByText("Thread 0").first()).toBeInTheDocument();
     await userEvent.keyboard("{Control>}");
     await expect.element(screen.getByText("Ctrl+1")).toBeVisible();

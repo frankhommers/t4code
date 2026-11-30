@@ -9,6 +9,7 @@ import type {
 } from "@t3tools/contracts";
 import {
   type ComposerEnvironmentCandidate,
+  fileMentionQuery,
   matchComposerEnvironmentItems,
   matchComposerThreadItems,
 } from "@t3tools/client-runtime/composerThreadItems";
@@ -375,10 +376,8 @@ export function useComposerCommandMenu({
   })();
   const isPathTrigger = trigger?.kind === "path";
   const shouldSearchThreads = isPathTrigger && mentionMenu.threads !== "off";
-  const shouldSearchFiles =
-    isPathTrigger &&
-    (mentionMenu.files === "always" ||
-      (mentionMenu.files === "search-only" && trigger.query.trim().length > 0));
+  const fileQuery = fileMentionQuery(mentionMenu.files, isPathTrigger ? trigger.query : null);
+  const shouldSearchFiles = fileQuery !== null;
   // Subscribe to visible thread shells only while `@` mention search is active so live streaming
   // in other threads never re-renders the composer during normal typing or voice dictation.
   const onDemandThreadShells = useAtomValue(
@@ -406,7 +405,7 @@ export function useComposerCommandMenu({
   const pathSearch = useComposerPathSearch({
     environmentId,
     cwd: shouldSearchFiles ? projectCwd : null,
-    query: shouldSearchFiles ? trigger.query : null,
+    query: fileQuery,
   });
   // Mounts older settled threads matching the mention, here and on linked machines, which shells
   // may leave out.
@@ -618,6 +617,7 @@ export function useComposerCommandMenu({
                 id: `path:${entry.path}`,
                 type: "path" as const,
                 path: entry.path,
+                searchTarget: pathSearch.searchedTarget,
                 kind: entry.kind,
                 label: parts[parts.length - 1] ?? entry.path,
                 description: parts.length > 1 ? parts.slice(0, -1).join("/") : "",
@@ -632,6 +632,14 @@ export function useComposerCommandMenu({
 
   const onSelect = (item: ComposerCommandItem) => {
     if (!trigger) return;
+    if (
+      item.type === "path" &&
+      (fileQuery === null ||
+        item.searchTarget.environmentId !== environmentId ||
+        item.searchTarget.cwd !== projectCwd ||
+        item.searchTarget.query !== fileQuery.trim())
+    )
+      return;
     if (item.type === "environment") {
       if (!ownerKey || trigger.kind !== "path") return;
       const record = environmentComposerContext(item.environmentId, item.label);

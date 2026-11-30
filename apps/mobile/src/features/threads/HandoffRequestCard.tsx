@@ -107,6 +107,7 @@ function PendingHandoffRequest(props: {
     reportDefect: false,
   });
   const [picked, setPicked] = useState<EnvironmentId | null>(null);
+  const [rejectedProjectId, setRejectedProjectId] = useState<ProjectId | null>(null);
   const [access, setAccess] = useState<AuthMcpClientAccess>(HANDOFF_LINK_DEFAULT_ACCESS);
   const [busy, setBusy] = useState<"move" | "decline" | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -139,16 +140,31 @@ function PendingHandoffRequest(props: {
   const target = toLink ?? chosen;
   const suggestedProject =
     target?.environmentId === item.environmentId ? item.projectId : undefined;
+  const suggestedRejected =
+    suggestedProject !== undefined && rejectedProjectId === suggestedProject;
+  const activeSuggestedProject = suggestedRejected ? undefined : suggestedProject;
   const needsProject =
-    suggestedProject === undefined &&
-    (toLink !== undefined || chosen?.projectSelectionRequired === true);
+    toLink !== undefined ||
+    chosen?.projectSelectionRequired === true ||
+    (suggestedRejected && chosen?.projectId == null);
   const project = useHandoffProject(
     { environmentId: props.environmentId, threadId: item.threadId },
     target?.environmentId,
     needsProject,
     busy !== null || !canMove,
+    chosen?.projectChoices,
     item.id,
+    {
+      requireExplicitSelection: chosen?.projectSelectionRequired === true,
+      defaultProjectId: activeSuggestedProject,
+    },
   );
+  const selectedProjectId = needsProject
+    ? (project.projectId ?? (project.picker === null ? activeSuggestedProject : undefined))
+    : (activeSuggestedProject ??
+      (suggestedRejected ? (chosen?.projectId ?? undefined) : undefined));
+  const shouldClone =
+    needsProject && selectedProjectId === undefined && project.clone !== undefined;
   const move = (environmentId: EnvironmentId, projectId?: ProjectId) =>
     start({
       environmentId: props.environmentId,
@@ -163,6 +179,7 @@ function PendingHandoffRequest(props: {
   const answer = async (
     key: "move" | "decline",
     send: () => ReturnType<typeof start> | ReturnType<typeof cancel>,
+    attemptedProjectId?: ProjectId,
   ) => {
     if (inFlight.current) return;
     inFlight.current = true;
@@ -174,6 +191,10 @@ function PendingHandoffRequest(props: {
     });
     if (result._tag !== "Failure" || isAtomCommandInterrupted(result)) return;
     const failure = squashAtomCommandFailure(result);
+    if (attemptedProjectId !== undefined && attemptedProjectId === suggestedProject) {
+      setRejectedProjectId(attemptedProjectId);
+      targets.refresh();
+    }
     setError(failure instanceof Error ? failure.message : gt("The thread could not be moved."));
   };
 
@@ -214,11 +235,10 @@ function PendingHandoffRequest(props: {
     // Linking took a while; a message queued here meanwhile would be stranded by the move.
     if (threadHasQueuedMessages(scopedThreadKey(props.environmentId, item.threadId))) return;
     targets.refresh();
-    if (project.clone) project.clone();
-    else
-      await answer("move", () =>
-        move(machine.environmentId, project.projectId ?? suggestedProject),
-      );
+    if (shouldClone) project.clone?.();
+    else {
+      await answer("move", () => move(machine.environmentId, selectedProjectId), selectedProjectId);
+    }
   };
 
   return (
@@ -313,14 +333,17 @@ function PendingHandoffRequest(props: {
         </>
       ) : null}
       {project.picker}
-      {needsProject && project.picker === null && project.clone === undefined ? (
+      {needsProject &&
+      project.picker === null &&
+      selectedProjectId === undefined &&
+      !shouldClone ? (
         <Text className="font-sans text-xs text-foreground-muted">
           {chosen?.reason ?? gt("No project is available on this machine.")}
         </Text>
       ) : null}
       <Button
         label={
-          project.clone
+          shouldClone
             ? gt("Add project and move")
             : toLink === undefined
               ? gt("Move")
@@ -334,15 +357,18 @@ function PendingHandoffRequest(props: {
           outboxWaiting ||
           !canMove ||
           target === undefined ||
-          (needsProject && !project.projectId && !project.clone)
+          (needsProject && selectedProjectId === undefined && !shouldClone)
         }
         onPress={() => {
           if (toLink !== undefined) void linkAndMove(toLink);
-          else if (project.clone) project.clone();
-          else if (chosen !== undefined)
-            void answer("move", () =>
-              move(chosen.environmentId, project.projectId ?? suggestedProject),
+          else if (shouldClone) project.clone?.();
+          else if (chosen !== undefined) {
+            void answer(
+              "move",
+              () => move(chosen.environmentId, selectedProjectId),
+              selectedProjectId,
             );
+          }
         }}
       />
       <Button

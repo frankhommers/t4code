@@ -1,3 +1,4 @@
+import { fileMentionQuery } from "@t3tools/client-runtime/composerThreadItems";
 import { AuthFilesystemReadScope, EnvironmentId, type AuthSessionState } from "@t3tools/contracts";
 import { beforeEach, expect, it, vi } from "vite-plus/test";
 
@@ -93,4 +94,14 @@ it("searches workspace entries for a bare @", () => {
     environmentId: target.environmentId,
     input: { cwd: target.cwd, query: "", limit: 20 },
   });
+});
+
+it.each([
+  ["off", ""],
+  ["off", "src"],
+  ["search-only", ""],
+] as const)("skips the file RPC with mention mode %s and query %j", (mode, query) => {
+  state.session = { authenticated: true, scopes: [AuthFilesystemReadScope] };
+  useComposerPathSearch({ ...target, query: fileMentionQuery(mode, query) });
+  expect(state.searchRequests).not.toHaveBeenCalled();
 });

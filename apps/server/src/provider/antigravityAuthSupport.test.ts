@@ -27,6 +27,7 @@ import {
   type AntigravityAuthConfig,
   type AntigravityProfile,
   buildAntigravityAcpSpawnInput,
+  buildAntigravityCliUsageSpawnInput,
   isAntigravitySignInRequiredError,
   makeAntigravityStderrHandler,
   makeAntigravityStdoutTransform,
@@ -60,6 +61,7 @@ describe("Antigravity process environment", () => {
     const baseEnv = {
       HOME: "/home/developer",
       PATH: "/usr/bin",
+      TMPDIR: "/host-tmp",
       GEMINI_API_KEY: "do-not-use-api-billing",
       google_api_key: "case-insensitive-api-key",
       GOOGLE_CLOUD_PROJECT: "do-not-use-project",
@@ -108,7 +110,7 @@ describe("Antigravity process environment", () => {
         BROWSER: profile.browserCommand,
         PYTHONUNBUFFERED: "1",
         ELECTRON_RUN_AS_NODE: "1",
-        TMPDIR: profile.tempDirectory,
+        TMPDIR: "/host-tmp",
       },
     });
   });
@@ -180,7 +182,7 @@ describe("Antigravity process environment", () => {
     expect(personalWithFileToken.AGY_CLI_FORCE_FILE_TOKEN_STORAGE).toBe("1");
   });
 
-  it("isolates TEMP and TMP to the profile directory on Windows", () => {
+  it("inherits Windows TEMP and TMP for chat and isolates the quota probe", () => {
     const windowsProfile: AntigravityProfile = {
       platform: "win32",
       geminiHome: "C:\\state\\providers\\antigravity\\profile",
@@ -193,17 +195,19 @@ describe("Antigravity process environment", () => {
       installation: { executablePath: "C:\\release\\agy.exe" },
       profile: windowsProfile,
       cwd: "C:\\project",
-      baseEnv: { PATH: "C:\\Windows\\system32", TEMP: "C:\\Users\\user\\AppData\\Local\\Temp" },
+      baseEnv: { PATH: "C:\\Windows\\system32", TEMP: "C:\\host-temp", TMP: "D:\\host-tmp" },
     };
     const shared = buildAntigravityAcpSpawnInput(input);
-    expect(shared.env?.TEMP).toBe(windowsProfile.tempDirectory);
-    expect(shared.env?.TMP).toBe(windowsProfile.tempDirectory);
-    const perRun = buildAntigravityAcpSpawnInput({
+    expect(shared.env?.TEMP).toBe(input.baseEnv.TEMP);
+    expect(shared.env?.TMP).toBe(input.baseEnv.TMP);
+    const perRun = buildAntigravityCliUsageSpawnInput({
       ...input,
       runtimeTempDirectory: `${windowsProfile.tempDirectory}\\run-1`,
     });
-    expect(perRun.env?.TEMP).toBe(`${windowsProfile.tempDirectory}\\run-1`);
-    expect(perRun.env?.TMP).toBe(`${windowsProfile.tempDirectory}\\run-1`);
+    expect(perRun.env).toMatchObject({
+      TEMP: `${windowsProfile.tempDirectory}\\run-1`,
+      TMP: `${windowsProfile.tempDirectory}\\run-1`,
+    });
   });
 
   it.effect("keeps accounts separate even when instance IDs differ only by case", () =>

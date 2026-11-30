@@ -1,3 +1,4 @@
+import type { ComposerPathSearchTarget } from "../../state/queries";
 import {
   resolveProviderSkillSourceKind,
   type ProviderSkillSourceKind,
@@ -37,6 +38,7 @@ export type ComposerCommandItem =
   | {
       readonly id: string;
       readonly type: "path";
+      readonly searchTarget: ComposerPathSearchTarget;
       readonly path: string;
       readonly kind: "file" | "directory";
       readonly label: string;

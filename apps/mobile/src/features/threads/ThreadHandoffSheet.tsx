@@ -75,14 +75,16 @@ export function ThreadHandoffSheet({ route }: StaticScreenProps<HandoffTarget>) 
     ...option,
     label: resolveEnvironmentLabel(configs.get(option.environmentId), option.label),
   }));
-  const needsProject = options.some(
-    (option) => option.environmentId === picked && option.projectSelectionRequired,
-  );
+  const chosen = options.find((option) => option.environmentId === picked);
+  const needsProject = chosen?.projectSelectionRequired === true;
   const project = useHandoffProject(
     { environmentId, threadId },
     picked,
     needsProject,
     starting !== null || outboxWaiting,
+    chosen?.projectChoices,
+    undefined,
+    { requireExplicitSelection: chosen?.projectSelectionRequired === true },
   );
   const content = (
     <ScrollView

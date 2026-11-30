@@ -105,6 +105,7 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
       executablePath,
       [
         "#!/bin/sh",
+        'if [ "$1" = "-p" ] && [ "$2" = "/usage" ]; then exit 1; fi',
         ...(options.loginRequired
           ? [`printf '%s\\n' ${shellQuote(ANTIGRAVITY_AUTH_STDOUT_PREFIX + authorizationUrl)}`]
           : []),
@@ -152,7 +153,7 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
     forceFileStorage: string | undefined;
     credentialKeys: ReadonlyArray<string>;
     geminiApiKey: string | undefined;
-    tempDirectory: string | undefined;
+    agent: boolean;
     handle: ChildProcessSpawner.ChildProcessHandle;
   }> = [];
 
@@ -218,7 +219,7 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
           blockedCredentialKeys.has(key.toUpperCase()),
         ),
         geminiApiKey: env("GEMINI_API_KEY"),
-        tempDirectory: agentExecutables.has(command.command) ? env("TMPDIR") : undefined,
+        agent: agentExecutables.has(command.command),
         handle,
       });
       return handle;
@@ -259,7 +260,6 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
       yield* launch.handle.exitCode.pipe(Effect.ignore);
       expect(yield* launch.handle.isRunning).toBe(false);
       if (launch.cwd) expect(yield* fs.exists(launch.cwd)).toBe(false);
-      if (launch.tempDirectory) expect(yield* fs.exists(launch.tempDirectory)).toBe(false);
     }
   });
   return {
@@ -320,10 +320,26 @@ const layerTest = ProviderHostLive.layer.pipe(
 );
 
 it.layer(layerTest)("AntigravityDriver", (it) => {
+  it.effect.skipIf(windowsHost)("removes only the opt-in quota probe's temporary directory", () =>
+    Effect.gen(function* () {
+      const h = yield* makeHarness({ config: { usageProbeMode: "manual" } });
+      h.controls.selected = yield* h.makeExecutable("1.5.16");
+      yield* h.refresh();
+      yield* h.instance.refreshUsageLimits!();
+      const probe = h.launches.find((launch) => launch.args.includes("/usage"));
+      const temp = probe?.environment.TMPDIR;
+      expect(temp).toBeDefined();
+      expect(h.path.dirname(temp!)).toBe(h.directories.runtimeTemp);
+      expect(h.path.basename(temp!)).toMatch(/^usage-/);
+      expect(yield* h.fs.exists(temp!)).toBe(false);
+    }),
+  );
+
   it.effect.skipIf(windowsHost)(
     "refreshes the selected executable and limits form capabilities to chat",
     () =>
       Effect.gen(function* () {
+        const env = yield* HostProcess.Environment;
         const h = yield* makeHarness();
         yield* h.refresh();
         const snapshot = yield* h.instance.snapshot.getSnapshot;
@@ -344,12 +360,13 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
           { binaryPath: "", path: h.instancePath },
           { binaryPath: "", path: h.instancePath },
         ]);
-        const agentLaunches = h.launches.filter((launch) => launch.tempDirectory !== undefined);
+        const agentLaunches = h.launches.filter((launch) => launch.agent);
         expect(agentLaunches.map((launch) => launch.command)).toEqual([
           h.first.executablePath,
           h.second.executablePath,
         ]);
         for (const launch of agentLaunches) {
+          expect(launch.environment.TMPDIR).toBe(env.TMPDIR);
           expect(launch.args).toEqual([
             "acp",
             "--gemini-dir",
@@ -544,7 +561,7 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
   );
 
   for (const [agentVersion, expected] of [
-    ["1.4.5", "does not work with this T3 Code release"],
+    ["1.4.5", "does not work with this T4 Code release"],
     // 1.5.0 offers Claude and GPT only to allowlisted editors such as Zed.
     ["1.5.0", "only serves allowlisted editors, not T3 Code"],
   ] as const) {

@@ -330,7 +330,15 @@ export function useProjectPathSearch(
   const debouncedTarget = useDebouncedValue(normalizedTarget, PROJECT_PATH_SEARCH_DEBOUNCE_MS);
   const fileAccess = useFilesystemReadAccess(debouncedTarget.environmentId, resolve);
   const { canReadFiles } = fileAccess;
+  const sameSource =
+    normalizedTarget.environmentId === debouncedTarget.environmentId &&
+    normalizedTarget.cwd === debouncedTarget.cwd &&
+    normalizedTarget.kind === debouncedTarget.kind &&
+    normalizedTarget.imageOnly === debouncedTarget.imageOnly;
   const searchTarget =
+    (allowEmptyQuery || !!normalizedTarget.query) &&
+    sameSource &&
+    normalizedTarget.query !== null &&
     debouncedTarget.environmentId !== null &&
     debouncedTarget.cwd !== null &&
     debouncedTarget.query !== null &&
@@ -351,9 +359,27 @@ export function useProjectPathSearch(
     resolve,
   );
   const hasTarget = searchTarget !== null;
+  const [settled, setSettled] = useState<{
+    readonly target: typeof debouncedTarget;
+    readonly data: NonNullable<typeof result.data>;
+  } | null>(null);
+  if (!hasTarget || !canReadFiles || result.error) {
+    if (settled !== null) setSettled(null);
+  } else if (
+    result.data !== null &&
+    (settled?.data !== result.data || settled.target.query !== debouncedTarget.query)
+  ) {
+    setSettled({ target: debouncedTarget, data: result.data });
+  }
+  const kept =
+    hasTarget && canReadFiles && result.isPending && !result.error && result.data === null
+      ? settled
+      : null;
+  const shownData = kept?.data ?? result.data;
+  const shownTarget = kept?.target ?? debouncedTarget;
 
   return {
-    entries: result.data?.entries ?? EMPTY_PROJECT_ENTRIES,
+    entries: shownData?.entries ?? EMPTY_PROJECT_ENTRIES,
     error:
       !hasTarget || fileAccess.isPending
         ? null
@@ -363,9 +389,9 @@ export function useProjectPathSearch(
     isPending:
       !areProjectPathSearchTargetsEqual(normalizedTarget, debouncedTarget) ||
       (hasTarget && (fileAccess.isPending || result.isPending)),
-    searchedTarget: debouncedTarget,
-    searchedQuery: debouncedTarget.query ?? "",
-    truncated: result.data?.truncated ?? false,
+    searchedTarget: shownTarget,
+    searchedQuery: shownTarget.query ?? "",
+    truncated: shownData?.truncated ?? false,
     refresh: result.refresh,
   };
 }

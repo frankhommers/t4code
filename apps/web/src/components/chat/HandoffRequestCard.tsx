@@ -100,6 +100,7 @@ function PendingHandoffRequest(props: {
     reportDefect: false,
   });
   const [picked, setPicked] = useState<EnvironmentId | null>(null);
+  const [rejectedProjectId, setRejectedProjectId] = useState<ProjectId | null>(null);
   const [access, setAccess] = useState<AuthMcpClientAccess>(HANDOFF_LINK_DEFAULT_ACCESS);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -128,17 +129,35 @@ function PendingHandoffRequest(props: {
   const target = toLink ?? chosen;
   const suggestedProject =
     target?.environmentId === item.environmentId ? item.projectId : undefined;
+  const suggestedRejected =
+    suggestedProject !== undefined && rejectedProjectId === suggestedProject;
+  const activeSuggestedProject = suggestedRejected ? undefined : suggestedProject;
   const needsProject =
-    suggestedProject === undefined &&
-    (toLink !== undefined || chosen?.projectSelectionRequired === true);
+    toLink !== undefined ||
+    chosen?.projectSelectionRequired === true ||
+    (suggestedRejected && chosen?.projectId == null);
   const project = useHandoffProject(
     { environmentId: props.environmentId, threadId: item.threadId },
     target?.environmentId,
     needsProject,
     submitting || !canMove,
+    chosen?.projectChoices,
+    {
+      requireExplicitSelection: chosen?.projectSelectionRequired === true,
+      defaultProjectId: activeSuggestedProject,
+    },
   );
+  const selectedProjectId = needsProject
+    ? (project.projectId ?? (project.picker === null ? activeSuggestedProject : undefined))
+    : (activeSuggestedProject ??
+      (suggestedRejected ? (chosen?.projectId ?? undefined) : undefined));
+  const shouldClone =
+    needsProject && selectedProjectId === undefined && project.clone !== undefined;
 
-  const answer = async (send: () => ReturnType<typeof start> | ReturnType<typeof cancel>) => {
+  const answer = async (
+    send: () => ReturnType<typeof start> | ReturnType<typeof cancel>,
+    attemptedProjectId?: ProjectId,
+  ) => {
     if (inFlight.current) return;
     inFlight.current = true;
     setSubmitting(true);
@@ -149,6 +168,10 @@ function PendingHandoffRequest(props: {
     });
     if (result._tag !== "Failure" || isAtomCommandInterrupted(result)) return;
     const failure = squashAtomCommandFailure(result);
+    if (attemptedProjectId !== undefined && attemptedProjectId === suggestedProject) {
+      setRejectedProjectId(attemptedProjectId);
+      targets.refresh();
+    }
     setError(failure instanceof Error ? failure.message : gt("The thread could not be moved."));
   };
   const disabled = submitting || !canMove;
@@ -204,7 +227,8 @@ function PendingHandoffRequest(props: {
 
   const moveToTarget = (projectId?: ProjectId) => {
     if (toLink !== undefined) void linkAndMove(toLink, projectId);
-    else if (chosen !== undefined) void answer(() => move(chosen.environmentId, projectId));
+    else if (chosen !== undefined)
+      void answer(() => move(chosen.environmentId, projectId), projectId);
   };
 
   return (
@@ -271,7 +295,10 @@ function PendingHandoffRequest(props: {
         </div>
       ) : null}
       {project.picker}
-      {needsProject && project.picker === null && project.clone === undefined ? (
+      {needsProject &&
+      project.picker === null &&
+      selectedProjectId === undefined &&
+      !shouldClone ? (
         <p className="text-xs text-muted-foreground">
           {chosen?.reason ?? gt("No project is available on this machine.")}
         </p>
@@ -308,14 +335,14 @@ function PendingHandoffRequest(props: {
           disabled={
             disabled ||
             target === undefined ||
-            (needsProject && !project.projectId && !project.clone)
+            (needsProject && selectedProjectId === undefined && !shouldClone)
           }
           onClick={() => {
-            if (project.clone) project.clone(moveToTarget);
-            else moveToTarget(project.projectId ?? suggestedProject);
+            if (shouldClone) project.clone?.(moveToTarget);
+            else moveToTarget(selectedProjectId);
           }}
         >
-          {project.clone ? (
+          {shouldClone ? (
             gt("Add project and move")
           ) : toLink === undefined ? (
             <T>Move</T>

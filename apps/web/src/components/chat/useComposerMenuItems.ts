@@ -4,6 +4,7 @@ import {
   threadPullRequestKeyOf,
 } from "@t3tools/client-runtime/thread-pull-requests";
 import {
+  fileMentionQuery,
   matchComposerEnvironmentItems,
   matchComposerThreadItems,
 } from "@t3tools/client-runtime/composerThreadItems";
@@ -134,10 +135,8 @@ export function useComposerMenuItems({
     pullRequestTextQuery === debouncedPullRequestTextQuery ? pullRequestTextQuery : null;
   const isPathTrigger = composerTriggerKind === "path";
   const shouldSearchThreads = isPathTrigger && mentionMenu.threads !== "off";
-  const shouldSearchFiles =
-    isPathTrigger &&
-    (mentionMenu.files === "always" ||
-      (mentionMenu.files === "search-only" && pathTriggerQuery.trim().length > 0));
+  const fileQuery = fileMentionQuery(mentionMenu.files, isPathTrigger ? pathTriggerQuery : null);
+  const shouldSearchFiles = fileQuery !== null;
   const environmentThreadShells = useVisibleThreadShells(shouldSearchThreads);
   // Mounts older settled threads matching the mention, here and on linked machines, which shells
   // may leave out.
@@ -162,7 +161,7 @@ export function useComposerMenuItems({
     {
       environmentId,
       cwd: shouldSearchFiles ? gitCwd : null,
-      query: shouldSearchFiles ? pathTriggerQuery : null,
+      query: fileQuery,
     },
     messages,
   );

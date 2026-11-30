@@ -215,8 +215,7 @@ function antigravityEnvironment(
   profile: AntigravityProfile,
   baseEnv: NodeJS.ProcessEnv,
   auth: AntigravityAuthConfig,
-  runtimeTempDirectory?: string,
-) {
+): NodeJS.ProcessEnv {
   const environment: NodeJS.ProcessEnv = {};
   for (const [key, value] of Object.entries(baseEnv)) {
     // Windows treats environment keys as case-insensitive. Remove aliases too.
@@ -229,8 +228,6 @@ function antigravityEnvironment(
       : auth.authMethod === "agent-platform" && auth.apiKey
         ? { GOOGLE_API_KEY: auth.apiKey }
         : {};
-  // Each launch unpacks about 1 GB; use T3-owned temp so the driver can reclaim files after force-kill.
-  const tempDirectory = runtimeTempDirectory ?? profile.tempDirectory;
   return {
     ...environment,
     ...credential,
@@ -254,9 +251,6 @@ function antigravityEnvironment(
     BROWSER: profile.browserCommand,
     PYTHONUNBUFFERED: "1",
     ELECTRON_RUN_AS_NODE: "1",
-    ...(profile.platform === "win32"
-      ? { TEMP: tempDirectory, TMP: tempDirectory }
-      : { TMPDIR: tempDirectory }),
   };
 }
 
@@ -583,7 +577,6 @@ export function buildAntigravityAcpSpawnInput(input: {
   readonly cwd: string;
   readonly baseEnv?: NodeJS.ProcessEnv;
   readonly auth?: AntigravityAuthConfig;
-  readonly runtimeTempDirectory?: string;
 }): AcpSessionRuntime.AcpSpawnInput {
   return {
     command: input.installation.executablePath,
@@ -600,7 +593,6 @@ export function buildAntigravityAcpSpawnInput(input: {
       input.profile,
       input.baseEnv ?? process.env,
       input.auth ?? ANTIGRAVITY_PERSONAL_AUTH,
-      input.runtimeTempDirectory,
     ),
     extendEnv: false,
   };
@@ -667,11 +659,19 @@ export function buildAntigravityCliUsageSpawnInput(input: {
     input.profile,
     input.baseEnv ?? process.env,
     input.auth ?? ANTIGRAVITY_PERSONAL_AUTH,
-    input.runtimeTempDirectory,
   );
+  const tempDirectory = input.runtimeTempDirectory ?? input.profile.tempDirectory;
   const windows = input.profile.platform === "win32";
   const pathKey = Object.keys(env).find((key) => key.toUpperCase() === "PATH") ?? "PATH";
   const inheritedPath = env[pathKey];
+  const usageEnv: NodeJS.ProcessEnv = {
+    ...env,
+    ...(windows ? { TEMP: tempDirectory, TMP: tempDirectory } : { TMPDIR: tempDirectory }),
+    [pathKey]: inheritedPath ? `${input.cwd}${windows ? ";" : ":"}${inheritedPath}` : input.cwd,
+    BROWSER: `${input.cwd}${windows ? "\\open.cmd" : "/open"}`,
+    ANTIGRAVITY_GEMINI_DIR: input.profile.geminiHome,
+    ANTIGRAVITY_APP_DATA_DIR: "antigravity-acp",
+  };
   return {
     command: input.installation.executablePath,
     args: [
@@ -685,13 +685,7 @@ export function buildAntigravityCliUsageSpawnInput(input: {
       input.printTimeout ?? "20s",
     ] as const,
     cwd: input.cwd,
-    env: {
-      ...env,
-      [pathKey]: inheritedPath ? `${input.cwd}${windows ? ";" : ":"}${inheritedPath}` : input.cwd,
-      BROWSER: `${input.cwd}${windows ? "\\open.cmd" : "/open"}`,
-      ANTIGRAVITY_GEMINI_DIR: input.profile.geminiHome,
-      ANTIGRAVITY_APP_DATA_DIR: "antigravity-acp",
-    },
+    env: usageEnv,
     extendEnv: false as const,
   };
 }

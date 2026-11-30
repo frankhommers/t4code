@@ -443,7 +443,12 @@ export function useComposerPathSearch(target: ComposerPathSearchTarget) {
     resolve,
   );
   const { canReadFiles } = fileAccess;
+  const sameSource =
+    normalizedTarget.environmentId === debouncedTarget.environmentId &&
+    normalizedTarget.cwd === debouncedTarget.cwd;
   const searchTarget =
+    sameSource &&
+    normalizedTarget.query !== null &&
     debouncedTarget.environmentId !== null &&
     debouncedTarget.cwd !== null &&
     debouncedTarget.query !== null
@@ -460,13 +465,29 @@ export function useComposerPathSearch(target: ComposerPathSearchTarget) {
     canReadFiles && searchTarget !== null ? projectEnvironment.searchEntries(searchTarget) : null,
   );
   const hasTarget = searchTarget !== null;
-  const isSameCheckout =
-    normalizedTarget.environmentId === debouncedTarget.environmentId &&
-    normalizedTarget.cwd === debouncedTarget.cwd;
+  const [settled, setSettled] = useState<{
+    readonly target: typeof debouncedTarget;
+    readonly data: NonNullable<typeof result.data>;
+  } | null>(null);
+  if (!hasTarget || !canReadFiles || result.error) {
+    if (settled !== null) setSettled(null);
+  } else if (
+    result.data !== null &&
+    (settled?.data !== result.data || settled.target.query !== debouncedTarget.query)
+  ) {
+    setSettled({ target: debouncedTarget, data: result.data });
+  }
+  const kept =
+    hasTarget && canReadFiles && result.isPending && !result.error && result.data === null
+      ? settled
+      : null;
+  const shownData = kept?.data ?? result.data;
+  const shownTarget = kept?.target ?? debouncedTarget;
 
   return {
     // Entries from another checkout must not be offered while the new one is debounced.
-    entries: isSameCheckout ? (result.data?.entries ?? []) : [],
+    entries: shownData?.entries ?? [],
+    searchedTarget: shownTarget,
     error:
       !hasTarget || fileAccess.isPending
         ? null
@@ -474,7 +495,7 @@ export function useComposerPathSearch(target: ComposerPathSearchTarget) {
           ? result.error
           : (fileAccess.error ?? resolve(msg("This connection cannot search host files."))),
     isPending:
-      !isSameCheckout ||
+      !sameSource ||
       normalizedTarget.query !== debouncedTarget.query ||
       (hasTarget && (fileAccess.isPending || result.isPending)),
     refresh: result.refresh,

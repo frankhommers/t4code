@@ -1,3 +1,4 @@
+import { fileMentionQuery } from "@t3tools/client-runtime/composerThreadItems";
 import { AuthFilesystemReadScope, EnvironmentId, type AuthSessionState } from "@t3tools/contracts";
 import { beforeEach, expect, it, vi } from "vite-plus/test";
 
@@ -185,4 +186,14 @@ it("fails closed after a session check fails, even with a cached grant and match
     isPending: false,
   });
   expect(state.contentRequests).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["off", ""],
+  ["off", "src"],
+  ["search-only", ""],
+] as const)("skips the file RPC with mention mode %s and query %j", (mode, query) => {
+  state.session = { authenticated: true, scopes: [AuthFilesystemReadScope] };
+  useComposerPathSearch({ ...target, query: fileMentionQuery(mode, query) });
+  expect(state.searchRequests).not.toHaveBeenCalled();
 });

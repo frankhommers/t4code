@@ -10,6 +10,8 @@ import {
   type OrchestratorMcpImportedMessage,
   type ProjectId,
   type RuntimeMode,
+  type ThreadHandoffOption,
+  type ThreadHandoffProjectChoice,
   type ThreadId,
   TurnItemId,
 } from "@t3tools/contracts";
@@ -61,16 +63,9 @@ export class ThreadHandoff extends Context.Service<
   ThreadHandoff,
   {
     /** Where the thread can go: linked environments with a project of its repository. */
-    readonly options: (threadId: ThreadId) => Effect.Effect<
-      ReadonlyArray<{
-        readonly environmentId: EnvironmentId;
-        readonly label: string;
-        readonly projectId: ProjectId | null;
-        readonly reason: string | null;
-        readonly projectSelectionRequired?: boolean;
-      }>,
-      ThreadHandoffError
-    >;
+    readonly options: (
+      threadId: ThreadId,
+    ) => Effect.Effect<ReadonlyArray<ThreadHandoffOption>, ThreadHandoffError>;
     /**
      * Shows a card in the calling agent's thread asking its user to move it. Nothing moves
      * until a client answers with `start`; `environmentId` is a suggestion the user may change.
@@ -205,14 +200,11 @@ const make = Effect.gen(function* () {
       ),
     );
 
-  /** The project there with this thread's repository, or the one named. */
-  const remoteProject = Effect.fn("ThreadHandoff.remoteProject")(function* (
+  const inspectRemoteProject = Effect.fn("ThreadHandoff.inspectRemoteProject")(function* (
     scope: McpInvocationContext.McpThreadInvocationScope,
     environmentId: EnvironmentId,
     projectId: ProjectId,
-    requested: ProjectId | undefined,
   ) {
-    if (requested !== undefined) return requested;
     const here = yield* projects.getById(projectId).pipe(
       Effect.map(Option.getOrUndefined),
       Effect.orElseSucceed(() => undefined),
@@ -223,22 +215,18 @@ const make = Effect.gen(function* () {
         ? undefined
         : (yield* repositoryIdentities.resolve(here.workspaceRoot))?.canonicalKey;
     if (key === undefined) {
-      return yield* new ThreadHandoffError({
-        reason: "project_required",
-        message: "Choose the destination project for this thread.",
-      });
+      return {
+        projectId: null,
+        projectSelectionRequired: true,
+        reason: "Choose the destination project for this thread.",
+      } as const;
     }
-    const matches: Array<{ readonly id: ProjectId; readonly title: string }> = [];
+    const matchesById = new Map<ProjectId, ThreadHandoffProjectChoice>();
     let cursor: number | null = 0;
-    for (let pageIndex = 0; cursor !== null; pageIndex += 1) {
-      if (pageIndex >= 20)
-        return yield* new ThreadHandoffError({
-          reason: "project_required",
-          message: "Choose the destination project for this thread.",
-        });
+    for (let pageIndex = 0; cursor !== null && pageIndex < 20; pageIndex += 1) {
       const page: {
         readonly projects: ReadonlyArray<
-          (typeof matches)[number] & {
+          ThreadHandoffProjectChoice & {
             readonly repositoryIdentity?: { readonly canonicalKey: string } | null | undefined;
           }
         >;
@@ -246,21 +234,59 @@ const make = Effect.gen(function* () {
       } = yield* forwarding
         .call(scope, ProjectToolkit.tools.t3_project_list, environmentId, { limit: 100, cursor })
         .pipe(Effect.mapError(fromRemote));
-      matches.push(
-        ...page.projects.filter((project) => project.repositoryIdentity?.canonicalKey === key),
-      );
+      for (const { id, title, workspaceRoot, repositoryIdentity } of page.projects) {
+        if (repositoryIdentity?.canonicalKey === key) {
+          matchesById.set(id, { id, title, workspaceRoot });
+        }
+      }
       cursor = page.nextCursor;
     }
-    if (matches.length !== 1) {
-      return yield* new ThreadHandoffError({
-        reason: "project_required",
-        message:
-          matches.length === 0
-            ? `No project there has this repository (${key}). Add it there first.`
-            : `Several projects there have this repository; pick one: ${matches.map((p) => p.title).join(", ")}.`,
-      });
+    const matches = [...matchesById.values()];
+    if (cursor !== null) {
+      return {
+        projectId: null,
+        projectSelectionRequired: true,
+        reason: "Choose the destination project for this thread.",
+        projectChoices: matches,
+      } as const;
     }
-    return matches[0]!.id;
+    if (matches.length === 1) return { projectId: matches[0]!.id, reason: null } as const;
+    return {
+      projectId: null,
+      projectSelectionRequired: true,
+      reason:
+        matches.length === 0
+          ? `No project there has this repository (${key}). Add it there first.`
+          : `Several projects there have this repository; pick one: ${matches.map((p) => p.title).join(", ")}.`,
+      ...(matches.length > 1 ? { projectChoices: matches } : {}),
+    } as const;
+  });
+
+  /** The project there with this thread's repository, or the one named. */
+  const remoteProject = Effect.fn("ThreadHandoff.remoteProject")(function* (
+    scope: McpInvocationContext.McpThreadInvocationScope,
+    environmentId: EnvironmentId,
+    projectId: ProjectId,
+    requested: ProjectId | undefined,
+  ) {
+    if (requested !== undefined) {
+      const verified = yield* Effect.result(
+        forwarding.call(scope, ProjectToolkit.tools.t3_project_read, environmentId, {
+          projectId: requested,
+        }),
+      );
+      if (verified._tag === "Success") return requested;
+      if (verified.failure.code === "invalid_request") {
+        return yield* new ThreadHandoffError({
+          reason: "project_required",
+          message: "That project was not found on the target machine. Choose another project.",
+        });
+      }
+      return yield* fromRemote(verified.failure);
+    }
+    const match = yield* inspectRemoteProject(scope, environmentId, projectId);
+    if (match.projectId !== null) return match.projectId;
+    return yield* new ThreadHandoffError({ reason: "project_required", message: match.reason });
   });
 
   /** The conversation as the thread there will see it. */
@@ -594,22 +620,14 @@ const make = Effect.gen(function* () {
                       : "This link is read-only, so nothing can be moved over it.",
               };
             }
-            return yield* remoteProject(
+            return yield* inspectRemoteProject(
               scopeFor(records.thread),
               link.environmentId,
               records.thread.projectId,
-              undefined,
             ).pipe(
-              Effect.map((projectId) => ({ ...destination, projectId, reason: null })),
+              Effect.map((match) => ({ ...destination, ...match })),
               Effect.catch((error) =>
-                Effect.succeed({
-                  ...destination,
-                  projectId: null,
-                  reason: error.message,
-                  ...(error.reason === "project_required"
-                    ? { projectSelectionRequired: true }
-                    : {}),
-                }),
+                Effect.succeed({ ...destination, projectId: null, reason: error.message }),
               ),
             );
           }),

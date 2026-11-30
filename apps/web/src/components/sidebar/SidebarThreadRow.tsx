@@ -522,6 +522,22 @@ type SortableThreadRowBag = Pick<
 export const draftSurfaceClassName = "bg-warning/4 hover:bg-warning/8";
 export const draftPenClassName = "size-3 shrink-0 text-warning-foreground";
 
+export function sidebarCardHeightRem(input: {
+  middleFolds: boolean;
+  bottomFolds: boolean;
+  titleLine: "top" | "middle" | "bottom";
+  reservesWrappedTitle: boolean;
+}): number {
+  return (
+    (16 +
+      20 +
+      (input.middleFolds ? 0 : 24) +
+      (input.bottomFolds ? 0 : input.titleLine === "bottom" ? 22 : 18) +
+      (input.reservesWrappedTitle ? 20 : 0)) /
+    16
+  );
+}
+
 // useSortable memoizes on its `disabled` object, so a fresh one per render
 // re-renders every row and marker on each sidebar update.
 export const SIDEBAR_SORTABLE_DRAG_DISABLED = { draggable: true } as const;
@@ -1819,14 +1835,12 @@ export const SidebarThreadRow = memo(
     const titleLineItems = renderLine(tokensFor("middle"));
     // Matches the rendered height so content-visibility reserves the right space before a row paints.
     // A growing title is hinted at one line: a card that has not painted yet can be one line short.
-    const cardHeight =
-      16 +
-      20 +
-      (middleFolds ? 0 : 24) +
-      (bottomFolds ? 0 : titleLine === "bottom" ? 22 : 18) +
-      (titleWraps && !titleGrows ? 20 : 0);
-    // Scale with the root UI font size alongside rem-based line heights and padding.
-    const cardHeightRem = `${cardHeight / 16}rem`;
+    const cardHeightRem = `${sidebarCardHeightRem({
+      middleFolds,
+      bottomFolds,
+      titleLine,
+      reservesWrappedTitle: titleWraps && !titleGrows,
+    })}rem`;
     const shows = (id: SidebarRowItemId) => !props.layout.hidden.some((token) => token.id === id);
 
     if (variant !== "card") {

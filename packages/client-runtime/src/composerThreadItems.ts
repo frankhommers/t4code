@@ -16,6 +16,10 @@ import type { MFunctionType } from "gt-i18n/types";
 
 const COMPOSER_THREAD_RESULT_LIMIT = 8;
 
+export function fileMentionQuery(mode: MentionCategoryMode, query: string | null) {
+  return mode === "off" || (mode === "search-only" && !query?.trim()) ? null : query;
+}
+
 export type ComposerThreadCandidate = ThreadSearchShell &
   Pick<EnvironmentThreadShell, "archivedAt" | "lineage">;
 

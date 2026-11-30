@@ -6,6 +6,7 @@ import {
   type EnvironmentId,
   type ProjectId,
   type ScopedThreadRef,
+  type ThreadHandoffProjectChoice,
   type TurnItemId,
 } from "@t3tools/contracts";
 import { withoutRemoteUrlCredentials } from "@t3tools/shared/cloneUrl";
@@ -22,7 +23,12 @@ export function useHandoffProject(
   targetId: EnvironmentId | undefined,
   needsProject: boolean,
   disabled: boolean,
+  projectChoices?: ReadonlyArray<ThreadHandoffProjectChoice>,
   turnItemId?: TurnItemId,
+  options?: {
+    readonly requireExplicitSelection?: boolean;
+    readonly defaultProjectId?: ProjectId | undefined;
+  },
 ) {
   const gt = useGT();
   const navigation = useNavigation();
@@ -34,17 +40,34 @@ export function useHandoffProject(
   const mayClone = useEnvironmentScope(targetId ?? null, AuthSourceControlWriteScope);
   const mayCreate = useEnvironmentScope(targetId ?? null, AuthOrchestrationOperateScope);
   const [picked, setPicked] = useState<{ environmentId: EnvironmentId; projectId: ProjectId }>();
-  const candidates = needsProject
+  const synced = needsProject
     ? projects.filter((project) => project.environmentId === targetId)
     : [];
+  const candidates =
+    needsProject && projectChoices
+      ? [
+          ...projectChoices,
+          ...synced.filter((project) => !projectChoices.some(({ id }) => id === project.id)),
+        ]
+      : synced;
   const key = source?.repositoryIdentity?.canonicalKey;
-  const matches = key
-    ? candidates.filter((project) => project.repositoryIdentity?.canonicalKey === key)
-    : [];
+  // Never auto-pick a single local match when the server explicitly required manual selection
+  // (for example, an older server that truncated project scanning without returning projectChoices).
+  const requireExplicitSelection = options?.requireExplicitSelection === true;
+  const matches =
+    key && !projectChoices && !requireExplicitSelection
+      ? synced.filter((project) => project.repositoryIdentity?.canonicalKey === key)
+      : [];
+  const defaultProject =
+    options?.defaultProjectId === undefined
+      ? undefined
+      : candidates.find((candidate) => candidate.id === options.defaultProjectId);
   const project =
     candidates.find(
       (candidate) => picked?.environmentId === targetId && picked?.projectId === candidate.id,
-    ) ?? (matches.length === 1 ? matches[0] : undefined);
+    ) ??
+    defaultProject ??
+    (matches.length === 1 ? matches[0] : undefined);
   const remoteUrl = withoutRemoteUrlCredentials(
     source?.repositoryIdentity?.origin?.remoteUrl ??
       source?.repositoryIdentity?.locator.remoteUrl ??

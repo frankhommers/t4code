@@ -1,4 +1,9 @@
-import type { EnvironmentId, ProjectId, ScopedThreadRef } from "@t3tools/contracts";
+import type {
+  EnvironmentId,
+  ProjectId,
+  ScopedThreadRef,
+  ThreadHandoffProjectChoice,
+} from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { useState } from "react";
 
@@ -13,6 +18,11 @@ export function useHandoffProject(
   targetId: EnvironmentId | undefined,
   needsProject: boolean,
   disabled: boolean,
+  projectChoices?: ReadonlyArray<ThreadHandoffProjectChoice>,
+  options?: {
+    readonly requireExplicitSelection?: boolean;
+    readonly defaultProjectId?: ProjectId | undefined;
+  },
 ) {
   const gt = useGT();
   const thread = useThreadShell(threadRef);
@@ -22,17 +32,34 @@ export function useHandoffProject(
   const projects = useProjects();
   const cloneTargets = useAddProjectTargets(source, useLogicalProjectEnvironments(source, false));
   const [picked, setPicked] = useState<{ environmentId: EnvironmentId; projectId: ProjectId }>();
-  const candidates = needsProject
+  const synced = needsProject
     ? projects.filter((project) => project.environmentId === targetId)
     : [];
+  const candidates =
+    needsProject && projectChoices
+      ? [
+          ...projectChoices,
+          ...synced.filter((project) => !projectChoices.some(({ id }) => id === project.id)),
+        ]
+      : synced;
   const key = source?.repositoryIdentity?.canonicalKey;
-  const matches = key
-    ? candidates.filter((project) => project.repositoryIdentity?.canonicalKey === key)
-    : [];
+  // Never auto-pick a single local match when the server explicitly required manual selection
+  // (for example, an older server that truncated project scanning without returning projectChoices).
+  const requireExplicitSelection = options?.requireExplicitSelection === true;
+  const matches =
+    key && !projectChoices && !requireExplicitSelection
+      ? synced.filter((project) => project.repositoryIdentity?.canonicalKey === key)
+      : [];
+  const defaultProject =
+    options?.defaultProjectId === undefined
+      ? undefined
+      : candidates.find((candidate) => candidate.id === options.defaultProjectId);
   const project =
     candidates.find(
       (candidate) => picked?.environmentId === targetId && picked?.projectId === candidate.id,
-    ) ?? (matches.length === 1 ? matches[0] : undefined);
+    ) ??
+    defaultProject ??
+    (matches.length === 1 ? matches[0] : undefined);
 
   const clone =
     needsProject &&

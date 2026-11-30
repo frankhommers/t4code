@@ -68,7 +68,14 @@ function ThreadHandoffDialog({
   }));
   const chosen = defaultHandoffTarget(options, picked);
   const needsProject = chosen?.projectSelectionRequired === true;
-  const project = useHandoffProject(threadRef, chosen?.environmentId, needsProject, false);
+  const project = useHandoffProject(
+    threadRef,
+    chosen?.environmentId,
+    needsProject,
+    false,
+    chosen?.projectChoices,
+    { requireExplicitSelection: chosen?.projectSelectionRequired === true },
+  );
 
   // The move outlasts the dialog: the thread's own notice shows how it goes.
   const move = (projectId?: ProjectId) => {
