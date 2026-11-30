@@ -1,4 +1,5 @@
 import type {
+  EnvironmentId,
   ProviderInstanceId,
   ServerProvider,
   ServerProviderUsageLimits,
@@ -21,8 +22,10 @@ import { usePrimarySettings } from "../../hooks/useSettings";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/context-window";
 import { cn } from "../../lib/utils";
+import { useEnvironmentProviders, useEnvironments } from "../../state/environments";
 import { formatUpcomingTimestamp } from "../../timestampFormat";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { useUsagePagePreferences } from "../usage/usagePagePreferences";
 import { ThreadDetailsSection } from "./ThreadDetailsSection";
 import {
   nextPoolReset,
@@ -38,6 +41,7 @@ const PACE_LABEL: Record<LimitPace, string> = {
 };
 
 export interface ThreadDetailsUsageInput {
+  readonly environmentId?: EnvironmentId;
   readonly providerInstanceId: ProviderInstanceId | null;
   readonly model: string | null;
   readonly providers: readonly ServerProvider[];
@@ -55,6 +59,7 @@ function limitTone(left: number): UsageTone {
 
 /** The selected provider's limit windows. Each row reads as room left and opens the usage page. */
 export function ThreadDetailsUsage({
+  environmentId,
   providerInstanceId,
   model,
   providers,
@@ -63,7 +68,22 @@ export function ThreadDetailsUsage({
   const gt = useGT();
   const nowMinute = useNowMinute();
   const now = Date.parse(`${nowMinute}:00Z`);
-  const resolved = resolveThreadDetailsLimits(providerInstanceId, model, providers, sources, now);
+  const { environments } = useEnvironments();
+  const providersByEnvironment = useEnvironmentProviders();
+  const usagePreferences = useUsagePagePreferences();
+  const otherEnvironments = environments.map((env) => ({
+    environmentId: env.environmentId,
+    label: env.label,
+    providers: providersByEnvironment.get(env.environmentId) ?? [],
+    sources: env.serverConfig?.usageLimitSources ?? [],
+  }));
+  const resolved = resolveThreadDetailsLimits(providerInstanceId, model, providers, sources, now, {
+    ...(environmentId !== undefined ? { currentEnvironmentId: environmentId } : {}),
+    otherEnvironments,
+    ...(usagePreferences.hiddenLimitWindows !== undefined
+      ? { hiddenWindowKeys: usagePreferences.hiddenLimitWindows }
+      : {}),
+  });
   const quotas = resolveThreadHttpQuotas(providerInstanceId, sources);
   if (!resolved && quotas.length === 0) return null;
 
@@ -78,7 +98,11 @@ export function ThreadDetailsUsage({
           ? resolved.windows.map((window) => <PoolRow key={window.id} window={window} now={now} />)
           : resolved &&
             (quotas.length === 0 || limitsNotice(resolved.limits) === null) && (
-              <InstanceRows limits={resolved.limits} now={now} />
+              <InstanceRows
+                limits={resolved.limits}
+                now={now}
+                {...(resolved.sourceLabel ? { sourceLabel: resolved.sourceLabel } : {})}
+              />
             )}
         {quotas.map(({ key, accountLabel, window }) => (
           <LimitRow key={key} window={window} now={now} accountLabel={accountLabel} />
@@ -91,9 +115,11 @@ export function ThreadDetailsUsage({
 function InstanceRows({
   limits,
   now,
+  sourceLabel,
 }: {
   readonly limits: ServerProviderUsageLimits;
   readonly now: number;
+  readonly sourceLabel?: string;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -110,17 +136,21 @@ function InstanceRows({
       />
     );
   }
-  return limits.windows.map((window) => <LimitRow key={window.id} window={window} now={now} />);
+  return limits.windows.map((window) => (
+    <LimitRow key={window.id} window={window} now={now} {...(sourceLabel ? { sourceLabel } : {})} />
+  ));
 }
 
 function LimitRow({
   window,
   now,
   accountLabel,
+  sourceLabel,
 }: {
   readonly window: ServerProviderUsageWindow;
   readonly now: number;
   readonly accountLabel?: string;
+  readonly sourceLabel?: string;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -155,6 +185,11 @@ function LimitRow({
                 duration: formatDuration(resetsAt - now, m),
                 time: formatUpcomingTimestamp(window.resetsAt, timestampFormat, now, undefined, m),
               })}
+            </span>
+          ) : null}
+          {sourceLabel ? (
+            <span className="text-muted-foreground">
+              {gt("From {sources}", { sources: sourceLabel })}
             </span>
           ) : null}
         </>

@@ -4483,28 +4483,21 @@
   "ef6d11d7fd5a56ea": "Buffer de autocompactação",
   "942c3a6c8734be80": "Buffer de compactação",
   "fcc0100d87943913": "Espaço livre",
-  "16fb3b76d0abbb2e": "Janela de contexto",
   "7c1d4c58aeb9e1b3": "Contexto: {used}% usado",
   "4214d97447ddd9e9": "Contexto: {usedTokens} tokens usados",
+  "16fb3b76d0abbb2e": "Janela de contexto",
   "83bbceecef0f6872": "Contexto",
   "66be4fb43249bbd2": "{used} de {max} tokens",
   "dc9e7c9608151b6b": "Clique para recolher o detalhamento",
   "689e87df606c9eca": "Clique para inspecionar o detalhamento",
-  "d996426072afbeb2": "{used}% usado",
-  "ce0545a76897e406": "{usedTokens} tokens usados",
+  "e834c6d238f7d42c": "{value} tokens",
   "cd55199cc41bb9b7": "Atualizar detalhamento de contexto",
+  "b2f64da2730f0081": "{tokens} até a compactação automática",
   "ab785b397bd192e9": "Ferramentas MCP",
   "92c58b5c7f289b45": "Arquivos de memória",
   "4ebad3a0708124a9": "Habilidades",
-  "a7b06d78687160cd": "Estimado a partir do uso da sessão e dos arquivos do workspace.",
-  "b7308a1fad11db23": [
-    "Modelo: ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
+  "e9b38212eb281365": "Compactando…",
+  "685cad667b308110": "Compactar sessão",
   "43c5fbd02c6f330a": "Mostrar menos",
   "de45b075b016cb14": [
     "Mostrar mais ",
@@ -4563,10 +4556,10 @@
   "ebb26f93fb83a71b": "{label}: {left}% restante",
   "1b16346722b65812": "{timeLeft}% da janela restante",
   "728c6cc1431e76c8": "Renova em {duration} · {time}",
+  "78c1d280f021a28f": "De {sources}",
   "23622878aeee86d9": "Contas conectadas",
   "d28c53157c8c0f5f": "{label}: {left}% restante em {accounts} contas",
   "ba03873d5356238b": "+{percent}% em {duration} · {time}",
-  "78c1d280f021a28f": "De {sources}",
   "e16b0b9b490c8bc7": "{label}: {value}",
   "ba67d0a9ff5dabf0": "A API da área de transferência não está disponível ao copiar o pedido para o administrador.",
   "aef4bec20e799aab": "Falha ao copiar o pedido para o administrador para a área de transferência.",
@@ -4896,7 +4889,6 @@
       "i": 1
     }
   ],
-  "e9b38212eb281365": "Compactando…",
   "e49d80b76b38931e": "Agente",
   "ff3e8c9011c8bf04": "Esforço",
   "7a709deb4103b08b": "Esforço de raciocínio",

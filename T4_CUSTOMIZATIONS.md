@@ -243,11 +243,14 @@ Each entry uses `<!-- t4-lock: <id> -->` and explicit path prefixes/files so `sc
   - `apps/web/src/components/chat/ThreadDetailsContext.tsx`
   - `apps/web/src/components/chat/ThreadDetailsContext.logic.ts`
   - `apps/web/src/components/chat/ThreadDetailsConnectors.tsx`
+  - `apps/web/src/components/chat/ThreadDetailsUsage.tsx`
+  - `apps/web/src/components/chat/ThreadDetailsUsage.logic.ts`
   - `apps/web/src/components/chat/useThreadInspector.ts`
   - `apps/web/src/components/chat/ThreadDetailsPanel.tsx`
 - **Non-Negotiable Invariants**:
-  - Right-sidebar `Context` section displays a multi-segment color-coded context bar, interactive breakdown rows (Messages, MCP tools, System prompt, Skills, Memory files, deferred tools, Autocompact buffer, Free space), and expandable MCP tools / Memory files detail lists powered by `provider.thread.inspect`.
-  - Right-sidebar `Connectors` row opens the connector management view with per-server status, reconnect (`provider.mcp.reconnect`), enable/disable toggle (`provider.mcp.toggle`), and OAuth sign-in actions.
+  - Right-sidebar `Context` row aligns with official `ThreadDetailsControl` (`h-8`, `13px`, `16px` rotating `>` → `v` disclosure chevron): providers with native breakdowns (`source === "provider"`, e.g. Claude / Kiro) show a multi-segment color-coded context bar even while collapsed (event-driven with server-side idle snapshot caching in `ThreadInspector`), and expand inline without duplicating the progress bar to display grouped active / space / deferred rows, expandable MCP tools / Memory files / Skills inventories, and `{tokens} until auto-compact` + `Compact session` actions; providers without native classification stay a clean non-expandable single row without fabricated categories or an expand chevron.
+  - Right-sidebar `Connectors` row shares the identical `h-8` / `16px` `>` → `v` disclosure control and opens per-server status, reconnect (`provider.mcp.reconnect`), enable/disable toggle (`provider.mcp.toggle`), and OAuth sign-in actions.
+  - Right-sidebar `Usage limits` keeps the official monochrome dark/gray bar + pace tick + click-to-`/usage` navigation, automatically falls back to connected peer environments' readable limits when the local environment has none, filters Antigravity windows by the active model, orders windows consistently, and honors `hiddenLimitWindows` configured on `/usage`.
 
 ### 13. Mobile Stacked Multi-Photo Deck in Chat Feed
 

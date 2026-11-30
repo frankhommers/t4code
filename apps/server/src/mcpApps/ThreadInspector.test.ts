@@ -156,7 +156,7 @@ describe("ThreadInspector service", () => {
                 } as never),
             }),
             Layer.mock(ProviderSessionManager.ProviderSessionManagerV2)({
-              get: () => Effect.succeed(Option.some(runtime)),
+              get: () => Effect.succeedSome(runtime),
             }),
           ),
         ),
@@ -183,6 +183,94 @@ describe("ThreadInspector service", () => {
 
       expect(reconnected).toEqual(["linear"]);
       expect(toggled).toEqual([{ server: "linear", enabled: false }]);
+    }),
+  );
+
+  it.effect("retains the last native provider breakdown after the session goes idle", () =>
+    Effect.gen(function* () {
+      let active = true;
+      const providerThread = {
+        id: providerThreadId,
+        driver: ProviderDriverKind.make("claudeAgent"),
+        providerInstanceId: instanceId,
+        providerSessionId,
+        contextUsage: {
+          usedTokens: 105_900,
+          maxTokens: 240_000,
+        },
+      } as unknown as OrchestrationV2ProviderThread;
+
+      const runtime = {
+        driver: ProviderDriverKind.make("claudeAgent"),
+        threadInspector: {
+          inspect: () =>
+            Effect.succeed({
+              context: {
+                source: "provider" as const,
+                model: "claude-opus-4-6",
+                totalTokens: 105_900,
+                maxTokens: 240_000,
+                percentage: 44.1,
+                autoCompactThreshold: 207_000,
+                isAutoCompactEnabled: true,
+                categories: [
+                  {
+                    id: "messages" as const,
+                    name: "Messages",
+                    tokens: 44_500,
+                    kind: "used" as const,
+                  },
+                  {
+                    id: "mcp_tools" as const,
+                    name: "MCP tools",
+                    tokens: 18_300,
+                    kind: "used" as const,
+                  },
+                ],
+                mcpTools: [],
+                memoryFiles: [],
+                skills: [],
+              },
+              mcpServers: [],
+            }),
+        },
+      } as unknown as ProviderAdapter.ProviderAdapterV2SessionRuntime;
+
+      const testLayer = ThreadInspector.layer.pipe(
+        Layer.provide(
+          Layer.mergeAll(
+            Layer.mock(ThreadManagementService.ThreadManagementService)({
+              getThreadRecords: () =>
+                Effect.succeed({
+                  thread: {
+                    id: threadId,
+                    projectId,
+                    activeProviderThreadId: providerThreadId,
+                    worktreePath: null,
+                    modelSelection: { instanceId, model: "claude-opus-4-6" },
+                  },
+                  providerThreads: [providerThread],
+                } as never),
+            }),
+            Layer.mock(ProviderSessionManager.ProviderSessionManagerV2)({
+              get: () => Effect.succeed(active ? Option.some(runtime) : Option.none()),
+            }),
+          ),
+        ),
+      );
+
+      yield* Effect.gen(function* () {
+        const inspector = yield* ThreadInspector.ThreadInspector;
+        const live = yield* inspector.inspect({ threadId });
+        assert.equal(live.sessionActive, true);
+        assert.equal(live.context?.source, "provider");
+
+        active = false;
+        const idle = yield* inspector.inspect({ threadId });
+        assert.equal(idle.sessionActive, false);
+        assert.equal(idle.context?.source, "provider");
+        assert.equal(idle.context?.categories.length, 2);
+      }).pipe(Effect.provide(testLayer));
     }),
   );
 
@@ -232,13 +320,14 @@ describe("ThreadInspector service", () => {
                     } as never),
                 }),
                 Layer.mock(ProviderSessionManager.ProviderSessionManagerV2)({
-                  get: () => Effect.succeed(Option.none()),
+                  get: () => Effect.succeedNone,
                 }),
                 Layer.mock(ProjectService.ProjectService)({
                   getById: () =>
-                    Effect.succeed(
-                      Option.some({ id: projectId, workspaceRoot: tempDir } as unknown as Project),
-                    ),
+                    Effect.succeedSome({
+                      id: projectId,
+                      workspaceRoot: tempDir,
+                    } as unknown as Project),
                 }),
                 Layer.mock(ProviderRegistry.ProviderRegistry)({
                   getProviders: Effect.succeed([

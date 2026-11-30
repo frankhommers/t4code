@@ -29,7 +29,7 @@ import { ThreadRelationshipsPanel } from "./ThreadRelationshipsControl";
 import { ThreadRepositorySections } from "./ThreadRepositorySections";
 import { ThreadServersPanel } from "./ThreadServersPanel";
 import { ThreadDetailsConnectors } from "./ThreadDetailsConnectors";
-import { ThreadDetailsContext } from "./ThreadDetailsContext";
+import { ThreadDetailsContext, type ThreadDetailsCompactionInput } from "./ThreadDetailsContext";
 import { formatCompactFilePath } from "./ThreadDetailsContext.logic";
 import { ThreadDetailsUsage, type ThreadDetailsUsageInput } from "./ThreadDetailsUsage";
 import { useThreadInspector } from "./useThreadInspector";
@@ -97,6 +97,7 @@ interface ThreadDetailsPanelProps extends Pick<
   ) => Promise<ProjectScriptActionResult>;
   onDeleteProjectScript: (scriptId: string) => Promise<ProjectScriptActionResult>;
   usage: ThreadDetailsUsageInput;
+  compaction?: ThreadDetailsCompactionInput;
 }
 
 export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
@@ -382,7 +383,9 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
                 />
               ) : null}
 
-              {visible.usage ? <ThreadDetailsUsage {...props.usage} /> : null}
+              {visible.usage ? (
+                <ThreadDetailsUsage environmentId={props.environmentId} {...props.usage} />
+              ) : null}
 
               {visible.context ? (
                 <ThreadDetailsContext
@@ -394,6 +397,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
                   {...(!props.draftId && props.isServerThread
                     ? { onRefresh: inspector.refresh }
                     : {})}
+                  {...(props.compaction ? { compaction: props.compaction } : {})}
                 />
               ) : null}
 

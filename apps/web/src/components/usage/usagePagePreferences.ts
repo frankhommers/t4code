@@ -1,10 +1,12 @@
 import { UsageProviderKind } from "@t3tools/contracts";
 import { USAGE_WINDOW_IDS, type UsageWindowId } from "@t3tools/shared/usageFormat";
 import * as Schema from "effect/Schema";
+import { useSyncExternalStore } from "react";
 
 import { getLocalStorageItem, setLocalStorageItem } from "../../hooks/useLocalStorage";
 
 const STORAGE_KEY = "t3code:usage-page-preferences:v1";
+const PREFERENCES_CHANGE_EVENT = "t4code:usage-page-preferences-change";
 const UsageMetricSchema = Schema.Literals(["cost", "tokens", "limits"]);
 const HiddenProvidersSchema = Schema.optional(Schema.Array(UsageProviderKind));
 const LimitsProviderOrderSchema = Schema.optional(Schema.Array(Schema.String));
@@ -68,9 +70,54 @@ export function readUsagePagePreferences(): UsagePagePreferences {
   }
 }
 
+let cachedPreferencesRaw: string | null | undefined;
+let cachedPreferencesValue: UsagePagePreferences = DEFAULT_PREFERENCES;
+
+function readCachedUsagePagePreferences(): UsagePagePreferences {
+  const raw = typeof window === "undefined" ? null : window.localStorage.getItem(STORAGE_KEY);
+  if (raw === cachedPreferencesRaw) {
+    return cachedPreferencesValue;
+  }
+  cachedPreferencesRaw = raw;
+  cachedPreferencesValue = readUsagePagePreferences();
+  return cachedPreferencesValue;
+}
+
+function subscribeUsagePagePreferences(listener: () => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === null || event.key === STORAGE_KEY) {
+      cachedPreferencesRaw = undefined;
+      listener();
+    }
+  };
+  const onLocalChange = () => {
+    cachedPreferencesRaw = undefined;
+    listener();
+  };
+  window.addEventListener("storage", onStorage);
+  window.addEventListener(PREFERENCES_CHANGE_EVENT, onLocalChange);
+  return () => {
+    window.removeEventListener("storage", onStorage);
+    window.removeEventListener(PREFERENCES_CHANGE_EVENT, onLocalChange);
+  };
+}
+
+export function useUsagePagePreferences(): UsagePagePreferences {
+  return useSyncExternalStore(
+    subscribeUsagePagePreferences,
+    readCachedUsagePagePreferences,
+    () => DEFAULT_PREFERENCES,
+  );
+}
+
 export function saveUsagePagePreferences(preferences: UsagePagePreferences): void {
   try {
     setLocalStorageItem(STORAGE_KEY, preferences, UsagePagePreferencesSchema);
+    cachedPreferencesRaw = undefined;
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event(PREFERENCES_CHANGE_EVENT));
+    }
   } catch (error) {
     console.error("Could not save Usage page preferences.", error);
   }

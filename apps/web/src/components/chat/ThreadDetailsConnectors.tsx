@@ -7,7 +7,7 @@ import type {
 } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { msg, T, useGT, useMessages } from "gt-react";
-import { ChevronDownIcon, ChevronRightIcon, PlugIcon, RefreshCwIcon } from "lucide-react";
+import { ChevronDownIcon, PlugIcon, RefreshCwIcon } from "lucide-react";
 import { useState } from "react";
 
 import { cn } from "../../lib/utils";
@@ -165,11 +165,14 @@ export function ThreadDetailsConnectors({
           >
             {summaryBadge}
           </span>
-          {expanded ? (
-            <ChevronDownIcon className={THREAD_DETAILS_PANEL_CHEVRON_CLASS} aria-hidden />
-          ) : (
-            <ChevronRightIcon className={THREAD_DETAILS_PANEL_CHEVRON_CLASS} aria-hidden />
-          )}
+          <ChevronDownIcon
+            aria-hidden
+            className={cn(
+              THREAD_DETAILS_PANEL_CHEVRON_CLASS,
+              "transition-transform",
+              !expanded && "-rotate-90",
+            )}
+          />
         </ThreadDetailsControl>
 
         {expanded ? (

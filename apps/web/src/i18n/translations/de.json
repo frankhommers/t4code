@@ -4486,28 +4486,21 @@
   "ef6d11d7fd5a56ea": "Autocompact-Puffer",
   "942c3a6c8734be80": "Komprimierungspuffer",
   "fcc0100d87943913": "Freier Speicher",
-  "16fb3b76d0abbb2e": "Kontextfenster",
   "7c1d4c58aeb9e1b3": "Kontext: {used} % genutzt",
   "4214d97447ddd9e9": "Kontext: {usedTokens} Tokens genutzt",
+  "16fb3b76d0abbb2e": "Kontextfenster",
   "83bbceecef0f6872": "Kontext",
   "66be4fb43249bbd2": "{used} von {max} Tokens",
   "dc9e7c9608151b6b": "Zum Einklappen der Aufschlüsselung klicken",
   "689e87df606c9eca": "Zum Anzeigen der Aufschlüsselung klicken",
-  "d996426072afbeb2": "{used} % genutzt",
-  "ce0545a76897e406": "{usedTokens} Tokens genutzt",
+  "e834c6d238f7d42c": "{value} Tokens",
   "cd55199cc41bb9b7": "Kontextaufschlüsselung aktualisieren",
+  "b2f64da2730f0081": "{tokens} bis zur automatischen Komprimierung",
   "ab785b397bd192e9": "MCP-Tools",
   "92c58b5c7f289b45": "Memory-Dateien",
   "4ebad3a0708124a9": "Skills",
-  "a7b06d78687160cd": "Geschätzt anhand der Sitzungsnutzung und Workspace-Dateien.",
-  "b7308a1fad11db23": [
-    "Modell: ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
+  "e9b38212eb281365": "Wird komprimiert…",
+  "685cad667b308110": "Sitzung komprimieren",
   "43c5fbd02c6f330a": "Weniger anzeigen",
   "de45b075b016cb14": [
     {
@@ -4566,10 +4559,10 @@
   "ebb26f93fb83a71b": "{label}: {left} % übrig",
   "1b16346722b65812": "{timeLeft} % des Zeitfensters übrig",
   "728c6cc1431e76c8": "Wird in {duration} zurückgesetzt · {time}",
+  "78c1d280f021a28f": "Von {sources}",
   "23622878aeee86d9": "Angemeldete Konten",
   "d28c53157c8c0f5f": "{label}: {left} % übrig über {accounts} Konten",
   "ba03873d5356238b": "+{percent} % in {duration} · {time}",
-  "78c1d280f021a28f": "Von {sources}",
   "e16b0b9b490c8bc7": "{label}: {value}",
   "ba67d0a9ff5dabf0": "Die Zwischenablage-API ist beim Kopieren der Admin-Anfrage nicht verfügbar.",
   "aef4bec20e799aab": "Die Admin-Anfrage konnte nicht in die Zwischenablage kopiert werden.",
@@ -4899,7 +4892,6 @@
       "i": 1
     }
   ],
-  "e9b38212eb281365": "Wird komprimiert…",
   "e49d80b76b38931e": "Agent",
   "ff3e8c9011c8bf04": "Aufwand",
   "7a709deb4103b08b": "Denkaufwand",

@@ -4482,28 +4482,21 @@
   "ef6d11d7fd5a56ea": "Búfer de autocompactación",
   "942c3a6c8734be80": "Búfer de compactación",
   "fcc0100d87943913": "Espacio libre",
-  "16fb3b76d0abbb2e": "Ventana de contexto",
   "7c1d4c58aeb9e1b3": "Contexto: {used} % usado",
   "4214d97447ddd9e9": "Contexto: {usedTokens} tokens usados",
+  "16fb3b76d0abbb2e": "Ventana de contexto",
   "83bbceecef0f6872": "Contexto",
   "66be4fb43249bbd2": "{used} de {max} tokens",
   "dc9e7c9608151b6b": "Haz clic para contraer el desglose",
   "689e87df606c9eca": "Haz clic para inspeccionar el desglose",
-  "d996426072afbeb2": "{used} % usado",
-  "ce0545a76897e406": "{usedTokens} tokens usados",
+  "e834c6d238f7d42c": "{value} tokens",
   "cd55199cc41bb9b7": "Actualizar desglose de contexto",
+  "b2f64da2730f0081": "{tokens} hasta la autocompactación",
   "ab785b397bd192e9": "Herramientas MCP",
   "92c58b5c7f289b45": "Archivos de memoria",
   "4ebad3a0708124a9": "Habilidades",
-  "a7b06d78687160cd": "Estimado a partir del uso de la sesión y los archivos del espacio de trabajo.",
-  "b7308a1fad11db23": [
-    "Modelo: ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
+  "e9b38212eb281365": "Compactando…",
+  "685cad667b308110": "Compactar sesión",
   "43c5fbd02c6f330a": "Mostrar menos",
   "de45b075b016cb14": [
     "Mostrar ",
@@ -4563,10 +4556,10 @@
   "ebb26f93fb83a71b": "{label}: {left} % restante",
   "1b16346722b65812": "Queda un {timeLeft}% de la ventana",
   "728c6cc1431e76c8": "Se restablece en {duration} · {time}",
+  "78c1d280f021a28f": "De {sources}",
   "23622878aeee86d9": "Cuentas con sesión iniciada",
   "d28c53157c8c0f5f": "{label}: queda un {left} % entre {accounts} cuentas",
   "ba03873d5356238b": "+{percent} % en {duration} · {time}",
-  "78c1d280f021a28f": "De {sources}",
   "e16b0b9b490c8bc7": "{label}: {value}",
   "ba67d0a9ff5dabf0": "La API del portapapeles no está disponible al copiar la solicitud de administrador.",
   "aef4bec20e799aab": "No se pudo copiar la solicitud de administrador al portapapeles.",
@@ -4896,7 +4889,6 @@
       "i": 1
     }
   ],
-  "e9b38212eb281365": "Compactando…",
   "e49d80b76b38931e": "Agente",
   "ff3e8c9011c8bf04": "Esfuerzo",
   "7a709deb4103b08b": "Esfuerzo de razonamiento",

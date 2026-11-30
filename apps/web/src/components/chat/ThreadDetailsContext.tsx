@@ -4,12 +4,10 @@ import type {
   ScopedThreadRef,
 } from "@t3tools/contracts";
 import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/context-window";
-import { msg, T, useGT, useLocale, useMessages, Var } from "gt-react";
+import { msg, T, useGT, useLocale, useMessages } from "gt-react";
 import {
   BookOpenIcon,
   ChevronDownIcon,
-  ChevronRightIcon,
-  ChevronUpIcon,
   FileTextIcon,
   RefreshCwIcon,
   WrenchIcon,
@@ -19,6 +17,8 @@ import { useState } from "react";
 import { formatContextWindowTokens } from "../../lib/contextWindow";
 import { cn } from "../../lib/utils";
 import { useRightPanelStore } from "../../rightPanelStore";
+import { Button } from "../ui/button";
+import { Spinner } from "../ui/spinner";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { formatContextWindowCompactionMessage } from "./compaction.logic";
 import {
@@ -27,14 +27,28 @@ import {
   type ContextBreakdownSegment,
   type ContextSegmentTone,
 } from "./ThreadDetailsContext.logic";
+import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import { ThreadDetailsSection } from "./ThreadDetailsSection";
+import {
+  THREAD_DETAILS_PANEL_CHEVRON_CLASS,
+  THREAD_DETAILS_PANEL_LABEL_CLASS,
+  THREAD_DETAILS_PANEL_LOCKED_ROW_CLASS,
+} from "./threadDetailsPanelStyles";
+
+export interface ThreadDetailsCompactionInput {
+  readonly available: boolean;
+  readonly disabled: boolean;
+  readonly running: boolean;
+  readonly onCompact: () => void;
+}
 
 const TONE_DOT_CLASS: Record<ContextSegmentTone, string> = {
   messages: "bg-blue-500",
-  mcp: "bg-amber-500",
-  systemPrompt: "bg-emerald-500",
-  skills: "bg-violet-500",
-  memory: "bg-sky-500",
+  mcp: "bg-orange-500",
+  systemTools: "bg-emerald-500",
+  systemPrompt: "bg-amber-500",
+  skills: "bg-zinc-500 dark:bg-zinc-400",
+  memory: "bg-slate-400 dark:bg-slate-500",
   tools: "bg-zinc-400 dark:bg-zinc-500",
   buffer: "bg-muted-foreground/35",
   free: "bg-muted-foreground/15",
@@ -78,6 +92,7 @@ export function ThreadDetailsContext({
   workspacePath,
   loading,
   onRefresh,
+  compaction,
 }: {
   readonly threadRef: ScopedThreadRef;
   readonly usage: ContextWindowSnapshot | null;
@@ -85,11 +100,13 @@ export function ThreadDetailsContext({
   readonly workspacePath: string | null;
   readonly loading: boolean;
   readonly onRefresh?: () => void;
+  readonly compaction?: ThreadDetailsCompactionInput;
 }) {
   const gt = useGT();
   const m = useMessages();
   const locale = useLocale();
   const [expanded, setExpanded] = useState(false);
+  const [hoveredSegmentKey, setHoveredSegmentKey] = useState<string | null>(null);
   const [mcpToolsOpen, setMcpToolsOpen] = useState(false);
   const [memoryFilesOpen, setMemoryFilesOpen] = useState(false);
   const [skillsOpen, setSkillsOpen] = useState(false);
@@ -110,24 +127,33 @@ export function ThreadDetailsContext({
           ? "warning"
           : null;
 
-  const mcpTools = breakdown?.mcpTools ?? [];
-  const memoryFiles = breakdown?.memoryFiles ?? [];
-  const skills = breakdown?.skills ?? [];
+  const nativeBreakdown = view.isNativeBreakdown ? breakdown : null;
+  const mcpTools = nativeBreakdown?.mcpTools ?? [];
+  const memoryFiles = nativeBreakdown?.memoryFiles ?? [];
+  const skills = nativeBreakdown?.skills ?? [];
   const hasExpandableDetails =
-    view.activeRows.length > 0 ||
-    view.deferredRows.length > 0 ||
-    mcpTools.length > 0 ||
-    memoryFiles.length > 0 ||
-    skills.length > 0;
+    view.isNativeBreakdown &&
+    (view.usedRows.length > 0 ||
+      view.spaceRows.length > 0 ||
+      view.deferredRows.length > 0 ||
+      mcpTools.length > 0 ||
+      memoryFiles.length > 0 ||
+      skills.length > 0);
+  const isExpanded = expanded && hasExpandableDetails;
+
+  const showCompactAction = Boolean(compaction?.available);
+  const showCompactionFooter =
+    showCompactAction ||
+    (view.tokensUntilAutoCompact !== null && view.autoCompactThreshold !== null);
 
   const openFile = (filePath: string) => {
     useRightPanelStore.getState().openFile(threadRef, filePath);
   };
 
-  const renderProgressBar = (heightClass: string) => (
+  const renderProgressBar = (heightClass: string, interactive: boolean) => (
     <span
       className={cn(
-        "relative flex w-full overflow-hidden rounded-full bg-muted-foreground/20 dark:bg-muted-foreground/18",
+        "relative flex w-full gap-px overflow-hidden rounded-full bg-muted-foreground/22 dark:bg-muted-foreground/20",
         heightClass,
       )}
     >
@@ -135,7 +161,14 @@ export function ThreadDetailsContext({
         view.barSegments.map((segment) => (
           <span
             key={segment.key}
-            className={cn("h-full shrink-0", TONE_DOT_CLASS[segment.tone])}
+            className={cn(
+              "h-full shrink-0 transition-opacity",
+              TONE_DOT_CLASS[segment.tone],
+              interactive &&
+                hoveredSegmentKey !== null &&
+                hoveredSegmentKey !== segment.key &&
+                "opacity-35",
+            )}
             style={{ width: `${segment.barWidthPercent}%` }}
           />
         ))
@@ -143,11 +176,7 @@ export function ThreadDetailsContext({
         <span
           className={cn(
             "h-full rounded-full",
-            tone === "error"
-              ? "bg-error"
-              : tone === "warning"
-                ? "bg-warning"
-                : "bg-muted-foreground",
+            tone === "error" ? "bg-error" : tone === "warning" ? "bg-warning" : "bg-foreground/75",
           )}
           style={{ width: `max(${view.usedPercent}%, 6px)` }}
         />
@@ -155,10 +184,30 @@ export function ThreadDetailsContext({
       {view.autoCompactTickPercent !== null ? (
         <span
           aria-hidden
-          className="absolute inset-y-0 w-px -translate-x-1/2 bg-foreground/75"
-          style={{ left: `clamp(0.5px, ${view.autoCompactTickPercent}%, calc(100% - 0.5px))` }}
+          className="absolute inset-y-0 w-[1.5px] -translate-x-1/2 bg-foreground/75"
+          style={{ left: `clamp(0.75px, ${view.autoCompactTickPercent}%, calc(100% - 0.75px))` }}
         />
       ) : null}
+    </span>
+  );
+
+  const rowAriaLabel =
+    view.usedPercent !== null
+      ? gt("Context: {used}% used", { used: view.usedPercent })
+      : gt("Context: {usedTokens} tokens used", { usedTokens: usedTokensText });
+
+  const percentLabel = (
+    <span
+      className={cn(
+        "shrink-0 text-xs font-medium tabular-nums",
+        tone === "error"
+          ? "text-error-foreground"
+          : tone === "warning"
+            ? "text-warning-foreground"
+            : "text-foreground/80",
+      )}
+    >
+      {view.usedPercent !== null ? `${view.usedPercent}%` : usedTokensText}
     </span>
   );
 
@@ -168,67 +217,64 @@ export function ThreadDetailsContext({
       title={gt("Context window")}
       showHeading={false}
     >
-      <div className="flex flex-col text-xs">
+      <div className="flex flex-col">
         <Tooltip>
           <TooltipTrigger
             render={
-              <button
-                type="button"
-                aria-expanded={hasExpandableDetails ? expanded : undefined}
-                aria-label={
-                  view.usedPercent !== null
-                    ? gt("Context: {used}% used", { used: view.usedPercent })
-                    : gt("Context: {usedTokens} tokens used", { usedTokens: usedTokensText })
-                }
-                disabled={!hasExpandableDetails}
-                onClick={() => {
-                  if (!hasExpandableDetails) return;
-                  const next = !expanded;
-                  setExpanded(next);
-                  if (next) onRefresh?.();
-                }}
-                className={cn(
-                  "grid h-7 w-full grid-cols-[auto_minmax(2.5rem,1fr)_auto_auto] items-center gap-x-2.5 rounded-lg px-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-                  hasExpandableDetails
-                    ? "cursor-pointer hover:bg-black/[0.035] dark:hover:bg-white/[0.08]"
-                    : "cursor-default",
-                )}
-              />
+              hasExpandableDetails ? (
+                <ThreadDetailsControl
+                  variant="ghost"
+                  size="sm"
+                  part="row"
+                  aria-expanded={isExpanded}
+                  aria-label={rowAriaLabel}
+                  onClick={() => {
+                    const next = !expanded;
+                    setExpanded(next);
+                    if (next) onRefresh?.();
+                  }}
+                />
+              ) : (
+                <div
+                  tabIndex={0}
+                  aria-label={rowAriaLabel}
+                  className={cn(
+                    "flex cursor-default items-center outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                    THREAD_DETAILS_PANEL_LOCKED_ROW_CLASS,
+                  )}
+                />
+              )
             }
           >
-            <span className="truncate text-muted-foreground">
-              {gt("Context", { $context: "context window row label" })}
-            </span>
-            {renderProgressBar("h-1")}
             <span
               className={cn(
-                "text-end font-medium tabular-nums",
-                tone === "error"
-                  ? "text-error-foreground"
-                  : tone === "warning"
-                    ? "text-warning-foreground"
-                    : "text-foreground/80",
+                "shrink-0 truncate",
+                isExpanded && "min-w-0 flex-1",
+                THREAD_DETAILS_PANEL_LABEL_CLASS,
               )}
             >
-              {view.usedPercent !== null ? `${view.usedPercent}%` : usedTokensText}
+              {gt("Context", { $context: "context window row label" })}
             </span>
-            {hasExpandableDetails ? (
-              expanded ? (
-                <ChevronUpIcon className="size-3.5 text-muted-foreground" aria-hidden />
-              ) : (
-                <ChevronDownIcon className="size-3.5 text-muted-foreground" aria-hidden />
-              )
-            ) : (
-              <span className="size-0" />
+            {isExpanded ? null : (
+              <span className="flex min-w-10 flex-1 items-center">
+                {renderProgressBar("h-1", false)}
+              </span>
             )}
+            {percentLabel}
+            {hasExpandableDetails ? (
+              <ChevronDownIcon
+                aria-hidden
+                className={cn(
+                  THREAD_DETAILS_PANEL_CHEVRON_CLASS,
+                  "transition-transform",
+                  !isExpanded && "-rotate-90",
+                )}
+              />
+            ) : null}
           </TooltipTrigger>
           <TooltipPopup side="left" sideOffset={16}>
             <div className="flex flex-col gap-0.5">
-              <span className="text-foreground">
-                {view.usedPercent !== null
-                  ? gt("Context: {used}% used", { used: view.usedPercent })
-                  : gt("Context: {usedTokens} tokens used", { usedTokens: usedTokensText })}
-              </span>
+              <span className="text-foreground">{rowAriaLabel}</span>
               {view.maxTokens !== null ? (
                 <span className="text-muted-foreground">
                   {gt("{used} of {max} tokens", {
@@ -244,26 +290,34 @@ export function ThreadDetailsContext({
               ) : null}
               {hasExpandableDetails ? (
                 <span className="text-muted-foreground">
-                  {expanded ? gt("Click to collapse breakdown") : gt("Click to inspect breakdown")}
+                  {isExpanded
+                    ? gt("Click to collapse breakdown")
+                    : gt("Click to inspect breakdown")}
                 </span>
               ) : null}
             </div>
           </TooltipPopup>
         </Tooltip>
 
-        {expanded && hasExpandableDetails ? (
+        {isExpanded ? (
           <div
             data-thread-details-context-overflow
-            className="mt-1.5 flex flex-col gap-2.5 px-2.5 pb-1"
+            className="mt-1 flex flex-col gap-2.5 px-2.5 pb-1 text-xs"
           >
-            <div className="flex items-center justify-between gap-2 text-2xs text-muted-foreground">
-              <span className="font-medium text-foreground/85 tabular-nums">
-                {view.usedPercent !== null
-                  ? gt("{used}% used", { used: view.usedPercent })
-                  : gt("{usedTokens} tokens used", { usedTokens: usedTokensText })}
-              </span>
-              <div className="flex items-center gap-1.5">
-                <span className="tabular-nums">{compactValue}</span>
+            <div className="flex flex-col gap-1.5">
+              <div className="flex items-center justify-between gap-2 text-2xs text-muted-foreground">
+                <span
+                  className={cn(
+                    "font-medium tabular-nums",
+                    tone === "error"
+                      ? "text-error-foreground"
+                      : tone === "warning"
+                        ? "text-warning-foreground"
+                        : "text-foreground/80",
+                  )}
+                >
+                  {gt("{value} tokens", { value: compactValue })}
+                </span>
                 {onRefresh ? (
                   <button
                     type="button"
@@ -279,16 +333,20 @@ export function ThreadDetailsContext({
                   </button>
                 ) : null}
               </div>
+
+              {renderProgressBar("h-1.5", true)}
             </div>
 
-            {renderProgressBar("h-1.5")}
-
-            {view.activeRows.length > 0 ? (
+            {view.usedRows.length > 0 ? (
               <div className="flex flex-col gap-1">
-                {view.activeRows.map((segment) => (
+                {view.usedRows.map((segment) => (
                   <div
                     key={segment.key}
-                    className="grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-x-2 text-2xs leading-4"
+                    onMouseEnter={() => setHoveredSegmentKey(segment.key)}
+                    onMouseLeave={() =>
+                      setHoveredSegmentKey((current) => (current === segment.key ? null : current))
+                    }
+                    className="grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-x-2 rounded-sm px-0.5 text-2xs leading-4 transition-colors hover:bg-black/[0.03] dark:hover:bg-white/[0.06]"
                   >
                     <span
                       aria-hidden
@@ -308,12 +366,35 @@ export function ThreadDetailsContext({
               </div>
             ) : null}
 
+            {view.spaceRows.length > 0 ? (
+              <div className="flex flex-col gap-1 border-t border-border/50 pt-1.5">
+                {view.spaceRows.map((segment) => (
+                  <div
+                    key={segment.key}
+                    className="grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-x-2 px-0.5 text-2xs leading-4 text-muted-foreground"
+                  >
+                    <span
+                      aria-hidden
+                      className={cn("size-2 shrink-0 rounded-xs", TONE_DOT_CLASS[segment.tone])}
+                    />
+                    <span className="truncate">{categoryDisplayName(segment, m)}</span>
+                    <span className="text-end tabular-nums">
+                      {formatContextWindowTokens(segment.tokens)}
+                    </span>
+                    <span className="w-10 text-end tabular-nums">
+                      {segment.percent !== null ? `${segment.percent.toFixed(1)}%` : "-"}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+
             {view.deferredRows.length > 0 ? (
               <div className="flex flex-col gap-1 border-t border-border/50 pt-1.5">
                 {view.deferredRows.map((segment) => (
                   <div
                     key={segment.key}
-                    className="grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-x-2 text-2xs leading-4 text-muted-foreground"
+                    className="grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-x-2 px-0.5 text-2xs leading-4 text-muted-foreground"
                   >
                     <span
                       aria-hidden
@@ -337,14 +418,16 @@ export function ThreadDetailsContext({
                       type="button"
                       aria-expanded={mcpToolsOpen}
                       onClick={() => setMcpToolsOpen((open) => !open)}
-                      className="flex h-6 w-full items-center justify-between gap-2 rounded-md px-1 text-2xs text-muted-foreground hover:bg-black/[0.035] hover:text-foreground dark:hover:bg-white/[0.08]"
+                      className="flex h-6 w-full cursor-pointer items-center justify-between gap-2 rounded-md px-1 text-2xs text-muted-foreground hover:bg-black/[0.035] hover:text-foreground dark:hover:bg-white/[0.08]"
                     >
                       <span className="flex min-w-0 items-center gap-1.5">
-                        {mcpToolsOpen ? (
-                          <ChevronDownIcon className="size-3 shrink-0" aria-hidden />
-                        ) : (
-                          <ChevronRightIcon className="size-3 shrink-0" aria-hidden />
-                        )}
+                        <ChevronDownIcon
+                          className={cn(
+                            "size-3 shrink-0 transition-transform",
+                            !mcpToolsOpen && "-rotate-90",
+                          )}
+                          aria-hidden
+                        />
                         <WrenchIcon className="size-3 shrink-0" aria-hidden />
                         <span className="truncate">
                           <T>MCP tools</T>
@@ -390,14 +473,16 @@ export function ThreadDetailsContext({
                       type="button"
                       aria-expanded={memoryFilesOpen}
                       onClick={() => setMemoryFilesOpen((open) => !open)}
-                      className="flex h-6 w-full items-center justify-between gap-2 rounded-md px-1 text-2xs text-muted-foreground hover:bg-black/[0.035] hover:text-foreground dark:hover:bg-white/[0.08]"
+                      className="flex h-6 w-full cursor-pointer items-center justify-between gap-2 rounded-md px-1 text-2xs text-muted-foreground hover:bg-black/[0.035] hover:text-foreground dark:hover:bg-white/[0.08]"
                     >
                       <span className="flex min-w-0 items-center gap-1.5">
-                        {memoryFilesOpen ? (
-                          <ChevronDownIcon className="size-3 shrink-0" aria-hidden />
-                        ) : (
-                          <ChevronRightIcon className="size-3 shrink-0" aria-hidden />
-                        )}
+                        <ChevronDownIcon
+                          className={cn(
+                            "size-3 shrink-0 transition-transform",
+                            !memoryFilesOpen && "-rotate-90",
+                          )}
+                          aria-hidden
+                        />
                         <FileTextIcon className="size-3 shrink-0" aria-hidden />
                         <span className="truncate">
                           <T>Memory files</T>
@@ -416,7 +501,7 @@ export function ThreadDetailsContext({
                                   <button
                                     type="button"
                                     onClick={() => openFile(file.path)}
-                                    className="flex w-full items-center justify-between gap-2 rounded px-1 py-0.5 text-left text-3xs text-muted-foreground hover:bg-black/[0.04] hover:text-foreground dark:hover:bg-white/[0.08]"
+                                    className="flex w-full cursor-pointer items-center justify-between gap-2 rounded px-1 py-0.5 text-left text-3xs text-muted-foreground hover:bg-black/[0.04] hover:text-foreground dark:hover:bg-white/[0.08]"
                                   />
                                 }
                               >
@@ -444,14 +529,16 @@ export function ThreadDetailsContext({
                       type="button"
                       aria-expanded={skillsOpen}
                       onClick={() => setSkillsOpen((open) => !open)}
-                      className="flex h-6 w-full items-center justify-between gap-2 rounded-md px-1 text-2xs text-muted-foreground hover:bg-black/[0.035] hover:text-foreground dark:hover:bg-white/[0.08]"
+                      className="flex h-6 w-full cursor-pointer items-center justify-between gap-2 rounded-md px-1 text-2xs text-muted-foreground hover:bg-black/[0.035] hover:text-foreground dark:hover:bg-white/[0.08]"
                     >
                       <span className="flex min-w-0 items-center gap-1.5">
-                        {skillsOpen ? (
-                          <ChevronDownIcon className="size-3 shrink-0" aria-hidden />
-                        ) : (
-                          <ChevronRightIcon className="size-3 shrink-0" aria-hidden />
-                        )}
+                        <ChevronDownIcon
+                          className={cn(
+                            "size-3 shrink-0 transition-transform",
+                            !skillsOpen && "-rotate-90",
+                          )}
+                          aria-hidden
+                        />
                         <BookOpenIcon className="size-3 shrink-0" aria-hidden />
                         <span className="truncate">
                           <T>Skills</T>
@@ -474,7 +561,7 @@ export function ThreadDetailsContext({
                                   <button
                                     type="button"
                                     onClick={() => openFile(skill.path!)}
-                                    className="flex w-full items-center justify-between gap-2 rounded px-1 py-0.5 text-left text-3xs text-muted-foreground hover:bg-black/[0.04] hover:text-foreground dark:hover:bg-white/[0.08]"
+                                    className="flex w-full cursor-pointer items-center justify-between gap-2 rounded px-1 py-0.5 text-left text-3xs text-muted-foreground hover:bg-black/[0.04] hover:text-foreground dark:hover:bg-white/[0.08]"
                                   />
                                 }
                               >
@@ -502,17 +589,45 @@ export function ThreadDetailsContext({
               </div>
             ) : null}
 
-            {breakdown?.source === "estimated" ? (
-              <p className="text-3xs leading-snug text-muted-foreground/80">
-                <T>Estimated from session usage and workspace files.</T>
-              </p>
-            ) : null}
-            {breakdown?.model ? (
-              <p className="truncate text-3xs leading-snug text-muted-foreground/70">
-                <T>
-                  Model: <Var>{breakdown.model}</Var>
-                </T>
-              </p>
+            {showCompactionFooter ? (
+              <div className="flex items-center justify-between gap-2 border-t border-border/50 pt-2">
+                {view.tokensUntilAutoCompact !== null ? (
+                  <span
+                    className={cn(
+                      "min-w-0 truncate text-2xs tabular-nums",
+                      tone === "error"
+                        ? "font-medium text-error-foreground"
+                        : tone === "warning"
+                          ? "font-medium text-warning-foreground"
+                          : "text-muted-foreground",
+                    )}
+                  >
+                    {gt("{tokens} until auto-compact", {
+                      tokens: formatContextWindowTokens(view.tokensUntilAutoCompact),
+                    })}
+                  </span>
+                ) : (
+                  <span />
+                )}
+                {showCompactAction && compaction ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    disabled={compaction.disabled || compaction.running}
+                    onClick={compaction.onCompact}
+                  >
+                    {compaction.running ? (
+                      <>
+                        <Spinner size="xs" aria-hidden />
+                        <T>Compacting…</T>
+                      </>
+                    ) : (
+                      <T>Compact session</T>
+                    )}
+                  </Button>
+                ) : null}
+              </div>
             ) : null}
           </div>
         ) : null}

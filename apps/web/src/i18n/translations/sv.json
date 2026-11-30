@@ -4483,28 +4483,21 @@
   "ef6d11d7fd5a56ea": "Buffert för autokomprimering",
   "942c3a6c8734be80": "Komprimeringsbuffert",
   "fcc0100d87943913": "Ledigt utrymme",
-  "16fb3b76d0abbb2e": "Kontextfönster",
   "7c1d4c58aeb9e1b3": "Kontext: {used} % använt",
   "4214d97447ddd9e9": "Kontext: {usedTokens} token använda",
+  "16fb3b76d0abbb2e": "Kontextfönster",
   "83bbceecef0f6872": "Kontext",
   "66be4fb43249bbd2": "{used} av {max} token",
   "dc9e7c9608151b6b": "Klicka för att fälla ihop fördelningen",
   "689e87df606c9eca": "Klicka för att visa fördelningen",
-  "d996426072afbeb2": "{used} % använt",
-  "ce0545a76897e406": "{usedTokens} token använda",
+  "e834c6d238f7d42c": "{value} tokens",
   "cd55199cc41bb9b7": "Uppdatera kontextfördelning",
+  "b2f64da2730f0081": "{tokens} till autokomprimering",
   "ab785b397bd192e9": "MCP-verktyg",
   "92c58b5c7f289b45": "Minnesfiler",
   "4ebad3a0708124a9": "Färdigheter",
-  "a7b06d78687160cd": "Uppskattat utifrån sessionsanvändning och arbetsytefiler.",
-  "b7308a1fad11db23": [
-    "Modell: ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
+  "e9b38212eb281365": "Komprimerar…",
+  "685cad667b308110": "Komprimera session",
   "43c5fbd02c6f330a": "Visa mindre",
   "de45b075b016cb14": [
     "Visa ",
@@ -4564,10 +4557,10 @@
   "ebb26f93fb83a71b": "{label}: {left} % kvar",
   "1b16346722b65812": "{timeLeft} % av fönstret kvar",
   "728c6cc1431e76c8": "Återställs om {duration} · {time}",
+  "78c1d280f021a28f": "Från {sources}",
   "23622878aeee86d9": "Inloggade konton",
   "d28c53157c8c0f5f": "{label}: {left} % kvar över {accounts} konton",
   "ba03873d5356238b": "+{percent} % om {duration} · {time}",
-  "78c1d280f021a28f": "Från {sources}",
   "e16b0b9b490c8bc7": "{label}: {value}",
   "ba67d0a9ff5dabf0": "Urklipps-API:t är inte tillgängligt vid kopiering av administratörsbegäran.",
   "aef4bec20e799aab": "Kunde inte kopiera administratörsbegäran till urklipp.",
@@ -4897,7 +4890,6 @@
       "i": 1
     }
   ],
-  "e9b38212eb281365": "Komprimerar…",
   "e49d80b76b38931e": "Agent",
   "ff3e8c9011c8bf04": "Ansträngning",
   "7a709deb4103b08b": "Resonemangsnivå",

@@ -4416,6 +4416,12 @@ export default function ChatView(props: ChatViewProps) {
                     sources: serverConfig?.usageLimitSources ?? EMPTY_USAGE_LIMIT_SOURCES,
                     contextWindow: activeContextWindow,
                   }}
+                  compaction={{
+                    available: manualCompactionProviderAvailable && isServerThread,
+                    disabled: compactDisabled,
+                    running: isCompacting,
+                    onCompact: onCompactContext,
+                  }}
                 />
 
                 <PullRequestThreadDialogHost

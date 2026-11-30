@@ -10,6 +10,7 @@ import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/contex
 export type ContextSegmentTone =
   | "messages"
   | "mcp"
+  | "systemTools"
   | "systemPrompt"
   | "skills"
   | "memory"
@@ -61,6 +62,7 @@ export function toneForContextCategory(
       return "memory";
     case "system_tools":
     case "system_tools_deferred":
+      return "systemTools";
     case "mcp_instructions":
     case "output":
     case "reasoning":
@@ -75,6 +77,7 @@ export function toneForContextCategory(
       const lower = category.name.toLowerCase();
       if (lower.includes("message") || lower.includes("input")) return "messages";
       if (lower.includes("mcp")) return "mcp";
+      if (lower.includes("system tool")) return "systemTools";
       if (lower.includes("system prompt")) return "systemPrompt";
       if (lower.includes("skill") || lower.includes("agent")) return "skills";
       if (lower.includes("memory")) return "memory";
@@ -89,46 +92,61 @@ export function buildContextBreakdownView(
   breakdown: ProviderContextBreakdown | null,
   fallbackUsage: ContextWindowSnapshot | null,
 ): {
+  readonly isNativeBreakdown: boolean;
   readonly totalTokens: number;
   readonly maxTokens: number | null;
   readonly usedPercent: number | null;
   readonly autoCompactThreshold: number | null;
   readonly autoCompactTickPercent: number | null;
+  readonly tokensUntilAutoCompact: number | null;
   readonly barSegments: ReadonlyArray<ContextBreakdownSegment>;
+  readonly usedRows: ReadonlyArray<ContextBreakdownSegment>;
+  readonly spaceRows: ReadonlyArray<ContextBreakdownSegment>;
   readonly activeRows: ReadonlyArray<ContextBreakdownSegment>;
   readonly deferredRows: ReadonlyArray<ContextBreakdownSegment>;
   readonly groupedMcpTools: ReadonlyArray<GroupedMcpTools>;
 } | null {
-  const totalTokens = breakdown?.totalTokens ?? fallbackUsage?.usedTokens ?? null;
+  const isNativeBreakdown = breakdown?.source === "provider";
+  const nativeBreakdown = isNativeBreakdown ? breakdown : null;
+  const totalTokens =
+    nativeBreakdown?.totalTokens ?? fallbackUsage?.usedTokens ?? breakdown?.totalTokens ?? null;
   const maxTokens =
-    (breakdown?.maxTokens != null && breakdown.maxTokens > 0 ? breakdown.maxTokens : null) ??
+    (nativeBreakdown?.maxTokens != null && nativeBreakdown.maxTokens > 0
+      ? nativeBreakdown.maxTokens
+      : null) ??
     (fallbackUsage?.maxTokens != null && fallbackUsage.maxTokens > 0
       ? fallbackUsage.maxTokens
-      : null);
+      : null) ??
+    (breakdown?.maxTokens != null && breakdown.maxTokens > 0 ? breakdown.maxTokens : null);
 
   if (
     totalTokens === null &&
-    (breakdown === null ||
-      (breakdown.categories.length === 0 &&
-        breakdown.memoryFiles.length === 0 &&
-        breakdown.skills.length === 0 &&
-        breakdown.mcpTools.length === 0))
+    (nativeBreakdown === null ||
+      (nativeBreakdown.categories.length === 0 &&
+        nativeBreakdown.memoryFiles.length === 0 &&
+        nativeBreakdown.skills.length === 0 &&
+        nativeBreakdown.mcpTools.length === 0))
   ) {
     return null;
   }
 
   const effectiveTotal = totalTokens ?? 0;
   const usedPercent =
-    breakdown?.percentage != null
-      ? Math.round(Math.max(0, Math.min(100, breakdown.percentage)))
+    nativeBreakdown?.percentage != null
+      ? Math.round(Math.max(0, Math.min(100, nativeBreakdown.percentage)))
       : maxTokens !== null && maxTokens > 0
         ? Math.round(Math.max(0, Math.min(100, (effectiveTotal / maxTokens) * 100)))
         : fallbackUsage?.usedPercentage != null
           ? Math.round(Math.max(0, Math.min(100, fallbackUsage.usedPercentage)))
-          : null;
+          : breakdown?.percentage != null
+            ? Math.round(Math.max(0, Math.min(100, breakdown.percentage)))
+            : null;
 
   const autoCompactThreshold =
-    breakdown?.autoCompactThreshold ?? fallbackUsage?.autoCompactThreshold ?? null;
+    nativeBreakdown?.autoCompactThreshold ??
+    fallbackUsage?.autoCompactThreshold ??
+    breakdown?.autoCompactThreshold ??
+    null;
   const autoCompactTickPercent =
     maxTokens !== null &&
     autoCompactThreshold !== null &&
@@ -136,8 +154,12 @@ export function buildContextBreakdownView(
     autoCompactThreshold < maxTokens
       ? (autoCompactThreshold / maxTokens) * 100
       : null;
+  const tokensUntilAutoCompact =
+    autoCompactThreshold !== null && autoCompactThreshold > 0
+      ? Math.max(0, autoCompactThreshold - effectiveTotal)
+      : null;
 
-  const rawCategories = breakdown?.categories ?? [];
+  const rawCategories = nativeBreakdown?.categories ?? [];
   const denominator =
     maxTokens ??
     Math.max(
@@ -147,7 +169,8 @@ export function buildContextBreakdownView(
         .reduce((sum, cat) => sum + cat.tokens, 0),
     );
 
-  const activeRows: ContextBreakdownSegment[] = [];
+  const usedRows: ContextBreakdownSegment[] = [];
+  const spaceRows: ContextBreakdownSegment[] = [];
   const deferredRows: ContextBreakdownSegment[] = [];
   const barSegments: ContextBreakdownSegment[] = [];
 
@@ -171,9 +194,11 @@ export function buildContextBreakdownView(
     };
     if (cat.kind === "deferred") {
       if (cat.tokens > 0) deferredRows.push(segment);
+    } else if (cat.kind === "buffer" || cat.kind === "free") {
+      if (cat.tokens > 0) spaceRows.push(segment);
     } else {
-      if (cat.tokens > 0) activeRows.push(segment);
-      if (cat.kind !== "free" && cat.tokens > 0) {
+      if (cat.tokens > 0) {
+        usedRows.push(segment);
         barSegments.push(segment);
       }
     }
@@ -189,15 +214,20 @@ export function buildContextBreakdownView(
         }))
       : barSegments;
 
-  const groupedMcpTools = groupMcpToolsByServer(breakdown?.mcpTools ?? []);
+  const activeRows = [...usedRows, ...spaceRows];
+  const groupedMcpTools = groupMcpToolsByServer(nativeBreakdown?.mcpTools ?? []);
 
   return {
+    isNativeBreakdown,
     totalTokens: effectiveTotal,
     maxTokens,
     usedPercent,
     autoCompactThreshold,
     autoCompactTickPercent,
+    tokensUntilAutoCompact,
     barSegments: normalizedBarSegments,
+    usedRows,
+    spaceRows,
     activeRows,
     deferredRows,
     groupedMcpTools,

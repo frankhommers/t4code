@@ -1,4 +1,5 @@
 import {
+  EnvironmentId,
   ProviderDriverKind,
   ProviderInstanceId,
   type ServerProvider,
@@ -147,6 +148,145 @@ describe("resolveThreadDetailsLimits", () => {
       kind: "pool",
       rows: [{ label: "Session", left: 70, accounts: 1, from: { hubs: ["Hub"], signedIn: false } }],
     });
+  });
+
+  it("filters Antigravity windows by active model and honors hiddenLimitWindows from /usage", () => {
+    const antigravity = ProviderDriverKind.make("antigravity");
+    const agInstanceId = ProviderInstanceId.make("antigravity");
+    const agProvider: ServerProvider = {
+      ...claudeInstance({
+        checkedAt,
+        windows: [
+          {
+            id: "gemini-5h",
+            kind: "session",
+            label: "Gemini · 5-hour",
+            usedPercent: 6,
+            windowDurationMins: 300,
+          },
+          {
+            id: "3p-weekly",
+            kind: "weekly",
+            label: "Claude & GPT · Weekly",
+            usedPercent: 100,
+            windowDurationMins: 10_080,
+          },
+          {
+            id: "gemini-weekly",
+            kind: "weekly",
+            label: "Gemini · Weekly",
+            usedPercent: 49,
+            windowDurationMins: 10_080,
+          },
+        ],
+      }),
+      instanceId: agInstanceId,
+      driver: antigravity,
+      auth: { status: "authenticated" },
+    };
+
+    const geminiResolved = resolveThreadDetailsLimits(
+      agInstanceId,
+      "gemini-4-neon",
+      [agProvider],
+      [],
+      now,
+    );
+    expect(geminiResolved?.kind).toBe("instance");
+    if (geminiResolved?.kind === "instance") {
+      expect(geminiResolved.limits.windows.map((w) => w.id)).toEqual([
+        "gemini-5h",
+        "gemini-weekly",
+      ]);
+    }
+
+    const hiddenResolved = resolveThreadDetailsLimits(agInstanceId, null, [agProvider], [], now, {
+      hiddenWindowKeys: ["antigravity:3p-weekly"],
+    });
+    expect(hiddenResolved?.kind).toBe("instance");
+    if (hiddenResolved?.kind === "instance") {
+      expect(hiddenResolved.limits.windows.map((w) => w.id)).toEqual([
+        "gemini-5h",
+        "gemini-weekly",
+      ]);
+    }
+  });
+
+  it("falls back to a connected peer environment's readable limits when the local machine has none", () => {
+    const antigravity = ProviderDriverKind.make("antigravity");
+    const agInstanceId = ProviderInstanceId.make("antigravity");
+    const workId = EnvironmentId.make("env:work");
+    const homeId = EnvironmentId.make("env:home");
+
+    const workProvider: ServerProvider = {
+      ...claudeInstance(unsupported),
+      instanceId: agInstanceId,
+      driver: antigravity,
+      auth: { status: "authenticated" },
+    };
+    const homeProvider: ServerProvider = {
+      ...claudeInstance({
+        checkedAt,
+        windows: [
+          {
+            id: "gemini-5h",
+            kind: "session",
+            label: "Gemini · 5-hour",
+            usedPercent: 6,
+            windowDurationMins: 300,
+          },
+          {
+            id: "3p-weekly",
+            kind: "weekly",
+            label: "Claude & GPT · Weekly",
+            usedPercent: 100,
+            windowDurationMins: 10_080,
+          },
+          {
+            id: "gemini-weekly",
+            kind: "weekly",
+            label: "Gemini · Weekly",
+            usedPercent: 49,
+            windowDurationMins: 10_080,
+          },
+        ],
+      }),
+      instanceId: agInstanceId,
+      driver: antigravity,
+      auth: { status: "authenticated", email: "user@example.com" },
+    };
+
+    const resolved = resolveThreadDetailsLimits(
+      agInstanceId,
+      "gemini-4-neon",
+      [workProvider],
+      [],
+      now,
+      {
+        currentEnvironmentId: workId,
+        otherEnvironments: [
+          {
+            environmentId: workId,
+            label: "Work",
+            providers: [workProvider],
+            sources: [],
+          },
+          {
+            environmentId: homeId,
+            label: "Home",
+            providers: [homeProvider],
+            sources: [],
+          },
+        ],
+        hiddenWindowKeys: ["antigravity:3p-weekly"],
+      },
+    );
+
+    expect(resolved?.kind).toBe("instance");
+    if (resolved?.kind === "instance") {
+      expect(resolved.sourceLabel).toBe("Home");
+      expect(resolved.limits.windows.map((w) => w.id)).toEqual(["gemini-5h", "gemini-weekly"]);
+    }
   });
 });
 

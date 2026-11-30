@@ -9,6 +9,7 @@ import {
   type ProviderMcpServerEntry,
   type ProviderMcpToggleInput,
   type ProviderMcpToggleResult,
+  type ProviderThreadId,
   ProviderThreadInspectError,
   type ProviderThreadInspectInput,
   type ProviderThreadInspectResult,
@@ -39,6 +40,7 @@ const WORKSPACE_MEMORY_CANDIDATES = [
 ] as const;
 
 const MAX_MEMORY_FILE_BYTES = 1_048_576;
+const MAX_CACHED_NATIVE_BREAKDOWNS = 200;
 
 const isMcpControlError = Schema.is(ProviderMcpControlError);
 const isInspectError = Schema.is(ProviderThreadInspectError);
@@ -153,6 +155,22 @@ const make = Effect.gen(function* () {
   const providerRegistry = yield* Effect.serviceOption(ProviderRegistry.ProviderRegistry);
   const fileSystem = yield* Effect.serviceOption(FileSystem.FileSystem);
   const path = yield* Effect.serviceOption(Path.Path);
+  // Retains the latest live provider breakdown so idle or sleeping sessions keep their native segments.
+  const nativeContextCache = new Map<ProviderThreadId, ProviderContextBreakdown>();
+
+  const rememberNativeContext = (
+    providerThreadId: ProviderThreadId,
+    breakdown: ProviderContextBreakdown,
+  ) => {
+    nativeContextCache.delete(providerThreadId);
+    nativeContextCache.set(providerThreadId, breakdown);
+    if (nativeContextCache.size > MAX_CACHED_NATIVE_BREAKDOWNS) {
+      const oldestKey = nativeContextCache.keys().next().value;
+      if (oldestKey !== undefined) {
+        nativeContextCache.delete(oldestKey);
+      }
+    }
+  };
 
   const discoverWorkspaceMemoryFiles = Effect.fn("ThreadInspector.discoverWorkspaceMemoryFiles")(
     function* (cwd: string | null): Effect.fn.Return<ReadonlyArray<ProviderContextMemoryFile>> {
@@ -257,6 +275,14 @@ const make = Effect.gen(function* () {
         }
       }
 
+      if (providerThread !== null) {
+        if (providerContext !== null && providerContext.source === "provider") {
+          rememberNativeContext(providerThread.id, providerContext);
+        } else if (providerContext === null) {
+          providerContext = nativeContextCache.get(providerThread.id) ?? null;
+        }
+      }
+
       const needsMemoryFiles = providerContext === null || providerContext.memoryFiles.length === 0;
       const needsSkills = providerContext === null || providerContext.skills.length === 0;
       const [fallbackMemoryFiles, fallbackSkills] = yield* Effect.all(
@@ -324,15 +350,13 @@ const make = Effect.gen(function* () {
     },
     (effect, input) =>
       effect.pipe(
-        Effect.catch((cause) =>
+        Effect.mapError((cause) =>
           isInspectError(cause)
-            ? Effect.fail(cause)
-            : Effect.fail(
-                new ProviderThreadInspectError({
-                  threadId: input.threadId,
-                  detail: "Couldn't inspect thread context and connectors.",
-                }),
-              ),
+            ? cause
+            : new ProviderThreadInspectError({
+                threadId: input.threadId,
+                detail: "Couldn't inspect thread context and connectors.",
+              }),
         ),
       ),
   );

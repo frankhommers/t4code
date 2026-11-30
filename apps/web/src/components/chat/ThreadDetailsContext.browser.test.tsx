@@ -108,9 +108,10 @@ function resetState() {
 }
 
 describe("ThreadDetailsContext & ThreadDetailsConnectors", () => {
-  it("stays collapsed by default and reveals category breakdown and clickable memory files on click", async () => {
+  it("stays collapsed by default and reveals category breakdown, compact button, and clickable memory files on click", async () => {
     resetState();
     const onRefresh = vi.fn();
+    const onCompact = vi.fn();
     await using _screen = await render(
       <StrictMode>
         <div className="w-72">
@@ -121,6 +122,12 @@ describe("ThreadDetailsContext & ThreadDetailsConnectors", () => {
             workspacePath="/repo"
             loading={false}
             onRefresh={onRefresh}
+            compaction={{
+              available: true,
+              disabled: false,
+              running: false,
+              onCompact,
+            }}
           />
         </div>
       </StrictMode>,
@@ -132,9 +139,13 @@ describe("ThreadDetailsContext & ThreadDetailsConnectors", () => {
 
     await userEvent.click(toggle);
     expect(onRefresh).toHaveBeenCalledTimes(1);
-    await expect.element(page.getByText("44% used")).toBeVisible();
+    await expect.element(page.getByText("106k / 240k tokens")).toBeVisible();
     await expect.element(page.getByText("System prompt")).toBeVisible();
     await expect.element(page.getByText("MCP tools (deferred)")).toBeVisible();
+    await expect.element(page.getByText("101k until auto-compact")).toBeVisible();
+
+    await userEvent.click(page.getByRole("button", { name: "Compact session" }));
+    expect(onCompact).toHaveBeenCalledTimes(1);
 
     await userEvent.click(page.getByRole("button", { name: /Memory files/i }));
     const memoryFile = page.getByRole("button", { name: /CLAUDE\.md/i });
@@ -147,6 +158,46 @@ describe("ThreadDetailsContext & ThreadDetailsConnectors", () => {
         (surface) => surface.kind === "file" && surface.relativePath === "/repo/CLAUDE.md",
       ),
     ).toBe(true);
+  });
+
+  it("renders a clean non-expandable single row for providers without native categories", async () => {
+    resetState();
+    await using _screen = await render(
+      <StrictMode>
+        <div className="w-72">
+          <ThreadDetailsContext
+            threadRef={threadRef}
+            usage={{
+              usedTokens: 78_000,
+              maxTokens: 200_000,
+              remainingTokens: 122_000,
+              usedPercentage: 39,
+              remainingPercentage: 61,
+              updatedAt: "2026-11-30T00:00:00.000Z",
+            }}
+            breakdown={{
+              source: "estimated",
+              model: "gemini-4-neon",
+              totalTokens: 78_000,
+              maxTokens: 200_000,
+              percentage: 39,
+              categories: [
+                { id: "messages", name: "Messages", tokens: 78_000, kind: "used" },
+                { id: "free_space", name: "Free space", tokens: 122_000, kind: "free" },
+              ],
+              mcpTools: [],
+              memoryFiles: [{ path: "/repo/AGENTS.md", type: "Project", tokens: 1_200 }],
+              skills: [],
+            }}
+            workspacePath="/repo"
+            loading={false}
+          />
+        </div>
+      </StrictMode>,
+    );
+
+    await expect.element(page.getByText("39%")).toBeVisible();
+    await expect.element(page.getByRole("button", { name: /Context/i })).not.toBeInTheDocument();
   });
 
   it("shows connector attention count collapsed and supports reconnect and toggle when expanded", async () => {

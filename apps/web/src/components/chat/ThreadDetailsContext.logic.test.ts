@@ -44,8 +44,12 @@ describe("ThreadDetailsContext.logic", () => {
     );
 
     expect(view).not.toBeNull();
+    expect(view!.isNativeBreakdown).toBe(true);
     expect(view!.usedPercent).toBe(44);
     expect(view!.autoCompactTickPercent).toBeCloseTo(86.25, 2);
+    expect(view!.tokensUntilAutoCompact).toBe(101_100);
+    expect(view!.usedRows.map((row) => row.id)).toEqual(["messages", "mcp_tools", "system_prompt"]);
+    expect(view!.spaceRows.map((row) => row.id)).toEqual(["autocompact_buffer", "free_space"]);
     expect(view!.activeRows.map((row) => row.id)).toEqual([
       "messages",
       "mcp_tools",
@@ -54,12 +58,7 @@ describe("ThreadDetailsContext.logic", () => {
       "free_space",
     ]);
     expect(view!.deferredRows.map((row) => row.id)).toEqual(["mcp_tools_deferred"]);
-    expect(view!.barSegments.map((seg) => seg.tone)).toEqual([
-      "messages",
-      "mcp",
-      "systemPrompt",
-      "buffer",
-    ]);
+    expect(view!.barSegments.map((seg) => seg.tone)).toEqual(["messages", "mcp", "systemPrompt"]);
     expect(view!.groupedMcpTools.map((group) => [group.serverName, group.totalTokens])).toEqual([
       ["linear", 1_500],
       ["github", 400],
@@ -68,6 +67,34 @@ describe("ThreadDetailsContext.logic", () => {
       "list_issues",
       "create_issue",
     ]);
+  });
+
+  it("omits estimated breakdown segments for providers without native categories", () => {
+    const view = buildContextBreakdownView(
+      {
+        source: "estimated",
+        model: "gemini-4-neon",
+        totalTokens: 78_000,
+        maxTokens: 200_000,
+        percentage: 39,
+        categories: [
+          { id: "messages", name: "Messages", tokens: 78_000, kind: "used" },
+          { id: "free_space", name: "Free space", tokens: 122_000, kind: "free" },
+        ],
+        mcpTools: [],
+        memoryFiles: [{ path: "/repo/AGENTS.md", type: "Project", tokens: 1_200 }],
+        skills: [{ name: "review", source: "project" }],
+      },
+      null,
+    );
+
+    expect(view).not.toBeNull();
+    expect(view!.isNativeBreakdown).toBe(false);
+    expect(view!.usedPercent).toBe(39);
+    expect(view!.barSegments).toEqual([]);
+    expect(view!.usedRows).toEqual([]);
+    expect(view!.spaceRows).toEqual([]);
+    expect(view!.deferredRows).toEqual([]);
   });
 
   it("strips wire prefixes and groups tools without token counts cleanly", () => {

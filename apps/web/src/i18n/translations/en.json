@@ -4484,28 +4484,21 @@
   "ef6d11d7fd5a56ea": "Autocompact buffer",
   "942c3a6c8734be80": "Compact buffer",
   "fcc0100d87943913": "Free space",
-  "16fb3b76d0abbb2e": "Context window",
   "7c1d4c58aeb9e1b3": "Context: {used}% used",
   "4214d97447ddd9e9": "Context: {usedTokens} tokens used",
+  "16fb3b76d0abbb2e": "Context window",
   "83bbceecef0f6872": "Context",
   "66be4fb43249bbd2": "{used} of {max} tokens",
   "dc9e7c9608151b6b": "Click to collapse breakdown",
   "689e87df606c9eca": "Click to inspect breakdown",
-  "d996426072afbeb2": "{used}% used",
-  "ce0545a76897e406": "{usedTokens} tokens used",
+  "e834c6d238f7d42c": "{value} tokens",
   "cd55199cc41bb9b7": "Refresh context breakdown",
+  "b2f64da2730f0081": "{tokens} until auto-compact",
   "ab785b397bd192e9": "MCP tools",
   "92c58b5c7f289b45": "Memory files",
   "4ebad3a0708124a9": "Skills",
-  "a7b06d78687160cd": "Estimated from session usage and workspace files.",
-  "b7308a1fad11db23": [
-    "Model: ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
+  "e9b38212eb281365": "Compacting…",
+  "685cad667b308110": "Compact session",
   "43c5fbd02c6f330a": "Show less",
   "de45b075b016cb14": [
     "Show ",
@@ -4565,10 +4558,10 @@
   "ebb26f93fb83a71b": "{label}: {left}% left",
   "1b16346722b65812": "{timeLeft}% of the window left",
   "728c6cc1431e76c8": "Resets in {duration} · {time}",
+  "78c1d280f021a28f": "From {sources}",
   "23622878aeee86d9": "Signed-in accounts",
   "d28c53157c8c0f5f": "{label}: {left}% left across {accounts} accounts",
   "ba03873d5356238b": "+{percent}% in {duration} · {time}",
-  "78c1d280f021a28f": "From {sources}",
   "e16b0b9b490c8bc7": "{label}: {value}",
   "ba67d0a9ff5dabf0": "Clipboard API is unavailable while copying admin request.",
   "aef4bec20e799aab": "Failed to copy admin request to the clipboard.",
@@ -4898,7 +4891,6 @@
       "i": 1
     }
   ],
-  "e9b38212eb281365": "Compacting…",
   "e49d80b76b38931e": "Agent",
   "ff3e8c9011c8bf04": "Effort",
   "7a709deb4103b08b": "Reasoning effort",
