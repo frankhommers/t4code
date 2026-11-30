@@ -137,6 +137,9 @@ export function makeHarness(options: UpdatesHarnessOptions = {}) {
     focusedMainOrFirst: options.hasFocusedWindow
       ? Effect.succeedSome({} as Electron.BrowserWindow)
       : Effect.succeedNone,
+    findTrustedAppWindow: () => Effect.succeedNone,
+    trustedAppWebContentsCheck: Effect.succeed(() => false),
+    focusedTrustedAppOrMain: Effect.succeedNone,
     setMain: () => Effect.void,
     clearMain: () => Effect.void,
     prepareReveal: () => Effect.succeed(false),

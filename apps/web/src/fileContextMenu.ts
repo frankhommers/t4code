@@ -98,6 +98,7 @@ function buildFileContextMenuItems(input: {
     items.push({
       id: "open-with",
       label: input.resolve(msg("Open with")),
+      icon: "external-link",
       children: editorIds.map((editorId) => {
         const iconImage = input.editorIcons.get(editorId);
         return {

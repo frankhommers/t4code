@@ -1890,12 +1890,14 @@
   "e9cf5c708ad52a85": "Tillgängligt när trådens worktree har konfigurerats.",
   "6b1c0d7732da6648": "Det gick inte att komprimera kontexten.",
   "bbbce20ad5d6790d": "{count, plural, one {{count} i kö} other {{count} i kö}}",
+  "1aee12679f6b7036": "Öppna i huvudfönstret",
   "2d3ad1215c5d8a52": "Den här anslutningen kan inte ändra trådar.",
   "86860f420c3af36a": "Förbereder dator",
   "36232b4aa998700b": "Spolar tillbaka konversationen",
   "0e974f4d7d582b12": "Skickar feedback",
   "abb59f572874d3b4": "Meddelanden läses in",
   "9c353040cc3010c4": "Förbereder worktree",
+  "334bb50985544615": "Öppna i huvudfönstret",
   "536ad0c3529ef1b3": "Urklipps-API:t är inte tillgängligt vid kopiering av kommandot.",
   "7e06782c1ee65b02": "Kunde inte kopiera kommandot till urklipp.",
   "61bc68e834fb83af": "Kopiera kommando",
@@ -1942,6 +1944,7 @@
   "3f581e98c86df72a": "Ny tråd utan projekt",
   "e510d9a7b684fbfe": "Triagera ett ärende",
   "2f5caefe4793564b": "En agent undersöker ett problem i T4 Code och hjälper till att skapa ett ärende",
+  "59d7539c4c257964": "Öppna tråd i ett separat fönster",
   "44e13c9deb30e03c": "Sök i aktuell tråd",
   "2a5cc71a171eca12": "Sök på sidan i webbläsaren",
   "f496ce44f0581269": "Kopiera promptlänk",
@@ -2744,6 +2747,7 @@
   "62e626804919b294": "Input behövs",
   "c6196d99000642b4": "Öppna tråd",
   "70bdebaa3d291d3b": "Tråden är inte tillgänglig",
+  "255a537ab23ddd2d": "Den här tråden är inte längre tillgänglig.",
   "a351ebbdcf1a3f7a": "Den här tråden finns i en miljö som den här appen inte är ansluten till.",
   "826cb862b4a11fb3": "{label}:",
   "3e597ec938e7551b": "Du:",
@@ -2963,6 +2967,7 @@
   "bd86c9f5e546d3d9": "Gren",
   "3f0d3c192663b1fe": "Kasta utkast",
   "0d8761c57796fb94": "Sök i tråden",
+  "acd78e60ed98165e": "Öppna i ett separat fönster",
   "182ddc0acf67e55e": "Ny tråd på {branch}",
   "47d5db2958bd01c9": "Lossa tråd",
   "f51626441b9dfc39": "Fäst tråd",
@@ -3374,10 +3379,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "på datorn som öppnade den här sidan"
-      ]
+      "c": [" ", "på datorn som öppnade den här sidan"]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3389,10 +3391,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "· den som kör den får den här åtkomsten"
-      ]
+      "c": [" ", "· den som kör den får den här åtkomsten"]
     }
   ],
   "c54cc9c75db9dc58": "Godkänn bara en inloggning som du själv precis har startat.",
@@ -3480,7 +3479,6 @@
   "5aaab1b845b57190": "Öppna fullständig trådvy",
   "5026fb60aa0a4680": "Öppna fullständig trådvy",
   "333e17303347aa5c": "Tillbaka till tavlan",
-  "255a537ab23ddd2d": "Den här tråden är inte längre tillgänglig.",
   "49cc06e79f21f85a": "{seconds} s",
   "8603d41c52392f1d": "{minutes} min {seconds} s",
   "f2a955905704b91d": "{hours} h {minutes} min",
@@ -13069,7 +13067,6 @@
   "5e2236ccf9b5ffba": "Dag",
   "52d5050fe3b493be": "ID {id}",
   "c400ae5f6f27b81d": "Användningsfördelning över tid",
-  "8d2a69e65d453cce": "Räknas en gång för miljöer som delar en transkriptkatalog: {sources}",
   "0f3b14055f7bba6f": "{count, plural, one {{count} miljö} other {{count} miljöer}}",
   "9b84232a3f71dae1": "Vissa miljöer kunde inte rapportera användning",
   "004d25875c02d3eb": "Genomsöker…",

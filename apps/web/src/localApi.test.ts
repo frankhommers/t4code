@@ -71,4 +71,27 @@ describe("LocalApi", () => {
 
     await expect(createLocalApi().dialogs.confirm("Delete this thread?")).resolves.toBe(false);
   });
+
+  it("uses the unified Codex-style popover context menu even when desktopBridge is present", async () => {
+    const nativeShowContextMenu = vi.fn();
+    Object.defineProperty(testWindow(), "desktopBridge", {
+      configurable: true,
+      value: { showContextMenu: nativeShowContextMenu },
+    });
+    showContextMenuFallbackMock.mockResolvedValue("open-in-separate-window");
+    const { createLocalApi } = await import("./localApi");
+    const api = createLocalApi();
+
+    const items = [
+      { id: "open-in-separate-window", label: "Open in separate window", icon: "window-plus" },
+    ] as const;
+    await expect(api.contextMenu.show(items, { x: 12, y: 24 }, "mouse")).resolves.toBe(
+      "open-in-separate-window",
+    );
+    expect(showContextMenuFallbackMock).toHaveBeenCalledWith(items, { x: 12, y: 24 }, "mouse");
+    expect(nativeShowContextMenu).not.toHaveBeenCalled();
+
+    await api.contextMenu.close();
+    expect(dismissContextMenuMock).toHaveBeenCalledOnce();
+  });
 });

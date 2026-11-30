@@ -1,7 +1,7 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
-import { DesktopSnapShotId } from "@t3tools/contracts";
+import { DesktopSnapShotId, EnvironmentId, ThreadId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
@@ -330,6 +330,9 @@ function layerTest(input: {
       input.focusedWindow === undefined
         ? Ref.get(input.mainWindow)
         : Effect.succeedSome(input.focusedWindow),
+    findTrustedAppWindow: () => Effect.succeedNone,
+    trustedAppWebContentsCheck: Effect.succeed((id) => id === input.window.webContents.id),
+    focusedTrustedAppOrMain: Ref.get(input.mainWindow),
     setMain: (window) => Ref.set(input.mainWindow, Option.some(window)),
     clearMain: () => Ref.set(input.mainWindow, Option.none()),
     prepareReveal: () => Effect.succeed(false),
@@ -463,6 +466,9 @@ const makeSplashScenario = (createOutcomes: readonly (Electron.BrowserWindow | n
       focusedMainOrFirst: currentMainOrFirst,
       setMain: (window) => Ref.set(mainWindow, Option.some(window)),
       clearMain: () => Ref.set(mainWindow, Option.none()),
+      findTrustedAppWindow: () => Effect.succeedNone,
+      trustedAppWebContentsCheck: Effect.succeed(() => false),
+      focusedTrustedAppOrMain: Ref.get(mainWindow),
       prepareReveal: () => Effect.succeed(false),
       reveal: (window) => Ref.update(revealedWindows, (windows) => [...windows, window]),
       sendAll: () => Effect.void,
@@ -1901,5 +1907,50 @@ describe("DesktopWindow", () => {
         assert.equal(onReveal.mock.calls.length, 0);
       }).pipe(Effect.provide(layer));
     }),
+  );
+
+  it.effect(
+    "opens a compact standalone thread popout window and focuses the existing one on repeat calls",
+    () =>
+      Effect.gen(function* () {
+        const fakePopout = makeFakeBrowserWindow();
+        const createCount = yield* Ref.make(0);
+        const mainWindow = yield* Ref.make<Option.Option<Electron.BrowserWindow>>(Option.none());
+        const onReveal = vi.fn();
+        const createdWindowOptions: Electron.BrowserWindowConstructorOptions[] = [];
+        const layer = layerTest({
+          window: fakePopout.window,
+          createCount,
+          mainWindow,
+          onReveal,
+          createdWindowOptions,
+        });
+
+        yield* Effect.gen(function* () {
+          const desktopWindow = yield* DesktopWindow.DesktopWindow;
+          const ref = {
+            environmentId: EnvironmentId.make("env:work"),
+            threadId: ThreadId.make("thread:abc"),
+            title: "CSP | 培训项目",
+          };
+          yield* desktopWindow.openThreadWindow(ref);
+          assert.equal(yield* Ref.get(createCount), 1);
+          assert.equal(createdWindowOptions[0]?.webPreferences?.webviewTag, false);
+          assert.equal(
+            fakePopout.loadURL.mock.calls[0]?.[0],
+            "t3code-dev://app/?window=chat#/env%3Awork/thread%3Aabc",
+          );
+
+          // Second call for the same thread focuses the existing window without creating another.
+          yield* desktopWindow.openThreadWindow(ref);
+          assert.equal(yield* Ref.get(createCount), 1);
+          assert.equal(onReveal.mock.calls.length, 1);
+
+          // Once closed, opening the same thread creates a fresh window.
+          fakePopout.windowListeners.get("closed")?.();
+          yield* desktopWindow.openThreadWindow(ref);
+          assert.equal(yield* Ref.get(createCount), 2);
+        }).pipe(Effect.provide(layer));
+      }),
   );
 });

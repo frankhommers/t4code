@@ -199,6 +199,7 @@ import { cn } from "~/lib/utils";
 import { EnvironmentMachineIcon } from "./EnvironmentMachineIcon";
 import { ProjectEnvironmentBadge } from "./ProjectEnvironmentBadge";
 import { ProjectRowActions } from "./ProjectComboboxRow";
+import { canOpenThreadInSeparateWindow, openThreadInSeparateWindow } from "../lib/popoutWindow";
 import {
   buildDraftActionMenuItems,
   buildThreadActionMenuItems,
@@ -1816,8 +1817,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         const clicked = await settlePromise(() =>
           api.contextMenu.show(
             [
-              { id: "new-thread", label: gt("New thread") },
-              { id: "copy-path", label: gt("Copy path") },
+              { id: "new-thread", label: gt("New thread"), icon: "message-square-plus" },
+              { id: "copy-path", label: gt("Copy path"), icon: "folder" },
               ...(canPinProject(group)
                 ? [
                     group.pinned
@@ -3206,15 +3207,23 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   {
                     id: "group" as const,
                     label: gt("Group ({count})", { count }),
+                    icon: "folder-tree",
                     disabled: !canOperateThreads(selectedThreads),
                   },
                 ]),
             ...(unpinMenuItem
-              ? [{ ...unpinMenuItem, disabled: !canOperateThreads(pinnedSelectedThreads) }]
+              ? [
+                  {
+                    ...unpinMenuItem,
+                    icon: "pin-off",
+                    disabled: !canOperateThreads(pinnedSelectedThreads),
+                  },
+                ]
               : []),
             {
               id: "settle",
               label: gt("Settle ({count})", { count }),
+              icon: "circle-check",
               disabled: settlingThreads.length === 0 || !canOperateThreads(settlingThreads, true),
             },
             ...(canSnoozeSelection
@@ -3222,6 +3231,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   {
                     id: "snooze",
                     label: gt("Snooze ({count})", { count }),
+                    icon: "clock",
                     disabled: !canOperateThreads(selectedThreads, true),
                     children: [
                       ...snoozePresets.map((preset) => ({
@@ -3244,17 +3254,20 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               ? [
                   {
                     ...titleRegenerationMenuItem,
+                    icon: "refresh-cw",
                     disabled:
                       titleRegenerationMenuItem.disabled ||
                       !canOperateThreads(regeneratableTitleThreads),
                   },
                 ]
               : []),
-            { id: "mark-unread", label: gt("Mark unread ({count})", { count }) },
+            { id: "mark-unread", label: gt("Mark unread ({count})", { count }), icon: "eye" },
             {
               id: "delete",
               label: gt("Delete ({count})", { count }),
+              icon: "trash",
               destructive: true,
+              separatorBefore: true,
               disabled: !canOperateThreads(selectedThreads),
             },
           ],
@@ -3556,6 +3569,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 AuthOrchestrationOperateScope,
               ),
               canTriage: threadTriagePermitted(threadRef.environmentId),
+              canOpenInSeparateWindow: canOpenThreadInSeparateWindow(),
               branch: thread.branch ?? null,
               // An archived project is not a filter choice.
               projectFilter:
@@ -3619,6 +3633,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           return;
         }
         switch (clicked.value) {
+          case "open-in-separate-window":
+            void openThreadInSeparateWindow(threadRef, { title: thread.title });
+            return;
           case "remove-from-group":
             setThreadLaunchers([{ thread, launcherId: null }], "Ungrouped");
             return;

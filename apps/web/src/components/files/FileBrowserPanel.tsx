@@ -261,14 +261,22 @@ export default function FileBrowserPanel({
       void settlePromise(async () => {
         const clicked = await api.contextMenu.show(
           [
-            ...(canOpenPreview ? [{ id: "open-preview", label: gt("Open preview") }] : []),
+            ...(canOpenPreview
+              ? [{ id: "open-preview", label: gt("Open preview"), icon: "eye" }]
+              : []),
             ...fileMenuItems,
             ...(downloadFile && item.kind !== "directory"
-              ? [{ id: "download", label: gt("Download", { $context: "verb, saves a file" }) }]
+              ? [
+                  {
+                    id: "download",
+                    label: gt("Download", { $context: "verb, saves a file" }),
+                    icon: "download",
+                  },
+                ]
               : []),
-            { id: "copy-path", label: gt("Copy path") },
-            { id: "copy-mention", label: gt("Copy mention") },
-            { id: "add-to-chat", label: gt("Add to chat") },
+            { id: "copy-path", label: gt("Copy path"), icon: "copy" },
+            { id: "copy-mention", label: gt("Copy mention"), icon: "hash" },
+            { id: "add-to-chat", label: gt("Add to chat"), icon: "message-square-plus" },
           ],
           position,
           pointerIsFresh ? pointer.source : undefined,

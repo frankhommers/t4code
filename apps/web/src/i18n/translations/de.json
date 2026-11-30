@@ -1889,12 +1889,14 @@
   "e9cf5c708ad52a85": "Verfügbar, sobald der Worktree des Threads eingerichtet ist.",
   "6b1c0d7732da6648": "Kontext konnte nicht komprimiert werden.",
   "bbbce20ad5d6790d": "{count, plural, one {{count} eingereiht} other {{count} eingereiht}}",
+  "1aee12679f6b7036": "Im Hauptfenster öffnen",
   "2d3ad1215c5d8a52": "Diese Verbindung kann keine Threads ändern.",
   "86860f420c3af36a": "Rechner wird vorbereitet",
   "36232b4aa998700b": "Unterhaltung wird zurückgespult",
   "0e974f4d7d582b12": "Feedback wird gesendet",
   "abb59f572874d3b4": "Nachrichten werden geladen",
   "9c353040cc3010c4": "Worktree wird vorbereitet",
+  "334bb50985544615": "Im Hauptfenster öffnen",
   "536ad0c3529ef1b3": "Die Zwischenablage-API ist beim Kopieren des Befehls nicht verfügbar.",
   "7e06782c1ee65b02": "Der Befehl konnte nicht in die Zwischenablage kopiert werden.",
   "61bc68e834fb83af": "Befehl kopieren",
@@ -1941,6 +1943,7 @@
   "3f581e98c86df72a": "Neuer Thread ohne Projekt",
   "e510d9a7b684fbfe": "Ein Issue einordnen",
   "2f5caefe4793564b": "Ein Agent untersucht ein Problem mit T4 Code und hilft beim Erstellen eines Issues",
+  "59d7539c4c257964": "Thread in separatem Fenster öffnen",
   "44e13c9deb30e03c": "Im aktuellen Thread suchen",
   "2a5cc71a171eca12": "Auf der Seite im Browser suchen",
   "f496ce44f0581269": "Prompt-Link kopieren",
@@ -2745,6 +2748,7 @@
   "62e626804919b294": "Eingabe nötig",
   "c6196d99000642b4": "Thread öffnen",
   "70bdebaa3d291d3b": "Thread nicht verfügbar",
+  "255a537ab23ddd2d": "Dieser Thread ist nicht mehr verfügbar.",
   "a351ebbdcf1a3f7a": "Dieser Thread liegt in einer Umgebung, mit der diese App nicht verbunden ist.",
   "826cb862b4a11fb3": "{label}:",
   "3e597ec938e7551b": "Du:",
@@ -2964,6 +2968,7 @@
   "bd86c9f5e546d3d9": "Branch",
   "3f0d3c192663b1fe": "Entwurf verwerfen",
   "0d8761c57796fb94": "Im Thread suchen",
+  "acd78e60ed98165e": "In separatem Fenster öffnen",
   "182ddc0acf67e55e": "Neuer Thread auf {branch}",
   "47d5db2958bd01c9": "Thread loslösen",
   "f51626441b9dfc39": "Thread anheften",
@@ -3375,10 +3380,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "auf dem Computer, der diese Seite geöffnet hat"
-      ]
+      "c": [" ", "auf dem Computer, der diese Seite geöffnet hat"]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3390,10 +3392,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "· wer es ausführt, erhält diesen Zugriff"
-      ]
+      "c": [" ", "· wer es ausführt, erhält diesen Zugriff"]
     }
   ],
   "c54cc9c75db9dc58": "Genehmige nur eine Anmeldung, die du gerade selbst gestartet hast.",
@@ -3481,7 +3480,6 @@
   "5aaab1b845b57190": "Vollständige Thread-Ansicht öffnen",
   "5026fb60aa0a4680": "Vollständige Thread-Ansicht öffnen",
   "333e17303347aa5c": "Zurück zum Board",
-  "255a537ab23ddd2d": "Dieser Thread ist nicht mehr verfügbar.",
   "49cc06e79f21f85a": "{seconds} s",
   "8603d41c52392f1d": "{minutes} Min. {seconds} s",
   "f2a955905704b91d": "{hours} Std. {minutes} Min.",
@@ -13063,7 +13061,6 @@
   "5e2236ccf9b5ffba": "Tag",
   "52d5050fe3b493be": "ID {id}",
   "c400ae5f6f27b81d": "Nutzungsaufschlüsselung nach Zeit",
-  "8d2a69e65d453cce": "Einmal gezählt über Umgebungen mit gemeinsamem Transkriptverzeichnis: {sources}",
   "0f3b14055f7bba6f": "{count, plural, one {{count} Umgebung} other {{count} Umgebungen}}",
   "9b84232a3f71dae1": "Einige Umgebungen konnten keine Nutzung melden",
   "004d25875c02d3eb": "Wird gescannt…",

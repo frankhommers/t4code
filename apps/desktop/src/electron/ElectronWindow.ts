@@ -113,11 +113,20 @@ export class ElectronWindow extends Context.Service<
     /** Auxiliary windows are never returned as the main-or-first fallback. */
     readonly create: (
       options: Electron.BrowserWindowConstructorOptions,
-      behavior?: { readonly auxiliary?: boolean },
+      behavior?: { readonly auxiliary?: boolean; readonly trustedApp?: boolean },
     ) => Effect.Effect<Electron.BrowserWindow, ElectronWindowCreateError>;
     readonly main: Effect.Effect<Option.Option<Electron.BrowserWindow>>;
     readonly currentMainOrFirst: Effect.Effect<Option.Option<Electron.BrowserWindow>>;
     readonly focusedMainOrFirst: Effect.Effect<Option.Option<Electron.BrowserWindow>>;
+    /** Resolves a trusted non-main app window (e.g. thread popout) matching sender id and mainFrame. */
+    readonly findTrustedAppWindow: (
+      webContentsId: number,
+      senderFrame?: unknown,
+    ) => Effect.Effect<Option.Option<Electron.BrowserWindow>>;
+    /** Synchronous check for outbound request header policy; true for main and trusted popout windows. */
+    readonly trustedAppWebContentsCheck: Effect.Effect<(webContentsId: number) => boolean>;
+    /** Focused trusted app window (main or thread popout), falling back to main. */
+    readonly focusedTrustedAppOrMain: Effect.Effect<Option.Option<Electron.BrowserWindow>>;
     readonly setMain: (window: Electron.BrowserWindow) => Effect.Effect<void>;
     readonly clearMain: (window: Option.Option<Electron.BrowserWindow>) => Effect.Effect<void>;
     readonly prepareReveal: (window: Electron.BrowserWindow) => Effect.Effect<boolean>;
@@ -148,6 +157,8 @@ export const make = Effect.gen(function* () {
   yield* Effect.addFinalizer(() => Effect.sync(() => windowsForegroundFocus?.close()));
   const mainWindowRef = yield* Ref.make<Option.Option<Electron.BrowserWindow>>(Option.none());
   const auxiliaryWindows = new WeakSet<Electron.BrowserWindow>();
+  const trustedAppWindows = new WeakSet<Electron.BrowserWindow>();
+  const trustedAppWebContentsIds = new Set<number>();
   const titleBarOverlayWindows = new WeakSet<Electron.BrowserWindow>();
 
   const listWindows = Effect.try({
@@ -216,6 +227,56 @@ export const make = Effect.gen(function* () {
     return yield* currentMainOrFirst;
   });
 
+  const findTrustedAppWindow = Effect.fn("ElectronWindow.findTrustedAppWindow")(function* (
+    webContentsId: number,
+    senderFrame?: unknown,
+  ) {
+    const main = yield* liveMain;
+    if (
+      Option.isSome(main) &&
+      main.value.webContents.id === webContentsId &&
+      (senderFrame === undefined || main.value.webContents.mainFrame === senderFrame)
+    ) {
+      return main;
+    }
+    for (const window of yield* listWindows) {
+      if (!trustedAppWindows.has(window) || (yield* isWindowDestroyed(window))) {
+        continue;
+      }
+      if (
+        window.webContents.id === webContentsId &&
+        (senderFrame === undefined || window.webContents.mainFrame === senderFrame)
+      ) {
+        return Option.some(window);
+      }
+    }
+    return Option.none<Electron.BrowserWindow>();
+  });
+
+  const focusedTrustedAppOrMain = Effect.gen(function* () {
+    const focused = yield* Effect.try({
+      try: () => Option.fromNullishOr(Electron.BrowserWindow.getFocusedWindow() ?? null),
+      catch: (cause) =>
+        new ElectronWindowOperationError({
+          operation: "get-focused-window",
+          platform,
+          windowId: null,
+          channel: null,
+          cause,
+        }),
+    }).pipe(Effect.orDie);
+    const main = yield* liveMain;
+    if (
+      Option.isSome(focused) &&
+      !(yield* isWindowDestroyed(focused.value)) &&
+      ((Option.isSome(main) && focused.value === main.value) ||
+        trustedAppWindows.has(focused.value))
+    ) {
+      return focused;
+    }
+    return main;
+  });
+
   return ElectronWindow.of({
     create: Effect.fn("ElectronWindow.create")(function (options, behavior) {
       const webPreferences = options.webPreferences;
@@ -245,6 +306,18 @@ export const make = Effect.gen(function* () {
         try: () => {
           const window = new Electron.BrowserWindow(options);
           if (behavior?.auxiliary === true) auxiliaryWindows.add(window);
+          if (behavior?.trustedApp === true) {
+            trustedAppWindows.add(window);
+            const contentsId = window.webContents?.id;
+            if (typeof contentsId === "number") {
+              trustedAppWebContentsIds.add(contentsId);
+              if (typeof window.once === "function") {
+                window.once("closed", () => {
+                  trustedAppWebContentsIds.delete(contentsId);
+                });
+              }
+            }
+          }
           if (options.titleBarOverlay !== undefined && options.titleBarOverlay !== false) {
             titleBarOverlayWindows.add(window);
           }
@@ -256,8 +329,22 @@ export const make = Effect.gen(function* () {
     main: liveMain,
     currentMainOrFirst,
     focusedMainOrFirst,
+    findTrustedAppWindow,
+    trustedAppWebContentsCheck: Effect.succeed((webContentsId: number) =>
+      trustedAppWebContentsIds.has(webContentsId),
+    ),
+    focusedTrustedAppOrMain,
     setMain: Effect.fn("ElectronWindow.setMain")(function (window) {
-      return Ref.set(mainWindowRef, Option.some(window));
+      return Effect.gen(function* () {
+        const previous = yield* Ref.get(mainWindowRef);
+        if (Option.isSome(previous) && typeof previous.value.webContents?.id === "number") {
+          trustedAppWebContentsIds.delete(previous.value.webContents.id);
+        }
+        if (typeof window.webContents?.id === "number") {
+          trustedAppWebContentsIds.add(window.webContents.id);
+        }
+        yield* Ref.set(mainWindowRef, Option.some(window));
+      });
     }),
     clearMain: Effect.fn("ElectronWindow.clearMain")(function (window) {
       return Ref.update(mainWindowRef, (current) => {
@@ -266,6 +353,9 @@ export const make = Effect.gen(function* () {
         }
         if (Option.isSome(window) && current.value !== window.value) {
           return current;
+        }
+        if (typeof current.value.webContents?.id === "number") {
+          trustedAppWebContentsIds.delete(current.value.webContents.id);
         }
         return Option.none();
       });

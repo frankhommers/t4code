@@ -28,6 +28,7 @@ import {
 import { titleRegenerationToast } from "../components/threadTitleRegenerationToast";
 import { stackedThreadToast, toastManager } from "../components/ui/toast";
 import { copyThreadReference } from "../lib/copyThreadReference";
+import { canOpenThreadInSeparateWindow, openThreadInSeparateWindow } from "../lib/popoutWindow";
 import { m } from "../i18n/messages";
 import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
 import { threadCanStartHandoff } from "@t3tools/client-runtime/state/peerLinks";
@@ -139,6 +140,7 @@ export function useThreadActionMenu(input: {
       canOperate: readEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope),
       canTriage: threadTriagePermitted(threadRef.environmentId),
       canFind: onFind !== undefined,
+      canOpenInSeparateWindow: canOpenThreadInSeparateWindow(),
       canRename: onStartRename !== undefined,
       branch: thread.branch ?? null,
       projectFilter: null,
@@ -201,6 +203,9 @@ export function useThreadActionMenu(input: {
       switch (action) {
         case "find":
           onFind?.(threadRef);
+          return;
+        case "open-in-separate-window":
+          void openThreadInSeparateWindow(threadRef, { title: thread.title });
           return;
         case "project-settings": {
           const project = projects.find(

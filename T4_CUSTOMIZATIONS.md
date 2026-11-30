@@ -345,3 +345,21 @@ Each entry uses `<!-- t4-lock: <id> -->` and explicit path prefixes/files so `sc
   - Per-device `mentionMenu` preferences (`threads`, `machines`, `files` in `always | search-only | off`; `models` in `all | favorites | search-only | off`, ordered monotonically left-to-right) with Desktop/Web defaults (`threads: "always"`, `machines: "always"`, `models: "favorites"`, `files: "off"`) and Mobile defaults (`threads: "always"`, `machines: "always"`, `models: "search-only"`, `files: "off"`).
   - Bare `@` immediately renders categorized sections (`Recent threads`, `Machines`, `Favorite models` / `Models`, `Files`) skipping empty categories; typing a query searches the full model catalog (unless `off`) with favorited models ranked first and marked with a star; disabling `files` (or `search-only` on bare `@`) skips workspace file search RPCs entirely.
   - On Mobile, thread rows use a two-line layout while machine and model rows stay compact single-line (left icon + label, right metadata + optional favorite star).
+
+### 19. Standalone Thread Popout Window, Codex-Style Context Menus & Usage Filter Refinements (Desktop / Web)
+
+<!-- t4-lock: thread-popout-window-and-usage-filters -->
+
+- **Status**: `Locked`
+- **Surfaces**: Contracts, Desktop, Web
+- **Protected Paths**:
+  - `apps/web/src/lib/popoutWindow.ts`
+  - `apps/web/src/localApi.ts`
+  - `apps/web/src/contextMenuFallback.ts`
+  - `apps/web/src/components/usage/usageFilterSelection.ts`
+  - `apps/web/src/components/usage/UsagePage.tsx`
+- **Non-Negotiable Invariants**:
+  - Sidebar thread context menu, Chat header thread menu, and Command Palette offer `Open in separate window` (`在独立窗口打开`), launching a compact dedicated chat window (`?window=chat`) without the left sidebar, right panel, or terminal drawer while keeping the chat timeline, composer, and toggleable `ThreadDetailsPanel` (`会话详情`), leaving the main window's sidebar thread list completely untouched, and deduplicating one native Electron window per `(environmentId, threadId)`.
+  - Usage page environment dropdown omits the verbose shared-transcript-directory deduplication dump so the menu stays compact, and both environment & provider filter menus follow exclusive-from-All multi-select semantics: while `All` is checked, individual entries render unchecked; clicking an entry selects only that entry; clicking additional entries multi-selects them; unchecking the last entry (or selecting all) resets back to `All`.
+  - Context menus across both Desktop and Web render the unified Codex-aligned frosted popover (`rounded-2xl` surface, `min-h-8` rows with concentric `10px` hover pills, `16px` `1.65`-stroke monochrome outline icons on every action including `window-plus` for `Open in separate window` and `eye` for `Mark unread`, and aligned leading spacers for any iconless sibling), rather than Electron's icon-stripping native `NSMenu` (while keeping native text-editing context menus in inputs/webviews intact).
+  - Quoting an image via right-click (`Quote image`) or `ExpandedImageDialog` inserts the inline image chip AND immediately moves keyboard focus/caret into the composer without `ExpandedImageDialog`'s close handler pulling focus back to the timeline thumbnail.

@@ -15,6 +15,8 @@ import { msg } from "gt-i18n";
 import {
   type DatabaseMigrationProgress,
   type DesktopSnapShotEvent,
+  type EnvironmentId,
+  type ThreadId,
   DEFAULT_CLIENT_SETTINGS,
 } from "@t3tools/contracts";
 
@@ -129,12 +131,33 @@ export type DesktopWindowError =
 export type MainWindowZoomDirection = "in" | "out" | "reset";
 export type MainWindowContentsCommand = "reload" | "forceReload" | "toggleDevTools";
 
+export interface OpenThreadWindowInput {
+  readonly environmentId: EnvironmentId;
+  readonly threadId: ThreadId;
+  readonly title?: string | null | undefined;
+}
+
+export interface FocusMainThreadInput {
+  readonly environmentId: EnvironmentId;
+  readonly threadId: ThreadId;
+}
+
+const THREAD_POPOUT_DEFAULT_SIZE = { width: 560, height: 780 } as const;
+const THREAD_POPOUT_MIN_SIZE = { width: 400, height: 480 } as const;
+const THREAD_POPOUT_CASCADE_OFFSET_PX = 28;
+
 export class DesktopWindow extends Context.Service<
   DesktopWindow,
   {
     readonly createMain: Effect.Effect<Electron.BrowserWindow, DesktopWindowError>;
     readonly ensureMain: Effect.Effect<Electron.BrowserWindow, DesktopWindowError>;
     readonly revealOrCreateMain: Effect.Effect<Electron.BrowserWindow, DesktopWindowError>;
+    readonly openThreadWindow: (
+      input: OpenThreadWindowInput,
+    ) => Effect.Effect<void, DesktopWindowError>;
+    readonly focusMainThread: (
+      input: FocusMainThreadInput,
+    ) => Effect.Effect<void, DesktopWindowError>;
     readonly activate: Effect.Effect<void, DesktopWindowError>;
     readonly createMainIfBackendReady: Effect.Effect<void, DesktopWindowError>;
     readonly showConnectingSplash: Effect.Effect<void>;
@@ -149,8 +172,11 @@ export class DesktopWindow extends Context.Service<
     readonly dispatchSnapShotEvent: (
       event: DesktopSnapShotEvent,
     ) => Effect.Effect<void, DesktopWindowError>;
-    // Electron zoom roles target focused guests; zoomMain must always target the app.
-    readonly zoomMain: (direction: MainWindowZoomDirection) => Effect.Effect<void>;
+    // Electron zoom roles target focused guests; zoomMain targets the focused app window (or main).
+    readonly zoomMain: (
+      direction: MainWindowZoomDirection,
+      targetWebContentsId?: number,
+    ) => Effect.Effect<void>;
     readonly runMainContentsCommand: (command: MainWindowContentsCommand) => Effect.Effect<void>;
     readonly syncAppearance: Effect.Effect<void>;
   }
@@ -424,6 +450,126 @@ export const make = Effect.gen(function* () {
   );
   let flushMainWindowBounds: Effect.Effect<void> = Effect.void;
   let remoteRequestHeaderOwner: Electron.BrowserWindow | null = null;
+  const threadPopoutWindows = new Map<string, Electron.BrowserWindow>();
+  const contextMenuContents = new WeakSet<Electron.WebContents>();
+
+  const installContextMenu = (
+    ownerWindow: Electron.BrowserWindow,
+    contents: Electron.WebContents,
+    isBrowserContents = false,
+  ): void => {
+    if (contextMenuContents.has(contents)) return;
+    contextMenuContents.add(contents);
+    contents.on("context-menu", (event, params) => {
+      event.preventDefault();
+      if (contents.isDestroyed() || ownerWindow.isDestroyed()) return;
+      // Right-clicking a guest may leave native editing roles targeting the host renderer.
+      contents.focus();
+
+      const menuTemplate: Electron.MenuItemConstructorOptions[] = [];
+
+      if (isBrowserContents) {
+        menuTemplate.push(
+          {
+            label: m(msg("Reload")),
+            click: () => {
+              if (!contents.isDestroyed()) contents.reload();
+            },
+          },
+          { type: "separator" },
+        );
+      }
+
+      if (params.misspelledWord) {
+        for (const suggestion of params.dictionarySuggestions.slice(0, 5)) {
+          menuTemplate.push({
+            label: suggestion,
+            click: () => {
+              if (!contents.isDestroyed()) contents.replaceMisspelling(suggestion);
+            },
+          });
+        }
+        if (params.dictionarySuggestions.length === 0) {
+          menuTemplate.push({ label: m(msg("No suggestions")), enabled: false });
+        }
+        menuTemplate.push({ type: "separator" });
+      }
+
+      if (Option.isSome(ElectronShell.parseSafeExternalUrl(params.linkURL))) {
+        menuTemplate.push(
+          {
+            label: m(msg("Copy Link")),
+            click: () => {
+              void runPromise(electronShell.copyText(params.linkURL));
+            },
+          },
+          { type: "separator" },
+        );
+      }
+
+      const mailtoAddress = parseMailtoAddress(params.linkURL);
+      if (Option.isSome(mailtoAddress)) {
+        menuTemplate.push(
+          {
+            label: m(msg("Copy Email Address")),
+            click: () => {
+              void runPromise(electronShell.copyText(mailtoAddress.value));
+            },
+          },
+          { type: "separator" },
+        );
+      }
+
+      if (params.mediaType === "image") {
+        menuTemplate.push({
+          label: m(msg("Copy Image")),
+          click: () => {
+            void runPromise(
+              Effect.tryPromise({
+                try: () => copyContextMenuImage(contents, params),
+                catch: (cause) => new ContextMenuImageCopyError({ cause }),
+              }).pipe(Effect.catch(() => logWindowWarning("failed to copy context-menu image"))),
+            );
+          },
+        });
+        menuTemplate.push({ type: "separator" });
+      }
+
+      menuTemplate.push(
+        {
+          role: "cut",
+          label: m(msg("Cut", { $context: "Edit menu item" })),
+          enabled: params.editFlags.canCut,
+        },
+        {
+          role: "copy",
+          label: m(msg("Copy", { $context: "Edit menu item" })),
+          enabled: params.editFlags.canCopy,
+        },
+        {
+          role: "paste",
+          label: m(msg("Paste", { $context: "Edit menu item" })),
+          enabled: params.editFlags.canPaste,
+        },
+        {
+          role: "selectAll",
+          label: m(msg("Select All", { $context: "Edit menu item" })),
+          enabled: params.editFlags.canSelectAll,
+        },
+      );
+
+      void runPromise(
+        electronMenu.popupTemplate({
+          window: ownerWindow,
+          template: menuTemplate,
+          ...(params.frame ? { frame: params.frame } : {}),
+        }),
+      );
+    });
+    contents.on("did-create-window", (popup) => {
+      installContextMenu(popup, popup.webContents, isBrowserContents);
+    });
+  };
 
   const dismissConnectingSplash = Effect.gen(function* () {
     const splash = yield* Ref.getAndSet(splashWindowRef, Option.none());
@@ -664,124 +810,6 @@ export const make = Effect.gen(function* () {
       }
     });
 
-    const contextMenuContents = new WeakSet<Electron.WebContents>();
-    const installContextMenu = (
-      ownerWindow: Electron.BrowserWindow,
-      contents: Electron.WebContents,
-      isBrowserContents = false,
-    ): void => {
-      if (contextMenuContents.has(contents)) return;
-      contextMenuContents.add(contents);
-      contents.on("context-menu", (event, params) => {
-        event.preventDefault();
-        if (contents.isDestroyed() || ownerWindow.isDestroyed()) return;
-        // Right-clicking a guest may leave native editing roles targeting the host renderer.
-        contents.focus();
-
-        const menuTemplate: Electron.MenuItemConstructorOptions[] = [];
-
-        if (isBrowserContents) {
-          menuTemplate.push(
-            {
-              label: m(msg("Reload")),
-              click: () => {
-                if (!contents.isDestroyed()) contents.reload();
-              },
-            },
-            { type: "separator" },
-          );
-        }
-
-        if (params.misspelledWord) {
-          for (const suggestion of params.dictionarySuggestions.slice(0, 5)) {
-            menuTemplate.push({
-              label: suggestion,
-              click: () => {
-                if (!contents.isDestroyed()) contents.replaceMisspelling(suggestion);
-              },
-            });
-          }
-          if (params.dictionarySuggestions.length === 0) {
-            menuTemplate.push({ label: m(msg("No suggestions")), enabled: false });
-          }
-          menuTemplate.push({ type: "separator" });
-        }
-
-        if (Option.isSome(ElectronShell.parseSafeExternalUrl(params.linkURL))) {
-          menuTemplate.push(
-            {
-              label: m(msg("Copy Link")),
-              click: () => {
-                void runPromise(electronShell.copyText(params.linkURL));
-              },
-            },
-            { type: "separator" },
-          );
-        }
-
-        const mailtoAddress = parseMailtoAddress(params.linkURL);
-        if (Option.isSome(mailtoAddress)) {
-          menuTemplate.push(
-            {
-              label: m(msg("Copy Email Address")),
-              click: () => {
-                void runPromise(electronShell.copyText(mailtoAddress.value));
-              },
-            },
-            { type: "separator" },
-          );
-        }
-
-        if (params.mediaType === "image") {
-          menuTemplate.push({
-            label: m(msg("Copy Image")),
-            click: () => {
-              void runPromise(
-                Effect.tryPromise({
-                  try: () => copyContextMenuImage(contents, params),
-                  catch: (cause) => new ContextMenuImageCopyError({ cause }),
-                }).pipe(Effect.catch(() => logWindowWarning("failed to copy context-menu image"))),
-              );
-            },
-          });
-          menuTemplate.push({ type: "separator" });
-        }
-
-        menuTemplate.push(
-          {
-            role: "cut",
-            label: m(msg("Cut", { $context: "Edit menu item" })),
-            enabled: params.editFlags.canCut,
-          },
-          {
-            role: "copy",
-            label: m(msg("Copy", { $context: "Edit menu item" })),
-            enabled: params.editFlags.canCopy,
-          },
-          {
-            role: "paste",
-            label: m(msg("Paste", { $context: "Edit menu item" })),
-            enabled: params.editFlags.canPaste,
-          },
-          {
-            role: "selectAll",
-            label: m(msg("Select All", { $context: "Edit menu item" })),
-            enabled: params.editFlags.canSelectAll,
-          },
-        );
-
-        void runPromise(
-          electronMenu.popupTemplate({
-            window: ownerWindow,
-            template: menuTemplate,
-            ...(params.frame ? { frame: params.frame } : {}),
-          }),
-        );
-      });
-      contents.on("did-create-window", (popup) => {
-        installContextMenu(popup, popup.webContents, isBrowserContents);
-      });
-    };
     installContextMenu(window, window.webContents);
     window.webContents.on("did-attach-webview", (_event, contents) => {
       installContextMenu(window, contents, true);
@@ -1085,11 +1113,13 @@ export const make = Effect.gen(function* () {
     yield* electronWindow.setMain(window);
     remoteRequestHeaderOwner = window;
     const currentDesktopSettings = yield* desktopSettings.get;
+    const isTrustedWebContentsId = yield* electronWindow.trustedAppWebContentsCheck;
     const detachRemoteRequestHeaders = installMainWindowRemoteRequestHeaderPolicy(
       window.webContents.session,
       {
         desktopOrigin: getDesktopOrigin(environment.isDevelopment),
         mainWebContentsId: window.webContents.id,
+        isTrustedWebContentsId,
         clerkFrontendApiHostname:
           DesktopClerk.resolveDesktopClerkFrontendApiHostname(
             currentDesktopSettings.customClerkPublishableKey ?? undefined,
@@ -1256,10 +1286,191 @@ export const make = Effect.gen(function* () {
     yield* dispatch;
   });
 
+  const openThreadWindow = Effect.fn("desktop.window.openThreadWindow")(function* (
+    input: OpenThreadWindowInput,
+  ): Effect.fn.Return<void, DesktopWindowError> {
+    if (yield* Ref.get(desktopState.quitting)) return;
+    const key = `${input.environmentId}:${input.threadId}`;
+    const existing = threadPopoutWindows.get(key);
+    if (existing !== undefined && !existing.isDestroyed()) {
+      yield* electronWindow.reveal(existing);
+      return;
+    }
+    threadPopoutWindows.delete(key);
+
+    const applicationUrl = getDesktopUrl(environment.isDevelopment);
+    const popoutUrl = `${applicationUrl}?window=chat#/${encodeURIComponent(input.environmentId)}/${encodeURIComponent(input.threadId)}`;
+    const iconPaths = yield* assets.iconPaths;
+    const iconOption = getIconOption(iconPaths, environment.platform);
+    const shouldUseDarkColors = yield* electronTheme.shouldUseDarkColors;
+
+    const anchorWindow = yield* electronWindow.focusedTrustedAppOrMain;
+    const cascadeIndex = threadPopoutWindows.size % 6;
+    const cascadeOffset = cascadeIndex * THREAD_POPOUT_CASCADE_OFFSET_PX;
+    const initialPosition = yield* Effect.sync(() => {
+      try {
+        const anchorBounds =
+          Option.isSome(anchorWindow) && !anchorWindow.value.isDestroyed()
+            ? anchorWindow.value.getBounds()
+            : null;
+        const display =
+          anchorBounds !== null
+            ? Electron.screen.getDisplayMatching(anchorBounds)
+            : Electron.screen.getPrimaryDisplay();
+        const workArea = display.workArea;
+        const width = Math.min(THREAD_POPOUT_DEFAULT_SIZE.width, workArea.width);
+        const height = Math.min(THREAD_POPOUT_DEFAULT_SIZE.height, workArea.height);
+        const baseX =
+          anchorBounds !== null
+            ? anchorBounds.x + anchorBounds.width - width - 24
+            : workArea.x + Math.round((workArea.width - width) / 2);
+        const baseY =
+          anchorBounds !== null
+            ? anchorBounds.y + 40
+            : workArea.y + Math.round((workArea.height - height) / 2);
+        const x = Math.min(
+          Math.max(workArea.x, baseX + cascadeOffset),
+          workArea.x + Math.max(0, workArea.width - width),
+        );
+        const y = Math.min(
+          Math.max(workArea.y, baseY + cascadeOffset),
+          workArea.y + Math.max(0, workArea.height - height),
+        );
+        return { x, y, width, height };
+      } catch {
+        return {
+          width: THREAD_POPOUT_DEFAULT_SIZE.width,
+          height: THREAD_POPOUT_DEFAULT_SIZE.height,
+        };
+      }
+    });
+
+    if (yield* Ref.get(desktopState.quitting)) return;
+    const trimmedTitle = input.title?.trim() ?? "";
+    const popoutTitle =
+      trimmedTitle.length > 0
+        ? `${trimmedTitle} - ${environment.displayName}`
+        : environment.displayName;
+    const popout = yield* electronWindow.create(
+      {
+        ...initialPosition,
+        minWidth: THREAD_POPOUT_MIN_SIZE.width,
+        minHeight: THREAD_POPOUT_MIN_SIZE.height,
+        show: false,
+        autoHideMenuBar: true,
+        ...(environment.platform === "darwin" ? { disableAutoHideCursor: true } : {}),
+        backgroundColor: getInitialWindowBackgroundColor(shouldUseDarkColors),
+        ...iconOption,
+        title: popoutTitle,
+        ...getWindowTitleBarOptions(shouldUseDarkColors, environment.platform),
+        webPreferences: {
+          preload: environment.preloadPath,
+          backgroundThrottling: false,
+          contextIsolation: true,
+          nodeIntegration: false,
+          sandbox: true,
+          webviewTag: false,
+          disableHtmlFullscreenWindowResize: true,
+        },
+      },
+      { auxiliary: true, trustedApp: true },
+    );
+    if (yield* Ref.get(desktopState.quitting)) {
+      yield* electronWindow.destroyAll;
+      return;
+    }
+
+    threadPopoutWindows.set(key, popout);
+    yield* rendererHistory.register(popout.webContents, { surface: "thread-window" });
+    if (environment.platform === "darwin") {
+      popout.setAutoHideCursor(false);
+    }
+    installContextMenu(popout, popout.webContents);
+
+    popout.webContents.setWindowOpenHandler(({ url }) => {
+      if (Option.isSome(ElectronShell.parseWebExternalUrl(url))) {
+        void runPromise(electronShell.openExternal(url));
+      }
+      return { action: "deny" };
+    });
+    popout.webContents.on("will-navigate", (event, url) => {
+      if (isSameOriginRendererNavigation({ applicationUrl, navigationUrl: url })) {
+        return;
+      }
+      event.preventDefault();
+      if (Option.isSome(ElectronShell.parseSafeExternalUrl(url))) {
+        void runPromise(electronShell.openExternal(url));
+      }
+    });
+    popout.webContents.on("input-event", (_event, inputEvent) => {
+      if (popout.isDestroyed()) return;
+      if (inputEvent.type === "gestureScrollBegin") {
+        popout.webContents.send(TRACKPAD_SCROLL_BEGIN_CHANNEL);
+      } else if (inputEvent.type === "gestureScrollEnd") {
+        popout.webContents.send(TRACKPAD_SCROLL_END_CHANNEL);
+      }
+    });
+    popout.webContents.on("zoom-changed", (_event, direction) => {
+      if (popout.isDestroyed()) return;
+      runFork(zoomWindow(popout, direction));
+    });
+    popout.on("page-title-updated", (event, title) => {
+      if (title.trim() !== "") return;
+      event.preventDefault();
+      popout.setTitle(popoutTitle);
+    });
+    if (environment.platform === "darwin") {
+      popout.on("enter-full-screen", () => {
+        popout.webContents.send(WINDOW_FULLSCREEN_STATE_CHANNEL, true);
+      });
+      popout.on("leave-full-screen", () => {
+        syncMacosWindowButtons(popout);
+        popout.webContents.send(WINDOW_FULLSCREEN_STATE_CHANNEL, false);
+      });
+    }
+    popout.webContents.on("did-finish-load", () => {
+      if (environment.platform === "darwin") syncMacosWindowButtons(popout);
+    });
+
+    const revealSubscribers: RevealSubscription[] = [(fire) => popout.once("ready-to-show", fire)];
+    if (environment.platform === "linux") {
+      revealSubscribers.push((fire) => popout.webContents.once("did-finish-load", fire));
+    }
+    bindFirstRevealTrigger(revealSubscribers, () => {
+      if (popout.isDestroyed()) return;
+      popout.webContents.setBackgroundThrottling(true);
+      void runPromise(electronWindow.reveal(popout).pipe(Effect.ignoreCause));
+    });
+
+    popout.on("closed", () => {
+      if (threadPopoutWindows.get(key) === popout) {
+        threadPopoutWindows.delete(key);
+      }
+    });
+
+    void popout.loadURL(popoutUrl).catch(() => undefined);
+    yield* logWindowInfo("thread popout window opened", {
+      environmentId: input.environmentId,
+      threadId: input.threadId,
+    });
+  });
+
+  const focusMainThread = Effect.fn("desktop.window.focusMainThread")(function* (
+    input: FocusMainThreadInput,
+  ): Effect.fn.Return<void, DesktopWindowError> {
+    yield* dispatchRendererEvent(
+      MENU_ACTION_CHANNEL,
+      `tray:open-thread:${encodeURIComponent(input.environmentId)}:${encodeURIComponent(input.threadId)}`,
+      { reveal: true },
+    );
+  });
+
   return DesktopWindow.of({
     createMain: createMain.pipe(Effect.flatMap(requireWindow)),
     ensureMain: ensureMain.pipe(Effect.flatMap(requireWindow)),
     revealOrCreateMain,
+    openThreadWindow,
+    focusMainThread,
     prepareCaptureReveal: Effect.gen(function* () {
       const existingWindow = yield* currentMainWindow;
       if (Option.isSome(existingWindow) && !pendingMainReveals.has(existingWindow.value)) {
@@ -1314,9 +1525,12 @@ export const make = Effect.gen(function* () {
         reveal: event.type === "started",
       });
     }),
-    zoomMain: Effect.fn("desktop.window.zoomMain")(function* (direction) {
+    zoomMain: Effect.fn("desktop.window.zoomMain")(function* (direction, targetWebContentsId) {
       yield* Effect.annotateCurrentSpan({ direction });
-      const window = yield* electronWindow.main;
+      const window =
+        targetWebContentsId !== undefined
+          ? yield* electronWindow.findTrustedAppWindow(targetWebContentsId)
+          : yield* electronWindow.focusedTrustedAppOrMain;
       if (Option.isNone(window) || window.value.isDestroyed()) {
         return;
       }
@@ -1325,7 +1539,7 @@ export const make = Effect.gen(function* () {
     runMainContentsCommand: Effect.fn("desktop.window.runMainContentsCommand")(function* (command) {
       yield* Effect.annotateCurrentSpan({ command });
       // A focused OAuth popup must not receive the app's Reload command.
-      const window = yield* electronWindow.main;
+      const window = yield* electronWindow.focusedTrustedAppOrMain;
       if (Option.isNone(window) || window.value.isDestroyed()) return;
       const webContents = window.value.webContents;
       if (command === "reload") webContents.reload();

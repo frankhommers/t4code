@@ -59,6 +59,7 @@ interface ChatHeaderProps {
   rightPanelOpen: boolean;
   inlineControls?: boolean | undefined;
   boardPaneTitleTarget?: boolean | undefined;
+  hideProjectTodos?: boolean | undefined;
   onNewThreadInProject: () => void;
   onOpenProjectSettings?: (() => void) | undefined;
   onFindInThread?: ((threadRef: ScopedThreadRef) => void) | undefined;
@@ -86,6 +87,7 @@ export const ChatHeader = memo(function ChatHeader({
   rightPanelOpen,
   inlineControls = false,
   boardPaneTitleTarget = false,
+  hideProjectTodos = false,
   onNewThreadInProject,
   onOpenProjectSettings,
   onFindInThread,
@@ -419,7 +421,7 @@ export const ChatHeader = memo(function ChatHeader({
           ) : null}
         </WorkspaceBreadcrumbItem>
       </WorkspaceBreadcrumb>
-      {activeProject !== null && !activeProject.isScratch ? (
+      {!hideProjectTodos && activeProject !== null && !activeProject.isScratch ? (
         <ProjectTodosHeaderTrigger
           environmentId={activeThreadEnvironmentId}
           projectId={activeProject.id}

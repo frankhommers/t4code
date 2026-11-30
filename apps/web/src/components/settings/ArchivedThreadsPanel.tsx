@@ -250,6 +250,7 @@ export function ArchivedThreadsPanel() {
         ARCHIVE_ACTIONS.map(({ action, label }) => ({
           id: action,
           label: m(label),
+          icon: action === "delete" ? "trash" : "archive",
           destructive: action === "delete",
         })),
         position,

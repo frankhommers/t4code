@@ -1890,12 +1890,14 @@
   "e9cf5c708ad52a85": "Disponible cuando el worktree del hilo esté configurado.",
   "6b1c0d7732da6648": "No se pudo compactar el contexto.",
   "bbbce20ad5d6790d": "{count, plural, one {{count} en cola} other {{count} en cola}}",
+  "1aee12679f6b7036": "Abrir en la ventana principal",
   "2d3ad1215c5d8a52": "Esta conexión no puede cambiar hilos.",
   "86860f420c3af36a": "Preparando la máquina",
   "36232b4aa998700b": "Volviendo atrás en la conversación",
   "0e974f4d7d582b12": "Enviando comentarios",
   "abb59f572874d3b4": "Cargando mensajes",
   "9c353040cc3010c4": "Preparando el worktree",
+  "334bb50985544615": "Abrir en la ventana principal",
   "536ad0c3529ef1b3": "La API del portapapeles no está disponible al copiar el comando.",
   "7e06782c1ee65b02": "No se pudo copiar el comando al portapapeles.",
   "61bc68e834fb83af": "Copiar comando",
@@ -1942,6 +1944,7 @@
   "3f581e98c86df72a": "Nuevo hilo sin proyecto",
   "e510d9a7b684fbfe": "Analizar un problema",
   "2f5caefe4793564b": "Un agente investiga un problema de T4 Code y te ayuda a abrir una issue",
+  "59d7539c4c257964": "Abrir hilo en una ventana independiente",
   "44e13c9deb30e03c": "Buscar en el hilo actual",
   "2a5cc71a171eca12": "Buscar en la página del navegador",
   "f496ce44f0581269": "Copiar enlace del prompt",
@@ -2744,6 +2747,7 @@
   "62e626804919b294": "Se necesita una respuesta",
   "c6196d99000642b4": "Abrir hilo",
   "70bdebaa3d291d3b": "Hilo no disponible",
+  "255a537ab23ddd2d": "Este hilo ya no está disponible.",
   "a351ebbdcf1a3f7a": "Este hilo está en un entorno al que esta app no está conectada.",
   "826cb862b4a11fb3": "{label}:",
   "3e597ec938e7551b": "Tú:",
@@ -2963,6 +2967,7 @@
   "bd86c9f5e546d3d9": "Rama",
   "3f0d3c192663b1fe": "Descartar borrador",
   "0d8761c57796fb94": "Buscar en el hilo",
+  "acd78e60ed98165e": "Abrir en una ventana independiente",
   "182ddc0acf67e55e": "Nuevo hilo en {branch}",
   "47d5db2958bd01c9": "Desfijar hilo",
   "f51626441b9dfc39": "Fijar hilo",
@@ -3374,10 +3379,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "en el ordenador que abrió esta página"
-      ]
+      "c": [" ", "en el ordenador que abrió esta página"]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3389,10 +3391,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "· quien lo ejecute obtiene este acceso"
-      ]
+      "c": [" ", "· quien lo ejecute obtiene este acceso"]
     }
   ],
   "c54cc9c75db9dc58": "Aprueba solo un inicio de sesión que acabes de iniciar.",
@@ -3480,7 +3479,6 @@
   "5aaab1b845b57190": "Abrir vista completa del hilo",
   "5026fb60aa0a4680": "Abrir vista completa del hilo",
   "333e17303347aa5c": "Volver al tablero",
-  "255a537ab23ddd2d": "Este hilo ya no está disponible.",
   "49cc06e79f21f85a": "{seconds} s",
   "8603d41c52392f1d": "{minutes} min {seconds} s",
   "f2a955905704b91d": "{hours} h {minutes} min",
@@ -13056,7 +13054,6 @@
   "5e2236ccf9b5ffba": "Día",
   "52d5050fe3b493be": "ID {id}",
   "c400ae5f6f27b81d": "Desglose de uso por tiempo",
-  "8d2a69e65d453cce": "Contado una sola vez entre los entornos que comparten un directorio de transcripciones: {sources}",
   "0f3b14055f7bba6f": "{count, plural, one {{count} entorno} other {{count} entornos}}",
   "9b84232a3f71dae1": "Algunos entornos no pudieron informar del uso",
   "004d25875c02d3eb": "Escaneando…",

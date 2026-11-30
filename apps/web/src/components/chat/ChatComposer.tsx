@@ -269,6 +269,7 @@ import { Spinner } from "../ui/spinner";
 import { useManagedPolicy } from "../../state/managedPolicy";
 import { hasProviderSetup } from "./ProviderStatusBanner";
 import { type AppModelOption, getAppModelOptionsForInstance } from "../../modelSelection";
+import { isModelPickerOpen } from "../../modelPickerVisibility";
 import type { UnifiedSettings } from "@t3tools/contracts/settings";
 import { isVideoAttachment, type SessionPhase, type Thread } from "../../types";
 import { type ComposerPromptHistoryPosition } from "./composerPromptHistory";
@@ -3510,7 +3511,17 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           return false;
         }
         const inserted = await addComposerAttachments([file], { forceImageInlineChip: true });
-        if (!inserted) focusComposer();
+        const focusQuotedComposer = () => {
+          if (inserted && composerEditorRef.current) {
+            composerEditorRef.current.focus();
+          } else {
+            focusComposer();
+          }
+        };
+        focusQuotedComposer();
+        window.requestAnimationFrame(() => {
+          if (!isModelPickerOpen()) focusQuotedComposer();
+        });
         return true;
       },
       replyToResponse: (response) => {

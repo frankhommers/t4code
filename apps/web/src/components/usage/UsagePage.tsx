@@ -39,6 +39,10 @@ import {
 } from "@t3tools/shared/usageMerge";
 
 import { cn } from "../../lib/utils";
+import {
+  toggleAllCapableFilterSelection,
+  toggleUsageHiddenProviders,
+} from "./usageFilterSelection";
 import { usePrimarySettings } from "../../hooks/useSettings";
 import { resolveHour12 } from "../../timestampFormat";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
@@ -404,7 +408,6 @@ export function UsagePage() {
             showUsageStatus={!showingLimits}
             refreshing={refreshingUsage}
             isPartial={isPartial}
-            duplicateSources={merged.duplicateSources}
             contractMismatches={merged.contractMismatches}
             onOpenModelPrices={() => setPriceDialog({})}
           />
@@ -1293,11 +1296,9 @@ function Metric({
 
 function UsageCoverageNotice({
   environments,
-  duplicateSources,
   contractMismatches,
 }: {
   readonly environments: readonly EnvironmentUsageStatus[];
-  readonly duplicateSources: readonly string[];
   readonly contractMismatches: MergedUsage["contractMismatches"];
 }) {
   const gt = useGT();
@@ -1310,12 +1311,12 @@ function UsageCoverageNotice({
     const mismatch = mismatchByEnvironment.get(environment.environmentId);
     return mismatch === undefined ? [] : [{ environment, mismatch }];
   });
-  if (failed.length === 0 && incompatible.length === 0 && duplicateSources.length === 0) {
+  if (failed.length === 0 && incompatible.length === 0) {
     return null;
   }
 
   return (
-    <div className="flex flex-col gap-1 border-t border-border px-2 py-2 text-xs text-muted-foreground">
+    <div className="flex max-w-72 flex-col gap-1 border-t border-border px-2 py-2 text-xs whitespace-normal break-words text-muted-foreground">
       {failed.map((environment) => (
         <span key={environment.label}>
           {gt("{environment}: {error}", {
@@ -1329,13 +1330,6 @@ function UsageCoverageNotice({
           {formatUsageContractMismatch(environment.label, mismatch, m)}
         </span>
       ))}
-      {duplicateSources.length > 0 ? (
-        <span>
-          {gt("Counted once across environments sharing a transcript directory: {sources}", {
-            sources: duplicateSources.join(", "),
-          })}
-        </span>
-      ) : null}
     </div>
   );
 }
@@ -1348,7 +1342,6 @@ function UsageEnvironmentFilter({
   showUsageStatus,
   refreshing,
   isPartial,
-  duplicateSources,
   contractMismatches,
   onOpenModelPrices,
 }: {
@@ -1359,13 +1352,13 @@ function UsageEnvironmentFilter({
   readonly showUsageStatus: boolean;
   readonly refreshing: boolean;
   readonly isPartial: boolean;
-  readonly duplicateSources: readonly string[];
   readonly contractMismatches: MergedUsage["contractMismatches"];
   readonly onOpenModelPrices: () => void;
 }) {
   const gt = useGT();
   const m = useMessages();
   const allSelected = selectedEnvironmentIds === null;
+  const allEnvironmentIds = environments.map((environment) => environment.environmentId);
   const label = allSelected
     ? gt("All environments")
     : selectedEnvironments.length === 1
@@ -1399,14 +1392,14 @@ function UsageEnvironmentFilter({
         <MenuCheckboxItem
           checked={allSelected}
           closeOnClick={false}
-          onCheckedChange={(checked) => onSelectionChange(checked ? null : new Set())}
+          onCheckedChange={() => onSelectionChange(null)}
         >
           <T>All environments</T>
         </MenuCheckboxItem>
         <MenuSeparator />
         {environments.map((environment) => {
           const checked =
-            selectedEnvironmentIds === null ||
+            selectedEnvironmentIds !== null &&
             selectedEnvironmentIds.has(environment.environmentId);
           const progress = usageEnvironmentProgress(environment, refreshing);
           const status =
@@ -1432,12 +1425,15 @@ function UsageEnvironmentFilter({
               key={environment.environmentId}
               checked={checked}
               closeOnClick={false}
-              onCheckedChange={(nextChecked) => {
-                const next = new Set(selectedEnvironments.map((entry) => entry.environmentId));
-                if (nextChecked) next.add(environment.environmentId);
-                else next.delete(environment.environmentId);
-                onSelectionChange(next.size === environments.length ? null : next);
-              }}
+              onCheckedChange={() =>
+                onSelectionChange(
+                  toggleAllCapableFilterSelection(
+                    selectedEnvironmentIds,
+                    allEnvironmentIds,
+                    environment.environmentId,
+                  ),
+                )
+              }
             >
               <span className="flex min-w-0 items-center gap-3">
                 <span className="min-w-0 flex-1 truncate">{environment.label}</span>
@@ -1468,7 +1464,6 @@ function UsageEnvironmentFilter({
         {showUsageStatus ? (
           <UsageCoverageNotice
             environments={selectedEnvironments}
-            duplicateSources={duplicateSources}
             contractMismatches={contractMismatches}
           />
         ) : null}
@@ -1490,17 +1485,17 @@ function UsageProviderFilter({
   readonly onChange: (hiddenProviders: readonly UsageProviderKind[]) => void;
 }) {
   const gt = useGT();
+  const allSelected = hiddenProviders.size === 0;
   const visible = PROVIDER_ORDER.filter((provider) => !hiddenProviders.has(provider));
-  const label =
-    visible.length === PROVIDER_ORDER.length
-      ? gt("All providers")
-      : visible.length === 0
-        ? gt("No providers")
-        : visible.length === 1
-          ? PROVIDER_PRESENTATION[visible[0]!].label
-          : gt("{count, plural, one {{count} providers} other {{count} providers}}", {
-              count: visible.length,
-            });
+  const label = allSelected
+    ? gt("All providers")
+    : visible.length === 0
+      ? gt("No providers")
+      : visible.length === 1
+        ? PROVIDER_PRESENTATION[visible[0]!].label
+        : gt("{count, plural, one {{count} providers} other {{count} providers}}", {
+            count: visible.length,
+          });
 
   return (
     <Menu>
@@ -1513,9 +1508,9 @@ function UsageProviderFilter({
       </MenuTrigger>
       <MenuPopup align="start">
         <MenuCheckboxItem
-          checked={hiddenProviders.size === 0}
+          checked={allSelected}
           closeOnClick={false}
-          onCheckedChange={(checked) => onChange(checked ? [] : PROVIDER_ORDER)}
+          onCheckedChange={() => onChange([])}
         >
           <T>All providers</T>
         </MenuCheckboxItem>
@@ -1523,14 +1518,10 @@ function UsageProviderFilter({
         {PROVIDER_ORDER.map((provider) => (
           <MenuCheckboxItem
             key={provider}
-            checked={!hiddenProviders.has(provider)}
+            checked={!allSelected && !hiddenProviders.has(provider)}
             closeOnClick={false}
-            onCheckedChange={(checked) =>
-              onChange(
-                PROVIDER_ORDER.filter((entry) =>
-                  entry === provider ? !checked : hiddenProviders.has(entry),
-                ),
-              )
+            onCheckedChange={() =>
+              onChange(toggleUsageHiddenProviders(hiddenProviders, PROVIDER_ORDER, provider))
             }
           >
             <span className="flex min-w-0 items-center gap-2">

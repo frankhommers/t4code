@@ -274,18 +274,34 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
       const copyItems = markdownFileCopyMenuItems({ targetPath, workspaceRelativePath });
       const clicked = await api.contextMenu.show(
         [
-          ...(onOpenMedia ? ([{ id: "preview-media", label: gt("Preview media") }] as const) : []),
-          ...(onOpen ? ([{ id: "open", label: openInEditorMenuLabel }] as const) : []),
-          ...(onOpenInBrowser
-            ? ([{ id: "open-in-browser", label: gt("Open in integrated browser") }] as const)
+          ...(onOpenMedia
+            ? ([{ id: "preview-media", label: gt("Preview media"), icon: "eye" }] as const)
             : []),
-          ...(onReveal && revealLabel ? ([{ id: "reveal", label: revealLabel }] as const) : []),
-          ...(onDownload && !isDirectory
+          ...(onOpen
+            ? ([{ id: "open", label: openInEditorMenuLabel, icon: "file-text" }] as const)
+            : []),
+          ...(onOpenInBrowser
             ? ([
-                { id: "download", label: gt("Download", { $context: "verb, saves a file" }) },
+                {
+                  id: "open-in-browser",
+                  label: gt("Open in integrated browser"),
+                  icon: "globe",
+                },
               ] as const)
             : []),
-          ...copyItems.map(({ id, label }) => ({ id, label })),
+          ...(onReveal && revealLabel
+            ? ([{ id: "reveal", label: revealLabel, icon: "folder-tree" }] as const)
+            : []),
+          ...(onDownload && !isDirectory
+            ? ([
+                {
+                  id: "download",
+                  label: gt("Download", { $context: "verb, saves a file" }),
+                  icon: "download",
+                },
+              ] as const)
+            : []),
+          ...copyItems.map(({ id, label }) => ({ id, label, icon: "copy" })),
         ] as const,
         position,
         source,

@@ -65,6 +65,7 @@ import { readProject } from "../state/entities";
 
 import { getDesktopSnapShotBridge } from "../lib/desktopSnapShot";
 import { isChunkLoadError } from "../lib/chunkReloadGuard";
+import { isPopoutChatWindow } from "../lib/popoutWindow";
 import { shouldResumeSnapShotSetupOnStartup } from "../lib/snapShotSetupResume";
 import { installWebSyncedDrafts } from "../state/syncedDrafts";
 
@@ -143,13 +144,14 @@ function RootRouteNotFoundView() {
 }
 
 function RootRouteView() {
+  const popoutChatWindow = isPopoutChatWindow();
   // Above every branch: app services raise toasts for the whole page, so the surface they write to
   // must not unmount when the root switches branches (for example /welcome to the app shell).
   return (
     <ToastProvider>
       <AnchoredToastProvider>
         {/* Runs through first-run setup too, so its machine list shows tailnet machines. */}
-        {isElectron ? <TailnetDiscoveryCoordinator /> : null}
+        {isElectron && !popoutChatWindow ? <TailnetDiscoveryCoordinator /> : null}
         <RootRouteBranch />
       </AnchoredToastProvider>
     </ToastProvider>
@@ -157,6 +159,7 @@ function RootRouteView() {
 }
 
 function RootRouteBranch() {
+  const popoutChatWindow = isPopoutChatWindow();
   const pathname = useLocation({ select: (location) => location.pathname });
   const { authGateState } = Route.useRouteContext();
   const primaryEnvironmentAuthenticated = authGateState.status === "authenticated";
@@ -194,13 +197,13 @@ function RootRouteBranch() {
   // first-run gate and the event router, whose first navigation would leave the page.
   const appHosts = (
     <>
-      {primaryEnvironmentAuthenticated || localEnvironmentDisabled ? (
+      {!popoutChatWindow && (primaryEnvironmentAuthenticated || localEnvironmentDisabled) ? (
         <>
           <DesktopAppActivationCoordinator />
           <DesktopWebLinkCoordinator />
         </>
       ) : null}
-      {isElectron ? (
+      {!popoutChatWindow && isElectron ? (
         <>
           <RunningThreadKeepAlive />
           <DesktopTrayCoordinator />
@@ -210,25 +213,30 @@ function RootRouteBranch() {
       <RelayClientInstallDialog />
       <ConnectOnboardingDialog />
       <SshPasswordPromptDialog />
-      <SnapShotCoordinator />
-      <ReopenClosedViewShortcut />
+      {!popoutChatWindow ? <SnapShotCoordinator /> : null}
+      {!popoutChatWindow ? <ReopenClosedViewShortcut /> : null}
       <ConfirmDialogHost />
       <WorktreeLayoutApprovalDialogHost />
       <CustomSnoozeDialogHost />
       <GuestShareDialogHost />
       <ThreadHandoffDialogHost />
-      <ProjectCloneToastCoordinator />
-      <ConnectDeviceApprovalCoordinator />
+      {!popoutChatWindow ? <ProjectCloneToastCoordinator /> : null}
+      {!popoutChatWindow ? <ConnectDeviceApprovalCoordinator /> : null}
       <AddProjectToMachineDialogHost />
       <UseInAnotherAppDialogHost />
       <SyncedDraftsCoordinator />
-      {import.meta.env.DEV && primaryEnvironmentAuthenticated ? <DevReplayHost /> : null}
+      {!popoutChatWindow && import.meta.env.DEV && primaryEnvironmentAuthenticated ? (
+        <DevReplayHost />
+      ) : null}
     </>
   );
   const appShell = (
     <CommandPalette>
-      {/* Setup starts with an empty workspace, so the Welcome page has no thread list. */}
-      <AppSidebarLayout showSidebar={!isWelcome}>
+      {/* Setup and popout chat windows omit the left thread sidebar. */}
+      <AppSidebarLayout
+        showSidebar={!isWelcome && !popoutChatWindow}
+        popoutChatWindow={popoutChatWindow}
+      >
         <Outlet />
       </AppSidebarLayout>
     </CommandPalette>
@@ -236,8 +244,8 @@ function RootRouteBranch() {
 
   return (
     <>
-      <ChatGptWelcomeCoordinator />
-      {isWelcome ? (
+      {!popoutChatWindow ? <ChatGptWelcomeCoordinator /> : null}
+      {isWelcome || popoutChatWindow ? (
         <>
           {appHosts}
           {appShell}

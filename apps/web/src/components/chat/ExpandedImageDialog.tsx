@@ -121,6 +121,9 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
     const { target, focusVisible } = returnFocus;
     if (target?.isConnected) target.focus({ preventScroll: true, focusVisible });
   };
+  const closeWithoutRestoringFocus = () => {
+    flushSync(onClose);
+  };
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   // Only a press that starts and ends on the empty area closes; a drag across it does not.
   const emptyAreaPressRef = useRef(false);
@@ -156,7 +159,7 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
       : {}),
     onQuoted: () => {
       source.onQuoted?.();
-      close();
+      closeWithoutRestoringFocus();
     },
   };
 

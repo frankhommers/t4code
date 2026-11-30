@@ -135,6 +135,14 @@ const ICON_PATHS: Record<string, ReadonlyArray<{ tag: string; attrs: Record<stri
     { tag: "line", attrs: { x1: "19", x2: "19", y1: "8", y2: "14" } },
     { tag: "line", attrs: { x1: "22", x2: "16", y1: "11", y2: "11" } },
   ],
+  "external-link": [
+    { tag: "path", attrs: { d: "M15 3h6v6" } },
+    { tag: "path", attrs: { d: "M10 14 21 3" } },
+    {
+      tag: "path",
+      attrs: { d: "M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" },
+    },
+  ],
   "monitor-up": [
     { tag: "path", attrs: { d: "m9 10 3-3 3 3" } },
     { tag: "path", attrs: { d: "M12 13V7" } },
@@ -182,9 +190,95 @@ const ICON_PATHS: Record<string, ReadonlyArray<{ tag: string; attrs: Record<stri
     { tag: "line", attrs: { x1: "10", x2: "10", y1: "11", y2: "17" } },
     { tag: "line", attrs: { x1: "14", x2: "14", y1: "11", y2: "17" } },
   ],
+  "window-plus": [
+    { tag: "path", attrs: { d: "M21 12V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h7" } },
+    {
+      tag: "circle",
+      attrs: { cx: "6.5", cy: "8.5", r: "0.75", fill: "currentColor", stroke: "none" },
+    },
+    {
+      tag: "circle",
+      attrs: { cx: "9.25", cy: "8.5", r: "0.75", fill: "currentColor", stroke: "none" },
+    },
+    {
+      tag: "circle",
+      attrs: { cx: "12", cy: "8.5", r: "0.75", fill: "currentColor", stroke: "none" },
+    },
+    { tag: "path", attrs: { d: "M18 14v6" } },
+    { tag: "path", attrs: { d: "M15 17h6" } },
+  ],
+  eye: [
+    {
+      tag: "path",
+      attrs: {
+        d: "M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0",
+      },
+    },
+    { tag: "circle", attrs: { cx: "12", cy: "12", r: "3" } },
+  ],
+  "image-plus": [
+    { tag: "path", attrs: { d: "M16 5h6" } },
+    { tag: "path", attrs: { d: "M19 2v6" } },
+    { tag: "path", attrs: { d: "M21 11.5V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7.5" } },
+    { tag: "path", attrs: { d: "m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" } },
+    { tag: "circle", attrs: { cx: "9", cy: "9", r: "2" } },
+  ],
+  image: [
+    { tag: "rect", attrs: { width: "18", height: "18", x: "3", y: "3", rx: "2", ry: "2" } },
+    { tag: "circle", attrs: { cx: "9", cy: "9", r: "2" } },
+    { tag: "path", attrs: { d: "m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" } },
+  ],
+  download: [
+    { tag: "path", attrs: { d: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" } },
+    { tag: "polyline", attrs: { points: "7 10 12 15 17 10" } },
+    { tag: "line", attrs: { x1: "12", x2: "12", y1: "15", y2: "3" } },
+  ],
+  link: [
+    { tag: "path", attrs: { d: "M9 17H7A5 5 0 0 1 7 7h2" } },
+    { tag: "path", attrs: { d: "M15 7h2a5 5 0 1 1 0 10h-2" } },
+    { tag: "line", attrs: { x1: "8", x2: "16", y1: "12", y2: "12" } },
+  ],
+  unlink: [
+    { tag: "path", attrs: { d: "M15 7h2a5 5 0 0 1 0 10h-2m-6 0H7A5 5 0 0 1 7 7h2" } },
+    { tag: "line", attrs: { x1: "2", x2: "22", y1: "2", y2: "22" } },
+  ],
+  "file-text": [
+    { tag: "path", attrs: { d: "M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" } },
+    { tag: "path", attrs: { d: "M14 2v4a2 2 0 0 0 2 2h4" } },
+    { tag: "path", attrs: { d: "M10 9H8" } },
+    { tag: "path", attrs: { d: "M16 13H8" } },
+    { tag: "path", attrs: { d: "M16 17H8" } },
+  ],
+  globe: [
+    { tag: "circle", attrs: { cx: "12", cy: "12", r: "10" } },
+    { tag: "path", attrs: { d: "M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" } },
+    { tag: "path", attrs: { d: "M2 12h20" } },
+  ],
+  clipboard: [
+    { tag: "rect", attrs: { width: "8", height: "4", x: "8", y: "2", rx: "1", ry: "1" } },
+    {
+      tag: "path",
+      attrs: {
+        d: "M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2",
+      },
+    },
+  ],
+  x: [
+    { tag: "path", attrs: { d: "M18 6 6 18" } },
+    { tag: "path", attrs: { d: "m6 6 12 12" } },
+  ],
+  "arrow-down-to-line": [
+    { tag: "path", attrs: { d: "M12 17V3" } },
+    { tag: "path", attrs: { d: "m6 11 6 6 6-6" } },
+    { tag: "path", attrs: { d: "M19 21H5" } },
+  ],
 };
 
-function createIconElement(name: string, tone: "neutral" | "destructive"): SVGSVGElement | null {
+function createIconElement(
+  name: string,
+  tone: "neutral" | "destructive",
+  strokeWidth = "1.65",
+): SVGSVGElement | null {
   const paths = ICON_PATHS[name];
   if (!paths || typeof document.createElementNS !== "function") {
     return null;
@@ -195,15 +289,21 @@ function createIconElement(name: string, tone: "neutral" | "destructive"): SVGSV
   svg.setAttribute("viewBox", "0 0 24 24");
   svg.setAttribute("fill", "none");
   svg.setAttribute("stroke", "currentColor");
-  svg.setAttribute("stroke-width", "2");
+  svg.setAttribute("stroke-width", strokeWidth);
   svg.setAttribute("stroke-linecap", "round");
   svg.setAttribute("stroke-linejoin", "round");
   svg.setAttribute(
     "class",
     tone === "destructive"
-      ? "size-4.5 shrink-0 sm:size-4"
-      : "size-4.5 shrink-0 text-muted-foreground sm:size-4",
+      ? "size-4 shrink-0 text-destructive-foreground"
+      : "size-4 shrink-0 text-foreground/75",
   );
+  svg.style.width = "1rem";
+  svg.style.height = "1rem";
+  svg.style.flexShrink = "0";
+  if (tone === "neutral") {
+    svg.style.color = "color-mix(in srgb, var(--contrast-foreground) 72%, transparent)";
+  }
   for (const node of paths) {
     const child = document.createElementNS(SVG_NS, node.tag);
     for (const [key, value] of Object.entries(node.attrs)) {
@@ -406,9 +506,9 @@ export function showContextMenuFallback<T extends string>(
 
       const menu = document.createElement("div");
       menu.className =
-        "dropdown-glass fixed z-[10000] min-w-32 max-w-sm overflow-hidden rounded-lg bg-clip-padding text-popover-foreground outline-none";
+        "dropdown-glass fixed z-[10000] min-w-52 max-w-sm overflow-hidden rounded-2xl bg-clip-padding text-popover-foreground shadow-xl outline-none";
       menu.style.cssText =
-        "position:fixed;z-index:10000;min-width:8rem;max-width:24rem;overflow:hidden;border-radius:var(--radius-lg);background-clip:padding-box;color:var(--contrast-popover-foreground);outline:none;pointer-events:auto;";
+        "position:fixed;z-index:10000;min-width:13rem;max-width:24rem;overflow:hidden;border-radius:1rem;background-clip:padding-box;color:var(--contrast-popover-foreground);box-shadow:0 16px 40px -12px rgb(0 0 0 / 24%),0 2px 10px -2px rgb(0 0 0 / 10%);outline:none;pointer-events:auto;";
       menu.style.left = `${preferredLeft}px`;
       menu.style.top = `${preferredTop}px`;
       menu.dataset.level = String(level);
@@ -419,16 +519,24 @@ export function showContextMenuFallback<T extends string>(
 
       const inner = document.createElement("div");
       inner.className =
-        "max-h-[calc(100vh-0.5rem)] min-w-0 max-w-sm overflow-y-auto overflow-x-hidden p-1";
+        "max-h-[calc(100vh-0.5rem)] min-w-0 max-w-sm overflow-y-auto overflow-x-hidden p-1.5";
       inner.style.cssText =
-        "max-height:calc(100vh - 0.5rem);min-width:0;max-width:24rem;overflow-x:hidden;overflow-y:auto;padding:0.25rem;";
+        "max-height:calc(100vh - 0.5rem);min-width:0;max-width:24rem;overflow-x:hidden;overflow-y:auto;padding:0.375rem;";
+
+      const hasLeadingSlot = entries.some(
+        (entry) =>
+          entry.header !== true &&
+          (typeof entry.checked === "boolean" ||
+            typeof entry.iconImage === "string" ||
+            (typeof entry.icon === "string" && entry.icon in ICON_PATHS)),
+      );
 
       for (const item of entries) {
         if (item.separatorBefore === true && inner.children.length > 0) {
           const separator = document.createElement("div");
-          separator.className = "mx-2 my-1 h-px bg-border";
+          separator.className = "mx-2 my-1.5 h-px bg-border";
           separator.style.cssText =
-            "height:1px;margin:0.25rem 0.5rem;background:var(--contrast-border);";
+            "height:1px;margin:0.375rem 0.5rem;background:color-mix(in srgb, var(--contrast-foreground) 9%, transparent);";
           separator.dataset.contextMenuSeparator = "true";
           separator.setAttribute("role", "separator");
           inner.appendChild(separator);
@@ -436,7 +544,7 @@ export function showContextMenuFallback<T extends string>(
 
         if (item.header === true) {
           const header = document.createElement("div");
-          header.className = "px-2 py-1.5 font-medium text-muted-foreground text-xs";
+          header.className = "px-2.5 py-1.5 font-medium text-muted-foreground text-xs";
           header.textContent = item.label;
           inner.appendChild(header);
           continue;
@@ -454,47 +562,59 @@ export function showContextMenuFallback<T extends string>(
         button.setAttribute("role", "menuitem");
         button.setAttribute("aria-disabled", String(isDisabled));
         const rowBase =
-          "flex w-full cursor-default select-none items-center gap-2 rounded-sm px-2 py-1 text-left outline-none transition-colors sm:min-h-7 sm:text-sm min-h-8 text-base";
+          "flex w-full cursor-default select-none items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left outline-none transition-colors min-h-8 text-sm";
         button.className = isDisabled
-          ? `${rowBase} pointer-events-none cursor-not-allowed text-muted-foreground opacity-64`
+          ? `${rowBase} pointer-events-none cursor-not-allowed text-muted-foreground opacity-55`
           : isLeafDestructive
             ? `${rowBase} text-destructive-foreground hover:bg-destructive/10 hover:text-destructive-foreground`
             : `${rowBase} text-foreground hover:bg-accent hover:text-accent-foreground`;
         button.style.cssText =
-          "display:flex;width:100%;min-height:1.75rem;align-items:center;gap:0.5rem;border:0;border-radius:var(--radius-sm);background:transparent;padding:0.25rem 0.5rem;color:var(--contrast-foreground);font-family:var(--font-sans,system-ui,sans-serif);font-size:0.875rem;line-height:1.25rem;text-align:left;cursor:default;";
+          "display:flex;width:100%;min-height:2rem;align-items:center;gap:0.625rem;border:0;border-radius:0.625rem;background:transparent;padding:0.375rem 0.625rem;color:var(--contrast-foreground);font-family:var(--font-sans,system-ui,sans-serif);font-size:0.875rem;font-weight:400;line-height:1.25rem;text-align:left;cursor:default;";
         if (isLeafDestructive) {
           button.style.color = "var(--destructive-foreground)";
         }
         if (isDisabled) {
           button.style.color = "var(--contrast-muted-foreground)";
-          button.style.opacity = "0.64";
+          button.style.opacity = "0.55";
           button.style.pointerEvents = "none";
         }
 
+        const appendIconSpacer = () => {
+          const spacer = document.createElement("span");
+          spacer.className = "size-4 shrink-0";
+          spacer.style.cssText = "display:inline-block;width:1rem;height:1rem;flex-shrink:0;";
+          spacer.setAttribute("aria-hidden", "true");
+          button.appendChild(spacer);
+        };
+
+        let leadingIcon: SVGSVGElement | null = null;
         if (typeof item.checked === "boolean") {
           button.setAttribute("role", "menuitemradio");
           button.setAttribute("aria-checked", item.checked ? "true" : "false");
-          const check = item.checked ? createIconElement("check", "neutral") : null;
+          const check = item.checked ? createIconElement("check", "neutral", "1.8") : null;
           if (check) {
+            leadingIcon = check;
             button.appendChild(check);
           } else {
-            const spacer = document.createElement("span");
-            spacer.className = "size-4.5 shrink-0 sm:size-4";
-            spacer.style.cssText = "display:inline-block;width:1rem;height:1rem;flex-shrink:0;";
-            spacer.setAttribute("aria-hidden", "true");
-            button.appendChild(spacer);
+            appendIconSpacer();
           }
         } else if (typeof item.iconImage === "string") {
           const image = document.createElement("img");
           image.src = item.iconImage;
           image.alt = "";
-          image.className = "size-4.5 shrink-0 sm:size-4";
+          image.className = "size-4 shrink-0 rounded-xs";
+          image.style.cssText = "width:1rem;height:1rem;flex-shrink:0;";
           button.appendChild(image);
         } else if (typeof item.icon === "string") {
           const icon = createIconElement(item.icon, isLeafDestructive ? "destructive" : "neutral");
           if (icon) {
+            leadingIcon = icon;
             button.appendChild(icon);
+          } else if (hasLeadingSlot) {
+            appendIconSpacer();
           }
+        } else if (hasLeadingSlot) {
+          appendIconSpacer();
         }
 
         const label = document.createElement("span");
@@ -506,9 +626,9 @@ export function showContextMenuFallback<T extends string>(
           // The comma gives screen readers a pause between label and detail.
           button.setAttribute("aria-label", `${item.label}, ${item.detail}`);
           const detail = document.createElement("span");
-          detail.className = "ms-auto shrink-0 ps-4 text-muted-foreground text-xs";
+          detail.className = "ms-auto shrink-0 ps-4 text-muted-foreground text-xs tabular-nums";
           detail.style.cssText =
-            "margin-inline-start:auto;flex-shrink:0;padding-inline-start:1rem;color:var(--contrast-muted-foreground);font-size:0.75rem;";
+            "margin-inline-start:auto;flex-shrink:0;padding-inline-start:1rem;color:var(--contrast-muted-foreground);font-size:0.75rem;font-variant-numeric:tabular-nums;";
           detail.textContent = item.detail;
           button.appendChild(detail);
         }
@@ -516,12 +636,16 @@ export function showContextMenuFallback<T extends string>(
         if (hasChildren) {
           button.setAttribute("aria-haspopup", "menu");
           button.setAttribute("aria-expanded", "false");
-          const chevron = createIconElement("chevron-right", "neutral");
+          const chevron = createIconElement("chevron-right", "neutral", "1.85");
           if (chevron) {
             chevron.setAttribute(
               "class",
-              "-me-0.5 ms-auto size-4.5 shrink-0 text-muted-foreground opacity-80 sm:size-4",
+              "-me-0.5 ms-auto size-3.5 shrink-0 text-muted-foreground opacity-70",
             );
+            chevron.style.width = "0.875rem";
+            chevron.style.height = "0.875rem";
+            chevron.style.marginInlineStart = "auto";
+            chevron.style.opacity = "0.65";
             chevron.setAttribute("aria-hidden", "true");
             chevron.dataset.contextMenuChevron = "true";
             button.appendChild(chevron);
@@ -535,8 +659,8 @@ export function showContextMenuFallback<T extends string>(
             const isHighlighted = isHovered || isFocused;
             button.style.background = isHighlighted
               ? isLeafDestructive
-                ? "color-mix(in srgb, var(--destructive) 10%, transparent)"
-                : "var(--accent)"
+                ? "color-mix(in srgb, var(--destructive) 11%, transparent)"
+                : "color-mix(in srgb, var(--contrast-foreground) 7%, transparent)"
               : "transparent";
             button.style.color = isHighlighted
               ? isLeafDestructive
@@ -545,6 +669,11 @@ export function showContextMenuFallback<T extends string>(
               : isLeafDestructive
                 ? "var(--destructive-foreground)"
                 : "var(--contrast-foreground)";
+            if (leadingIcon && !isLeafDestructive) {
+              leadingIcon.style.color = isHighlighted
+                ? "var(--contrast-accent-foreground)"
+                : "color-mix(in srgb, var(--contrast-foreground) 72%, transparent)";
+            }
           };
           button.addEventListener("mouseenter", () => {
             button.focus({ preventScroll: true });

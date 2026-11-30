@@ -102,4 +102,21 @@ describe("buildThreadActionMenuItems", () => {
     const items = buildThreadActionMenuItems({ ...baseState, canRename: false });
     expect(items.filter((item) => item.disabled).map((item) => item.id)).toEqual(["rename"]);
   });
+
+  it("includes open-in-separate-window when enabled and keeps it available to read-only clients", () => {
+    const items = buildThreadActionMenuItems({
+      ...baseState,
+      canOperate: false,
+      canOpenInSeparateWindow: true,
+    });
+    const openItem = items.find((item) => item.id === "open-in-separate-window");
+    expect(openItem).toBeDefined();
+    expect(openItem?.disabled).not.toBe(true);
+
+    const hiddenItems = buildThreadActionMenuItems({
+      ...baseState,
+      canOpenInSeparateWindow: false,
+    });
+    expect(hiddenItems.map((item) => item.id)).not.toContain("open-in-separate-window");
+  });
 });

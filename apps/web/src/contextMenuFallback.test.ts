@@ -157,6 +157,10 @@ class FakeDocument {
     return new FakeElement(tagName);
   }
 
+  createElementNS(_namespace: string, tagName: string) {
+    return new FakeElement(tagName);
+  }
+
   addEventListener(type: string, listener: FakeListener) {
     const existing = this.listeners.get(type) ?? [];
     existing.push(listener);
@@ -273,5 +277,27 @@ describe("showContextMenuFallback", () => {
 
     expect(button?.textContent).toBe("In 1 hour3:00 PM");
     expect(button?.attributes.get("aria-label")).toBe("In 1 hour, 3:00 PM");
+  });
+
+  it("renders Codex-aligned SVG icons and aligns iconless siblings with a leading spacer", () => {
+    void showContextMenuFallback([
+      { id: "open-in-separate-window", label: "Open in separate window", icon: "window-plus" },
+      { id: "mark-unread", label: "Mark unread", icon: "eye" },
+      { id: "quote-image", label: "Quote image", icon: "image-plus" },
+      { id: "plain", label: "Plain action" },
+    ]);
+
+    const openButton = findButton("Open in separate window");
+    const unreadButton = findButton("Mark unread");
+    const quoteButton = findButton("Quote image");
+    const plainButton = findButton("Plain action");
+
+    expect(openButton?.querySelectorAll("svg")).toHaveLength(1);
+    expect(openButton?.querySelectorAll("svg")[0]?.attributes.get("stroke-width")).toBe("1.65");
+    expect(unreadButton?.querySelectorAll("svg")).toHaveLength(1);
+    expect(quoteButton?.querySelectorAll("svg")).toHaveLength(1);
+    expect(plainButton?.querySelectorAll("svg")).toHaveLength(0);
+    expect(plainButton?.children[0]?.tagName).toBe("span");
+    expect(plainButton?.children[0]?.attributes.get("aria-hidden")).toBe("true");
   });
 });

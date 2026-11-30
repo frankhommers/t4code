@@ -1890,12 +1890,14 @@
   "e9cf5c708ad52a85": "Disponível quando o worktree da thread estiver configurado.",
   "6b1c0d7732da6648": "Falha ao compactar o contexto.",
   "bbbce20ad5d6790d": "{count, plural, one {{count} na fila} other {{count} na fila}}",
+  "1aee12679f6b7036": "Abrir na janela principal",
   "2d3ad1215c5d8a52": "Esta conexão não pode alterar threads.",
   "86860f420c3af36a": "Preparando a máquina",
   "36232b4aa998700b": "Voltando a conversa",
   "0e974f4d7d582b12": "Enviando feedback",
   "abb59f572874d3b4": "Carregando mensagens",
   "9c353040cc3010c4": "Preparando o worktree",
+  "334bb50985544615": "Abrir na janela principal",
   "536ad0c3529ef1b3": "A API da área de transferência não está disponível ao copiar o comando.",
   "7e06782c1ee65b02": "Falha ao copiar o comando para a área de transferência.",
   "61bc68e834fb83af": "Copiar comando",
@@ -1942,6 +1944,7 @@
   "3f581e98c86df72a": "Nova thread sem projeto",
   "e510d9a7b684fbfe": "Fazer a triagem de um problema",
   "2f5caefe4793564b": "Um agente investiga um problema do T4 Code e ajuda a abrir uma issue",
+  "59d7539c4c257964": "Abrir conversa em uma janela separada",
   "44e13c9deb30e03c": "Localizar na thread atual",
   "2a5cc71a171eca12": "Localizar na página do navegador",
   "f496ce44f0581269": "Copiar link do prompt",
@@ -2744,6 +2747,7 @@
   "62e626804919b294": "Resposta necessária",
   "c6196d99000642b4": "Abrir thread",
   "70bdebaa3d291d3b": "Thread indisponível",
+  "255a537ab23ddd2d": "Esta thread não está mais disponível.",
   "a351ebbdcf1a3f7a": "Esta thread está em um ambiente ao qual este app não está conectado.",
   "826cb862b4a11fb3": "{label}:",
   "3e597ec938e7551b": "Você:",
@@ -2963,6 +2967,7 @@
   "bd86c9f5e546d3d9": "Branch",
   "3f0d3c192663b1fe": "Descartar rascunho",
   "0d8761c57796fb94": "Localizar na thread",
+  "acd78e60ed98165e": "Abrir em uma janela separada",
   "182ddc0acf67e55e": "Nova thread em {branch}",
   "47d5db2958bd01c9": "Desafixar thread",
   "f51626441b9dfc39": "Fixar thread",
@@ -3374,10 +3379,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "no computador que abriu esta página"
-      ]
+      "c": [" ", "no computador que abriu esta página"]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3389,10 +3391,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "· quem executar recebe este acesso"
-      ]
+      "c": [" ", "· quem executar recebe este acesso"]
     }
   ],
   "c54cc9c75db9dc58": "Aprove apenas um login que você acabou de iniciar.",
@@ -3480,7 +3479,6 @@
   "5aaab1b845b57190": "Abrir visualização completa da thread",
   "5026fb60aa0a4680": "Abrir visualização completa da thread",
   "333e17303347aa5c": "Voltar ao quadro",
-  "255a537ab23ddd2d": "Esta thread não está mais disponível.",
   "49cc06e79f21f85a": "{seconds}s",
   "8603d41c52392f1d": "{minutes}min {seconds}s",
   "f2a955905704b91d": "{hours}h {minutes}min",
@@ -13061,7 +13059,6 @@
   "5e2236ccf9b5ffba": "Dia",
   "52d5050fe3b493be": "ID {id}",
   "c400ae5f6f27b81d": "Detalhamento do uso por tempo",
-  "8d2a69e65d453cce": "Contado uma vez entre ambientes que compartilham um diretório de transcrições: {sources}",
   "0f3b14055f7bba6f": "{count, plural, one {{count} ambiente} other {{count} ambientes}}",
   "9b84232a3f71dae1": "Alguns ambientes não conseguiram informar o uso",
   "004d25875c02d3eb": "Verificando…",
