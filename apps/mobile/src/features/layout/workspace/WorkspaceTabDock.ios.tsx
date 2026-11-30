@@ -8,7 +8,6 @@ import { useNavigationTabOrder, useHiddenNavigationTabs } from "./navigation-tab
 import { useWorkspaceTabs } from "./WorkspaceTabsContext";
 import { useSelectWorkspaceTab } from "./useSelectWorkspaceTab";
 import { useFloatingWorkspaceTabs } from "./useSystemWorkspaceTabBar";
-import { useWorkspaceCompose } from "./useWorkspaceCompose";
 import { useAdaptiveWorkspaceLayout } from "../adaptive-workspace-context";
 
 const NativeSidebarTabBar = requireNativeView<
@@ -38,10 +37,8 @@ export function WorkspaceTabDock(props: { readonly placement: "column" | "window
   const tabs = [...visibleNavigationTabs(order, hidden), "settings" as const];
   const selectTab = useSelectWorkspaceTab();
   const { colors, colorScheme } = useControlTheme();
-  const compose = useWorkspaceCompose();
-  // Floating tabs sit beside compose on Chats and center cleanly when compose is absent.
+  // Keep the bottom tab dock permanently centered without a dynamic compose circle; New Chat lives in the top header.
   const compact = useFloatingWorkspaceTabs();
-  const onCompose = compact ? compose?.onPress : undefined;
   const width =
     props.placement === "column"
       ? undefined
@@ -74,9 +71,9 @@ export function WorkspaceTabDock(props: { readonly placement: "column" | "window
         )}
         selectedColor={colors["--color-primary"]}
         appearance={colorScheme}
-        showsCompose={onCompose !== undefined}
+        showsCompose={false}
         compact={compact}
-        onCompose={() => onCompose?.()}
+        onCompose={() => undefined}
         onSelectionChange={({ nativeEvent }) => {
           const tab = tabs.find((candidate) => candidate === nativeEvent.tab);
           if (tab) selectTab(tab);
@@ -85,9 +82,9 @@ export function WorkspaceTabDock(props: { readonly placement: "column" | "window
         style={{
           position: "absolute",
           bottom: 0,
-          left: compact && onCompose ? 8 : 0,
+          left: 0,
           maxWidth: layout.variant === "medium" ? 280 : undefined,
-          right: compact && onCompose ? 12 : 0,
+          right: 0,
           height: 128,
         }}
       />

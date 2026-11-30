@@ -19,7 +19,7 @@ import { useHardwareKeyboardCommand } from "../../keyboard/hardwareKeyboardComma
 import { useAdaptiveWorkspaceLayout, useWorkspacePaneState } from "../AdaptiveWorkspaceLayout";
 import { useWorkspaceTabs } from "./WorkspaceTabsContext";
 import { shouldRestoreNativeSearch } from "./workspace-tabs-state";
-import { useFloatingWorkspaceTabs, useSidebarWorkspaceTabs } from "./useSystemWorkspaceTabBar";
+import { useSidebarWorkspaceTabs } from "./useSystemWorkspaceTabBar";
 import { WorkspaceTabToolbarButtons } from "./WorkspaceSectionToolbar";
 import { useWorkspaceCompose } from "./useWorkspaceCompose";
 
@@ -40,16 +40,22 @@ export function WorkspaceToolbar(props: {
   const activeNewTask = useActiveNewTask();
   const deviceType = useDeviceType();
   const sidebarTabs = useSidebarWorkspaceTabs();
-  const floatingTabs = useFloatingWorkspaceTabs();
+  const { layout, togglePrimarySidebar } = useAdaptiveWorkspaceLayout();
   const duoSearch = NATIVE_LIQUID_GLASS_SUPPORTED && isDuoDevice(deviceType);
   const bottomSearch = duoSearch && sidebarTabs !== "picker";
   const compose = useWorkspaceCompose();
   // On the Duo, compose sits in the list's bar when folded and the detail column's when unfolded.
   const nativeToolbarCompose =
     deviceType === "duo-folded" && compose !== null && activeNewTask === null;
+  const headerCompose =
+    compose !== null &&
+    !isDuoDevice(deviceType) &&
+    !(deviceType === "pad" && layout.usesSplitView) &&
+    sidebarTabs !== "picker";
+  // iOS 26 integratedButton forces search past rightBarButtonItems; use a header button so New Chat stays in the top-right corner.
+  const explicitHeaderSearch = headerCompose && !duoSearch && !workspace.settingsOpen;
   const tabActive = use(NativeWorkspaceTabActivityContext)?.active ?? true;
   const focused = useIsFocused();
-  const { layout, togglePrimarySidebar } = useAdaptiveWorkspaceLayout();
   const { panes } = useWorkspacePaneState();
   const searchRef = useRef<SearchBarCommands>(null);
   const settingsMenu = useSettingsEnvironmentMenu();
@@ -81,7 +87,7 @@ export function WorkspaceToolbar(props: {
   }, [workspace, selectedTab, props.sidebar, panes.primarySidebarVisible, togglePrimarySidebar]);
   const focusSearch = () => {
     if (!isTabActive(selectedTab)) return false;
-    if (duoSearch || !NATIVE_LIQUID_GLASS_SUPPORTED) enterSearch();
+    if (duoSearch || explicitHeaderSearch || !NATIVE_LIQUID_GLASS_SUPPORTED) enterSearch();
     searchRef.current?.focus();
     return true;
   };
@@ -155,7 +161,7 @@ export function WorkspaceToolbar(props: {
           // Without Liquid Glass, Settings keeps its search field out instead of a search button,
           // which would take the header's trailing items from the scope filter.
           headerSearchBarOptions:
-            (NATIVE_LIQUID_GLASS_SUPPORTED ||
+            ((NATIVE_LIQUID_GLASS_SUPPORTED && !explicitHeaderSearch) ||
               tab.searchMode !== "resting" ||
               workspace.settingsOpen) &&
             searchVisible
@@ -166,13 +172,15 @@ export function WorkspaceToolbar(props: {
                   hideNavigationBar: false,
                   hideWhenScrolling: false,
                   obscureBackground: false,
-                  placement: NATIVE_LIQUID_GLASS_SUPPORTED
-                    ? bottomSearch
-                      ? "integrated"
-                      : "integratedButton"
-                    : "stacked",
+                  placement:
+                    NATIVE_LIQUID_GLASS_SUPPORTED && !explicitHeaderSearch
+                      ? bottomSearch
+                        ? "integrated"
+                        : "integratedButton"
+                      : "stacked",
                   allowToolbarIntegration:
                     NATIVE_LIQUID_GLASS_SUPPORTED &&
+                    !explicitHeaderSearch &&
                     deviceType !== "phone" &&
                     sidebarTabs !== "picker",
                   placeholder: searchLabel,
@@ -202,24 +210,23 @@ export function WorkspaceToolbar(props: {
           {searchButton}
           {nativeToolbarCompose && foldedSearch ? <Toolbar.Spacer width={8} /> : null}
           {composeButton}
-          {compose === null ||
-          isDuoDevice(deviceType) ||
-          (deviceType === "pad" && layout.usesSplitView) ||
-          sidebarTabs === "picker" ||
-          floatingTabs ? null : (
+          {headerCompose ? (
             <Toolbar.Button
+              identifier="workspace-compose"
               accessibilityLabel={compose.label}
               icon="square.and.pencil"
               onPress={compose.onPress}
             />
-          )}
-          {NATIVE_LIQUID_GLASS_SUPPORTED ? null : (
+          ) : null}
+          {(!NATIVE_LIQUID_GLASS_SUPPORTED || explicitHeaderSearch) &&
+          tab.searchMode === "resting" ? (
             <Toolbar.Button
+              identifier="workspace-search"
               accessibilityLabel={searchLabel}
               icon="magnifyingglass"
               onPress={focusSearch}
             />
-          )}
+          ) : null}
         </Toolbar>
       )}
       <Toolbar placement="bottom">
