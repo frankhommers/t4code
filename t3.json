@@ -13,6 +13,21 @@
       "command": "node scripts/setup-worktree.ts",
       "icon": "configure",
       "runOnWorktreeCreate": true
+    },
+    {
+      "name": "打包 iOS（main）",
+      "command": "node \"$T3CODE_PROJECT_ROOT/scripts/package-t4-ios.ts\"",
+      "icon": "build"
+    },
+    {
+      "name": "打包并安装到 iPhone（main）",
+      "command": "node \"$T3CODE_PROJECT_ROOT/scripts/package-t4-ios.ts\" --install iphone",
+      "icon": "build"
+    },
+    {
+      "name": "打包并安装到 iPad（main）",
+      "command": "node \"$T3CODE_PROJECT_ROOT/scripts/package-t4-ios.ts\" --install ipad",
+      "icon": "build"
     }
   ]
 }

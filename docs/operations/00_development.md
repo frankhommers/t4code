@@ -67,6 +67,14 @@ Restart `vp run dev --share` and open its printed pairing URL once per browser p
 - `apps/web` uses real Chromium (`*.browser.test.{ts,tsx}`) for DOM/React tests (no jsdom) and Node for `*.test.ts`.
 - Typechecking uses `effect-tsgo tsrs --noEmit` (`@effect/tsgo`), not `typescript` (except `apps/marketing` for Astro). On Windows, open the workspace through WSL for VS Code's `.vscode/tsdk/tsgo`.
 
+## T4 iOS device builds
+
+Once the mobile changes you want are on local `main`, run `node scripts/package-t4-ios.ts` from the repository root on the build Mac. The command finds the checkout holding `main`, verifies the self-hosted Relay, Clerk and distribution signature in the exported IPA, and writes it to `~/Downloads`. Add `--install iphone` or `--install ipad` to install and launch it on that connected device.
+
+In a T4 Code thread, open **Actions → From t3.json** and select the packaging action to import it. Select the imported action to run it. These actions build from local `main` even when opened from a feature worktree.
+
+The build Mac needs the prepared `apps/mobile/ios/T4Code.xcworkspace`, a signed-in Xcode with distribution signing access, and the self-hosted Relay and Clerk configured in T4 Code desktop. Set `T4_IOS_IPHONE_UDID` and `T4_IOS_IPAD_UDID` in the main checkout’s ignored `apps/mobile/.env.local`. The main app and both extensions must be provisioned for both devices.
+
 ## Desktop artifacts
 
 Unsigned local builds write to `release/`:
