@@ -33,7 +33,7 @@ import {
   type ProviderDriver,
   type ProviderInstance,
 } from "@t3tools/provider-core/server/driver";
-import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
+import { mergeAgentProviderEnvironment } from "@t3tools/provider-core/server/nonInteractiveEnvironment";
 import {
   makeCachedProviderMaintenanceResolution,
   resolveProviderMaintenanceCapabilitiesEffect,
@@ -88,7 +88,7 @@ export const MuseDriver: ProviderDriver<
     const continuationRequests = yield* ProviderContinuationRequests.ProviderContinuationRequests;
     const hostEnvironment = yield* HostProcess.Environment;
     // Drop an inherited META_API_KEY so Muse uses its login; an instance value still wins.
-    const processEnvironment = yield* mergeProviderInstanceEnvironment(
+    const processEnvironment = yield* mergeAgentProviderEnvironment(
       environment,
       makeMuseEnvironment(hostEnvironment),
     );

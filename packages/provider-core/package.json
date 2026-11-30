@@ -55,6 +55,10 @@
       "types": "./src/server/instanceEnvironment.ts",
       "import": "./src/server/instanceEnvironment.ts"
     },
+    "./server/nonInteractiveEnvironment": {
+      "types": "./src/server/nonInteractiveEnvironment.ts",
+      "import": "./src/server/nonInteractiveEnvironment.ts"
+    },
     "./server/instanceIdentity": {
       "types": "./src/server/instanceIdentity.ts",
       "import": "./src/server/instanceIdentity.ts"

@@ -67,6 +67,11 @@ import {
   mergeRestartCancelledBackgroundWork,
 } from "./RestartBackgroundNote.ts";
 import * as CommandOutputHub from "./CommandOutputHub.ts";
+import {
+  formatCommandStallSteerMessage,
+  makeCommandStallWatchdog,
+  type CommandStallEvent,
+} from "./CommandStallWatchdog.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProviderEventIngestor from "./ProviderEventIngestor.ts";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
@@ -3030,10 +3035,95 @@ export const layerWithOptions = (
         };
       };
 
+      const steerStalledCommand = Effect.fn("ProviderSessionManager.steerStalledCommand")(
+        function* (entry: LiveSessionEntry, stall: CommandStallEvent) {
+          if (shutdownSignal.received) return;
+          const current = (yield* Ref.get(sessions)).get(
+            sessionKey(entry.runtime.providerSessionId),
+          );
+          if (current?.runtime !== entry.runtime || !current.attachedThreadIds.has(stall.threadId))
+            return;
+          const { providerThread, run, providerTurn } =
+            yield* projectionStore.getProviderControlContext(stall.threadId, {
+              providerThreadId: stall.providerThreadId,
+              providerTurnId: stall.providerTurnId,
+            });
+          const runId = stall.runId ?? run?.id;
+          if (
+            providerThread === undefined ||
+            runId === undefined ||
+            (providerTurn !== undefined && providerTurn.status !== "running")
+          ) {
+            return;
+          }
+          const messageId = yield* idAllocator.allocate.message({ threadId: stall.threadId });
+          yield* entry.exposedRuntime
+            .steerTurn({
+              threadId: stall.threadId,
+              runId,
+              providerThread,
+              providerTurnId: stall.providerTurnId,
+              message: {
+                messageId,
+                text: formatCommandStallSteerMessage(stall),
+                attachments: [],
+                createdBy: "user",
+                creationSource: "server",
+              },
+            })
+            .pipe(
+              Effect.tap(() =>
+                Effect.logInfo("orchestration-v2.command-stall-watchdog.steered", {
+                  providerSessionId: entry.runtime.providerSessionId,
+                  threadId: stall.threadId,
+                  itemId: stall.itemId,
+                  reason: stall.reason,
+                  ...(stall.detectedPrompt === undefined
+                    ? {}
+                    : { promptKind: stall.detectedPrompt.kind }),
+                }),
+              ),
+              Effect.catchTags({
+                ProviderAdapterSteerRunUnsupportedError: () =>
+                  Effect.logInfo("orchestration-v2.command-stall-watchdog.steer-unsupported", {
+                    providerSessionId: entry.runtime.providerSessionId,
+                    driver: entry.runtime.driver,
+                    threadId: stall.threadId,
+                    itemId: stall.itemId,
+                    reason: stall.reason,
+                  }),
+                ProviderAdapterSteerDeclinedError: () =>
+                  Effect.logInfo("orchestration-v2.command-stall-watchdog.steer-declined", {
+                    providerSessionId: entry.runtime.providerSessionId,
+                    driver: entry.runtime.driver,
+                    threadId: stall.threadId,
+                    itemId: stall.itemId,
+                    reason: stall.reason,
+                  }),
+              }),
+            );
+        },
+        (effect, entry, stall) =>
+          effect.pipe(
+            Effect.catchCause((cause) =>
+              Effect.logWarning("orchestration-v2.command-stall-watchdog.steer-failed", {
+                providerSessionId: entry.runtime.providerSessionId,
+                threadId: stall.threadId,
+                itemId: stall.itemId,
+                reason: stall.reason,
+                cause,
+              }),
+            ),
+          ),
+      );
+
       const startEventPump = (entry: LiveSessionEntry, sessionClosed: Deferred.Deferred<void>) => {
         let stoppedByProvider = false;
         let lastSessionStatus = entry.runtime.providerSession.status;
         const retryStalls = makeRetryStallWatch(entry);
+        const commandStalls = makeCommandStallWatchdog({
+          onStall: (stall) => steerStalledCommand(entry, stall),
+        });
         return entry.runtime.events.pipe(
           // Several adapters never end their event stream, and a parked pump retains the whole session.
           Stream.interruptWhen(Deferred.await(sessionClosed)),
@@ -3041,7 +3131,9 @@ export const layerWithOptions = (
             if (shutdownSignal.received) return Effect.void;
             // Live output bypasses persistence and subscribers so floods cannot delay domain events.
             if (nativeEvent.type === "command_output.delta") {
-              return commandOutput.append(nativeEvent);
+              return commandStalls
+                .observeEvent(nativeEvent)
+                .pipe(Effect.andThen(commandOutput.append(nativeEvent)));
             }
             // A query process can exit under a live session, after the run's last event.
             if (nativeEvent.type === "background_work.lost") {
@@ -3111,6 +3203,7 @@ export const layerWithOptions = (
                   : touchActivity(entry.runtime.providerSessionId, { providerActivity: true }),
             ).pipe(
               Effect.andThen(armRetryStall),
+              Effect.andThen(commandStalls.observeEvent(event)),
               Effect.andThen(
                 event.type === "provider_session.updated"
                   ? persistProviderSessionUpdate(entry, event)

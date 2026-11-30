@@ -311,3 +311,17 @@ Each entry uses `<!-- t4-lock: <id> -->` and explicit path prefixes/files so `sc
 - **Non-Negotiable Invariants**:
   - Antigravity (managed and custom/PATH), Managed Codex, and Kiro CLI (via `https://prod.download.cli.kiro.dev/stable/latest/manifest.json` with copyable `kiro-cli update`) populate unified `ServerProvider.versionAdvisory`, and `server.refreshProviders` supports lightweight `refreshVersionChecks: true` to invalidate only latest-version caches without triggering model rediscovery or spawning `agy`.
   - Non-intrusive CLI version status UI across Web/Desktop and Mobile: provider card headers display quiet `vX.Y.Z · Up to date` (`已是最新`) when current, a soft info `Badge` (`↑ vA.B.C`) opening the update popover when behind latest, and a subtle `RefreshCwIcon` button for on-demand CLI update checks; Antigravity's Runtime row displays inline `vX.Y.Z · Up to date` or `vX.Y.Z → vA.B.C` with `Update to vA.B.C` without duplicating an extra update button in the Status row, and Mobile supports triggering managed provider updates directly from Environment Detail.
+
+### 17. Agent Non-Interactive Runtime & Command Stall Watchdog
+
+<!-- t4-lock: agent-noninteractive-watchdog -->
+
+- **Status**: `Locked`
+- **Surfaces**: Server, All Agent Providers (`Antigravity`, `Codex`, `Claude`, `Cursor`, `Muse`, `Kiro`, `Pi`, `OpenCode`, `Grok`, `fx`, `ACP Registry`)
+- **Protected Paths**:
+  - `packages/provider-core/src/server/nonInteractiveEnvironment.ts`
+  - `apps/server/src/orchestration-v2/interactivePromptDetection.ts`
+  - `apps/server/src/orchestration-v2/CommandStallWatchdog.ts`
+- **Non-Negotiable Invariants**:
+  - Agent provider spawns (never interactive user terminals in `apps/server/src/terminal/Manager.ts`) receive fail-fast non-interactive environment defaults (overriding host pagers, setting `GIT_TERMINAL_PROMPT=0`, `GCM_INTERACTIVE=never`, `NONINTERACTIVE=1`, `HOMEBREW_NO_AUTO_UPDATE=1`, `DEBIAN_FRONTEND=noninteractive`, `GH_PROMPT_DISABLED=1`, `PIP_NO_INPUT=1`, plus POSIX `SUDO_ASKPASS` / `SSH_ASKPASS` + `SSH_ASKPASS_REQUIRE=force` when unset) and an opt-outable POSIX fail-fast `sudo` PATH shim (only when real `sudo` exists in `PATH`) that preserves `request_secret`'s `sudo -S -p ''` flow while injecting `-n` on bare `sudo` invocations.
+  - `ProviderSessionManager` runs a universal two-tier `CommandStallWatchdog` (15s on detected interactive prompt morphology, 3m on total command + thread silence, paused during pending runtime requests and skipped for `monitor` commands) that gently steers the active turn at most once without persisting fake user chat bubbles or blind-killing legitimate builds/tests.

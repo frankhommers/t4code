@@ -489,6 +489,14 @@ const makeProviderAdapter = Effect.fnUntraced(function* (
     readonly backgroundTasksEndWithProcess?: boolean;
     readonly hangSessionScopeClose?: boolean;
     readonly startTurn?: Effect.Effect<void, ProviderAdapter.ProviderAdapterProtocolError>;
+    readonly steerTurn?: (
+      input: ProviderAdapter.ProviderAdapterV2SteerInput,
+    ) => Effect.Effect<
+      void,
+      | ProviderAdapter.ProviderAdapterProtocolError
+      | ProviderAdapter.ProviderAdapterSteerRunUnsupportedError
+      | ProviderAdapter.ProviderAdapterSteerDeclinedError
+    >;
     readonly interruptTurn?: Effect.Effect<void>;
     readonly beforeUnload?: Effect.Effect<void>;
     readonly unloads?: Queue.Queue<string>;
@@ -617,7 +625,8 @@ const makeProviderAdapter = Effect.fnUntraced(function* (
           startTurn: () => options.startTurn ?? Effect.void,
           resumeTurn: () => options.startTurn ?? Effect.void,
           compactThread: () => options.startTurn ?? Effect.void,
-          steerTurn: () => Effect.void,
+          steerTurn: (steerInput) =>
+            options.steerTurn === undefined ? Effect.void : options.steerTurn(steerInput),
           interruptTurn: () =>
             Ref.update(state, (current) => ({
               ...current,
@@ -706,6 +715,14 @@ function layerTest(input: {
   readonly backgroundTasksEndWithProcess?: boolean;
   readonly hangSessionScopeClose?: boolean;
   readonly startTurn?: Effect.Effect<void, ProviderAdapter.ProviderAdapterProtocolError>;
+  readonly steerTurn?: (
+    input: ProviderAdapter.ProviderAdapterV2SteerInput,
+  ) => Effect.Effect<
+    void,
+    | ProviderAdapter.ProviderAdapterProtocolError
+    | ProviderAdapter.ProviderAdapterSteerRunUnsupportedError
+    | ProviderAdapter.ProviderAdapterSteerDeclinedError
+  >;
   readonly interruptTurn?: Effect.Effect<void>;
   readonly beforeUnload?: Effect.Effect<void>;
   readonly unloads?: Queue.Queue<string>;
@@ -763,6 +780,7 @@ function layerTest(input: {
         ? {}
         : { hangSessionScopeClose: input.hangSessionScopeClose }),
       ...(input.startTurn === undefined ? {} : { startTurn: input.startTurn }),
+      ...(input.steerTurn === undefined ? {} : { steerTurn: input.steerTurn }),
       ...(input.interruptTurn === undefined ? {} : { interruptTurn: input.interruptTurn }),
       ...(input.beforeUnload === undefined ? {} : { beforeUnload: input.beforeUnload }),
       ...(input.unloads === undefined ? {} : { unloads: input.unloads }),
@@ -2767,6 +2785,276 @@ it.effect("ProviderSessionManagerV2 fails a turn whose provider retry never resu
       ),
     );
   }),
+);
+
+it.effect(
+  "ProviderSessionManagerV2 steers a stalled command blocked on an interactive prompt without persisting a user message",
+  () =>
+    Effect.gen(function* () {
+      const state = yield* Ref.make(emptyState);
+      const steered = yield* Deferred.make<ProviderAdapter.ProviderAdapterV2SteerInput>();
+      const effect = Effect.gen(function* () {
+        const eventSink = yield* EventSink.EventSinkV2;
+        const idAllocator = yield* IdAllocator.IdAllocatorV2;
+        const manager = yield* ProviderSessionManager.ProviderSessionManagerV2;
+        const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
+        const now = yield* DateTime.now;
+        const threadId = ThreadId.make("thread-provider-session-manager-command-stall");
+        const runId = idAllocator.derive.run({ threadId, ordinal: 1 });
+        const nodeId = idAllocator.derive.rootNode({ runId });
+        const providerSessionId = yield* idAllocator.allocate.providerSession({
+          providerInstanceId: modelSelection.instanceId,
+          threadId,
+        });
+        const providerThread = makeProviderThread({
+          idAllocator,
+          threadId,
+          providerSessionId,
+          now,
+        });
+        const providerTurnId = idAllocator.derive.providerTurn({
+          driver: CODEX_DRIVER,
+          nativeTurnId: "command-stall-turn",
+        });
+        yield* eventSink.write({
+          events: [
+            yield* makeThreadCreatedEvent({ idAllocator, threadId, now }),
+            {
+              id: yield* idAllocator.allocate.event({ threadId }),
+              type: "provider-thread.updated",
+              threadId,
+              occurredAt: now,
+              payload: providerThread,
+            },
+          ],
+        });
+        const runtime = yield* manager.open({
+          threadId,
+          providerSessionId,
+          modelSelection,
+          runtimePolicy,
+        });
+        const subscription = yield* runtime.subscribeEvents!;
+        const published = yield* Queue.unbounded<void>();
+        const collected = yield* subscription.events.pipe(
+          Stream.tap((event) =>
+            event.type === "turn_item.updated" ? Queue.offer(published, undefined) : Effect.void,
+          ),
+          Stream.runCollect,
+          Effect.forkScoped,
+        );
+        const adapterQueue = (yield* Ref.get(state)).eventQueues.get(String(providerSessionId));
+        assert.isDefined(adapterQueue);
+
+        const itemId = idAllocator.derive.turnItemFromProviderItem({
+          driver: CODEX_DRIVER,
+          nativeItemId: "stalled-brew-cmd",
+        });
+        yield* Queue.offer(adapterQueue!, {
+          type: "turn_item.updated",
+          driver: CODEX_DRIVER,
+          turnItem: {
+            id: itemId,
+            threadId,
+            runId,
+            nodeId,
+            providerThreadId: providerThread.id,
+            providerTurnId,
+            nativeItemRef: null,
+            parentItemId: null,
+            ordinal: 1,
+            type: "command_execution",
+            driver: CODEX_DRIVER,
+            status: "running",
+            input: "brew uninstall --cask charles",
+            startedAt: now,
+            completedAt: null,
+            updatedAt: now,
+          },
+        });
+        yield* Queue.take(published);
+
+        yield* Queue.offer(adapterQueue!, {
+          type: "command_output.delta",
+          driver: CODEX_DRIVER,
+          threadId,
+          itemId,
+          chunk: "Password:",
+        });
+        yield* TestClock.adjust("15 seconds");
+        const steerInput = yield* Deferred.await(steered);
+        assert.equal(steerInput.threadId, threadId);
+        assert.equal(steerInput.runId, runId);
+        assert.equal(steerInput.providerTurnId, providerTurnId);
+        assert.include(steerInput.message.text, "Password:");
+        assert.include(steerInput.message.text, "request_secret");
+
+        // The synthetic watchdog steer must NOT persist a fake user bubble into thread history.
+        const records = yield* projectionStore.getThreadRecords(threadId, ["messages"]);
+        assert.equal(records.messages.length, 0);
+
+        yield* Queue.offer(adapterQueue!, {
+          type: "turn.terminal",
+          driver: CODEX_DRIVER,
+          providerThreadId: providerThread.id,
+          providerTurnId,
+          runOrdinal: 1,
+          status: "completed",
+          failure: null,
+          threadDisposition: "reusable",
+        });
+        yield* Queue.offer(adapterQueue!, {
+          type: "provider_session.updated",
+          driver: CODEX_DRIVER,
+          providerSession: { ...runtime.providerSession, status: "stopped", updatedAt: now },
+        });
+        yield* Queue.end(adapterQueue!);
+        yield* Fiber.join(collected);
+      });
+
+      yield* effect.pipe(
+        Effect.provide(
+          layerTest({
+            state,
+            idleTimeoutMs: 60 * 60_000,
+            steerTurn: (steerInput) => Deferred.succeed(steered, steerInput).pipe(Effect.asVoid),
+          }),
+        ),
+      );
+    }),
+);
+
+it.effect(
+  "ProviderSessionManagerV2 survives when command-stall steering is unsupported by the provider",
+  () =>
+    Effect.gen(function* () {
+      const state = yield* Ref.make(emptyState);
+      const steerAttempted = yield* Deferred.make<void>();
+      const effect = Effect.gen(function* () {
+        const eventSink = yield* EventSink.EventSinkV2;
+        const idAllocator = yield* IdAllocator.IdAllocatorV2;
+        const manager = yield* ProviderSessionManager.ProviderSessionManagerV2;
+        const now = yield* DateTime.now;
+        const threadId = ThreadId.make("thread-provider-session-manager-command-stall-unsupported");
+        const runId = idAllocator.derive.run({ threadId, ordinal: 1 });
+        const nodeId = idAllocator.derive.rootNode({ runId });
+        const providerSessionId = yield* idAllocator.allocate.providerSession({
+          providerInstanceId: modelSelection.instanceId,
+          threadId,
+        });
+        const providerThread = makeProviderThread({
+          idAllocator,
+          threadId,
+          providerSessionId,
+          now,
+        });
+        const providerTurnId = idAllocator.derive.providerTurn({
+          driver: CODEX_DRIVER,
+          nativeTurnId: "command-stall-unsupported-turn",
+        });
+        yield* eventSink.write({
+          events: [
+            yield* makeThreadCreatedEvent({ idAllocator, threadId, now }),
+            {
+              id: yield* idAllocator.allocate.event({ threadId }),
+              type: "provider-thread.updated",
+              threadId,
+              occurredAt: now,
+              payload: providerThread,
+            },
+          ],
+        });
+        const runtime = yield* manager.open({
+          threadId,
+          providerSessionId,
+          modelSelection,
+          runtimePolicy,
+        });
+        const subscription = yield* runtime.subscribeEvents!;
+        const published = yield* Queue.unbounded<void>();
+        const collected = yield* subscription.events.pipe(
+          Stream.tap((event) =>
+            event.type === "turn_item.updated" ? Queue.offer(published, undefined) : Effect.void,
+          ),
+          Stream.runCollect,
+          Effect.forkScoped,
+        );
+        const adapterQueue = (yield* Ref.get(state)).eventQueues.get(String(providerSessionId));
+        assert.isDefined(adapterQueue);
+
+        const itemId = idAllocator.derive.turnItemFromProviderItem({
+          driver: CODEX_DRIVER,
+          nativeItemId: "stalled-unsupported-cmd",
+        });
+        yield* Queue.offer(adapterQueue!, {
+          type: "turn_item.updated",
+          driver: CODEX_DRIVER,
+          turnItem: {
+            id: itemId,
+            threadId,
+            runId,
+            nodeId,
+            providerThreadId: providerThread.id,
+            providerTurnId,
+            nativeItemRef: null,
+            parentItemId: null,
+            ordinal: 1,
+            type: "command_execution",
+            driver: CODEX_DRIVER,
+            status: "running",
+            input: "ssh prod",
+            output: "Enter passphrase for key '/Users/alice/.ssh/id_ed25519': ",
+            startedAt: now,
+            completedAt: null,
+            updatedAt: now,
+          },
+        });
+        yield* Queue.take(published);
+        yield* TestClock.adjust("15 seconds");
+        yield* Deferred.await(steerAttempted);
+
+        // Session stays alive and delivers subsequent terminal events cleanly.
+        assert.isTrue(Option.isSome(yield* manager.get(providerSessionId)));
+        yield* Queue.offer(adapterQueue!, {
+          type: "turn.terminal",
+          driver: CODEX_DRIVER,
+          providerThreadId: providerThread.id,
+          providerTurnId,
+          runOrdinal: 1,
+          status: "completed",
+          failure: null,
+          threadDisposition: "reusable",
+        });
+        yield* Queue.offer(adapterQueue!, {
+          type: "provider_session.updated",
+          driver: CODEX_DRIVER,
+          providerSession: { ...runtime.providerSession, status: "stopped", updatedAt: now },
+        });
+        yield* Queue.end(adapterQueue!);
+        const events = Array.from(yield* Fiber.join(collected));
+        assert.isTrue(events.some((event) => event.type === "turn.terminal"));
+      });
+
+      yield* effect.pipe(
+        Effect.provide(
+          layerTest({
+            state,
+            idleTimeoutMs: 60 * 60_000,
+            steerTurn: (steerInput) =>
+              Deferred.succeed(steerAttempted, undefined).pipe(
+                Effect.andThen(
+                  Effect.fail(
+                    new ProviderAdapter.ProviderAdapterSteerRunUnsupportedError({
+                      driver: CODEX_DRIVER,
+                      providerThreadId: steerInput.providerThread.id,
+                    }),
+                  ),
+                ),
+              ),
+          }),
+        ),
+      );
+    }),
 );
 
 it("ProviderSessionManagerV2 counts a delegated task as a wake only while its result can be delivered", () => {

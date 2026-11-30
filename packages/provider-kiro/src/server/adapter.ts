@@ -39,7 +39,7 @@ import {
 } from "@t3tools/provider-core/server/adapterDriver";
 import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
 import type * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
-import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
+import { mergeAgentProviderEnvironment } from "@t3tools/provider-core/server/nonInteractiveEnvironment";
 import type * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import type { ProviderAdapterV2ThreadInspector } from "@t3tools/provider-core/server/ProviderAdapter";
 import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
@@ -783,7 +783,7 @@ export const makeKiroAdapterV2Driver = (
       return yield* makeKiroAdapterV2({
         instanceId: input.instanceId,
         settings: { ...input.config, enabled: input.enabled },
-        environment: yield* mergeProviderInstanceEnvironment(input.environment, hostEnvironment),
+        environment: yield* mergeAgentProviderEnvironment(input.environment, hostEnvironment),
         selfInvocation,
         defaultModel,
         nativeLogging: (threadId) =>
