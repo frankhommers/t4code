@@ -150,7 +150,7 @@ function latestEntries(
     ) {
       return local;
     }
-    if (options?.preserveRemotePending && entry.pendingImageCount > 0) {
+    if (options?.preserveRemotePending && (entry.pendingImageCount ?? 0) > 0) {
       return entry;
     }
     return clearOrphanedPendingImages(entry);
