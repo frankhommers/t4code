@@ -228,14 +228,13 @@ const command = Effect.fn("nativeClient.command")(function* (
   );
   if (log) {
     const fs = yield* FileSystem.FileSystem;
-    const append = <E>(stream: Stream.Stream<Uint8Array, E>) =>
-      stream.pipe(Stream.run(fs.sink(log, { flag: "a" })));
-    const [, , code] = yield* Effect.all(
-      [append(child.stdout), append(child.stderr), child.exitCode],
-      { concurrency: "unbounded" },
+    const drain = Stream.merge(child.stdout, child.stderr).pipe(
+      Stream.run(fs.sink(log, { flag: "a" })),
     );
+    const [, code] = yield* Effect.all([drain, child.exitCode], { concurrency: "unbounded" });
     if (code === 0) return "";
-    const tail = (yield* fs.readFileString(log)).trimEnd().split("\n").slice(-40).join("\n");
+    const content = yield* fs.readFileString(log).pipe(Effect.orElseSucceed(() => ""));
+    const tail = content.trimEnd().split("\n").slice(-80).join("\n").slice(-12_000);
     return yield* new NativeClientError({
       message: `${program} ${args[0]} failed (${code}). Last lines:\n${tail}\nFull log: ${log}`,
     });
@@ -1222,6 +1221,25 @@ const installIntoSession = Effect.fn("nativeClient.installIntoSession")(function
   );
 });
 
+const withBuildLog = Effect.fn("nativeClient.withBuildLog")(function* <A, E, R>(
+  home: string,
+  platform: NativePlatform,
+  started: number,
+  effect: Effect.Effect<A, E, R>,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const environment = yield* HostProcess.Environment;
+  const logs = path.join(home, ".cache/t3code/native-clients", "logs");
+  yield* fs.makeDirectory(logs, { recursive: true });
+  yield* prune(logs, "");
+  const stamp = DateTime.formatIso(DateTime.makeUnsafe(started)).replaceAll(":", "-");
+  const log = path.join(logs, `${stamp}-${platform}.log`);
+  return yield* effect.pipe(
+    Effect.provideService(BuildLog, environment.T3_NATIVE_CLIENT_VERBOSE === "1" ? null : log),
+  );
+});
+
 const main = Command.make(
   "mobile-native-client",
   {
@@ -1287,11 +1305,11 @@ const main = Command.make(
         return yield* new NativeClientError({
           message: `This checkout's ${platform} fingerprint is ${current}, not the expected ${expectFingerprint.value}: the caller has native changes this commit does not.`,
         });
-      const artifact = yield* resolveArtifact(
+      const artifact = yield* withBuildLog(
         home,
         platform,
-        platform === "android" ? sessionAbi : null,
-        current,
+        started,
+        resolveArtifact(home, platform, platform === "android" ? sessionAbi : null, current),
       );
       yield* Console.error(
         `Client ready for ${platform} (${artifact.source}); lease a device and install.`,
@@ -1310,13 +1328,18 @@ const main = Command.make(
       const home = environment.HOME ?? environment.USERPROFILE;
       if (!home)
         return yield* new NativeClientError({ message: "HOME or USERPROFILE must be set." });
-      return yield* installIntoSession(
+      return yield* withBuildLog(
         home,
         platform,
-        session.value,
-        sessionAbi,
-        Option.getOrUndefined(metro),
-        Option.getOrUndefined(config),
+        started,
+        installIntoSession(
+          home,
+          platform,
+          session.value,
+          sessionAbi,
+          Option.getOrUndefined(metro),
+          Option.getOrUndefined(config),
+        ),
       );
     }
     const target = yield* resolveDevice(platform, Option.getOrUndefined(requested));
@@ -1388,13 +1411,7 @@ const main = Command.make(
       process.exitCode = status === "compatible" ? 0 : 2;
       return;
     }
-    const logs = path.join(cache, "logs");
-    yield* fs.makeDirectory(logs, { recursive: true });
-    yield* prune(logs, "");
-    const stamp = DateTime.formatIso(DateTime.makeUnsafe(started)).replaceAll(":", "-");
-    const log = path.join(logs, `${stamp}-${platform}.log`);
-    const result = yield* ensureClient(operations).pipe(
-      Effect.provideService(BuildLog, environment.T3_NATIVE_CLIENT_VERBOSE === "1" ? null : log),
+    const result = yield* withBuildLog(home, platform, started, ensureClient(operations)).pipe(
       Effect.tapError(() => reportTelemetry(home, task, "failed", 0)),
     );
     if (result.installed && result.source)
