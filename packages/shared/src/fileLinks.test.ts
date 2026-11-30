@@ -196,4 +196,58 @@ describe("fileLinkLabel", () => {
       fileLinkLabel({ path }, buildFileLinkParentSuffixByPath([path, "/repo/other/a.txt"])),
     ).toBe("a.txt · repo/\uc2dc\uc548");
   });
+
+  it("includes the enclosing skill directory name for SKILL.md links across single, multi, Windows, and edge paths", () => {
+    expect(
+      fileLinkLabel(
+        { path: "/Users/Ethan/.agents/skills/ethan-server-ops/SKILL.md", line: 132 },
+        new Map(),
+      ),
+    ).toBe("ethan-server-ops/SKILL.md · L132");
+
+    expect(
+      fileLinkLabel(
+        { path: "/Users/Ethan/.agents/skills/ethan-server-ops/SKILL.md", line: 239, endLine: 244 },
+        new Map(),
+      ),
+    ).toBe("ethan-server-ops/SKILL.md · L239–244");
+
+    expect(
+      fileLinkLabel(
+        { path: String.raw`C:\Users\Ethan\.agents\skills\ethan-server-ops\SKILL.md`, line: 10 },
+        new Map(),
+      ),
+    ).toBe("ethan-server-ops/SKILL.md · L10");
+
+    expect(fileLinkLabel({ path: "/repo/.agents/skills/custom/skill.md" }, new Map())).toBe(
+      "custom/skill.md",
+    );
+
+    // Bare or root-level SKILL.md without a meaningful skill folder keeps just the basename.
+    for (const edgePath of ["SKILL.md", "/SKILL.md", "./SKILL.md", "../SKILL.md", "C:\\SKILL.md"]) {
+      expect(fileLinkLabel({ path: edgePath }, new Map())).toBe("SKILL.md");
+    }
+
+    // Two distinct skills in the same message need no redundant parent suffix.
+    const opsPath = "/Users/Ethan/.agents/skills/ethan-server-ops/SKILL.md";
+    const roamPath = "/Users/Ethan/.agents/skills/roamrun/SKILL.md";
+    const distinctSuffixes = buildFileLinkParentSuffixByPath([opsPath, roamPath]);
+    expect(fileLinkLabel({ path: opsPath, line: 132 }, distinctSuffixes)).toBe(
+      "ethan-server-ops/SKILL.md · L132",
+    );
+    expect(fileLinkLabel({ path: roamPath, line: 5 }, distinctSuffixes)).toBe(
+      "roamrun/SKILL.md · L5",
+    );
+
+    // Two skills sharing the same folder name across different roots disambiguate their ancestors without duplicating the skill folder.
+    const repoA = "/repo-a/.agents/skills/check/SKILL.md";
+    const repoB = "/repo-b/.agents/skills/check/SKILL.md";
+    const duplicateSuffixes = buildFileLinkParentSuffixByPath([repoA, repoB]);
+    expect(fileLinkLabel({ path: repoA, line: 12 }, duplicateSuffixes)).toBe(
+      "check/SKILL.md · repo-a/.agents/skills · L12",
+    );
+    expect(fileLinkLabel({ path: repoB, line: 12 }, duplicateSuffixes)).toBe(
+      "check/SKILL.md · repo-b/.agents/skills · L12",
+    );
+  });
 });

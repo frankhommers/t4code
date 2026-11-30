@@ -86,6 +86,27 @@ describe("resolveMarkdownLinkPresentation", () => {
     });
   });
 
+  it("shows skill folder name for SKILL.md file links", () => {
+    expect(
+      resolveMarkdownLinkPresentation("/Users/Ethan/.agents/skills/ethan-server-ops/SKILL.md#L132"),
+    ).toMatchObject({
+      kind: "file",
+      icon: "markdown",
+      label: "ethan-server-ops/SKILL.md · L132",
+      path: "/Users/Ethan/.agents/skills/ethan-server-ops/SKILL.md",
+      line: 132,
+    });
+    expect(
+      resolveMarkdownLinkPresentation(
+        "/Users/Ethan/.agents/skills/ethan-server-ops/SKILL.md#L239-L244",
+      ),
+    ).toMatchObject({
+      kind: "file",
+      label: "ethan-server-ops/SKILL.md · L239–244",
+      line: 239,
+    });
+  });
+
   it("does not style app routes as file links", () => {
     expect(resolveMarkdownLinkPresentation("/chat/settings")).toEqual({
       kind: "link",

@@ -124,10 +124,36 @@ export function resolvePathLinkTarget(rawPath: string, cwd: string): string {
   return formatFilePathPosition({ ...position, path: resolvedPath });
 }
 
-function pathParentSegments(path: string): string[] {
-  const normalized = path.replaceAll("\\", "/");
+/**
+ * Every skill uses the same `SKILL.md` filename, so include the enclosing skill
+ * folder (`<skill>/SKILL.md`) in the display name when a meaningful parent exists.
+ */
+function fileLinkDisplayParts(filePath: string): {
+  readonly displayName: string;
+  readonly ancestorSegments: string[];
+} {
+  const normalized = filePath.replaceAll("\\", "/");
   const segments = normalized.split("/").filter((segment) => segment.length > 0);
-  return segments.slice(0, -1);
+  const basename = segments[segments.length - 1] ?? "";
+  const parents = segments.slice(0, -1);
+  if (basename.toLowerCase() === "skill.md") {
+    const skillFolder = parents[parents.length - 1];
+    if (
+      skillFolder !== undefined &&
+      skillFolder !== "." &&
+      skillFolder !== ".." &&
+      !/^[A-Za-z]:$/.test(skillFolder)
+    ) {
+      return {
+        displayName: `${skillFolder}/${basename}`,
+        ancestorSegments: parents.slice(0, -1),
+      };
+    }
+  }
+  return {
+    displayName: basename || fileBasename(filePath),
+    ancestorSegments: parents,
+  };
 }
 
 export function buildFileLinkParentSuffixByPath(
@@ -136,12 +162,11 @@ export function buildFileLinkParentSuffixByPath(
   const groups = new Map<string, Set<string>>();
   for (const filePath of filePaths) {
     const normalizedPath = filePath.replaceAll("\\", "/");
-    const pathSegments = normalizedPath.split("/").filter((segment) => segment.length > 0);
-    const basename = pathSegments[pathSegments.length - 1];
-    if (!basename) continue;
-    const group = groups.get(basename) ?? new Set<string>();
+    const { displayName } = fileLinkDisplayParts(normalizedPath);
+    if (!displayName) continue;
+    const group = groups.get(displayName) ?? new Set<string>();
     group.add(normalizedPath);
-    groups.set(basename, group);
+    groups.set(displayName, group);
   }
 
   const suffixByPath = new Map<string, string>();
@@ -150,7 +175,7 @@ export function buildFileLinkParentSuffixByPath(
     if (uniquePaths.length < 2) continue;
 
     const parentSegmentsByPath = new Map(
-      uniquePaths.map((filePath) => [filePath, pathParentSegments(filePath)]),
+      uniquePaths.map((filePath) => [filePath, fileLinkDisplayParts(filePath).ancestorSegments]),
     );
     const suffixCounts = new Map<string, number>();
     for (const segments of parentSegmentsByPath.values()) {
@@ -184,9 +209,10 @@ export function fileLinkLabel(
   parentSuffixByPath: ReadonlyMap<string, string>,
 ): string {
   const suffix = parentSuffixByPath.get(file.path.replaceAll("\\", "/"));
+  const { displayName } = fileLinkDisplayParts(file.path);
   return (
     [
-      fileBasename(file.path),
+      displayName,
       suffix,
       file.line
         ? `L${file.line}${file.endLine ? `–${file.endLine}` : file.column ? `:C${file.column}` : ""}`
