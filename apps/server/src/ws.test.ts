@@ -248,7 +248,7 @@ it("reads and formats client sentFrom across local, remote, relay, and SSH conne
   const relayText = formatClientSentFrom(mobileRelay!, "Mainbook");
   assert.equal(
     relayText,
-    "User sent this message from T4 Code mobile on iOS (phone) to this machine (Mainbook) via T4 Connect. The user is remote, so localhost URLs will not work for them.",
+    "I'm messaging you remotely from T4 Code mobile on iOS (phone) to this machine (Mainbook) via T4 Connect, so localhost URLs won't work for me.",
   );
   assert.notInclude(relayText!, "127.0.0.1");
 
@@ -261,15 +261,25 @@ it("reads and formats client sentFrom across local, remote, relay, and SSH conne
       { surface: "desktop", os: "macOS", connectionMethod: "direct", host: "127.0.0.1:3773" },
       "Mainbook",
     ),
-    "User sent this message from T4 Code desktop on macOS to this machine (Mainbook) at 127.0.0.1:3773. The user is at this machine, so localhost URLs work.",
+    "I'm messaging you from T4 Code desktop on macOS on this machine (Mainbook), so localhost URLs work fine.",
   );
-  assert.include(
-    formatClientSentFrom({ host: "[::1]:3773" })!,
-    "The user is at this machine, so localhost URLs work.",
-  );
+  assert.include(formatClientSentFrom({ host: "[::1]:3773" })!, "so localhost URLs work fine.");
   assert.include(
     formatClientSentFrom({ surface: "web", host: "mainbook.example.ts.net:5733" })!,
-    "use mainbook.example.ts.net instead of localhost",
+    "please use mainbook.example.ts.net instead of localhost in URLs for me.",
+  );
+  assert.equal(
+    formatClientSentFrom(
+      {
+        surface: "mobile",
+        os: "iOS",
+        deviceType: "phone",
+        connectionMethod: "direct",
+        host: "t4-demo.example.com",
+      },
+      "Work",
+    ),
+    "I'm messaging you remotely from T4 Code mobile on iOS (phone) to this machine (Work) via t4-demo.example.com, so localhost URLs won't work for me.",
   );
 
   // Unknown query values and unsafe Host headers are dropped.

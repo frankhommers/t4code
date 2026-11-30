@@ -554,7 +554,7 @@ it.effect("applies configured agentMessageSenderNote modes when steering an agen
 );
 
 it.effect(
-  "omits user sentFrom prefixes when steering unless default source notice is enabled",
+  "prepends human first-person user sentFrom notes without the T4 Code wrapper when steering",
   () =>
     Effect.gen(function* () {
       const now = yield* DateTime.now;
@@ -576,7 +576,7 @@ it.effect(
         attemptId,
       });
       const sentFrom =
-        "User sent this message from T4 Code desktop on macOS to this machine (Work) at 127.0.0.1:3773. The user is at this machine, so localhost URLs work.";
+        "I'm messaging you from T4 Code desktop on macOS on this machine (Work), so localhost URLs work fine.";
       const runSteer = (agentMessageSenderNote: {
         readonly mode: "off" | "default" | "custom";
         readonly customPrefix: string;
@@ -637,14 +637,17 @@ it.effect(
           return steered[0]!.message.text;
         });
 
-      assert.equal(yield* runSteer({ mode: "off", customPrefix: "" }), "Check status");
+      assert.equal(
+        yield* runSteer({ mode: "off", customPrefix: "" }),
+        `[${sentFrom}]\n\nCheck status`,
+      );
       assert.equal(
         yield* runSteer({ mode: "custom", customPrefix: "[Delegated]" }),
-        "Check status",
+        `[${sentFrom}]\n\nCheck status`,
       );
       assert.equal(
         yield* runSteer({ mode: "default", customPrefix: "" }),
-        `[T4 Code: ${sentFrom}]\n\nCheck status`,
+        `[${sentFrom}]\n\nCheck status`,
       );
     }),
 );

@@ -3613,11 +3613,11 @@ effectIt.effect("rejects citation expansion before opening a provider session", 
 );
 
 effectIt.effect(
-  "omits user sentFrom prefixes on turn start unless default source notice is enabled",
+  "prepends human first-person user sentFrom notes without the T4 Code wrapper on turn start",
   () =>
     Effect.gen(function* () {
       const sentFrom =
-        "User sent this message from T4 Code desktop on macOS to this machine (Work) at 127.0.0.1:3773. The user is at this machine, so localhost URLs work.";
+        "I'm messaging you from T4 Code desktop on macOS on this machine (Work), so localhost URLs work fine.";
 
       const offHarness = makeLocalCommandHarness({
         text: "Ship the fix",
@@ -3626,7 +3626,9 @@ effectIt.effect(
       });
       yield* offHarness.start;
       expect(offHarness.startRootRun).toHaveBeenCalledTimes(1);
-      expect(offHarness.startRootRun.mock.calls[0]?.[0]?.message.text).toBe("Ship the fix");
+      expect(offHarness.startRootRun.mock.calls[0]?.[0]?.message.text).toBe(
+        `[${sentFrom}]\n\nShip the fix`,
+      );
 
       const customHarness = makeLocalCommandHarness({
         text: "Ship the fix",
@@ -3636,7 +3638,9 @@ effectIt.effect(
       });
       yield* customHarness.start;
       expect(customHarness.startRootRun).toHaveBeenCalledTimes(1);
-      expect(customHarness.startRootRun.mock.calls[0]?.[0]?.message.text).toBe("Ship the fix");
+      expect(customHarness.startRootRun.mock.calls[0]?.[0]?.message.text).toBe(
+        `[${sentFrom}]\n\nShip the fix`,
+      );
 
       const defaultHarness = makeLocalCommandHarness({
         text: "Ship the fix",
@@ -3647,7 +3651,7 @@ effectIt.effect(
       yield* defaultHarness.start;
       expect(defaultHarness.startRootRun).toHaveBeenCalledTimes(1);
       expect(defaultHarness.startRootRun.mock.calls[0]?.[0]?.message.text).toBe(
-        `[T4 Code: ${sentFrom}]\n\nShip the fix`,
+        `[${sentFrom}]\n\nShip the fix`,
       );
     }),
 );

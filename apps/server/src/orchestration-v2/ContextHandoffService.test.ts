@@ -471,11 +471,11 @@ it.effect("portable fork history keeps history past a restarted scheduled fresh 
 );
 
 it.effect(
-  "omits user sentFrom prefixes from handoff history unless default source notice is enabled",
+  "prepends human first-person user sentFrom notes without the T4 Code wrapper in handoff history",
   () =>
     Effect.gen(function* () {
       const sentFrom =
-        "User sent this message from T4 Code desktop on macOS to this machine (Work) at 127.0.0.1:3773. The user is at this machine, so localhost URLs work.";
+        "I'm messaging you from T4 Code desktop on macOS on this machine (Work), so localhost URLs work fine.";
       const userWithSentFrom: OrchestrationV2TurnItem = {
         ...(importedItem({
           role: "user",
@@ -518,22 +518,28 @@ it.effect(
         );
 
       const offHandoff = yield* prepareWithMode({ mode: "off", customPrefix: "" });
-      assert.equal(offHandoff.history?.messages[0]?.text, "Keep this prompt clean");
+      assert.equal(
+        offHandoff.history?.messages[0]?.text,
+        `[${sentFrom}]\n\nKeep this prompt clean`,
+      );
       assert.notInclude(offHandoff.summaryText, "[T4 Code:");
 
       const customHandoff = yield* prepareWithMode({
         mode: "custom",
         customPrefix: "[Automated]",
       });
-      assert.equal(customHandoff.history?.messages[0]?.text, "Keep this prompt clean");
+      assert.equal(
+        customHandoff.history?.messages[0]?.text,
+        `[${sentFrom}]\n\nKeep this prompt clean`,
+      );
       assert.notInclude(customHandoff.summaryText, "[T4 Code:");
       assert.notInclude(customHandoff.summaryText, "[Automated]");
 
       const defaultHandoff = yield* prepareWithMode({ mode: "default", customPrefix: "" });
       assert.equal(
         defaultHandoff.history?.messages[0]?.text,
-        `[T4 Code: ${sentFrom}]\n\nKeep this prompt clean`,
+        `[${sentFrom}]\n\nKeep this prompt clean`,
       );
-      assert.include(defaultHandoff.summaryText, `[T4 Code: ${sentFrom}]`);
+      assert.include(defaultHandoff.summaryText, `[${sentFrom}]`);
     }),
 );

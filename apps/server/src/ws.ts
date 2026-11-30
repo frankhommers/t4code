@@ -852,6 +852,8 @@ const MAX_HOST_HEADER_LENGTH = 255;
 const MAX_SERVER_LABEL_LENGTH = 64;
 const SAFE_HOST_HEADER = /^(?:\[[0-9a-fA-F:]+\]|[a-zA-Z0-9._-]+)(?::\d{1,5})?$/;
 const LOOPBACK_HOSTNAME = /^(?:localhost|127(?:\.\d{1,3}){3}|\[::1\])$/i;
+const DIRECT_REMOTE_HOSTNAME =
+  /^(?:10(?:\.\d{1,3}){3}|172\.(?:1[6-9]|2\d|3[01])(?:\.\d{1,3}){2}|192\.168(?:\.\d{1,3}){2}|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])(?:\.\d{1,3}){2}|\[(?:fd[0-9a-f]{2}|fe80):[^\]]+\]|(?:[a-zA-Z0-9-]+\.)+(?:ts\.net|local))$/i;
 const CLIENT_SURFACE_LABELS = {
   desktop: "T4 Code desktop",
   web: "a web browser",
@@ -930,23 +932,27 @@ export function formatClientSentFrom(
       ? ` (${client.deviceType})`
       : "";
   const machine = label === "" ? "this machine" : `this machine (${label})`;
+  const origin = `${surface}${os}${device}`;
   // Relay and SSH tunnels reach the server on loopback, so their route outranks `Host`.
-  let routeAndReach = ".";
   if (client.connectionMethod === "relay") {
-    routeAndReach =
-      " via T4 Connect. The user is remote, so localhost URLs will not work for them.";
-  } else if (client.connectionMethod === "ssh") {
-    routeAndReach =
-      " via an SSH tunnel. The user is remote, so localhost URLs will not work for them.";
-  } else if (client.host !== undefined) {
+    return `I'm messaging you remotely from ${origin} to ${machine} via T4 Connect, so localhost URLs won't work for me.`;
+  }
+  if (client.connectionMethod === "ssh") {
+    return `I'm messaging you remotely from ${origin} to ${machine} via an SSH tunnel, so localhost URLs won't work for me.`;
+  }
+  if (client.host !== undefined) {
     const hostname = client.host.startsWith("[")
       ? client.host.slice(0, client.host.indexOf("]") + 1)
       : client.host.replace(/:\d+$/, "");
-    routeAndReach = LOOPBACK_HOSTNAME.test(hostname)
-      ? ` at ${client.host}. The user is at this machine, so localhost URLs work.`
-      : ` at ${client.host}. The user is remote; use ${hostname} instead of localhost in URLs for them.`;
+    if (LOOPBACK_HOSTNAME.test(hostname)) {
+      return `I'm messaging you from ${origin} on ${machine}, so localhost URLs work fine.`;
+    }
+    if (DIRECT_REMOTE_HOSTNAME.test(hostname)) {
+      return `I'm messaging you remotely from ${origin} to ${machine} at ${client.host}; please use ${hostname} instead of localhost in URLs for me.`;
+    }
+    return `I'm messaging you remotely from ${origin} to ${machine} via ${client.host}, so localhost URLs won't work for me.`;
   }
-  return `User sent this message from ${surface}${os}${device} to ${machine}${routeAndReach}`;
+  return `I'm messaging you from ${origin} to ${machine}.`;
 }
 
 function hasCompatibleOrchestrationProtocol(url: URL): boolean {

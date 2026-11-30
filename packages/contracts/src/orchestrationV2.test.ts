@@ -724,13 +724,14 @@ describe("withMessageSenderNote", () => {
   const remoteUser = {
     createdBy: "user",
     creationSource: "mobile",
-    sentFrom: "User sent this message from T4 Code mobile on iOS via T4 Connect.",
+    sentFrom:
+      "I'm messaging you remotely from T4 Code mobile on iOS (phone) to this machine (Work) via T4 Connect, so localhost URLs won't work for me.",
   } as const;
   const localUser = {
     createdBy: "user",
     creationSource: "web",
     sentFrom:
-      "User sent this message from T4 Code desktop on macOS to this machine (Work) at 127.0.0.1:3773. The user is at this machine, so localhost URLs work.",
+      "I'm messaging you from T4 Code desktop on macOS on this machine (Work), so localhost URLs work fine.",
   } as const;
 
   it.each([
@@ -747,14 +748,22 @@ describe("withMessageSenderNote", () => {
       "Hi",
       "Hi",
     ],
-    [remoteUser, "Hi", "Hi"],
-    [localUser, "Hi", "Hi"],
+    [
+      remoteUser,
+      "Hi",
+      "[I'm messaging you remotely from T4 Code mobile on iOS (phone) to this machine (Work) via T4 Connect, so localhost URLs won't work for me.]\n\nHi",
+    ],
+    [
+      localUser,
+      "Hi",
+      "[I'm messaging you from T4 Code desktop on macOS on this machine (Work), so localhost URLs work fine.]\n\nHi",
+    ],
     [remoteUser, "/compact", "/compact"],
     [{ createdBy: "system", creationSource: "server", sentFrom: "ignored for system" }, "Hi", "Hi"],
     [{ createdBy: "user", creationSource: "web" }, "Hi", "Hi"],
     [{ createdBy: "agent", creationSource: "server" }, "Hi", "Hi"],
   ] as const)(
-    "omits all sender notes by default for %j's message %j",
+    "omits non-user sender notes by default while keeping human user sentFrom notes for %j's message %j",
     (message, text, expected) => {
       expect(withMessageSenderNote(message, text)).toBe(expected);
       expect(withMessageSenderNote(message, text, { mode: "off" })).toBe(expected);
@@ -789,12 +798,12 @@ describe("withMessageSenderNote", () => {
     [
       remoteUser,
       "Hi",
-      "[T4 Code: User sent this message from T4 Code mobile on iOS via T4 Connect.]\n\nHi",
+      "[I'm messaging you remotely from T4 Code mobile on iOS (phone) to this machine (Work) via T4 Connect, so localhost URLs won't work for me.]\n\nHi",
     ],
     [
       localUser,
       "Hi",
-      "[T4 Code: User sent this message from T4 Code desktop on macOS to this machine (Work) at 127.0.0.1:3773. The user is at this machine, so localhost URLs work.]\n\nHi",
+      "[I'm messaging you from T4 Code desktop on macOS on this machine (Work), so localhost URLs work fine.]\n\nHi",
     ],
     [remoteUser, "/compact", "/compact"],
     [
@@ -824,8 +833,18 @@ describe("withMessageSenderNote", () => {
     [mcp, " /git/review staged", "[Automation]", " /git/review staged"],
     [mcp, "$deploy ship it", "[Automation]", "$deploy ship it"],
     [mcp, "Hi", "   ", "Hi"],
-    [remoteUser, "Hi", "[Automation]", "Hi"],
-    [localUser, "Hi", "[Automation]", "Hi"],
+    [
+      remoteUser,
+      "Hi",
+      "[Automation]",
+      "[I'm messaging you remotely from T4 Code mobile on iOS (phone) to this machine (Work) via T4 Connect, so localhost URLs won't work for me.]\n\nHi",
+    ],
+    [
+      localUser,
+      "Hi",
+      "[Automation]",
+      "[I'm messaging you from T4 Code desktop on macOS on this machine (Work), so localhost URLs work fine.]\n\nHi",
+    ],
     [{ createdBy: "user", creationSource: "web" }, "Hi", "[Automation]", "Hi"],
     [{ createdBy: "system", creationSource: "server" }, "Hi", "[Automation]", "Hi"],
   ] as const)(
