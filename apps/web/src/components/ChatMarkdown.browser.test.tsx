@@ -762,6 +762,41 @@ describe("ChatMarkdown skill chips", () => {
     await expect.element(page.getByText("Reviews the current branch.")).not.toBeInTheDocument();
   });
 
+  it("shows the skill name and description in a hover tooltip for SKILL.md file links", async () => {
+    setup();
+    const threadRef = {
+      environmentId: EnvironmentId.make("workspace"),
+      threadId: ThreadId.make("thread"),
+    };
+    const skillPath = "/Users/Ethan/.agents/skills/ethan-server-ops/SKILL.md";
+    await using screen = await renderText(`已记录进 [SKILL.md](${skillPath}#L132) 里了`, {
+      threadRef,
+      skills: [
+        {
+          name: "ethan-server-ops",
+          displayName: "Server Ops",
+          description: "Manage CN1 cloud servers, Tailscale routing, and DNS guardrails.",
+          path: skillPath,
+          enabled: true,
+        },
+      ],
+    });
+    using openFile = vi
+      .spyOn(useRightPanelStore.getState(), "openFile")
+      .mockImplementation(() => {});
+
+    const chip = screen.getByRole("link", { name: "ethan-server-ops/SKILL.md · L132" });
+    await expect.element(chip).toBeVisible();
+    await userEvent.hover(chip);
+    await expect.element(page.getByText("Server Ops")).toBeVisible();
+    await expect
+      .element(page.getByText("Manage CN1 cloud servers, Tailscale routing, and DNS guardrails."))
+      .toBeVisible();
+
+    await userEvent.click(chip);
+    expect(openFile).toHaveBeenCalledExactlyOnceWith(threadRef, skillPath, 132);
+  });
+
   it("names a mentioned model as its provider does, without a thread", async () => {
     setup();
     await using screen = await renderText("Ask (model:codex/gpt-6.1), not model:openai/gpt-4o.", {

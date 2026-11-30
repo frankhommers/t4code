@@ -1,5 +1,6 @@
 import { formatFilePathForClipboard } from "@t3tools/client-runtime/media-actions";
 import { fileBasename } from "@t3tools/shared/path";
+import { formatProviderSkillDisplayName } from "@t3tools/shared/inlineSkills";
 import type { ThreadId } from "@t3tools/contracts";
 import { resolveMarkdownLinkPresentation } from "../../lib/markdownLinks";
 import type { MarkdownFileContextMenu } from "../../native/SelectableMarkdownText.types";
@@ -70,12 +71,29 @@ export function fileChipShareSource(target: FileChipTarget, threadId: ThreadId) 
     : null;
 }
 
+type SkillChipMenuInfo = {
+  readonly name: string;
+  readonly displayName?: string | null | undefined;
+  readonly description?: string | null | undefined;
+  readonly shortDescription?: string | null | undefined;
+};
+
+function formatSkillChipMenuTitle(skill: SkillChipMenuInfo): string {
+  const name = formatProviderSkillDisplayName(skill);
+  const rawDescription = skill.description?.trim() || skill.shortDescription?.trim();
+  if (!rawDescription) return name;
+  const description =
+    rawDescription.length > 140 ? `${rawDescription.slice(0, 139)}…` : rawDescription;
+  return `${name}: ${description}`;
+}
+
 export function fileChipMenu(
   target: FileChipTarget,
   resolve: MessageResolver = m,
+  skill?: SkillChipMenuInfo,
 ): MarkdownFileContextMenu {
   return {
-    title: target.fullPath ?? target.relativePath ?? "",
+    title: skill ? formatSkillChipMenuTitle(skill) : (target.fullPath ?? target.relativePath ?? ""),
     actions: [
       ...(target.fullPath ? [{ id: "copy-full-path", title: resolve(msg("Copy full path")) }] : []),
       ...(target.relativePath

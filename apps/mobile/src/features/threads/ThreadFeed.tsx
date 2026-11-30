@@ -30,7 +30,7 @@ import {
   enrichedSkillInstructionsPath,
   enrichedSkillReference,
 } from "../../lib/enrichedLinkPresentation";
-import { formatProviderSkillDisplayName } from "@t3tools/shared/inlineSkills";
+import { findSkillForFilePath, formatProviderSkillDisplayName } from "@t3tools/shared/inlineSkills";
 import {
   ThreadContextDivider,
   ThreadStatusLine,
@@ -3645,7 +3645,11 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
         };
       }
       const target = resolveFileChipTarget(href, props.workspaceRoot);
-      return target ? fileChipMenu(target) : undefined;
+      const matchedSkill =
+        target && props.skills
+          ? findSkillForFilePath(target.fullPath ?? target.relativePath ?? "", props.skills)
+          : undefined;
+      return target ? fileChipMenu(target, undefined, matchedSkill) : undefined;
     },
     onFileContextMenuAction: (href, actionId, reply) => {
       const skill = enrichedSkillReference(href, props.skills);

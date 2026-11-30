@@ -24,6 +24,8 @@ export interface NativeMarkdownTextStyle {
 export interface SelectableMarkdownSkill {
   readonly name: string;
   readonly displayName?: string | null;
+  readonly description?: string | null;
+  readonly shortDescription?: string | null;
   readonly path?: string;
 }
 

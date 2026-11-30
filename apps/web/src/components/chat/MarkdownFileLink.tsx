@@ -7,7 +7,13 @@ import {
   squashAtomCommandFailure,
   type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
-import type { ContextMenuSource, EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
+import type {
+  ContextMenuSource,
+  EnvironmentId,
+  ScopedThreadRef,
+  ServerProviderSkill,
+} from "@t3tools/contracts";
+import { isSkillMarkdownPath } from "@t3tools/shared/inlineSkills";
 import { memo, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { useGT } from "gt-react";
 import { FolderIcon } from "lucide-react";
@@ -29,10 +35,13 @@ import {
   shouldUseMarkdownFileBrowserPrimaryAction,
 } from "./MarkdownFileLink.logic";
 import { reportMarkdownActionFailure } from "./markdownActionFailure";
+import { SkillFileTooltip } from "./SkillFileTooltip";
 import { WorkspaceEntryTooltip } from "./WorkspaceEntryIcon";
 
 interface MarkdownFileLinkProps {
   environmentId: EnvironmentId | null;
+  cwd?: string | undefined;
+  skill?: ServerProviderSkill | undefined;
   href: string;
   targetPath: string;
   iconPath: string;
@@ -60,6 +69,8 @@ const MARKDOWN_FILE_LINK_CLASS_NAME = "chat-markdown-file-link";
 
 export const MarkdownFileLink = memo(function MarkdownFileLink({
   environmentId,
+  cwd,
+  skill,
   href,
   targetPath,
   iconPath,
@@ -346,13 +357,24 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
   });
   const chipKind = documentChipKindForFileName(iconPath) ?? "mention";
 
-  const tooltipContent = (
+  const isSkillFile = skill !== undefined || isSkillMarkdownPath(iconPath);
+  const tooltipVariant = isSkillFile ? "default" : "code";
+  const tooltipContent = isSkillFile ? (
+    <SkillFileTooltip
+      skill={skill}
+      path={iconPath}
+      targetPath={targetPath}
+      panelPath={panelPath}
+      cwd={cwd}
+      environmentId={environmentId}
+    />
+  ) : (
     <WorkspaceEntryTooltip path={iconPath} label={targetPath} environmentId={environmentId} />
   );
   const sharedTooltip = useSharedTooltip({
     render: () => tooltipContent,
-    contentKey: `${iconPath}\u0000${targetPath}`,
-    variant: "code",
+    contentKey: `${iconPath}\u0000${targetPath}\u0000${skill?.name ?? ""}\u0000${skill?.description ?? ""}`,
+    variant: tooltipVariant,
   });
   const chip = hasPrimaryAction ? (
     <ContextChip
@@ -417,7 +439,7 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
   return (
     <Tooltip>
       <TooltipTrigger render={chip} />
-      <TooltipPopup side="top" variant="code" className="pointer-events-auto">
+      <TooltipPopup side="top" variant={tooltipVariant} className="pointer-events-auto">
         {tooltipContent}
       </TooltipPopup>
     </Tooltip>
@@ -433,6 +455,8 @@ function areMarkdownFileLinkPropsEqual(
     previous.targetPath === next.targetPath &&
     previous.iconPath === next.iconPath &&
     previous.environmentId === next.environmentId &&
+    previous.cwd === next.cwd &&
+    previous.skill === next.skill &&
     previous.workspaceRelativePath === next.workspaceRelativePath &&
     previous.panelPath === next.panelPath &&
     previous.line === next.line &&

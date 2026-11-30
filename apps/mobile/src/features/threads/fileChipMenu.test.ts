@@ -87,4 +87,19 @@ describe("file chip downloads", () => {
       expect(fileChipMenu(target).actions.some(({ id }) => id === "save")).toBe(false);
     }
   });
+
+  it("shows skill name and description in the context menu title when a SKILL.md matches a skill", () => {
+    const target = resolveFileChipTarget(
+      "/Users/Ethan/.agents/skills/ethan-server-ops/SKILL.md#L132",
+      "/repo",
+    )!;
+    const menu = fileChipMenu(target, undefined, {
+      name: "ethan-server-ops",
+      displayName: "Server Ops",
+      description: "Manage CN1 cloud servers, Tailscale routing, and DNS guardrails.",
+    });
+    expect(menu.title).toBe(
+      "Server Ops: Manage CN1 cloud servers, Tailscale routing, and DNS guardrails.",
+    );
+  });
 });
