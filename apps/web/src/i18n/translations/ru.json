@@ -3374,7 +3374,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "на компьютере, который открыл эту страницу"]
+      "c": [
+        " ",
+        "на компьютере, который открыл эту страницу"
+      ]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3386,7 +3389,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "· этот доступ получит любой, кто это запустит"]
+      "c": [
+        " ",
+        "· этот доступ получит любой, кто это запустит"
+      ]
     }
   ],
   "c54cc9c75db9dc58": "Подтверждайте только тот вход, который вы только что начали.",
@@ -3692,8 +3698,13 @@
   "f008ca8085578c2d": "Системный навык",
   "6640341b04ff6825": "Провайдер",
   "e9d791bbaaa61fac": "Навык провайдера",
+  "5a6131d2f6f13dba": "Recent threads",
+  "7f99aaba0befc867": "Machines",
+  "3cfe2f5f8fd93355": "Избранные модели",
+  "288c2d92df27a68c": "Модели",
+  "243c3c4b2496b50f": "Type to search all",
   "061c0c9f27104d23": "Навыки не найдены. Введите /, чтобы просмотреть команды провайдера.",
-  "0a6fbecab03f7ef3": "Нет подходящих файлов или папок.",
+  "4532ebb7ce1d3257": "No matching mentions.",
   "0e7b21ab11721ca7": "Нет подходящей команды.",
   "384d0c30da9f9f2b": "Back to {model} · {effort}",
   "e898114f94a79aee": "Back to {model}",
@@ -9053,7 +9064,6 @@
   "8101bb8e3c7427bf": "Переместить {name} вверх",
   "bdedd5c7764a77a0": "Переместить {name} вниз",
   "5f5906b98e72858c": "Удалить {name} из избранного",
-  "3cfe2f5f8fd93355": "Избранные модели",
   "2439b61eb85cb5be": "{count, plural, one {{count} избранная} few {{count} избранные} many {{count} избранных} other {{count} избранной}}",
   "9057b7ce3700d482": "Отметьте модели звёздочкой в списке провайдера или в выборе модели, чтобы закрепить и упорядочить их здесь.",
   "05766f1d708a32a9": "Переместить вверх",
@@ -9852,7 +9862,6 @@
   "c45028de5c2f6cbb": "Название экземпляра",
   "cf69675106e4bf46": "Настройка",
   "22078dd501ba3102": "Среда выполнения",
-  "288c2d92df27a68c": "Модели",
   "68a76cecbc1e0b6d": "Добавить переменную",
   "e141c49816ed7a1f": "Переопределено для этого проекта",
   "ab4e8ccc69c28a8c": [
@@ -10635,6 +10644,7 @@
   "04fb467bba7698e2": "Изменения пробелов в диффе",
   "71d047b3f6ea9497": "Заранее открывать панели пул-реквестов и изменений",
   "4b46043fd3700c17": "Показывать навыки в меню /",
+  "f00391a7dafef5e3": "@ mention menu",
   "2407d5d61e7f7206": "Поле ввода с форматированием",
   "64b8fd2c284c3137": "Сочетание для отправки",
   "6163f91bddf474ae": "Поведение дополнительных сообщений",
@@ -10696,6 +10706,21 @@
   "147e9953f6fc550d": "Сбросить сочетание для отправки к значению по умолчанию",
   "4a1201bd18283940": "Также показывать навыки в меню команд /. Навыки всегда появляются при вводе $.",
   "950712602a01125d": "Сбросить навыки в меню / к значению по умолчанию",
+  "d3b4fa2d98f99ffb": "Always lists recent active threads as soon as you type @. Search only waits until you type a query.",
+  "7edf784898dbfaa8": "Reset @ mention threads to default",
+  "34a8198f32cdb101": "@ mention threads",
+  "8964bf60d69a79b1": "Search only",
+  "67f0fc6b8331d013": "Show paired and linked machines when mentioning with @. Empty when no other machines are available.",
+  "e244bd69d866b0d8": "Reset @ mention machines to default",
+  "249782a7f430cd9d": "@ mention machines",
+  "4f31a26fa082bc92": "Controls bare @ browsing. Typing a query always searches all available models with favorites first, unless set to Off.",
+  "75a69ff51b3101a8": "Reset @ mention models to default",
+  "eb250ed82b98b6da": "@ mention models",
+  "045741aa62df51f8": "All",
+  "2504f087ca2c0eb3": "Workspace files",
+  "3c978c68ab5a972d": "Search only keeps bare @ clean and searches files when you type. Off hides files completely and skips workspace file scans.",
+  "f0bdbaaf3816184d": "Reset @ mention workspace files to default",
+  "847fcfe658f0319e": "@ mention workspace files",
   "55534387a88d7a44": "Дополнительные сообщения",
   "b6df5cfc57208da7": "Ставить дополнительные сообщения в очередь, пока агент работает, или корректировать текущий запуск. Нажмите {modifier} + Enter для однострочных промптов или {modifier} + Shift + Enter для многострочных, чтобы сделать наоборот для одного сообщения.",
   "16bac0f3fbdeb4b7": "Ставить дополнительные сообщения в очередь, пока агент работает, или корректировать текущий запуск. Нажмите {modifier} + Shift + Enter, чтобы сделать наоборот для одного сообщения.",
@@ -12543,6 +12568,10 @@
   "6a6b1c244a1a0476": "стопкой раздельно рядом единый встроенный вид",
   "7d0ab4cf50686d31": "заблаговременно автоматически открывать дифф пул-реквест pr правая панель агент завершение",
   "5256dd2ed3a24332": "меню команд доллар $ слеш /",
+  "f9282306895f2aef": "at mention @ menu threads sessions recent search composer",
+  "3bbbcfb05043517c": "at mention @ menu machines environments linked search composer",
+  "a16724e4cd3bcfc8": "at mention @ menu models favorites search all composer",
+  "50759507a2dc99d0": "at mention @ menu files folders workspace search composer",
   "ade91c8927c48175": "поле ввода форматирование tiptap жирный курсив markdown стили wysiwyg",
   "34d74827c2a8b009": "enter return command ctrl многострочный промпт новая строка поле ввода",
   "9d1013084c46ecce": "очередь корректировка выполняющийся ход отправить поведение по умолчанию поле ввода",

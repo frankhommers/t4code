@@ -5,14 +5,16 @@ import {
   type ScopedThreadRef,
   type ThreadId,
 } from "@t3tools/contracts";
+import type { MentionCategoryMode } from "@t3tools/contracts/settings";
 import { foldSearchQuery, rankSearchItems, scoreThreadSearch } from "@t3tools/shared/paletteSearch";
 
 import type { EnvironmentThreadShell } from "./state/models.ts";
 import { threadSearchSubject, type ThreadSearchShell } from "./state/threadSearch.ts";
+import { getThreadSortTimestamp } from "./state/threadSort.ts";
 import { mFallback, msg } from "gt-i18n";
 import type { MFunctionType } from "gt-i18n/types";
 
-const COMPOSER_THREAD_RESULT_LIMIT = 5;
+const COMPOSER_THREAD_RESULT_LIMIT = 8;
 
 export type ComposerThreadCandidate = ThreadSearchShell &
   Pick<EnvironmentThreadShell, "archivedAt" | "lineage">;
@@ -41,11 +43,15 @@ export function matchComposerThreadItems(
     query: string;
     /** Recency is measured against this time. */
     now: number;
+    /** Controls whether threads show on bare `@`, only on search, or never. */
+    mode?: MentionCategoryMode;
   },
   resolve: MFunctionType = mFallback,
 ): ComposerThreadItem[] {
+  const mode = input.mode ?? "search-only";
+  if (mode === "off") return [];
   const query = foldSearchQuery(input.query);
-  if (query.length === 0) return [];
+  if (query.length === 0 && mode !== "always") return [];
   // Closing an unused side chat deletes it, so only one with a message is offered.
   const isOwnSideChat = (shell: ComposerThreadCandidate) =>
     shell.lineage.sideChat === true &&
@@ -60,30 +66,41 @@ export function matchComposerThreadItems(
       shell.archivedAt === null &&
       (isListedThreadLineage(shell.lineage) || isOwnSideChat(shell)),
   );
-  return rankSearchItems(candidates, (shell, options) =>
-    scoreThreadSearch(query, threadSearchSubject(shell, null), input.now, {
-      ...options,
-      picks: false,
-    }),
-  )
-    .slice(0, COMPOSER_THREAD_RESULT_LIMIT)
-    .map(({ item: shell }) => {
-      const machine =
-        shell.environmentId === input.environmentId
-          ? undefined
-          : input.linkedEnvironments.get(shell.environmentId);
-      return {
-        id: `thread:${shell.environmentId}:${shell.id}`,
-        type: "thread",
-        thread: { environmentId: shell.environmentId, threadId: shell.id },
-        label: shell.title,
-        description: isOwnSideChat(shell)
-          ? resolve(msg("Side chat"))
-          : machine === undefined
-            ? resolve(msg("Thread", { $context: "noun, search result type" }))
-            : resolve(msg("Thread on {machine}", { machine })),
-      };
-    });
+  const matched =
+    query.length === 0
+      ? [...candidates]
+          .sort(
+            (left, right) =>
+              getThreadSortTimestamp(right, "updated_at") -
+              getThreadSortTimestamp(left, "updated_at"),
+          )
+          .slice(0, COMPOSER_THREAD_RESULT_LIMIT)
+      : rankSearchItems(candidates, (shell, options) =>
+          scoreThreadSearch(query, threadSearchSubject(shell, null), input.now, {
+            ...options,
+            picks: false,
+          }),
+        )
+          .slice(0, COMPOSER_THREAD_RESULT_LIMIT)
+          .map(({ item }) => item);
+
+  return matched.map((shell) => {
+    const machine =
+      shell.environmentId === input.environmentId
+        ? undefined
+        : input.linkedEnvironments.get(shell.environmentId);
+    return {
+      id: `thread:${shell.environmentId}:${shell.id}`,
+      type: "thread",
+      thread: { environmentId: shell.environmentId, threadId: shell.id },
+      label: shell.title,
+      description: isOwnSideChat(shell)
+        ? resolve(msg("Side chat"))
+        : machine === undefined
+          ? resolve(msg("Thread", { $context: "noun, search result type" }))
+          : resolve(msg("Thread on {machine}", { machine })),
+    };
+  });
 }
 
 export interface ComposerEnvironmentCandidate {
@@ -113,11 +130,15 @@ export function matchComposerEnvironmentItems(
     linkedEnvironments: ReadonlyMap<EnvironmentId, string>;
     environmentId: EnvironmentId;
     query: string;
+    /** Controls whether machines show on bare `@`, only on search, or never. */
+    mode?: MentionCategoryMode;
   },
   resolve: MFunctionType = mFallback,
 ): ComposerEnvironmentItem[] {
+  const mode = input.mode ?? "search-only";
+  if (mode === "off") return [];
   const query = input.query.trim().toLowerCase();
-  if (query.length === 0) return [];
+  if (query.length === 0 && mode !== "always") return [];
   const paired = new Set(input.environments.map((environment) => environment.environmentId));
   const linkedOnly = Array.from(input.linkedEnvironments, ([environmentId, label]) => ({
     environmentId,
@@ -128,7 +149,7 @@ export function matchComposerEnvironmentItems(
     .filter(
       (environment) =>
         environment.environmentId !== input.environmentId &&
-        environment.label.toLowerCase().includes(query),
+        (query.length === 0 || environment.label.toLowerCase().includes(query)),
     )
     .map((environment) => ({
       id: `environment:${environment.environmentId}`,

@@ -1,3 +1,9 @@
+import {
+  EnvironmentId,
+  ProviderDriverKind,
+  ProviderInstanceId,
+  ThreadId,
+} from "@t3tools/contracts";
 import { expect, it, vi } from "vite-plus/test";
 
 import "~/index.css";
@@ -52,4 +58,81 @@ it("keeps the tooltip open when highlighting scrolls a row into view", async () 
   await screen.rerender(<Menu activeItemId="command:25" />);
   await vi.waitFor(() => expect(onScroll).toHaveBeenCalled());
   expect(tooltipText()).toBe(`${LONG} 25`);
+});
+
+it("renders categorized section headers for @ mentions on bare and searched queries", async () => {
+  const mentionItems: ComposerCommandItem[] = [
+    {
+      id: "thread:env:t1",
+      type: "thread",
+      thread: {
+        environmentId: EnvironmentId.make("env"),
+        threadId: ThreadId.make("t1"),
+      },
+      label: "Mobile App｜持续迭代移动端",
+      description: "Thread",
+    },
+    {
+      id: "environment:env-home",
+      type: "environment",
+      environmentId: EnvironmentId.make("env-home"),
+      machine: "mac-studio",
+      label: "Home Mac",
+      description: "Machine",
+    },
+    {
+      id: "model:codex:gpt-6.2-astra",
+      type: "model",
+      instanceId: ProviderInstanceId.make("codex"),
+      model: "gpt-6.2-astra",
+      driverKind: ProviderDriverKind.make("codex"),
+      providerDisplayName: "Codex",
+      acpRegistryAgentId: undefined,
+      acpRegistryIconUrl: undefined,
+      label: "GPT-6.2 Astra",
+      description: "Codex",
+      isFavorite: true,
+    },
+  ];
+
+  await using screen = await render(
+    <div className="w-96">
+      <ComposerCommandMenu
+        listId="mentions"
+        items={mentionItems}
+        resolvedTheme="light"
+        isLoading={false}
+        triggerKind="path"
+        mentionQuery=""
+        activeItemId="thread:env:t1"
+        onHighlightedItemChange={() => {}}
+        onSelect={() => {}}
+      />
+    </div>,
+  );
+
+  expect(screen.container.textContent).toContain("Recent threads");
+  expect(screen.container.textContent).toContain("Machines");
+  expect(screen.container.textContent).toContain("Favorite models");
+  expect(screen.container.textContent).toContain("Type to search all");
+
+  await screen.rerender(
+    <div className="w-96">
+      <ComposerCommandMenu
+        listId="mentions"
+        items={mentionItems}
+        resolvedTheme="light"
+        isLoading={false}
+        triggerKind="path"
+        mentionQuery="gpt"
+        activeItemId="model:codex:gpt-6.2-astra"
+        onHighlightedItemChange={() => {}}
+        onSelect={() => {}}
+      />
+    </div>,
+  );
+
+  expect(screen.container.textContent).toContain("Threads");
+  expect(screen.container.textContent).toContain("Models");
+  expect(screen.container.textContent).not.toContain("Type to search all");
 });

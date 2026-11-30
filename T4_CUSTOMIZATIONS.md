@@ -326,3 +326,22 @@ Each entry uses `<!-- t4-lock: <id> -->` and explicit path prefixes/files so `sc
 - **Non-Negotiable Invariants**:
   - Agent provider spawns (never interactive user terminals in `apps/server/src/terminal/Manager.ts`) receive fail-fast non-interactive environment defaults (overriding host pagers, setting `GIT_TERMINAL_PROMPT=0`, `GCM_INTERACTIVE=never`, `NONINTERACTIVE=1`, `HOMEBREW_NO_AUTO_UPDATE=1`, `DEBIAN_FRONTEND=noninteractive`, `GH_PROMPT_DISABLED=1`, `PIP_NO_INPUT=1`, plus POSIX `SUDO_ASKPASS` / `SSH_ASKPASS` + `SSH_ASKPASS_REQUIRE=force` when unset) and an opt-outable POSIX fail-fast `sudo` PATH shim (only when real `sudo` exists in `PATH`) that preserves `request_secret`'s `sudo -S -p ''` flow while injecting `-n` on bare `sudo` invocations.
   - `ProviderSessionManager` runs a universal two-tier monotonic `CommandStallWatchdog` (15s per-command silence on detected interactive prompt morphology, 3m total command + thread silence; paused whenever approvals, user questions, or `secret_request` cards are pending in `ProjectionStore`, and skipped for `monitor` commands) that deduplicates per active turn, gently steers only non-interrupting steer-capable providers without echoing raw argv/stdout or persisting fake user bubbles, and falls back to a user-visible warning `system_notice` when steering is unsafe, unsupported, or declined.
+
+### 18. Categorized Configurable `@` Mention Menu (Desktop / Web & Mobile)
+
+<!-- t4-lock: configurable-at-mention-menu -->
+
+- **Status**: `Locked`
+- **Surfaces**: Contracts, Client Runtime, Web, Desktop, Mobile
+- **Protected Paths**:
+  - `packages/client-runtime/src/composerThreadItems.ts`
+  - `packages/client-runtime/src/composerModelMentions.ts`
+  - `apps/web/src/components/chat/ComposerCommandMenu.tsx`
+  - `apps/web/src/components/chat/useComposerMenuItems.ts`
+  - `apps/mobile/src/features/threads/ComposerCommandPopover.tsx`
+  - `apps/mobile/src/features/threads/use-composer-command-menu.ts`
+  - `apps/mobile/src/features/settings/SettingsFollowUpRouteScreen.tsx`
+- **Non-Negotiable Invariants**:
+  - Per-device `mentionMenu` preferences (`threads`, `machines`, `files` in `always | search-only | off`; `models` in `all | favorites | search-only | off`, ordered monotonically left-to-right) with Desktop/Web defaults (`threads: "always"`, `machines: "always"`, `models: "favorites"`, `files: "off"`) and Mobile defaults (`threads: "always"`, `machines: "always"`, `models: "search-only"`, `files: "off"`).
+  - Bare `@` immediately renders categorized sections (`Recent threads`, `Machines`, `Favorite models` / `Models`, `Files`) skipping empty categories; typing a query searches the full model catalog (unless `off`) with favorited models ranked first and marked with a star; disabling `files` (or `search-only` on bare `@`) skips workspace file search RPCs entirely.
+  - On Mobile, thread rows use a two-line layout while machine and model rows stay compact single-line (left icon + label, right metadata + optional favorite star).

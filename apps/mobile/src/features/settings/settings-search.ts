@@ -136,6 +136,8 @@ const SETTINGS_SEARCH_TERMS = {
     msg("queue", { $context: "settings search keyword" }),
     msg("steer", { $context: "settings search keyword" }),
     msg("while the agent is running", { $context: "settings search keyword" }),
+    msg("@ mention menu", { $context: "settings search keyword" }),
+    msg("mention threads machines models files", { $context: "settings search keyword" }),
   ],
   SettingsArchive: [
     msg("archive", { $context: "settings search keyword" }),

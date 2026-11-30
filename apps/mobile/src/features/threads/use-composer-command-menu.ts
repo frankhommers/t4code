@@ -51,8 +51,13 @@ import {
 } from "@t3tools/client-runtime/providerSkills";
 import {
   formatComposerModelMention,
-  rankComposerModelMentions,
+  selectComposerModelMentions,
 } from "@t3tools/client-runtime/composer-model-mentions";
+import {
+  DEFAULT_MOBILE_MENTION_MENU_SETTINGS,
+  type MentionMenuSettings,
+  type MentionModelMode,
+} from "@t3tools/contracts/settings";
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import { msg, useGT, useMessages } from "gt-react-native";
@@ -66,6 +71,7 @@ import {
   useThreadSearch,
 } from "../../state/queries";
 import type { ModelOption } from "../../lib/modelOptions";
+import { modelFavoriteKey } from "./thread-settings-sheet-state";
 import { m, type MessageResolver } from "../../i18n/messages";
 import type { ComposerCommandItem } from "./ComposerCommandPopover";
 import { scoreSlashSkillQuery } from "./composerSlashSkillSearch";
@@ -191,7 +197,15 @@ export function buildComposerModelItems(
   modelOptions: ReadonlyArray<ModelOption>,
   query: string,
   providers: ReadonlyArray<ServerProvider>,
+  options?: {
+    readonly mode?: MentionModelMode;
+    readonly favoriteOrderKeys?: ReadonlyArray<string>;
+  },
 ): ComposerCommandItem[] {
+  const favoriteRank = new Map<string, number>();
+  for (const [index, key] of (options?.favoriteOrderKeys ?? []).entries()) {
+    if (!favoriteRank.has(key)) favoriteRank.set(key, index);
+  }
   // The picker retains saved selections even when their provider is no longer usable.
   const readyProviderIds = new Set(
     providers
@@ -204,22 +218,33 @@ export function buildComposerModelItems(
       )
       .map((provider) => provider.instanceId),
   );
-  return rankComposerModelMentions(
-    modelOptions.filter(
-      (option) =>
+  const candidates = modelOptions
+    .map((option) => {
+      const favoriteKey = modelFavoriteKey(option.selection.instanceId, option.selection.model);
+      return { option, favoriteKey, isFavorite: favoriteRank.has(favoriteKey) };
+    })
+    .filter(
+      ({ option, isFavorite }) =>
         readyProviderIds.has(option.selection.instanceId) &&
         !option.isUnavailable &&
         !option.isHidden &&
-        !option.isLegacy,
-    ),
+        (!option.isLegacy || isFavorite),
+    );
+  return selectComposerModelMentions(
+    candidates,
     query,
-    (option) => ({
+    ({ option }) => ({
       name: option.label,
       ...(option.subtitle ? { subProvider: option.subtitle } : {}),
       driverKind: option.providerDriver,
       providerDisplayName: option.providerLabel,
     }),
-  ).map((option) => ({
+    {
+      ...(options?.mode === undefined ? {} : { mode: options.mode }),
+      isFavorite: ({ isFavorite }) => isFavorite,
+      favoriteOrder: ({ favoriteKey }) => favoriteRank.get(favoriteKey) ?? Number.MAX_SAFE_INTEGER,
+    },
+  ).map(({ option, isFavorite }) => ({
     id: `model:${option.key}`,
     type: "model",
     option,
@@ -227,6 +252,7 @@ export function buildComposerModelItems(
     description: option.subtitle
       ? `${option.providerLabel} · ${option.subtitle}`
       : option.providerLabel,
+    isFavorite,
   }));
 }
 
@@ -276,6 +302,8 @@ export function useComposerCommandMenu({
   modelProviders,
   onFreshSession,
   offersSideChat = false,
+  mentionMenu = DEFAULT_MOBILE_MENTION_MENU_SETTINGS,
+  favoriteModelOrderKeys = [],
 }: {
   readonly draftMessage: string;
   readonly ownerKey: string | null;
@@ -305,6 +333,8 @@ export function useComposerCommandMenu({
   /** Arms a fresh session for the next message; absent where `/clear` is unavailable. */
   readonly onFreshSession?: () => void;
   readonly offersSideChat?: boolean;
+  readonly mentionMenu?: MentionMenuSettings;
+  readonly favoriteModelOrderKeys?: ReadonlyArray<string>;
 }) {
   const gt = useGT();
   const messages = useMessages();
@@ -343,10 +373,16 @@ export function useComposerCommandMenu({
     }
     return detectComposerTrigger(draftMessage, selection.end);
   })();
+  const isPathTrigger = trigger?.kind === "path";
+  const shouldSearchThreads = isPathTrigger && mentionMenu.threads !== "off";
+  const shouldSearchFiles =
+    isPathTrigger &&
+    (mentionMenu.files === "always" ||
+      (mentionMenu.files === "search-only" && trigger.query.trim().length > 0));
   // Subscribe to visible thread shells only while `@` mention search is active so live streaming
   // in other threads never re-renders the composer during normal typing or voice dictation.
   const onDemandThreadShells = useAtomValue(
-    threadShells === undefined && threadShellsAtom !== undefined && trigger?.kind === "path"
+    threadShells === undefined && threadShellsAtom !== undefined && shouldSearchThreads
       ? threadShellsAtom
       : EMPTY_VISIBLE_THREAD_SHELLS_ATOM,
   );
@@ -369,14 +405,14 @@ export function useComposerCommandMenu({
   };
   const pathSearch = useComposerPathSearch({
     environmentId,
-    cwd: trigger?.kind === "path" ? projectCwd : null,
-    query: trigger?.kind === "path" ? trigger.query : null,
+    cwd: shouldSearchFiles ? projectCwd : null,
+    query: shouldSearchFiles ? trigger.query : null,
   });
   // Mounts older settled threads matching the mention, here and on linked machines, which shells
   // may leave out.
   useThreadSearch(
-    trigger?.kind === "path" && environmentId ? [environmentId, ...linkedEnvironments.keys()] : [],
-    trigger?.kind === "path" ? trigger.query : "",
+    shouldSearchThreads && environmentId ? [environmentId, ...linkedEnvironments.keys()] : [],
+    shouldSearchThreads ? trigger.query : "",
     { titlesOnly: true },
   );
   const pullRequestSearch = useComposerPullRequestSearch({
@@ -547,35 +583,47 @@ export function useComposerCommandMenu({
               excludeThreadId: currentThreadId,
               query: trigger.query,
               now,
+              mode: mentionMenu.threads,
             },
             messages,
           )
         : [];
       const environmentItems = environmentId
         ? matchComposerEnvironmentItems(
-            { environments, linkedEnvironments, environmentId, query: trigger.query },
+            {
+              environments,
+              linkedEnvironments,
+              environmentId,
+              query: trigger.query,
+              mode: mentionMenu.machines,
+            },
             messages,
           )
         : [];
       const modelItems =
         modelOptions && modelProviders
-          ? buildComposerModelItems(modelOptions, trigger.query, modelProviders)
+          ? buildComposerModelItems(modelOptions, trigger.query, modelProviders, {
+              mode: mentionMenu.models,
+              favoriteOrderKeys: favoriteModelOrderKeys,
+            })
           : [];
       return [
         ...threadItems,
         ...environmentItems,
         ...modelItems,
-        ...pathSearch.entries.map((entry) => {
-          const parts = entry.path.normalize("NFC").split("/");
-          return {
-            id: `path:${entry.path}`,
-            type: "path" as const,
-            path: entry.path,
-            kind: entry.kind,
-            label: parts[parts.length - 1] ?? entry.path,
-            description: parts.length > 1 ? parts.slice(0, -1).join("/") : "",
-          };
-        }),
+        ...(shouldSearchFiles
+          ? pathSearch.entries.map((entry) => {
+              const parts = entry.path.normalize("NFC").split("/");
+              return {
+                id: `path:${entry.path}`,
+                type: "path" as const,
+                path: entry.path,
+                kind: entry.kind,
+                label: parts[parts.length - 1] ?? entry.path,
+                description: parts.length > 1 ? parts.slice(0, -1).join("/") : "",
+              };
+            })
+          : []),
       ];
     }
 
@@ -717,7 +765,9 @@ export function useComposerCommandMenu({
     items,
     skills,
     isLoading:
-      trigger?.kind === "pull-request" ? pullRequestSearch.isPending : pathSearch.isPending,
+      trigger?.kind === "pull-request"
+        ? pullRequestSearch.isPending
+        : shouldSearchFiles && pathSearch.isPending,
     error:
       trigger?.kind === "pull-request"
         ? pullRequestProjectId === null || pullRequestRepository === null

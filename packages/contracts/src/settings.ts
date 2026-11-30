@@ -427,6 +427,34 @@ export const VoiceTranscriptionDestination = Schema.Union([
 ]);
 export type VoiceTranscriptionDestination = typeof VoiceTranscriptionDestination.Type;
 
+export const MentionCategoryMode = Schema.Literals(["always", "search-only", "off"]);
+export type MentionCategoryMode = typeof MentionCategoryMode.Type;
+
+export const MentionModelMode = Schema.Literals(["all", "favorites", "search-only", "off"]);
+export type MentionModelMode = typeof MentionModelMode.Type;
+
+export const MentionMenuSettings = Schema.Struct({
+  threads: MentionCategoryMode.pipe(Schema.withDecodingDefault(Effect.succeed("always" as const))),
+  machines: MentionCategoryMode.pipe(Schema.withDecodingDefault(Effect.succeed("always" as const))),
+  models: MentionModelMode.pipe(Schema.withDecodingDefault(Effect.succeed("favorites" as const))),
+  files: MentionCategoryMode.pipe(Schema.withDecodingDefault(Effect.succeed("off" as const))),
+});
+export type MentionMenuSettings = typeof MentionMenuSettings.Type;
+
+export const DEFAULT_MENTION_MENU_SETTINGS: MentionMenuSettings = {
+  threads: "always",
+  machines: "always",
+  models: "favorites",
+  files: "off",
+};
+
+export const DEFAULT_MOBILE_MENTION_MENU_SETTINGS: MentionMenuSettings = {
+  threads: "always",
+  machines: "always",
+  models: "search-only",
+  files: "off",
+};
+
 export const ClientSettingsSchema = Schema.Struct({
   notificationMode: NotificationMode.pipe(
     Schema.withDecodingDefault(Effect.succeed("off" as const)),
@@ -560,6 +588,9 @@ export const ClientSettingsSchema = Schema.Struct({
   ),
   proactivePanelsEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   showSkillsInSlashMenu: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  mentionMenu: MentionMenuSettings.pipe(
+    Schema.withDecodingDefault(Effect.succeed(DEFAULT_MENTION_MENU_SETTINGS)),
+  ),
   boringSidebarEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   boringSidebarMultilineRows: Schema.Boolean.pipe(
     Schema.withDecodingDefault(Effect.succeed(false)),
@@ -2256,6 +2287,7 @@ export const ClientSettingsPatch = Schema.Struct({
   sideThreadOpenTarget: Schema.optionalKey(SideThreadOpenTarget),
   proactivePanelsEnabled: Schema.optionalKey(Schema.Boolean),
   showSkillsInSlashMenu: Schema.optionalKey(Schema.Boolean),
+  mentionMenu: Schema.optionalKey(MentionMenuSettings),
   boringSidebarEnabled: Schema.optionalKey(Schema.Boolean),
   boringSidebarMultilineRows: Schema.optionalKey(Schema.Boolean),
   toolCallVisibility: Schema.optionalKey(ToolCallVisibility),

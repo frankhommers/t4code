@@ -197,4 +197,64 @@ describe("matchComposerEnvironmentItems", () => {
       }).map((item) => item.machine),
     ).toEqual(["cloud"]);
   });
+
+  it("supports always, search-only, and off visibility modes for bare and searched queries", () => {
+    expect(
+      matchComposerEnvironmentItems({
+        environments,
+        linkedEnvironments: new Map(),
+        environmentId: EnvironmentId.make("env-here"),
+        query: "",
+        mode: "always",
+      }).map((item) => item.label),
+    ).toEqual(["Hetzner VPS", "Mac mini"]);
+
+    expect(
+      matchComposerEnvironmentItems({
+        environments,
+        linkedEnvironments: new Map(),
+        environmentId: EnvironmentId.make("env-here"),
+        query: "vps",
+        mode: "off",
+      }),
+    ).toEqual([]);
+  });
+});
+
+it("lists recent active threads on bare @ when mode is always, and hides all when off", () => {
+  const shells = [
+    shell("older", "Older thread", {
+      updatedAt: "2026-10-20T00:00:00.000Z",
+      latestUserMessageAt: "2026-10-20T00:00:00.000Z",
+    }),
+    shell("newest", "Newest thread", {
+      updatedAt: "2026-10-22T12:00:00.000Z",
+      latestUserMessageAt: "2026-10-22T12:00:00.000Z",
+    }),
+    shell("middle", "Middle thread", {
+      updatedAt: "2026-10-21T00:00:00.000Z",
+      latestUserMessageAt: "2026-10-21T00:00:00.000Z",
+    }),
+  ];
+  const bare = matchComposerThreadItems({
+    shells,
+    environmentId,
+    linkedEnvironments: new Map(),
+    excludeThreadId: null,
+    query: "",
+    now: Date.parse("2026-10-23T00:00:00.000Z"),
+    mode: "always",
+  });
+  expect(bare.map((item) => item.thread.threadId)).toEqual(["newest", "middle", "older"]);
+
+  const disabled = matchComposerThreadItems({
+    shells,
+    environmentId,
+    linkedEnvironments: new Map(),
+    excludeThreadId: null,
+    query: "newest",
+    now: Date.parse("2026-10-23T00:00:00.000Z"),
+    mode: "off",
+  });
+  expect(disabled).toEqual([]);
 });

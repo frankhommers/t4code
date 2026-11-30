@@ -110,6 +110,11 @@ import { ComposerCommandPopover } from "./ComposerCommandPopover";
 import { ComposerPopoverAnchor } from "./ComposerPopoverAnchor";
 import { ComposerQueuedEditAttachments } from "./ComposerQueuedEdit";
 import { useComposerCommandMenu } from "./use-composer-command-menu";
+import { modelFavoriteKey } from "./thread-settings-sheet-state";
+import { mobilePreferencesAtom } from "../../state/preferences";
+import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts";
+import { DEFAULT_MOBILE_MENTION_MENU_SETTINGS } from "@t3tools/contracts/settings";
+import { resolveModelPreferences } from "@t3tools/shared/serverSettings";
 import type { ComposerEnvironmentCandidate } from "@t3tools/client-runtime/composerThreadItems";
 import { offersLinkedEnvironments } from "@t3tools/client-runtime/link-request";
 import {
@@ -428,6 +433,17 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
       ),
     [props.serverConfig, currentModelSelection, props.selectedThread.projectId],
   );
+  const mobilePreferencesResult = useAtomValue(mobilePreferencesAtom);
+  const mentionMenu = AsyncResult.isSuccess(mobilePreferencesResult)
+    ? (mobilePreferencesResult.value.mentionMenu ?? DEFAULT_MOBILE_MENTION_MENU_SETTINGS)
+    : DEFAULT_MOBILE_MENTION_MENU_SETTINGS;
+  const legacyModelFavorites = AsyncResult.isSuccess(mobilePreferencesResult)
+    ? (mobilePreferencesResult.value.modelFavorites ?? [])
+    : [];
+  const favoriteModelOrderKeys = resolveModelPreferences(
+    props.serverConfig?.settings ?? DEFAULT_SERVER_SETTINGS,
+    { favorites: legacyModelFavorites },
+  ).favorites.map((favorite) => modelFavoriteKey(favorite.provider, favorite.model));
   const composerMenu = useComposerCommandMenu({
     draftMessage: draftMessage,
     ownerKey: composerDraftKey,
@@ -454,6 +470,8 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     modelProviders: props.serverConfig?.providers,
     ...(props.onFreshSession === undefined ? {} : { onFreshSession: props.onFreshSession }),
     offersSideChat: props.offersSideChat === true,
+    mentionMenu,
+    favoriteModelOrderKeys,
   });
   const voiceInput = useVoiceInputController({
     ownerKey: composerDraftKey,
@@ -776,6 +794,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
             <ComposerCommandPopover
               items={composerMenu.items}
               triggerKind={composerMenu.trigger.kind}
+              mentionQuery={composerMenu.trigger.kind === "path" ? composerMenu.trigger.query : ""}
               isLoading={composerMenu.isLoading}
               error={composerMenu.error}
               onSelect={composerMenu.onSelect}

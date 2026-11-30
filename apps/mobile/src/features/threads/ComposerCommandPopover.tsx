@@ -84,11 +84,13 @@ export type ComposerCommandItem =
       readonly option: ModelOption;
       readonly label: string;
       readonly description: string;
+      readonly isFavorite?: boolean;
     };
 
 interface ComposerCommandPopoverProps {
   readonly items: ReadonlyArray<ComposerCommandItem>;
   readonly triggerKind: ComposerTriggerKind | null;
+  readonly mentionQuery?: string;
   readonly isLoading: boolean;
   readonly error?: string | null;
   readonly onSelect: (item: ComposerCommandItem) => void;
@@ -190,6 +192,8 @@ const CommandRow = memo(function CommandRow(props: {
   readonly isSlashSkill: boolean;
 }) {
   const iconName = itemIcon(props.item);
+  const isTwoLineThread = props.item.type === "thread" && props.item.description.length > 0;
+  const isRightAlignedMeta = props.item.type === "environment" || props.item.type === "model";
 
   return (
     <Pressable
@@ -218,27 +222,54 @@ const CommandRow = memo(function CommandRow(props: {
           type="monochrome"
         />
       ) : null}
-      <Text
-        className={cn(
-          "shrink-0 text-base font-t3-medium text-foreground",
-          props.item.type === "thread" && "max-w-[45%]",
-        )}
-        numberOfLines={1}
-      >
-        {props.isSlashSkill && props.item.type === "skill" ? (
-          <>
-            <Text className="text-foreground-muted">skill:</Text>
-            {formatProviderSkillDisplayName(props.item.skill)}
-          </>
-        ) : (
-          props.item.label
-        )}
-      </Text>
-      {props.item.description ? (
-        <Text className="min-w-0 flex-1 text-xs text-foreground-muted" numberOfLines={1}>
-          {props.item.description}
-        </Text>
-      ) : null}
+      {isTwoLineThread ? (
+        <View className="min-w-0 flex-1 gap-0.5">
+          <Text className="text-base font-t3-medium text-foreground" numberOfLines={1}>
+            {props.item.label}
+          </Text>
+          <Text className="text-xs text-foreground-muted" numberOfLines={1}>
+            {props.item.description}
+          </Text>
+        </View>
+      ) : (
+        <>
+          <Text
+            className={cn(
+              "text-base font-t3-medium text-foreground",
+              isRightAlignedMeta ? "min-w-0 flex-1" : "shrink-0",
+            )}
+            numberOfLines={1}
+          >
+            {props.isSlashSkill && props.item.type === "skill" ? (
+              <>
+                <Text className="text-foreground-muted">skill:</Text>
+                {formatProviderSkillDisplayName(props.item.skill)}
+              </>
+            ) : (
+              props.item.label
+            )}
+          </Text>
+          {props.item.description ? (
+            <Text
+              className={cn(
+                "text-xs text-foreground-muted",
+                isRightAlignedMeta ? "shrink-0 text-right" : "min-w-0 flex-1",
+              )}
+              numberOfLines={1}
+            >
+              {props.item.description}
+            </Text>
+          ) : null}
+          {props.item.type === "model" && props.item.isFavorite ? (
+            <SymbolView
+              name="star.fill"
+              size={11}
+              tintColorClassName="accent-status-warning"
+              type="monochrome"
+            />
+          ) : null}
+        </>
+      )}
     </Pressable>
   );
 });
@@ -247,7 +278,45 @@ export const ComposerCommandPopover = memo(function ComposerCommandPopover(
   props: ComposerCommandPopoverProps,
 ) {
   const m = useMessages();
-  const label = groupLabel(props.triggerKind, props.items, m);
+  const isPathTrigger = props.triggerKind === "path";
+  const label = isPathTrigger ? null : groupLabel(props.triggerKind, props.items, m);
+  const mentionSections = (() => {
+    if (!isPathTrigger || props.items.length === 0) return [];
+    const bareQuery = (props.mentionQuery ?? "").trim().length === 0;
+    const threadItems = props.items.filter((item) => item.type === "thread");
+    const machineItems = props.items.filter((item) => item.type === "environment");
+    const modelItems = props.items.filter((item) => item.type === "model");
+    const fileItems = props.items.filter((item) => item.type === "path");
+    return [
+      {
+        key: "thread",
+        label: bareQuery ? m(msg("Recent threads")) : m(msg("Threads")),
+        hint: null as string | null,
+        items: threadItems,
+      },
+      {
+        key: "environment",
+        label: m(msg("Machines")),
+        hint: null as string | null,
+        items: machineItems,
+      },
+      {
+        key: "model",
+        label:
+          bareQuery && modelItems.every((item) => item.isFavorite === true)
+            ? m(msg("Favorite models"))
+            : m(msg("Models")),
+        hint: bareQuery ? m(msg("Type to search all")) : null,
+        items: modelItems,
+      },
+      {
+        key: "path",
+        label: m(msg("Files")),
+        hint: null as string | null,
+        items: fileItems,
+      },
+    ].filter((section) => section.items.length > 0);
+  })();
 
   return (
     <PopoverSurface>
@@ -260,19 +329,44 @@ export const ComposerCommandPopover = memo(function ComposerCommandPopover(
       ) : null}
       {props.items.length > 0 ? (
         <ScrollView
-          className="max-h-[180px]"
+          className="max-h-[240px]"
           keyboardShouldPersistTaps="always"
           showsVerticalScrollIndicator={false}
         >
-          {props.items.map((item, index) => (
-            <CommandRow
-              key={item.id}
-              item={item}
-              onPress={() => props.onSelect(item)}
-              isLast={index === props.items.length - 1}
-              isSlashSkill={props.triggerKind === "slash-command" && item.type === "skill"}
-            />
-          ))}
+          {isPathTrigger
+            ? mentionSections.map((section, sectionIndex) => (
+                <View
+                  key={section.key}
+                  className={sectionIndex > 0 ? "border-t border-border" : undefined}
+                >
+                  <View className="flex-row items-center justify-between gap-2 px-3.5 pt-2 pb-1">
+                    <Text className="text-3xs font-t3-bold tracking-[0.8px] uppercase text-foreground-muted">
+                      {section.label}
+                    </Text>
+                    {section.hint ? (
+                      <Text className="text-3xs text-foreground-tertiary">{section.hint}</Text>
+                    ) : null}
+                  </View>
+                  {section.items.map((item, index) => (
+                    <CommandRow
+                      key={item.id}
+                      item={item}
+                      onPress={() => props.onSelect(item)}
+                      isLast={index === section.items.length - 1}
+                      isSlashSkill={false}
+                    />
+                  ))}
+                </View>
+              ))
+            : props.items.map((item, index) => (
+                <CommandRow
+                  key={item.id}
+                  item={item}
+                  onPress={() => props.onSelect(item)}
+                  isLast={index === props.items.length - 1}
+                  isSlashSkill={props.triggerKind === "slash-command" && item.type === "skill"}
+                />
+              ))}
         </ScrollView>
       ) : (
         <View className="px-3.5 py-2.5">

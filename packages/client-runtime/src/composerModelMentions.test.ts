@@ -4,6 +4,7 @@ import {
   collectComposerModelMentions,
   formatComposerModelMention,
   rankComposerModelMentions,
+  selectComposerModelMentions,
 } from "./composerModelMentions.ts";
 
 const models = [
@@ -103,4 +104,71 @@ describe("collectComposerModelMentions", () => {
       expect(collectComposerModelMentions(text)).toEqual([]);
     },
   );
+});
+
+describe("selectComposerModelMentions", () => {
+  const models = [
+    {
+      slug: "gpt-6.2-sol",
+      name: "GPT-6.2 Sol",
+      driverKind: "codex",
+      providerDisplayName: "Codex",
+    },
+    {
+      slug: "gpt-6.2-astra",
+      name: "GPT-6.2 Astra",
+      driverKind: "codex",
+      providerDisplayName: "Codex",
+    },
+    {
+      slug: "claude-opus-5-5",
+      name: "Claude Opus 5.5",
+      driverKind: "claudeAgent",
+      providerDisplayName: "Claude Code",
+    },
+  ] as const;
+  const favoriteOrder = new Map<string, number>([
+    ["claude-opus-5-5", 0],
+    ["gpt-6.2-astra", 1],
+  ]);
+
+  it("shows only favorites on bare @ in favorites mode, and searches the full catalog when typing", () => {
+    const bare = selectComposerModelMentions(models, "", (model) => model, {
+      mode: "favorites",
+      isFavorite: (model) => favoriteOrder.has(model.slug),
+      favoriteOrder: (model) => favoriteOrder.get(model.slug) ?? Number.MAX_SAFE_INTEGER,
+    });
+    expect(bare.map((model) => model.slug)).toEqual(["claude-opus-5-5", "gpt-6.2-astra"]);
+
+    const searched = selectComposerModelMentions(models, "gpt", (model) => model, {
+      mode: "favorites",
+      isFavorite: (model) => favoriteOrder.has(model.slug),
+    });
+    expect(searched.map((model) => model.slug)).toEqual(["gpt-6.2-astra", "gpt-6.2-sol"]);
+  });
+
+  it("supports all, search-only, and off modes", () => {
+    const allBare = selectComposerModelMentions(models, "", (model) => model, {
+      mode: "all",
+      isFavorite: (model) => favoriteOrder.has(model.slug),
+      favoriteOrder: (model) => favoriteOrder.get(model.slug) ?? Number.MAX_SAFE_INTEGER,
+    });
+    expect(allBare.map((model) => model.slug)).toEqual([
+      "claude-opus-5-5",
+      "gpt-6.2-astra",
+      "gpt-6.2-sol",
+    ]);
+
+    expect(
+      selectComposerModelMentions(models, "", (model) => model, { mode: "search-only" }),
+    ).toEqual([]);
+    expect(
+      selectComposerModelMentions(models, "gpt", (model) => model, { mode: "search-only" }).map(
+        (model) => model.slug,
+      ),
+    ).toEqual(["gpt-6.2-sol", "gpt-6.2-astra"]);
+    expect(selectComposerModelMentions(models, "gpt", (model) => model, { mode: "off" })).toEqual(
+      [],
+    );
+  });
 });

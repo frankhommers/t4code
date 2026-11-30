@@ -101,6 +101,7 @@ import { Input } from "../ui/input";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Spinner } from "../ui/spinner";
 import { Switch } from "../ui/switch";
+import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { ScopedSwitch } from "./ScopedSwitch";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
@@ -822,6 +823,12 @@ export function useSettingsRestore(onRestored?: () => void) {
     ...(settings.showSkillsInSlashMenu !== DEFAULT_UNIFIED_SETTINGS.showSkillsInSlashMenu
       ? [gt("Show skills in slash menu")]
       : []),
+    ...(settings.mentionMenu.threads !== DEFAULT_UNIFIED_SETTINGS.mentionMenu.threads ||
+    settings.mentionMenu.machines !== DEFAULT_UNIFIED_SETTINGS.mentionMenu.machines ||
+    settings.mentionMenu.models !== DEFAULT_UNIFIED_SETTINGS.mentionMenu.models ||
+    settings.mentionMenu.files !== DEFAULT_UNIFIED_SETTINGS.mentionMenu.files
+      ? [gt("@ mention menu")]
+      : []),
     ...(settings.composerRichTextEnabled !== DEFAULT_UNIFIED_SETTINGS.composerRichTextEnabled
       ? [gt("Rich text composer")]
       : []),
@@ -972,6 +979,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       diffLayout: DEFAULT_UNIFIED_SETTINGS.diffLayout,
       proactivePanelsEnabled: DEFAULT_UNIFIED_SETTINGS.proactivePanelsEnabled,
       showSkillsInSlashMenu: DEFAULT_UNIFIED_SETTINGS.showSkillsInSlashMenu,
+      mentionMenu: DEFAULT_UNIFIED_SETTINGS.mentionMenu,
       composerRichTextEnabled: DEFAULT_UNIFIED_SETTINGS.composerRichTextEnabled,
       sendShortcut: DEFAULT_UNIFIED_SETTINGS.sendShortcut,
       followUpBehavior: DEFAULT_UNIFIED_SETTINGS.followUpBehavior,
@@ -1743,6 +1751,175 @@ export function ChatSettingsPanel() {
             }
           />
         </AdvancedSettings>
+      </SettingsSection>
+
+      <SettingsSection id="mention-menu" title={gt("@ mention menu")}>
+        <SettingsRow
+          {...setting("mention-menu-threads")}
+          title={gt("Threads")}
+          description={gt(
+            "Always lists recent active threads as soon as you type @. Search only waits until you type a query.",
+          )}
+          resetAction={
+            settings.mentionMenu.threads !== DEFAULT_UNIFIED_SETTINGS.mentionMenu.threads ? (
+              <SettingResetButton
+                ariaLabel={gt("Reset @ mention threads to default")}
+                onClick={() =>
+                  updateSettings({
+                    mentionMenu: {
+                      ...settings.mentionMenu,
+                      threads: DEFAULT_UNIFIED_SETTINGS.mentionMenu.threads,
+                    },
+                  })
+                }
+              />
+            ) : null
+          }
+          control={
+            <ToggleGroup
+              aria-label={gt("@ mention threads")}
+              value={[settings.mentionMenu.threads]}
+              onValueChange={(next) => {
+                const value = next[0];
+                if (value === "always" || value === "search-only" || value === "off") {
+                  updateSettings({
+                    mentionMenu: { ...settings.mentionMenu, threads: value },
+                  });
+                }
+              }}
+            >
+              <Toggle value="always">{gt("Always")}</Toggle>
+              <Toggle value="search-only">{gt("Search only")}</Toggle>
+              <Toggle value="off">{gt("Off")}</Toggle>
+            </ToggleGroup>
+          }
+        />
+        <SettingsRow
+          {...setting("mention-menu-machines")}
+          title={gt("Machines")}
+          description={gt(
+            "Show paired and linked machines when mentioning with @. Empty when no other machines are available.",
+          )}
+          resetAction={
+            settings.mentionMenu.machines !== DEFAULT_UNIFIED_SETTINGS.mentionMenu.machines ? (
+              <SettingResetButton
+                ariaLabel={gt("Reset @ mention machines to default")}
+                onClick={() =>
+                  updateSettings({
+                    mentionMenu: {
+                      ...settings.mentionMenu,
+                      machines: DEFAULT_UNIFIED_SETTINGS.mentionMenu.machines,
+                    },
+                  })
+                }
+              />
+            ) : null
+          }
+          control={
+            <ToggleGroup
+              aria-label={gt("@ mention machines")}
+              value={[settings.mentionMenu.machines]}
+              onValueChange={(next) => {
+                const value = next[0];
+                if (value === "always" || value === "search-only" || value === "off") {
+                  updateSettings({
+                    mentionMenu: { ...settings.mentionMenu, machines: value },
+                  });
+                }
+              }}
+            >
+              <Toggle value="always">{gt("Always")}</Toggle>
+              <Toggle value="search-only">{gt("Search only")}</Toggle>
+              <Toggle value="off">{gt("Off")}</Toggle>
+            </ToggleGroup>
+          }
+        />
+        <SettingsRow
+          {...setting("mention-menu-models")}
+          title={gt("Models")}
+          description={gt(
+            "Controls bare @ browsing. Typing a query always searches all available models with favorites first, unless set to Off.",
+          )}
+          resetAction={
+            settings.mentionMenu.models !== DEFAULT_UNIFIED_SETTINGS.mentionMenu.models ? (
+              <SettingResetButton
+                ariaLabel={gt("Reset @ mention models to default")}
+                onClick={() =>
+                  updateSettings({
+                    mentionMenu: {
+                      ...settings.mentionMenu,
+                      models: DEFAULT_UNIFIED_SETTINGS.mentionMenu.models,
+                    },
+                  })
+                }
+              />
+            ) : null
+          }
+          control={
+            <ToggleGroup
+              aria-label={gt("@ mention models")}
+              value={[settings.mentionMenu.models]}
+              onValueChange={(next) => {
+                const value = next[0];
+                if (
+                  value === "all" ||
+                  value === "favorites" ||
+                  value === "search-only" ||
+                  value === "off"
+                ) {
+                  updateSettings({
+                    mentionMenu: { ...settings.mentionMenu, models: value },
+                  });
+                }
+              }}
+            >
+              <Toggle value="all">{gt("All")}</Toggle>
+              <Toggle value="favorites">{gt("Favorites")}</Toggle>
+              <Toggle value="search-only">{gt("Search only")}</Toggle>
+              <Toggle value="off">{gt("Off")}</Toggle>
+            </ToggleGroup>
+          }
+        />
+        <SettingsRow
+          {...setting("mention-menu-files")}
+          title={gt("Workspace files")}
+          description={gt(
+            "Search only keeps bare @ clean and searches files when you type. Off hides files completely and skips workspace file scans.",
+          )}
+          resetAction={
+            settings.mentionMenu.files !== DEFAULT_UNIFIED_SETTINGS.mentionMenu.files ? (
+              <SettingResetButton
+                ariaLabel={gt("Reset @ mention workspace files to default")}
+                onClick={() =>
+                  updateSettings({
+                    mentionMenu: {
+                      ...settings.mentionMenu,
+                      files: DEFAULT_UNIFIED_SETTINGS.mentionMenu.files,
+                    },
+                  })
+                }
+              />
+            ) : null
+          }
+          control={
+            <ToggleGroup
+              aria-label={gt("@ mention workspace files")}
+              value={[settings.mentionMenu.files]}
+              onValueChange={(next) => {
+                const value = next[0];
+                if (value === "always" || value === "search-only" || value === "off") {
+                  updateSettings({
+                    mentionMenu: { ...settings.mentionMenu, files: value },
+                  });
+                }
+              }}
+            >
+              <Toggle value="always">{gt("Always")}</Toggle>
+              <Toggle value="search-only">{gt("Search only")}</Toggle>
+              <Toggle value="off">{gt("Off")}</Toggle>
+            </ToggleGroup>
+          }
+        />
       </SettingsSection>
 
       <SettingsSection id="follow-ups" title={gt("Follow-ups")}>

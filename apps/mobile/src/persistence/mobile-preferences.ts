@@ -19,7 +19,11 @@ import {
   PullRequestMergeMethod,
   type SidebarProjectGroupingMode,
 } from "@t3tools/contracts";
-import { ToolCallVisibility } from "@t3tools/contracts/settings";
+import {
+  DEFAULT_MOBILE_MENTION_MENU_SETTINGS,
+  MentionMenuSettings,
+  ToolCallVisibility,
+} from "@t3tools/contracts/settings";
 import type { AndroidNavigationStyle } from "../lib/androidNavigationStyle";
 import type { ComposerEnterBehavior } from "../lib/composerEnterBehavior";
 import type { FollowUpBehavior } from "../lib/followUpBehavior";
@@ -212,6 +216,7 @@ export interface Preferences {
   readonly collapsedProjectGroupKeys?: readonly string[];
   readonly hiddenUsageLimitWindows?: readonly string[];
   readonly antigravityIncludeThirdPartyLimits?: boolean;
+  readonly mentionMenu?: MentionMenuSettings;
 }
 
 export class MobilePreferencesLoadError extends Schema.TaggedError<MobilePreferencesLoadError>()(
@@ -313,6 +318,7 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     threadListGroupingMode?: ThreadListGroupingMode;
     collapsedProjectGroupKeys?: readonly string[];
     hiddenUsageLimitWindows?: readonly string[];
+    mentionMenu?: MentionMenuSettings;
     antigravityIncludeThirdPartyLimits?: boolean;
   } = {};
 
@@ -540,6 +546,21 @@ function sanitizePreferences(parsed: Preferences): Preferences {
   }
   if (Array.isArray(parsed.issueSavedViews)) {
     preferences.issueSavedViews = parsed.issueSavedViews.filter(isIssueSavedView);
+  }
+  if (typeof parsed.mentionMenu === "object" && parsed.mentionMenu !== null) {
+    const raw = parsed.mentionMenu as Record<string, unknown>;
+    const decodeMode = (value: unknown, fallback: MentionMenuSettings["threads"]) =>
+      value === "always" || value === "search-only" || value === "off" ? value : fallback;
+    const decodeModelMode = (value: unknown, fallback: MentionMenuSettings["models"]) =>
+      value === "all" || value === "favorites" || value === "search-only" || value === "off"
+        ? value
+        : fallback;
+    preferences.mentionMenu = {
+      threads: decodeMode(raw.threads, DEFAULT_MOBILE_MENTION_MENU_SETTINGS.threads),
+      machines: decodeMode(raw.machines, DEFAULT_MOBILE_MENTION_MENU_SETTINGS.machines),
+      models: decodeModelMode(raw.models, DEFAULT_MOBILE_MENTION_MENU_SETTINGS.models),
+      files: decodeMode(raw.files, DEFAULT_MOBILE_MENTION_MENU_SETTINGS.files),
+    };
   }
   return preferences;
 }

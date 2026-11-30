@@ -20,6 +20,12 @@ import type {
   ThreadPullRequestLink,
 } from "@t3tools/contracts";
 import {
+  DEFAULT_MENTION_MENU_SETTINGS,
+  type MentionMenuSettings,
+} from "@t3tools/contracts/settings";
+import { useEnvironmentModelPreferences } from "~/hooks/useSettings";
+import { providerModelKey } from "../../modelOrdering";
+import {
   composerPullRequestsFromLinks,
   filterComposerPullRequestMatches,
   withLinkedComposerPullRequestsFirst,
@@ -80,6 +86,7 @@ export function useComposerMenuItems({
   selectedProviderSkills,
   selectedProviderSlashCommands,
   showSkillsInSlashMenu,
+  mentionMenu = DEFAULT_MENTION_MENU_SETTINGS,
   workspaceSkillsScanning,
   questionAttachmentTarget,
   modelMentions,
@@ -100,6 +107,7 @@ export function useComposerMenuItems({
   readonly selectedProviderSkills: ServerProvider["skills"];
   readonly selectedProviderSlashCommands: ServerProvider["slashCommands"];
   readonly showSkillsInSlashMenu: boolean;
+  readonly mentionMenu?: MentionMenuSettings;
   readonly workspaceSkillsScanning: boolean;
   readonly questionAttachmentTarget: DraftId | null;
   readonly modelMentions: {
@@ -125,11 +133,16 @@ export function useComposerMenuItems({
   const settledPullRequestTextQuery =
     pullRequestTextQuery === debouncedPullRequestTextQuery ? pullRequestTextQuery : null;
   const isPathTrigger = composerTriggerKind === "path";
-  const environmentThreadShells = useVisibleThreadShells(isPathTrigger);
+  const shouldSearchThreads = isPathTrigger && mentionMenu.threads !== "off";
+  const shouldSearchFiles =
+    isPathTrigger &&
+    (mentionMenu.files === "always" ||
+      (mentionMenu.files === "search-only" && pathTriggerQuery.trim().length > 0));
+  const environmentThreadShells = useVisibleThreadShells(shouldSearchThreads);
   // Mounts older settled threads matching the mention, here and on linked machines, which shells
   // may leave out.
   useThreadSearch(
-    isPathTrigger ? [environmentId, ...linkedEnvironments.keys()] : [],
+    shouldSearchThreads ? [environmentId, ...linkedEnvironments.keys()] : [],
     pathTriggerQuery,
     { titlesOnly: true },
   );
@@ -141,11 +154,15 @@ export function useComposerMenuItems({
     ...identity,
     machine: environmentMachines.get(identity.environmentId) ?? ("server" as const),
   }));
+  const { favorites: modelFavorites } = useEnvironmentModelPreferences(environmentId);
+  const favoriteModelOrderKeys = modelFavorites.map((favorite) =>
+    providerModelKey(favorite.provider, favorite.model),
+  );
   const workspaceEntries = useComposerPathSearch(
     {
       environmentId,
-      cwd: isPathTrigger ? gitCwd : null,
-      query: isPathTrigger ? pathTriggerQuery : null,
+      cwd: shouldSearchFiles ? gitCwd : null,
+      query: shouldSearchFiles ? pathTriggerQuery : null,
     },
     messages,
   );
@@ -220,6 +237,7 @@ export function useComposerMenuItems({
             excludeThreadId: activeThreadId,
             query: composerTrigger.query,
             now,
+            mode: mentionMenu.threads,
           },
           messages,
         ),
@@ -231,6 +249,7 @@ export function useComposerMenuItems({
                 linkedEnvironments,
                 environmentId,
                 query: composerTrigger.query,
+                mode: mentionMenu.machines,
               },
               messages,
             )
@@ -239,18 +258,22 @@ export function useComposerMenuItems({
           instanceEntries: modelMentions.instanceEntries,
           modelOptionsByInstance: modelMentions.modelOptionsByInstance,
           query: composerTrigger.query,
+          mode: mentionMenu.models,
+          favoriteOrderKeys: favoriteModelOrderKeys,
         }),
-        ...workspaceEntries.entries.map((entry) => ({
-          id: `path:${entry.kind}:${entry.path}`,
-          type: "path" as const,
-          path: entry.path,
-          pathKind: entry.kind,
-          searchTarget: workspaceEntries.searchedTarget,
-          label: basenameOfPath(entry.path).normalize("NFC"),
-          description: entry.path
-            .slice(0, Math.max(0, entry.path.lastIndexOf("/")))
-            .normalize("NFC"),
-        })),
+        ...(shouldSearchFiles
+          ? workspaceEntries.entries.map((entry) => ({
+              id: `path:${entry.kind}:${entry.path}`,
+              type: "path" as const,
+              path: entry.path,
+              pathKind: entry.kind,
+              searchTarget: workspaceEntries.searchedTarget,
+              label: basenameOfPath(entry.path).normalize("NFC"),
+              description: entry.path
+                .slice(0, Math.max(0, entry.path.lastIndexOf("/")))
+                .normalize("NFC"),
+            }))
+          : []),
       ];
     }
     if (composerTrigger.kind === "slash-command") {
@@ -416,7 +439,7 @@ export function useComposerMenuItems({
     return [];
   })();
   const isLoading =
-    (composerTriggerKind === "path" && workspaceEntries.isPending) ||
+    (shouldSearchFiles && workspaceEntries.isPending) ||
     ((composerTriggerKind === "skill" || composerTriggerKind === "slash-command") &&
       workspaceSkillsScanning) ||
     (composerTriggerKind === "pull-request" &&
@@ -445,7 +468,7 @@ export function useComposerMenuItems({
         : gt("No pull requests found in this repository.");
     }
     return composerTriggerKind === "path"
-      ? gt("No matching files or folders.")
+      ? gt("No matching mentions.")
       : gt("No matching command.");
   })();
 

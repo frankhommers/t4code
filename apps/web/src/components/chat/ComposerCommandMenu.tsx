@@ -21,6 +21,7 @@ import {
   MessagesSquareIcon,
   PackageIcon,
   SettingsIcon,
+  StarIcon,
   UserRoundIcon,
   type LucideIcon,
 } from "lucide-react";
@@ -30,7 +31,7 @@ import { memo, useLayoutEffect, useRef, useState } from "react";
 import { type ComposerSlashCommand, type ComposerTriggerKind } from "../../composer-logic";
 import { cn } from "~/lib/utils";
 import { Badge } from "../ui/badge";
-import { Command, CommandGroup, CommandItem, CommandList } from "../ui/command";
+import { Command, CommandGroup, CommandGroupLabel, CommandItem, CommandList } from "../ui/command";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { PierreEntryIcon } from "./PierreEntryIcon";
@@ -104,6 +105,7 @@ export type ComposerCommandItem =
       acpRegistryIconUrl: string | undefined;
       label: string;
       description: string;
+      isFavorite?: boolean;
     };
 
 export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
@@ -112,6 +114,7 @@ export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
   resolvedTheme: "light" | "dark";
   isLoading: boolean;
   triggerKind: ComposerTriggerKind | null;
+  mentionQuery?: string;
   emptyStateText?: string;
   activeItemId: string | null;
   onHighlightedItemChange: (itemId: string | null) => void;
@@ -173,21 +176,88 @@ export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
             className="min-h-0 scroll-pb-6"
             scrollAreaClassName="max-h-72"
           >
-            <CommandGroup>
-              {props.items.map((item) => (
-                <ComposerCommandMenuItem
-                  key={item.id}
-                  optionId={composerSuggestionOptionId(props.listId, item.id)}
-                  item={item}
-                  triggerKind={props.triggerKind}
-                  resolvedTheme={props.resolvedTheme}
-                  isActive={props.activeItemId === item.id}
-                  descriptionDismissed={props.activeItemId === item.id && descriptionDismissed}
-                  onHighlight={props.onHighlightedItemChange}
-                  onSelect={props.onSelect}
-                />
-              ))}
-            </CommandGroup>
+            {props.triggerKind === "path" ? (
+              (() => {
+                const bareQuery = (props.mentionQuery ?? "").trim().length === 0;
+                const sections = (
+                  [
+                    {
+                      key: "thread" as const,
+                      label: bareQuery ? gt("Recent threads") : gt("Threads"),
+                      hint: undefined as string | undefined,
+                      items: props.items.filter((item) => item.type === "thread"),
+                    },
+                    {
+                      key: "environment" as const,
+                      label: gt("Machines"),
+                      hint: undefined as string | undefined,
+                      items: props.items.filter((item) => item.type === "environment"),
+                    },
+                    {
+                      key: "model" as const,
+                      label:
+                        bareQuery &&
+                        props.items
+                          .filter((item) => item.type === "model")
+                          .every((item) => item.isFavorite === true)
+                          ? gt("Favorite models")
+                          : gt("Models"),
+                      hint: bareQuery ? gt("Type to search all") : undefined,
+                      items: props.items.filter((item) => item.type === "model"),
+                    },
+                    {
+                      key: "path" as const,
+                      label: gt("Files"),
+                      hint: undefined as string | undefined,
+                      items: props.items.filter((item) => item.type === "path"),
+                    },
+                  ] as const
+                ).filter((section) => section.items.length > 0);
+                return sections.map((section) => (
+                  <CommandGroup key={section.key}>
+                    <CommandGroupLabel>
+                      <span className="flex w-full items-center justify-between gap-2">
+                        <span>{section.label}</span>
+                        {section.hint ? (
+                          <span className="font-normal text-muted-foreground">{section.hint}</span>
+                        ) : null}
+                      </span>
+                    </CommandGroupLabel>
+                    {section.items.map((item) => (
+                      <ComposerCommandMenuItem
+                        key={item.id}
+                        optionId={composerSuggestionOptionId(props.listId, item.id)}
+                        item={item}
+                        triggerKind={props.triggerKind}
+                        resolvedTheme={props.resolvedTheme}
+                        isActive={props.activeItemId === item.id}
+                        descriptionDismissed={
+                          props.activeItemId === item.id && descriptionDismissed
+                        }
+                        onHighlight={props.onHighlightedItemChange}
+                        onSelect={props.onSelect}
+                      />
+                    ))}
+                  </CommandGroup>
+                ));
+              })()
+            ) : (
+              <CommandGroup>
+                {props.items.map((item) => (
+                  <ComposerCommandMenuItem
+                    key={item.id}
+                    optionId={composerSuggestionOptionId(props.listId, item.id)}
+                    item={item}
+                    triggerKind={props.triggerKind}
+                    resolvedTheme={props.resolvedTheme}
+                    isActive={props.activeItemId === item.id}
+                    descriptionDismissed={props.activeItemId === item.id && descriptionDismissed}
+                    onHighlight={props.onHighlightedItemChange}
+                    onSelect={props.onSelect}
+                  />
+                ))}
+              </CommandGroup>
+            )}
           </CommandList>
         ) : (
           <div className="px-5 pt-3.5 pb-7">
@@ -202,7 +272,7 @@ export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
                   (props.triggerKind === "skill"
                     ? gt("No skills found. Try / to browse provider commands.")
                     : props.triggerKind === "path"
-                      ? gt("No matching files or folders.")
+                      ? gt("No matching mentions.")
                       : gt("No matching command.")))}
             </p>
           </div>
@@ -315,6 +385,9 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
           </TooltipTrigger>
           <TooltipPopup>{props.item.description}</TooltipPopup>
         </Tooltip>
+        {props.item.type === "model" && props.item.isFavorite ? (
+          <StarIcon aria-hidden="true" className="size-3 shrink-0 fill-warning text-warning" />
+        ) : null}
         {skillSourceKind ? (
           <SkillSourceBadge
             kind={skillSourceKind}

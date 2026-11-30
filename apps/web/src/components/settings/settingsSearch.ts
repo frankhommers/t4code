@@ -886,6 +886,30 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("command menu dollar $ slash /")],
   },
   {
+    id: "mention-menu-threads",
+    title: msg("@ mention threads"),
+    to: "/settings/chat",
+    searchTerms: [msg("at mention @ menu threads sessions recent search composer")],
+  },
+  {
+    id: "mention-menu-machines",
+    title: msg("@ mention machines"),
+    to: "/settings/chat",
+    searchTerms: [msg("at mention @ menu machines environments linked search composer")],
+  },
+  {
+    id: "mention-menu-models",
+    title: msg("@ mention models"),
+    to: "/settings/chat",
+    searchTerms: [msg("at mention @ menu models favorites search all composer")],
+  },
+  {
+    id: "mention-menu-files",
+    title: msg("@ mention workspace files"),
+    to: "/settings/chat",
+    searchTerms: [msg("at mention @ menu files folders workspace search composer")],
+  },
+  {
     id: "composer-rich-text",
     title: msg("Rich text composer"),
     to: "/settings/chat",
