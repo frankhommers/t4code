@@ -26,7 +26,8 @@ import {
   snoozeWakeLabel,
   canSnooze,
 } from "@t3tools/client-runtime/state/thread-settled";
-import { ThreadHandoffCard, threadHandoffClosesComposer } from "./ThreadHandoffCard";
+import { threadHandoffClosesComposer } from "@t3tools/client-runtime/state/peerLinks";
+import { ThreadHandoffCard } from "./ThreadHandoffCard";
 import { THREAD_PULL_DEFAULT_ACTION, useThreadPullActions } from "./useThreadPullActions";
 import type { WorktreeSetupCardProps } from "./worktree-setup-card";
 import type { ComposerTextPaste } from "../../native/T3ComposerEditor.types";
@@ -1032,8 +1033,9 @@ function ThreadDetailBody(
   const composerSlotHidden =
     activeUserInputRequestId !== null ||
     props.creationState?.kind === "failed" ||
-    threadHandoffClosesComposer(props.selectedThread);
+    threadHandoffClosesComposer(props.selectedThread.handoff);
   const pendingMessageEditBlocked =
+    composerSlotHidden ||
     queuedRunEditBlockedReason(
       { openQuestionCount: activeUserInputRequestId === null ? 0 : 1 },
       messages,
@@ -1790,7 +1792,7 @@ function ThreadDetailBody(
                       <View
                         // With the composer closed, the card pads the home indicator itself.
                         style={
-                          threadHandoffClosesComposer(props.selectedThread)
+                          threadHandoffClosesComposer(props.selectedThread.handoff)
                             ? { paddingBottom: composerBottomInset }
                             : undefined
                         }

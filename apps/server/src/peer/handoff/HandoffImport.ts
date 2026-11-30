@@ -1,10 +1,10 @@
 import { OrchestratorMcpFailure } from "@t3tools/contracts";
-import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 
 import { deletePendingAttachment } from "../../assets/AttachmentUpload.ts";
 import {
@@ -81,12 +81,14 @@ const make = Effect.gen(function* () {
           "This environment's worktree location is not usable. Fix it in Settings → Storage.",
       });
     }
-    const prefix = (input.bundle.branch ?? "handoff").replace(/\//g, "-");
-    const worktreePath = path.join(
-      parent,
-      path.basename(input.repoRoot),
-      `${prefix}-${input.handoffId}`,
-    );
+    const name = (input.bundle.branch ?? `handoff-${input.handoffId}`).replace(/\//g, "-");
+    const preferred = path.join(parent, path.basename(input.repoRoot), name);
+    // An earlier move of the same branch may still have its checkout there.
+    const worktreePath = (yield* fileSystem
+      .exists(preferred)
+      .pipe(Effect.orElseSucceed(() => true)))
+      ? `${preferred}-${input.handoffId.slice(0, 8)}`
+      : preferred;
     const applied = yield* git
       .apply({
         repoRoot: input.repoRoot,
@@ -101,8 +103,8 @@ const make = Effect.gen(function* () {
         Effect.mapError(
           (error) =>
             new OrchestratorMcpFailure({
-              code:
-                error._tag === "HandoffGitStepError" ? "orchestration_error" : "invalid_request",
+              // Git setup failures occur before the imported thread is written.
+              code: "invalid_request",
               message: error.message,
             }),
         ),

@@ -148,6 +148,7 @@ import {
 import { BackgroundThreadContext } from "./chat/backgroundThread";
 import { WorkspaceMutationIdContext } from "./chat/ChatMarkdownMedia";
 import {
+  ThreadHandoffFollower,
   threadHandoffSendBlockReason,
   useThreadHandoffBannerItem,
 } from "./chat/ThreadHandoffBanner";
@@ -2110,7 +2111,11 @@ export default function ChatView(props: ChatViewProps) {
     if (!isServerThread || activeThreadId === null) {
       throw new Error(gt("Messages from apps need a started thread."));
     }
-    const handoffBlockReason = threadHandoffSendBlockReason(activeThreadShell, messages);
+    const handoffBlockReason = threadHandoffSendBlockReason(
+      activeThreadShell,
+      messages,
+      (id) => environmentById.get(id)?.serverConfig,
+    );
     if (handoffBlockReason !== null) throw new Error(handoffBlockReason);
     const result = await startThreadTurn({
       environmentId,
@@ -4093,7 +4098,11 @@ export default function ChatView(props: ChatViewProps) {
                                 sendDisabledReason={
                                   !canOperateThread
                                     ? gt("This connection cannot change threads.")
-                                    : (threadHandoffSendBlockReason(activeThreadShell, messages) ??
+                                    : (threadHandoffSendBlockReason(
+                                        activeThreadShell,
+                                        messages,
+                                        (id) => environmentById.get(id)?.serverConfig,
+                                      ) ??
                                       (isEnvironmentChanging
                                         ? gt("Preparing machine")
                                         : isRevertingCheckpoint
@@ -4513,6 +4522,9 @@ export default function ChatView(props: ChatViewProps) {
         onConfirm={onConfirmRevertStable}
       />
       {embeddedInSidePane ? null : <LinkPullRequestDialogHost />}
+      {embeddedInSidePane || backgroundThread ? null : (
+        <ThreadHandoffFollower shell={activeThreadShell} />
+      )}
       <ThreadVisitWatermark threadRef={routeThreadRef} />
       <ExpandedImageDialogHost threadKey={routeThreadKey} />
     </div>

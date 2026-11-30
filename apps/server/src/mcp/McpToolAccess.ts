@@ -24,10 +24,12 @@ import {
 } from "../orchestration-v2/DispatchModeLimit.ts";
 import * as PeerForwarding from "../peer/PeerForwarding.ts";
 import {
+  adoptedThreadOutsideLink,
   assertFullAccessNamingLink,
   assertNotLinked,
   assertSameLink,
   callerLinkOrigin,
+  fencingLinkOrigin,
 } from "./linkOrigin.ts";
 import * as McpInvocationContext from "./McpInvocationContext.ts";
 import { resolveInteractionMode, resolveRuntimeMode } from "./delegatedTaskModes.ts";
@@ -238,14 +240,34 @@ export const writesThreads = <P, A, E, R>(
             yield* assertSameLink(caller, target);
           }
         }
-        // Modes can rise after this check; the orchestrator rechecks under lock and records refusal before handlers wrap errors.
+        // Modes can rise (or a fenced thread can be adopted) after this check; the orchestrator rechecks under lock.
         const refused = yield* Ref.make<DispatchModeRefusal | undefined>(undefined);
+        const fenced = fencingLinkOrigin(caller);
+        const linkRefused = yield* Ref.make(false);
         return yield* handle(params).pipe(
-          Effect.provideService(DispatchModeLimit, { ...caller.limits, refused }),
+          Effect.provideService(DispatchModeLimit, {
+            ...caller.limits,
+            refused,
+            ...(fenced === undefined
+              ? {}
+              : {
+                  fencedLink: {
+                    sessionId: fenced.sessionId,
+                    callerThreadId: caller.scope.thread?.threadId,
+                    refused: linkRefused,
+                  },
+                }),
+          }),
           Effect.catch((error) =>
-            Effect.flatMap(Ref.get(refused), (refusal) =>
-              Effect.fail<E | OrchestratorMcpFailure>(
-                refusal === undefined ? error : escalationDenied(refusal),
+            Effect.all([Ref.get(refused), Ref.get(linkRefused)]).pipe(
+              Effect.flatMap(([refusal, linkWasRefused]) =>
+                Effect.fail<E | OrchestratorMcpFailure>(
+                  refusal !== undefined
+                    ? escalationDenied(refusal)
+                    : fenced !== undefined && linkWasRefused
+                      ? adoptedThreadOutsideLink(fenced)
+                      : error,
+                ),
               ),
             ),
           ),

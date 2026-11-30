@@ -18,9 +18,17 @@ export interface DispatchModeRefusal extends DispatchModes {
   readonly mode: "runtime" | "interaction";
 }
 
+/** Recheck target link fencing under the command lock; the user can adopt the thread after preflight. */
+export interface DispatchFencedLinkLimit {
+  readonly sessionId: string;
+  readonly callerThreadId?: ThreadId | undefined;
+  readonly refused: Ref.Ref<boolean>;
+}
+
 /** Recheck target modes under the command lock; the user can raise them after preflight. */
 export interface DispatchModeLimitValue extends DispatchModes {
   readonly refused?: Ref.Ref<DispatchModeRefusal | undefined>;
+  readonly fencedLink?: DispatchFencedLinkLimit | undefined;
 }
 
 export const DispatchModeLimit = Context.Reference<DispatchModeLimitValue | undefined>(

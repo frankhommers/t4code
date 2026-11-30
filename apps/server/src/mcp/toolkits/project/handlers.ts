@@ -19,8 +19,8 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { OrchestratorRuntimeModeAboveCeilingError } from "../../../orchestration-v2/Orchestrator.ts";
 import { outputRequestProblem } from "../../../orchestration-v2/runOutput.ts";
-import * as ThreadLaunch from "../../../orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadImportService from "../../../orchestration-v2/ThreadImportService.ts";
+import * as ThreadLaunch from "../../../orchestration-v2/ThreadLaunchService.ts";
 import * as HandoffImport from "../../../peer/handoff/HandoffImport.ts";
 import * as ThreadMessageIntake from "../../../orchestration-v2/ThreadMessageIntake.ts";
 import * as Claims from "../../../orchestration-v2/AttachmentClaims.ts";
@@ -547,6 +547,17 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
     (input) => input,
     (input, { runtimeMode, interactionMode, linkOrigin }) =>
       Effect.gen(function* () {
+        // The receiving half of a move, which only arrives over a link.
+        if ((yield* McpInvocationContext.McpInvocationContext).client?.linked !== true)
+          return yield* new OrchestratorMcpFailure({
+            code: "capability_denied",
+            message: "Only a linked environment moving a thread here can import one.",
+          });
+        if (input.messages.some((message) => Option.isNone(DateTime.make(message.createdAt))))
+          return yield* new OrchestratorMcpFailure({
+            code: "invalid_request",
+            message: "Every message needs a createdAt that is a date.",
+          });
         const projects = yield* access;
         const project = yield* projects
           .getById(input.projectId)
@@ -565,6 +576,31 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
           input.worktreePath === undefined
             ? undefined
             : yield* projectWorktreePath(project.workspaceRoot, input.worktreePath);
+        const cwd = worktreePath ?? project.workspaceRoot;
+        const registry = yield* ProviderRegistry.ProviderRegistry;
+        const { instanceId, options } = input.modelSelection;
+        let providers = yield* registry.getProviders;
+        const workspaceSnapshot = providers
+          .find((candidate) => candidate.instanceId === instanceId)
+          ?.workspaceSnapshots?.find((snapshot) => snapshot.cwd === cwd);
+        if (runtimeMode !== "full-access" && options?.length && workspaceSnapshot === undefined) {
+          const scanCwd = yield* projects.workspaceScanDirectory(cwd);
+          providers = yield* registry.refreshWorkspaceSnapshot({ instanceId, cwd, scanCwd });
+        }
+        const provider = OrchestrationMcp.withWorkspaceModels(providers, cwd).find(
+          (candidate) => candidate.instanceId === instanceId,
+        );
+        yield* refuseAgentModePick({
+          callerRuntimeMode: runtimeMode,
+          picked: input.modelSelection.options,
+          descriptors: providerOptionDescriptors(provider),
+          held: undefined,
+        });
+        // A mode this provider does not offer steps down, so the thread shows what it runs in.
+        const offeredMode = yield* resolveRuntimeMode(runtimeMode, undefined, {
+          modelSelection: input.modelSelection,
+          supportedRuntimeModes: provider?.supportedRuntimeModes,
+        });
         const imports = yield* ThreadImportService.ThreadImportService;
         const handoffs = yield* HandoffImport.HandoffImport;
         const bundle = input.bundle;
@@ -580,9 +616,12 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
           .importThread({
             ...input,
             ...(worktreePath === undefined ? {} : { worktreePath }),
-            runtimeMode,
+            runtimeMode: offeredMode,
             interactionMode,
-            linkOrigin,
+            linkOrigin:
+              linkOrigin === undefined
+                ? undefined
+                : { ...linkOrigin, environmentId: input.source.environmentId },
             ...(workspace === undefined ? {} : { workspace }),
           })
           .pipe(
@@ -592,7 +631,7 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
                 : new OrchestratorMcpFailure({
                     code:
                       error._tag === "ThreadImportProjectMismatchError" ||
-                      error._tag === "ThreadImportInvalidInputError"
+                      error._tag === "ThreadImportOtherLinkError"
                         ? "invalid_request"
                         : "orchestration_error",
                     message: error.message,

@@ -34,6 +34,7 @@ import { v2MessageRow, v2Projection, v2ThreadId } from "./orchestrationV2TestFix
 import {
   createPeerLinkEnvironmentAtoms,
   linkThroughRoutes,
+  resolveLinkOriginLabel,
   threadHandoffNotice,
 } from "./peerLinks.ts";
 
@@ -336,5 +337,29 @@ describe("threadHandoffNotice", () => {
       canCancel: true,
       openTarget: null,
     });
+  });
+});
+
+describe("resolveLinkOriginLabel", () => {
+  const workId = EnvironmentId.make("env-work");
+
+  it("strips stored brand prefixes and prefers the current renamed environment label", () => {
+    const configs = new Map([
+      [
+        workId,
+        {
+          environment: { label: "Work" },
+          settings: { environmentLabel: "Work Studio" },
+        },
+      ],
+    ]);
+    expect(
+      resolveLinkOriginLabel({ label: "T3 Code · Old Name", environmentId: workId }, configs),
+    ).toBe("Work Studio");
+    expect(resolveLinkOriginLabel({ label: "T3 Code · Work" }, configs)).toBe("Work Studio");
+    expect(resolveLinkOriginLabel({ label: "T3 Code · Unconnected Box" }, configs)).toBe(
+      "Unconnected Box",
+    );
+    expect(resolveLinkOriginLabel({ label: "T4 Code · Home" })).toBe("Home");
   });
 });

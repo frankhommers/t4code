@@ -311,11 +311,6 @@ export const layerProjectSetupScriptRunner = ProjectSetupScriptRunner.layer.pipe
 const layerManagedProjectFoldersProvided = ManagedProjectFolders.layer.pipe(
   Layer.provide(layerProjectService),
 );
-const layerThreadImportProvided = ThreadImportService.layer.pipe(
-  Layer.provide(
-    Layer.mergeAll(layerThreadManagementProvided, layerEventSink, ProjectionStore.layer),
-  ),
-);
 const layerThreadLaunchProvided = ThreadLaunchService.layer.pipe(
   Layer.provide(
     Layer.mergeAll(
@@ -328,6 +323,9 @@ const layerThreadLaunchProvided = ThreadLaunchService.layer.pipe(
       IdAllocator.layer,
     ).pipe(Layer.provideMerge(layerProjectService)),
   ),
+);
+const layerThreadImportProvided = ThreadImportService.layer.pipe(
+  Layer.provide(Layer.merge(layerEventSink, layerThreadManagementProvided)),
 );
 const layerWorkflowsProvided = WorkflowRuntime.layer.pipe(
   Layer.provide(
@@ -461,8 +459,8 @@ export const layerProduction = Layer.mergeAll(
   ),
   layer,
   layerManagedProjectFoldersProvided,
-  layerThreadImportProvided,
   layerThreadLaunchProvided,
+  layerThreadImportProvided,
   layerScheduledTaskProvided,
   layerWorkflowsProvided,
   layerScratchThreadPromotionProvided,

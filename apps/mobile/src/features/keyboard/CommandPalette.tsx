@@ -55,6 +55,8 @@ import {
 import { useThreadSearch } from "../../state/queries";
 import { requestThreadMessageJump } from "../threads/threadMessageJump";
 import { useCanShareWithGuest } from "../threads/useCanShareWithGuest";
+import { useCanMoveThreads } from "../../state/threadHandoff";
+import { threadHandoffMenuAction } from "../threads/ThreadGitControls.logic";
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { serverEnvironment } from "../../state/server";
@@ -294,6 +296,7 @@ export function CommandPalette(props: {
     triageEnvironmentId !== null &&
     serverConfigs.get(triageEnvironmentId)?.environment.capabilities.triage === true;
   const canShareWithGuest = useCanShareWithGuest(activeThreadRef?.environmentId ?? null);
+  const canMoveThreads = useCanMoveThreads(activeThreadRef?.environmentId ?? null);
   const contentMatchByKey = new Map(
     search.matches
       .filter((match) => match.source === "user" || match.source === "assistant")
@@ -424,6 +427,20 @@ export function CommandPalette(props: {
           run: () => navigation.navigate("ThreadGuestShare", activeThreadRef),
         });
       }
+      const moveAction = threadHandoffMenuAction(
+        activeThread,
+        canMoveThreads,
+        gt("Continue on another machine"),
+      );
+      if (moveAction && !moveAction.attributes.disabled) {
+        actions.push({
+          key: "continueElsewhere",
+          kind: "action",
+          title: moveAction.title,
+          searchTerms: ["continue", "move", "hand off", "handoff", "machine", "environment"],
+          run: () => navigation.navigate("ThreadHandoff", activeThreadRef),
+        });
+      }
     }
     const projectItems: CommandPaletteItem[] = sidebarOrderedProjects
       .filter((project) => project.archivedAt == null)
@@ -500,6 +517,7 @@ export function CommandPalette(props: {
     environments.length,
     canTriage,
     canShareWithGuest,
+    canMoveThreads,
     navigation,
     projects,
     sidebarOrderedProjects,

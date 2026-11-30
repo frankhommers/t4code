@@ -1,9 +1,14 @@
 import {
   type EnvironmentId,
+  type OrchestrationV2LinkOrigin,
   type OrchestrationV2ThreadHandoff,
+  type ThreadId,
+  isMovedThreadId,
+  linkOriginIsFenced,
+  resolveEnvironmentLabel,
+  type OrchestrationV2ThreadShell,
   type PeerLinkSummary,
   type PeerLinkThreadInput,
-  type ThreadId,
   WS_METHODS,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
@@ -11,6 +16,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
+
 import { mFallback, msg } from "gt-i18n";
 import type { MFunctionType } from "gt-i18n/types";
 
@@ -173,6 +179,200 @@ export function createPeerLinkEnvironmentAtoms<R, E>(
   };
 }
 
+/** Moving threads to linked environments, as one environment's server does it. */
+export function createThreadHandoffEnvironmentAtoms<R, E>(
+  runtime: Atom.AtomRuntime<EnvironmentRegistry | R, E>,
+  options?: {
+    /** Reads the source thread's live handoff state so mid-turn confirmations auto-adopt on departure. */
+    readonly threadHandoffAtom?: (
+      environmentId: EnvironmentId,
+      threadId: ThreadId,
+    ) => Atom.Atom<OrchestrationV2ThreadHandoff | null | undefined>;
+  },
+) {
+  const sameThread = {
+    mode: "singleFlight" as const,
+    key: (target: {
+      readonly environmentId: EnvironmentId;
+      readonly input: { threadId: string };
+    }) => JSON.stringify([target.environmentId, target.input.threadId]),
+  };
+  const adopt = createEnvironmentRpcCommand(runtime, {
+    label: "environment-data:thread-handoff:adopt",
+    tag: WS_METHODS.threadHandoffAdopt,
+    concurrency: sameThread,
+  });
+  const pendingAdoptions = new Map<string, () => void>();
+  const pendingKey = (environmentId: EnvironmentId, threadId: ThreadId) =>
+    `${environmentId}\0${threadId}`;
+  const watchPendingAdoption = (
+    registry: AtomRegistry.AtomRegistry,
+    sourceEnvironmentId: EnvironmentId,
+    sourceThreadId: ThreadId,
+    handoffId: string,
+  ) => {
+    const key = pendingKey(sourceEnvironmentId, sourceThreadId);
+    pendingAdoptions.get(key)?.();
+    const atomFactory = options?.threadHandoffAtom;
+    if (atomFactory === undefined) return;
+    const atom = atomFactory(sourceEnvironmentId, sourceThreadId);
+    let seen = false;
+    let settled = false;
+    let unsubscribe: (() => void) | undefined;
+    const stop = () => {
+      if (settled) return;
+      settled = true;
+      unsubscribe?.();
+      if (pendingAdoptions.get(key) === stop) pendingAdoptions.delete(key);
+    };
+    const check = (current: OrchestrationV2ThreadHandoff | null | undefined) => {
+      if (settled) return;
+      if (current?.handoffId === handoffId) {
+        seen = true;
+        if (current.state === "departed") {
+          stop();
+          void Effect.runPromise(
+            adopt
+              .run(registry, {
+                environmentId: current.environmentId,
+                input: { threadId: current.threadId },
+              })
+              .pipe(Effect.ignore),
+          );
+        } else if (current.state === "failed") {
+          stop();
+        }
+        return;
+      }
+      if (seen) stop();
+    };
+    pendingAdoptions.set(key, stop);
+    unsubscribe = registry.subscribe(atom, check);
+    if (settled) unsubscribe();
+    else check(registry.get(atom));
+  };
+  return {
+    adopt,
+    options: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:thread-handoff:options",
+      tag: WS_METHODS.threadHandoffOptions,
+      // Each read asks every linked environment for a matching project.
+      staleTimeMs: 15_000,
+    }),
+    start: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:thread-handoff:start",
+      tag: WS_METHODS.threadHandoffStart,
+      concurrency: sameThread,
+      // The user who moved the thread makes it theirs where it landed, when this client has
+      // its own connection there. Otherwise the thread offers that itself once they open it.
+      onSuccess: (target, registry, moved) => {
+        if (moved.state === "departed") {
+          return adopt
+            .run(registry, {
+              environmentId: moved.environmentId,
+              input: { threadId: moved.threadId },
+            })
+            .pipe(Effect.ignore);
+        }
+        if (moved.state === "pending" || moved.state === "departing") {
+          return Effect.sync(() =>
+            watchPendingAdoption(
+              registry,
+              target.environmentId,
+              target.input.threadId,
+              moved.handoffId,
+            ),
+          );
+        }
+        return Effect.void;
+      },
+    }),
+    cancel: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:thread-handoff:cancel",
+      tag: WS_METHODS.threadHandoffCancel,
+      concurrency: sameThread,
+      onSuccess: (target) =>
+        target.input.turnItemId === undefined
+          ? Effect.sync(() => {
+              pendingAdoptions.get(pendingKey(target.environmentId, target.input.threadId))?.();
+            })
+          : Effect.void,
+    }),
+  };
+}
+
+const LINK_CLIENT_BRAND_PREFIX = /^(?:T3|T4)\s+Code\s*·\s*/i;
+
+type EnvironmentLabelConfig = Parameters<typeof resolveEnvironmentLabel>[0];
+
+/**
+ * Resolves a link origin's display label: prefers the current environment label (including
+ * user renames) and strips any stored `T3 Code · ` / `T4 Code · ` OAuth client prefix.
+ */
+export function resolveLinkOriginLabel(
+  origin: Pick<OrchestrationV2LinkOrigin, "label" | "environmentId"> | null | undefined,
+  configs?: ReadonlyMap<EnvironmentId, EnvironmentLabelConfig>,
+): string {
+  if (origin == null) return "";
+  const stripped = origin.label.replace(LINK_CLIENT_BRAND_PREFIX, "").trim() || origin.label;
+  if (configs === undefined) return stripped;
+  if (origin.environmentId !== undefined) {
+    const matched = configs.get(origin.environmentId);
+    if (matched != null) return resolveEnvironmentLabel(matched, stripped);
+  }
+  for (const config of configs.values()) {
+    if (config?.environment?.label?.trim() === stripped) {
+      return resolveEnvironmentLabel(config, stripped);
+    }
+  }
+  return stripped;
+}
+
+type ThreadHandoff = NonNullable<OrchestrationV2ThreadShell["handoff"]>;
+
+/**
+ * Whether a thread was moved here over a link below full access and nobody here has taken it
+ * over yet: its agent may still change only what that link started.
+ */
+export const threadAwaitsAdoption = (thread: {
+  readonly id: string;
+  readonly linkOrigin?: OrchestrationV2ThreadShell["linkOrigin"] | null;
+}): boolean =>
+  isMovedThreadId(thread.id) && thread.linkOrigin != null && linkOriginIsFenced(thread.linkOrigin);
+
+/** A thread can start a move unless one is waiting, under way or done. */
+export const threadCanStartHandoff = (handoff: ThreadHandoff | null | undefined): boolean =>
+  handoff == null || handoff.state === "failed";
+
+/**
+ * The machine a move starts on before the user picks: `preferred` while it can take the thread,
+ * else the only one that can. Several with no preference leave the choice blank.
+ */
+export const defaultHandoffTarget = <
+  Option extends {
+    readonly environmentId: EnvironmentId;
+    readonly reason: string | null;
+    readonly projectSelectionRequired?: boolean;
+  },
+>(
+  options: ReadonlyArray<Option>,
+  preferred: EnvironmentId | null | undefined,
+): Option | undefined => {
+  const movable = options.filter(
+    (option) => option.reason === null || option.projectSelectionRequired,
+  );
+  return (
+    movable.find((option) => option.environmentId === preferred) ??
+    (movable.length === 1 ? movable[0] : undefined)
+  );
+};
+
+/** The copy left behind takes no messages once the move is under way. */
+export const threadHandoffClosesComposer = (
+  handoff: ThreadHandoff | null | undefined,
+): handoff is Extract<ThreadHandoff, { state: "departing" | "departed" }> =>
+  handoff?.state === "departing" || handoff?.state === "departed";
+
 const EXPIRY_WARNING_DAYS = 5;
 
 export type PeerLinkHealth =
@@ -238,38 +438,6 @@ export function linkThroughRoutes(input: {
     }
   }
   return routes;
-}
-
-export function createThreadHandoffEnvironmentAtoms<R, E>(
-  runtime: Atom.AtomRuntime<EnvironmentRegistry | R, E>,
-) {
-  return {
-    /**
-     * Linked environments this thread can move to right now; kept fresh so a
-     * peer coming online or gaining the project shows up on the next open.
-     */
-    options: createEnvironmentRpcQueryAtomFamily(runtime, {
-      label: "environment-data:thread-handoff:options",
-      tag: WS_METHODS.threadHandoffOptions,
-      staleTimeMs: 15_000,
-    }),
-    start: createEnvironmentRpcCommand(runtime, {
-      label: "environment-data:thread-handoff:start",
-      tag: WS_METHODS.threadHandoffStart,
-      concurrency: {
-        mode: "singleFlight",
-        key: ({ environmentId, input }) => JSON.stringify([environmentId, input.threadId]),
-      },
-    }),
-    cancel: createEnvironmentRpcCommand(runtime, {
-      label: "environment-data:thread-handoff:cancel",
-      tag: WS_METHODS.threadHandoffCancel,
-      concurrency: {
-        mode: "singleFlight",
-        key: ({ environmentId, input }) => JSON.stringify([environmentId, input.threadId]),
-      },
-    }),
-  };
 }
 
 export interface ThreadHandoffNotice {

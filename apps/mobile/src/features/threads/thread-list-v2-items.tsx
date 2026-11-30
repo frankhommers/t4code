@@ -26,7 +26,6 @@ import {
   formatWorkingDurationLabel,
   resolveThreadWaitingStartedAt,
   resolveThreadWorkingStartedAt,
-  threadRuntimeIsActive,
 } from "@t3tools/client-runtime/state/models";
 import {
   AuthOrchestrationOperateScope,
@@ -83,6 +82,8 @@ import { buildThreadTitleRegenerationMenuItems } from "./thread-title-regenerati
 import { canTurnThreadIntoProject, turnThreadIntoProject } from "./turnThreadIntoProject";
 import { threadCanArchive } from "../home/threadArchive";
 import { useCanShareWithGuest } from "./useCanShareWithGuest";
+import { threadHandoffMenuAction } from "./ThreadGitControls.logic";
+import { useCanMoveThreads } from "../../state/threadHandoff";
 import {
   THREAD_LIST_V2_SETTLED_PAGE_COUNT,
   resolveThreadListV2SnoozeGateExpiryMs,
@@ -937,7 +938,6 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   readonly pinningSupported: boolean;
   readonly autoSettleOptOutSupported: boolean;
   readonly titleRegenerationSupported: boolean;
-  readonly handoffSupported?: boolean;
   readonly reorderSupported?: boolean;
   readonly onMoveThread?: (
     thread: EnvironmentThreadShell,
@@ -1097,6 +1097,11 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     !useEnvironmentScopeDenied(thread.environmentId, AuthOrchestrationOperateScope) &&
     !canOperateThread;
   const canShareWithGuest = useCanShareWithGuest(thread.environmentId);
+  const moveAction = threadHandoffMenuAction(
+    thread,
+    useCanMoveThreads(thread.environmentId),
+    gt("Continue on another machine"),
+  );
   const navigation = useNavigation();
   const handleRegenerateTitle = useCallback(
     () => onRegenerateThreadTitle(thread),
@@ -1228,13 +1233,6 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     [gt, props.autoSettleOptOutSupported, thread.autoSettleDisabledAt],
   );
   const canTurnIntoProject = canTurnThreadIntoProject(thread);
-  // The targets are read in the sheet it opens; a native menu is built ahead of time.
-  // The server refuses to move a thread while any of its turns is live or queued.
-  const canContinueOn =
-    props.handoffSupported === true &&
-    canOperateThread &&
-    (thread.handoff === null || thread.handoff.state === "failed") &&
-    !threadRuntimeIsActive(thread.runtime);
   const titleMenuItems = useMemo<MenuAction[]>(
     () => [
       ...buildThreadTitleRegenerationMenuItems(
@@ -1244,9 +1242,6 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         },
         m,
       ),
-      ...(canContinueOn
-        ? [{ id: "continue-on", title: gt("Continue on…"), image: "arrow.up.right" }]
-        : []),
       ...(thread.latestRun?.completedAt != null && threadCanArchive(thread.runtime)
         ? [{ id: "mark-unread", title: gt("Mark unread"), image: "envelope.badge" }]
         : []),
@@ -1262,7 +1257,6 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         : []),
     ],
     [
-      canContinueOn,
       canTurnIntoProject,
       gt,
       m,
@@ -1309,6 +1303,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       ...(canShareWithGuest
         ? [{ id: "share-guest", title: gt("Share with guest"), image: "person.badge.plus" }]
         : []),
+      ...(moveAction ? [moveAction] : []),
     ];
     direct.splice(Math.min(1, direct.length), 0, {
       id: "rename",
@@ -1394,6 +1389,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   }, [
     autoSettleMenuItems,
     canShareWithGuest,
+    moveAction,
     canUnsettle,
     groupMenuItems,
     hasUnsentDraft,
@@ -1432,12 +1428,6 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       }
       if (nativeEvent.event === "rename") handleRename();
       if (nativeEvent.event === "regenerate-title") handleRegenerateTitle();
-      if (nativeEvent.event === "continue-on") {
-        navigation.navigate("ThreadHandoff", {
-          environmentId: thread.environmentId,
-          threadId: thread.id,
-        });
-      }
       if (nativeEvent.event === "turn-into-project") void turnThreadIntoProject(thread);
       if (nativeEvent.event === "mark-unread") {
         void markThreadUnread({
@@ -1461,6 +1451,12 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       }
       if (nativeEvent.event === "share-guest") {
         navigation.navigate("ThreadGuestShare", {
+          environmentId: thread.environmentId,
+          threadId: thread.id,
+        });
+      }
+      if (nativeEvent.event === "continue-elsewhere") {
+        navigation.navigate("ThreadHandoff", {
           environmentId: thread.environmentId,
           threadId: thread.id,
         });

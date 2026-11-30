@@ -45,15 +45,22 @@ const outsideLink = (origin: OrchestrationV2LinkOrigin, message: string) =>
     message: outsideLinkMessage(origin, message),
   });
 
-/** A thread a fenced caller may change: one its own link started. */
+export const adoptedThreadOutsideLink = (origin: OrchestrationV2LinkOrigin) =>
+  outsideLink(origin, "it cannot change a thread that has been adopted as a normal thread here.");
+
+/** A thread a fenced caller may change: one its own link started and not yet adopted here. */
 export const assertSameLink = (
   caller: LinkCaller,
   target: Pick<OrchestrationV2ThreadShell, "id" | "linkOrigin">,
 ) => {
   const origin = fencingLinkOrigin(caller);
-  return origin === undefined || target.linkOrigin?.sessionId === origin.sessionId
-    ? Effect.void
-    : Effect.fail(outsideLink(origin, `it may change only threads that link started.`));
+  if (origin === undefined) return Effect.void;
+  if (target.linkOrigin?.sessionId !== origin.sessionId) {
+    return Effect.fail(outsideLink(origin, `it may change only threads that link started.`));
+  }
+  return target.linkOrigin.adopted === true
+    ? Effect.fail(adoptedThreadOutsideLink(origin))
+    : Effect.void;
 };
 
 /** Fenced work never changes what the environment already has: projects, settings, scheduled runs. */

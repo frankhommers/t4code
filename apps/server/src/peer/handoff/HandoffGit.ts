@@ -4,6 +4,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
 
 import * as VcsProcess from "../../vcs/VcsProcess.ts";
 
@@ -101,8 +102,9 @@ export type HandoffGitError =
   | HandoffGitStepError;
 
 /**
- * Packs/applies a thread's unpushed commits and working-tree snapshot as one git bundle.
- * Applying never touches existing checkouts, only fast-forwards branches, and rolls back on failure.
+ * Moves a thread's git work as one bundle: commits no remote has, plus a snapshot commit of
+ * the working tree. Applying it touches only the checkout it creates, moves an existing
+ * branch only forward, and undoes what it did when a step fails.
  */
 export class HandoffGit extends Context.Service<
   HandoffGit,
@@ -115,8 +117,7 @@ export class HandoffGit extends Context.Service<
     }) => Effect.Effect<HandoffPackage, HandoffGitError>;
     /**
      * Applies a package in `repoRoot`: a new worktree at `worktreePath` on its
-     * branch, with the working tree as it was. Nothing is left behind on failure;
-     * `undo` also restores the worktree and branch if a subsequent step fails.
+     * branch, with the working tree as it was. Nothing is left behind on failure.
      */
     readonly apply: (input: {
       readonly repoRoot: string;
@@ -127,6 +128,7 @@ export class HandoffGit extends Context.Service<
       readonly tip: string;
       readonly snapshot: string;
     }) => Effect.Effect<
+      /** `undo` takes the checkout and the branch change back out, for a caller that fails later. */
       { readonly branch: string | null; readonly undo: Effect.Effect<void> },
       HandoffGitError
     >;
@@ -134,18 +136,14 @@ export class HandoffGit extends Context.Service<
 >()("t3/peer/handoff/HandoffGit") {}
 
 const IDENTITY = {
-  GIT_AUTHOR_NAME: "T3 Code",
+  GIT_AUTHOR_NAME: "T4 Code",
   GIT_AUTHOR_EMAIL: "t3code@users.noreply.github.com",
-  GIT_COMMITTER_NAME: "T3 Code",
+  GIT_COMMITTER_NAME: "T4 Code",
   GIT_COMMITTER_EMAIL: "t3code@users.noreply.github.com",
 };
 
 const handoffRef = (handoffId: string, name: string) => `refs/t3code/handoff/${handoffId}/${name}`;
 
-/**
- * Repository-scoped variables the server may have inherited would point git
- * at another repository, index or object store than `cwd`'s.
- */
 const REPOSITORY_ENV = {
   GIT_DIR: undefined,
   GIT_WORK_TREE: undefined,
@@ -157,6 +155,12 @@ const REPOSITORY_ENV = {
   GIT_CEILING_DIRECTORIES: undefined,
 } satisfies NodeJS.ProcessEnv;
 
+/**
+ * The checkout holds what another machine sent, and a repository can keep its hooks in the
+ * working tree (a relative `core.hooksPath`), so no hook may run on it.
+ */
+const NO_HOOKS = ["-c", "core.hooksPath=/dev/null"];
+
 const make = Effect.gen(function* () {
   const processes = yield* VcsProcess.VcsProcess;
   const fileSystem = yield* FileSystem.FileSystem;
@@ -165,7 +169,11 @@ const make = Effect.gen(function* () {
   const git = (
     cwd: string,
     args: ReadonlyArray<string>,
-    options: { readonly env?: NodeJS.ProcessEnv; readonly allowNonZeroExit?: boolean } = {},
+    options: {
+      readonly env?: NodeJS.ProcessEnv;
+      readonly allowNonZeroExit?: boolean;
+      readonly onStdoutChunk?: (chunk: Uint8Array) => void;
+    } = {},
   ) =>
     processes
       .run({
@@ -175,6 +183,7 @@ const make = Effect.gen(function* () {
         args,
         timeoutMs: 120_000,
         env: { ...REPOSITORY_ENV, ...options.env },
+        ...(options.onStdoutChunk === undefined ? {} : { onStdoutChunk: options.onStdoutChunk }),
         ...(options.allowNonZeroExit === undefined
           ? {}
           : { allowNonZeroExit: options.allowNonZeroExit }),
@@ -183,7 +192,7 @@ const make = Effect.gen(function* () {
         Effect.mapError(
           (cause) =>
             new HandoffGitStepError({
-              step: args[0] ?? "git",
+              step: (args[0] === "-c" ? args[2] : args[0]) ?? "git",
               cause,
             }),
         ),
@@ -199,11 +208,61 @@ const make = Effect.gen(function* () {
   const ok = (cwd: string, args: ReadonlyArray<string>) =>
     git(cwd, args, { allowNonZeroExit: true }).pipe(Effect.map((result) => result.exitCode === 0));
 
+  const requirePortableTree = Effect.fn("HandoffGit.requirePortableTree")(function* (
+    cwd: string,
+    tree: string,
+  ) {
+    let hasSubmodule = false;
+    let partial = "";
+    yield* git(cwd, ["ls-tree", "-r", "--format=%(objectmode)", tree], {
+      onStdoutChunk: (chunk) => {
+        if (hasSubmodule) return;
+        const modes = (partial + Buffer.from(chunk).toString("ascii")).split("\n");
+        partial = modes.pop() ?? "";
+        hasSubmodule = modes.includes("160000");
+      },
+    });
+    if (hasSubmodule) {
+      return yield* new HandoffGitStepError({
+        step: "ls-tree",
+        detail: "Thread moves do not support repositories with Git submodules.",
+      });
+    }
+    const lfs = yield* git(
+      cwd,
+      [
+        "grep",
+        "--quiet",
+        "--all-match",
+        "--extended-regexp",
+        "-e",
+        "^version https://(git-lfs[.]github[.]com|hawser[.]github[.]com)/spec/v1$",
+        "-e",
+        "^oid sha256:[0-9a-f]{64}$",
+        "-e",
+        "^size [0-9]+$",
+        tree,
+        "--",
+      ],
+      { allowNonZeroExit: true },
+    );
+    if (lfs.exitCode !== 1) {
+      return yield* new HandoffGitStepError({
+        step: "grep",
+        detail:
+          lfs.exitCode === 0
+            ? "Thread moves do not support repositories with Git LFS files."
+            : "The checkout could not be checked for Git LFS files.",
+      });
+    }
+  });
+
   const pack: HandoffGit["Service"]["pack"] = Effect.fn("HandoffGit.pack")(function* (input) {
     if (!(yield* ok(input.cwd, ["rev-parse", "--verify", "HEAD"]))) {
       return yield* new HandoffNotARepositoryError({ cwd: input.cwd });
     }
     const tip = yield* out(input.cwd, ["rev-parse", "HEAD"]);
+    yield* requirePortableTree(input.cwd, tip);
     const branchName = yield* git(input.cwd, ["symbolic-ref", "--quiet", "--short", "HEAD"], {
       allowNonZeroExit: true,
     });
@@ -218,9 +277,10 @@ const make = Effect.gen(function* () {
       // `:/` is the whole working tree, wherever in it the thread's checkout sits.
       yield* git(input.cwd, ["add", "--all", "--", ":/"], { env });
       const tree = (yield* git(input.cwd, ["write-tree"], { env })).stdout.trim();
+      yield* requirePortableTree(input.cwd, tree);
       return (yield* git(
         input.cwd,
-        ["commit-tree", tree, "-p", tip, "-m", `T3 Code handoff ${input.handoffId}`],
+        ["commit-tree", tree, "-p", tip, "-m", `T4 Code handoff ${input.handoffId}`],
         { env },
       )).stdout.trim();
     }).pipe(
@@ -233,10 +293,15 @@ const make = Effect.gen(function* () {
     const snapshotRef = handoffRef(input.handoffId, "snapshot");
     yield* git(input.cwd, ["update-ref", snapshotRef, snapshot]);
     const bundlePath = path.join(input.outDir, `${input.handoffId}.bundle`);
-    // Only what no remote has: the peer fetches the rest from the remote.
-    yield* git(input.cwd, ["bundle", "create", bundlePath, snapshotRef, "--not", "--remotes"]).pipe(
-      Effect.ensuring(git(input.cwd, ["update-ref", "-d", snapshotRef]).pipe(Effect.ignore)),
-    );
+    // Only what `origin` lacks: that is the one remote the peer fetches the rest from.
+    yield* git(input.cwd, [
+      "bundle",
+      "create",
+      bundlePath,
+      snapshotRef,
+      "--not",
+      "--remotes=origin",
+    ]).pipe(Effect.ensuring(git(input.cwd, ["update-ref", "-d", snapshotRef]).pipe(Effect.ignore)));
     const bundleBytes = Number(
       (yield* fileSystem.stat(bundlePath).pipe(
         Effect.mapError(
@@ -266,6 +331,9 @@ const make = Effect.gen(function* () {
     };
   });
 
+  // One apply at a time: two racing for a path would each see it free, and the loser's
+  // forced cleanup would take the winner's checkout.
+  const applying = yield* Semaphore.make(1);
   const apply: HandoffGit["Service"]["apply"] = Effect.fn("HandoffGit.apply")(function* (input) {
     const fetched = handoffRef(input.handoffId, "snapshot");
     const undo: Array<Effect.Effect<void>> = [];
@@ -295,6 +363,16 @@ const make = Effect.gen(function* () {
           detail: "The bundle does not hold the snapshot it was sent with.",
         });
       }
+      // The snapshot is the working tree on top of the tip, and of nothing else.
+      const lineage = yield* out(input.repoRoot, ["rev-list", "--parents", "-n", "1", fetched]);
+      if (lineage !== `${input.snapshot} ${input.tip}`) {
+        return yield* new HandoffGitStepError({
+          step: "fetch",
+          detail: "The snapshot was not made on the commit it was sent with.",
+        });
+      }
+      yield* requirePortableTree(input.repoRoot, input.tip);
+      yield* requirePortableTree(input.repoRoot, input.snapshot);
       // The branch here may only move forward to the tip, and only when no
       // checkout has it, so nobody's work is overwritten.
       let branch = input.branch;
@@ -328,24 +406,53 @@ const make = Effect.gen(function* () {
           undo.push(git(input.repoRoot, ["update-ref", "-d", ref, input.tip]).pipe(Effect.ignore));
         }
       }
-      yield* git(
-        input.repoRoot,
-        branch === null
-          ? ["worktree", "add", "--detach", input.worktreePath, input.tip]
-          : ["worktree", "add", input.worktreePath, branch],
-      );
+      // The removal below is forced, so it must never meet a checkout that was already there.
+      if (yield* fileSystem.exists(input.worktreePath).pipe(Effect.orElseSucceed(() => true))) {
+        return yield* new HandoffGitStepError({
+          step: "worktree",
+          detail: "A checkout already sits where this one would go.",
+        });
+      }
+      // Registered first: a failing post-checkout hook leaves the worktree behind.
       undo.push(
         git(input.repoRoot, ["worktree", "remove", "--force", input.worktreePath]).pipe(
           Effect.ignore,
         ),
       );
+      yield* git(input.repoRoot, [
+        ...NO_HOOKS,
+        ...(branch === null
+          ? ["worktree", "add", "--detach", input.worktreePath, input.tip]
+          : ["worktree", "add", input.worktreePath, branch]),
+      ]);
       // The working tree as it was, untracked files included, then the
       // index back on the tip so the changes show as uncommitted.
-      yield* git(input.worktreePath, ["checkout", "--no-overlay", input.snapshot, "--", "."]);
-      yield* git(input.worktreePath, ["reset", "--quiet", input.tip]);
+      // The branch may have moved between the check above and the checkout.
+      if ((yield* out(input.worktreePath, ["rev-parse", "HEAD"])) !== input.tip) {
+        return yield* new HandoffGitStepError({
+          step: "worktree",
+          detail: "The branch moved while the handed-off work was being checked out.",
+        });
+      }
+      // A sparse checkout would otherwise leave out handed-off files outside its patterns.
+      yield* git(input.worktreePath, [
+        ...NO_HOOKS,
+        "checkout",
+        "--no-overlay",
+        "--ignore-skip-worktree-bits",
+        input.snapshot,
+        "--",
+        ".",
+      ]);
+      // By path, so the index is reset without writing the branch someone may have moved since.
+      yield* git(input.worktreePath, [...NO_HOOKS, "reset", "--quiet", input.tip, "--", "."]);
       yield* git(input.repoRoot, ["update-ref", "-d", fetched]).pipe(Effect.ignore);
       return { branch, undo: rollback };
-    }).pipe(Effect.tapError(() => rollback));
+      // An interrupted apply is taken back like a failed one.
+    }).pipe(
+      Effect.onError(() => rollback),
+      applying.withPermits(1),
+    );
   });
 
   return HandoffGit.of({ pack, apply });

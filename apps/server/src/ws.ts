@@ -3138,9 +3138,14 @@ export const layerWsRpc = (
           Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }).pipe(
             Effect.andThen(threadHandoff.start(input)),
           ),
-        [WS_METHODS.threadHandoffCancel]: ({ threadId }) =>
+        [WS_METHODS.threadHandoffAdopt]: ({ threadId }) =>
           Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": threadId }).pipe(
-            Effect.andThen(threadHandoff.cancel(threadId)),
+            Effect.andThen(threadHandoff.adopt(threadId)),
+            Effect.as({}),
+          ),
+        [WS_METHODS.threadHandoffCancel]: (input) =>
+          Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }).pipe(
+            Effect.andThen(threadHandoff.cancel(input)),
             Effect.as({}),
           ),
         [WS_METHODS.tailnetDevicesList]: (_input) =>

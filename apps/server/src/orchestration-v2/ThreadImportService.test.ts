@@ -1,6 +1,7 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, it } from "@effect/vitest";
 import {
+  CommandId,
   EnvironmentId,
   ProjectId,
   ProviderInstanceId,
@@ -132,12 +133,14 @@ it.live(
             modelSelection,
             runtimeMode: "full-access" as const,
             interactionMode: "default" as const,
-            linkOrigin: { sessionId: "session-laptop", label: "T3 Code · Laptop" },
+            linkOrigin: { sessionId: "session-laptop", label: "T4 Code · Laptop" },
             messages: history,
             continuationPrompt: continuation,
           };
           const first = yield* imports.importThread(request);
           assert.isTrue(first.created);
+          // Persisted by T4 before handoff proposals existed.
+          assert.equal(first.threadId, "thread:import:bd5ff214debd8e4b474f44b687732c7b");
           const projection = yield* waitForIdle(first.threadId);
 
           // The history is there, before the first run, and marked as imported.
@@ -178,4 +181,49 @@ it.live(
         }).pipe(Effect.provide(layerFor(workspace, captured)));
       }),
     ),
+);
+
+it.live("a retry finds a pre-upgrade T4 import before preparing a checkout", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const workspace = yield* checkpointWorkspace("legacy-thread-import");
+      const captured = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
+      yield* Effect.gen(function* () {
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const imports = yield* ThreadImportService.ThreadImportService;
+        const projectId = ProjectId.make("project:box");
+        const legacyId = ThreadId.make("thread:import:bd5ff214debd8e4b474f44b687732c7b");
+        yield* orchestrator.dispatch({
+          type: "thread.create",
+          commandId: CommandId.make("legacy:created"),
+          threadId: legacyId,
+          projectId,
+          title: "Existing import",
+          modelSelection,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          branch: null,
+          worktreePath: null,
+          createdBy: "agent",
+          creationSource: "mcp",
+        });
+        const retry = yield* imports.importThread({
+          source,
+          projectId,
+          title: "Retried import",
+          modelSelection,
+          messages: history,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          linkOrigin: undefined,
+          workspace: Effect.die("a historical retry must not create another checkout"),
+        });
+        assert.deepEqual(retry, { threadId: legacyId, projectId, created: false, runId: null });
+        assert.equal(
+          (yield* orchestrator.getThreadProjection(legacyId)).thread.title,
+          "Existing import",
+        );
+      }).pipe(Effect.provide(layerFor(workspace, captured)));
+    }),
+  ),
 );

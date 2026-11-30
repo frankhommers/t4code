@@ -83,6 +83,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.threadHandoffOptions]: "threadHandoff",
   [WS_METHODS.threadHandoffStart]: "threadHandoff",
   [WS_METHODS.threadHandoffCancel]: "threadHandoff",
+  [WS_METHODS.threadHandoffAdopt]: "threadHandoff",
   [WS_METHODS.tailnetDevicesList]: "auth",
   [WS_METHODS.tailnetDevicesBlock]: "auth",
   [WS_METHODS.tailnetDevicesUnblock]: "auth",

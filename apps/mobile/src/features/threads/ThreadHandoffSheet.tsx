@@ -1,82 +1,101 @@
-import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { useAtomValue } from "@effect/atom-react";
+import { environmentServerConfigsAtom } from "../../state/server";
+import { resolveEnvironmentLabel } from "@t3tools/contracts";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
+import {
+  isAtomCommandInterrupted,
+  squashAtomCommandFailure,
+} from "@t3tools/client-runtime/state/runtime";
+import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
 import * as Haptics from "expo-haptics";
-import { T, useGT } from "gt-react-native";
+import { msg, T, useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { Platform, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { Button } from "../../components/ui/Button";
+import { useHandoffProject } from "./useHandoffProject";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import { SheetHeader } from "../../components/ui/SheetHeader";
-import { NATIVE_GLASS_SHEET_BG_CLASS } from "../../native/sheet-surface";
 import { scopedThreadKey } from "../../lib/scopedEntities";
+import { NATIVE_GLASS_SHEET_BG_CLASS } from "../../native/sheet-surface";
 import { useEnvironmentQuery } from "../../state/query";
 import { threadHandoffEnvironment } from "../../state/threadHandoff";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useQueuedThreadKeys } from "../../state/use-thread-outbox";
 
+const TITLE = msg("Continue on another machine");
+
 type HandoffTarget = { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
 
 /**
- * "Continue on…": the linked environments this thread can move to. Picking
- * one starts the move and closes the sheet; the thread's card shows how it goes.
+ * The linked machines a thread can move to. Picking one starts the move and closes the sheet;
+ * the thread's own notice shows how it goes.
  */
 export function ThreadHandoffSheet({ route }: StaticScreenProps<HandoffTarget>) {
-  const target = route.params;
+  const { environmentId, threadId } = route.params;
+  const gt = useGT();
+  const m = useMessages();
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
-  const gt = useGT();
-  const options = useEnvironmentQuery(
-    threadHandoffEnvironment.options({
-      environmentId: target.environmentId,
-      input: { threadId: target.threadId },
-    }),
+  const targets = useEnvironmentQuery(
+    threadHandoffEnvironment.options({ environmentId, input: { threadId } }),
   );
-  const start = useAtomCommand(threadHandoffEnvironment.start, {
-    label: "move thread",
-    reportFailure: false,
-  });
+  const start = useAtomCommand(threadHandoffEnvironment.start, { reportFailure: false });
+  const [picked, setPicked] = useState<EnvironmentId>();
   const [starting, setStarting] = useState<EnvironmentId | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // A message waiting in the outbox exists only on this device. Once the thread
-  // starts moving, the server refuses it, so it would be lost.
-  const outboxWaiting = useQueuedThreadKeys().has(
-    scopedThreadKey(target.environmentId, target.threadId),
-  );
+  // A message in the outbox exists only on this device, and a moved thread refuses it.
+  const outboxWaiting = useQueuedThreadKeys().has(scopedThreadKey(environmentId, threadId));
+  const close = () => navigation.goBack();
 
-  const choose = async (environmentId: EnvironmentId) => {
-    if (outboxWaiting) return;
+  const choose = async (target: EnvironmentId, projectId?: ProjectId) => {
     void Haptics.selectionAsync();
-    setStarting(environmentId);
+    setStarting(target);
     setError(null);
     const result = await start({
-      environmentId: target.environmentId,
-      input: { threadId: target.threadId, environmentId },
+      environmentId,
+      input: { threadId, environmentId: target, ...(projectId === undefined ? {} : { projectId }) },
     });
     setStarting(null);
-    if (result._tag === "Failure") {
-      setError(String(squashAtomCommandFailure(result)));
+    if (result._tag === "Success") {
+      // Dismissed meanwhile, a plain goBack would pop the screen underneath instead.
+      if (navigation.isFocused()) close();
       return;
     }
-    navigation.goBack();
+    if (isAtomCommandInterrupted(result)) return;
+    const failure = squashAtomCommandFailure(result);
+    setError(failure instanceof Error ? failure.message : gt("Could not move the thread."));
   };
 
-  const targets = options.data?.options ?? [];
+  const configs = useAtomValue(environmentServerConfigsAtom);
+  const options = (targets.data?.options ?? []).map((option) => ({
+    ...option,
+    label: resolveEnvironmentLabel(configs.get(option.environmentId), option.label),
+  }));
+  const needsProject = options.some(
+    (option) => option.environmentId === picked && option.projectSelectionRequired,
+  );
+  const project = useHandoffProject(
+    { environmentId, threadId },
+    picked,
+    needsProject,
+    starting !== null || outboxWaiting,
+  );
   const content = (
     <ScrollView
       nestedScrollEnabled
       className="flex-1"
-      // UIKit must inset content beneath the floating translucent iOS header.
-      contentInsetAdjustmentBehavior="automatic"
-      contentContainerClassName="px-5 pb-6"
+      contentInsetAdjustmentBehavior={Platform.OS === "ios" ? "automatic" : "never"}
+      contentContainerClassName="px-5 pt-4"
       contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) + 8 }}
     >
-      <Text className="pb-2 pt-3 text-sm text-foreground-muted">
+      <Text className="pb-2 text-sm leading-normal text-foreground-secondary">
         <T>
-          Moves the conversation, unpushed commits, and uncommitted changes. This thread becomes
-          read-only here.
+          The thread moves with its conversation and its code, including commits you have not pushed
+          and uncommitted changes. This copy becomes read-only.
         </T>
       </Text>
       {outboxWaiting ? (
@@ -84,50 +103,67 @@ export function ThreadHandoffSheet({ route }: StaticScreenProps<HandoffTarget>) 
           <T>A message is still waiting to send from this device. Send or discard it first.</T>
         </Text>
       ) : null}
-      {options.error ? (
-        <Text className="pt-4 text-sm text-danger-foreground">{options.error}</Text>
-      ) : options.data === null ? (
+      {targets.data === null ? (
         <Text className="pt-4 text-sm text-foreground-muted">
-          <T>Asking linked environments…</T>
+          {targets.error ?? gt("Asking linked machines…")}
         </Text>
-      ) : targets.length === 0 ? (
+      ) : options.length === 0 ? (
         <Text className="pt-4 text-sm text-foreground-muted">
-          <T>No linked environments. Link one from a desktop or with `t3 environment link`.</T>
+          <T>This machine has no linked machines. Link one in Settings on desktop or web.</T>
         </Text>
       ) : (
-        targets.map((option) => (
-          <Pressable
-            key={option.environmentId}
-            accessibilityRole="button"
-            accessibilityState={{
-              disabled: option.reason !== null || starting !== null || outboxWaiting,
-            }}
-            disabled={option.reason !== null || starting !== null || outboxWaiting}
-            onPress={() => void choose(option.environmentId)}
-            className="border-b border-border py-3.5 active:opacity-70 disabled:opacity-50"
-          >
-            <Text className="text-base font-t3-bold text-foreground">
-              {starting === option.environmentId
-                ? gt("Moving to {label}…", { label: option.label })
-                : option.label}
-            </Text>
-            {option.reason !== null ? (
-              <Text className="text-xs text-foreground-muted">{option.reason}</Text>
-            ) : null}
-          </Pressable>
-        ))
+        options.map((option) => {
+          const disabled =
+            (option.reason !== null && !option.projectSelectionRequired) ||
+            starting !== null ||
+            outboxWaiting;
+          return (
+            <Pressable
+              key={option.environmentId}
+              accessibilityRole="button"
+              accessibilityState={{ disabled, busy: starting === option.environmentId }}
+              disabled={disabled}
+              onPress={() => {
+                if (option.projectSelectionRequired) setPicked(option.environmentId);
+                else void choose(option.environmentId);
+              }}
+              className="border-b border-border py-3.5 active:opacity-70 disabled:opacity-50"
+            >
+              <Text className="text-base font-t3-bold text-foreground">
+                {starting === option.environmentId
+                  ? gt("Moving to {machine}…", { machine: option.label })
+                  : option.label}
+              </Text>
+              {option.reason === null ? null : (
+                <Text className="text-xs text-foreground-muted">{option.reason}</Text>
+              )}
+            </Pressable>
+          );
+        })
       )}
-      {error !== null ? (
+      {project.picker}
+      {needsProject && picked !== undefined && (project.clone || project.projectId) ? (
+        <Button
+          label={project.clone ? gt("Add project and move") : gt("Move")}
+          tone="primary"
+          disabled={starting !== null || outboxWaiting}
+          onPress={() => {
+            if (project.clone) project.clone();
+            else void choose(picked, project.projectId);
+          }}
+        />
+      ) : null}
+      {error === null ? null : (
         <Text accessibilityRole="alert" className="pt-3 text-sm text-danger-foreground">
           {error}
         </Text>
-      ) : null}
+      )}
     </ScrollView>
   );
 
   return (
     <View collapsable={false} className={`flex-1 ${NATIVE_GLASS_SHEET_BG_CLASS}`}>
-      <SheetHeader title={gt("Continue on…")} onClose={() => navigation.goBack()} />
+      <SheetHeader title={m(TITLE)} onClose={close} />
       <ScreenContent>{content}</ScreenContent>
     </View>
   );

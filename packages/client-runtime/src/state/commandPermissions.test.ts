@@ -27,6 +27,7 @@ import {
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
@@ -35,7 +36,10 @@ import { EnvironmentRegistry } from "../connection/registry.ts";
 import { createCommandPermissions } from "./commandPermissions.ts";
 import { createEnvironmentRpcCommand, runAtomCommand } from "./runtime.ts";
 import { AVAILABLE_CONNECTION_STATE, BearerConnectionTarget } from "../connection/model.ts";
-import { createPeerLinkEnvironmentAtoms } from "./peerLinks.ts";
+import {
+  createPeerLinkEnvironmentAtoms,
+  createThreadHandoffEnvironmentAtoms,
+} from "./peerLinks.ts";
 
 vi.mock("./session.ts", () => ({
   createEnvironmentSessionAtoms: () => ({ sessionStateAtom: sessions }),
@@ -595,11 +599,16 @@ it.effect("requires access management to answer a link request", () =>
   }),
 );
 
-it.effect("requires thread operation to answer a feedback card", () =>
+it.effect.each([
+  WS_METHODS.agentFeedbackAnswerRequest,
+  WS_METHODS.threadHandoffStart,
+  WS_METHODS.threadHandoffCancel,
+  WS_METHODS.threadHandoffAdopt,
+] as const)("requires thread operation for %s", (tag) =>
   Effect.gen(function* () {
     const registry = yield* setup;
     registry.set(sessions(env), AsyncResult.success(grant(false)));
-    const answer = createCommandPermissions(runtime, WS_METHODS.agentFeedbackAnswerRequest);
+    const answer = createCommandPermissions(runtime, tag);
     expect(registry.get(answer.permissionAtom(env))).toBe(false);
     expect((yield* answer.authorize(registry, env).pipe(Effect.flip)).requiredPermission).toBe(
       AuthOrchestrationOperateScope,
@@ -662,4 +671,99 @@ it.effect("rejects protected unary and streamed RPCs outside a guarded command",
     expect(streamed._tag).toBe("EnvironmentAuthorizationError");
     expect(writes).toBe(0);
   }),
+);
+
+it.live("auto-adopts on target once a mid-turn pending handoff transitions to departed", () =>
+  Effect.gen(function* () {
+    const registry = yield* setup;
+    const sourceEnv = env;
+    const targetEnv = other;
+    const sourceThread = ThreadId.make("thread:source");
+    const targetThread = ThreadId.make("thread:import:target");
+    registry.set(sessions(sourceEnv), AsyncResult.success(grant(true)));
+    registry.set(sessions(targetEnv), AsyncResult.success(grant(true)));
+
+    const adopted: Array<{ environmentId: EnvironmentId; threadId: ThreadId }> = [];
+    const adoptDone = yield* Deferred.make<void>();
+    const makeSupervisor = (envId: EnvironmentId) =>
+      Effect.gen(function* () {
+        const session = {
+          client: {
+            [WS_METHODS.threadHandoffStart]: () =>
+              Effect.succeed({
+                state: "pending" as const,
+                handoffId: "h-midturn",
+                environmentId: targetEnv,
+                label: "Target",
+              }),
+            [WS_METHODS.threadHandoffAdopt]: (input: { readonly threadId: ThreadId }) =>
+              Effect.sync(() => {
+                adopted.push({ environmentId: envId, threadId: input.threadId });
+              }).pipe(Effect.andThen(Deferred.succeed(adoptDone, undefined)), Effect.as({})),
+          },
+        } as unknown as RpcSession;
+        return {
+          target: { environmentId: envId, label: envId },
+          state: yield* SubscriptionRef.make({
+            ...AVAILABLE_CONNECTION_STATE,
+            phase: "connected" as const,
+          }),
+          session: yield* SubscriptionRef.make(Option.some(session)),
+        } as unknown as EnvironmentSupervisor["Service"];
+      });
+    const supervisors = new Map([
+      [sourceEnv, yield* makeSupervisor(sourceEnv)],
+      [targetEnv, yield* makeSupervisor(targetEnv)],
+    ]);
+    const envRuntime = Atom.runtime(
+      Layer.succeed(EnvironmentRegistry, {
+        run: (envId: EnvironmentId, effect: Effect.Effect<unknown>) =>
+          Effect.provideService(effect, EnvironmentSupervisor, supervisors.get(envId)!),
+      } as unknown as EnvironmentRegistry["Service"]),
+    );
+    const handoffAtom = Atom.make<
+      | {
+          readonly state: "pending";
+          readonly handoffId: string;
+          readonly environmentId: EnvironmentId;
+          readonly label: string;
+        }
+      | {
+          readonly state: "departed";
+          readonly handoffId: string;
+          readonly environmentId: EnvironmentId;
+          readonly label: string;
+          readonly threadId: ThreadId;
+        }
+      | null
+    >(null);
+    const handoffs = createThreadHandoffEnvironmentAtoms(envRuntime, {
+      threadHandoffAtom: () => handoffAtom,
+    });
+
+    const started = yield* handoffs.start.run(registry, {
+      environmentId: sourceEnv,
+      input: { threadId: sourceThread, environmentId: targetEnv },
+    });
+    expect(started.state).toBe("pending");
+    expect(adopted).toEqual([]);
+
+    registry.set(handoffAtom, {
+      state: "pending",
+      handoffId: "h-midturn",
+      environmentId: targetEnv,
+      label: "Target",
+    });
+    expect(adopted).toEqual([]);
+
+    registry.set(handoffAtom, {
+      state: "departed",
+      handoffId: "h-midturn",
+      environmentId: targetEnv,
+      label: "Target",
+      threadId: targetThread,
+    });
+    yield* Deferred.await(adoptDone);
+    expect(adopted).toEqual([{ environmentId: targetEnv, threadId: targetThread }]);
+  }).pipe(Effect.scoped),
 );
