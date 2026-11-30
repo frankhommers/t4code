@@ -532,6 +532,130 @@ describe("ThreadInspector service", () => {
   );
 
   it.effect(
+    "resolves multi-providerThread scoped turn usage before provider inspect so mid-inspect compaction invalidates the cache",
+    () =>
+      Effect.gen(function* () {
+        const otherProviderThreadId = ProviderThreadId.make("provider-thread:other");
+        let active = true;
+        let activeTurnUsage = {
+          usedTokens: 80_000,
+          maxTokens: 200_000,
+          updatedAt: "2026-11-30T09:00:00.000Z",
+        };
+
+        const runtime = {
+          driver: ProviderDriverKind.make("claudeAgent"),
+          threadInspector: {
+            inspect: () =>
+              Effect.sync(() => {
+                // Compaction lands on turn-2 while live provider inspect is returning the older 80k snapshot.
+                activeTurnUsage = {
+                  usedTokens: 20_000,
+                  maxTokens: 200_000,
+                  updatedAt: "2026-11-30T09:05:00.000Z",
+                };
+                return {
+                  context: {
+                    source: "provider" as const,
+                    model: "claude-opus-4-6",
+                    totalTokens: 80_000,
+                    maxTokens: 200_000,
+                    percentage: 40,
+                    autoCompactThreshold: 167_000,
+                    isAutoCompactEnabled: true,
+                    categories: [
+                      {
+                        id: "messages" as const,
+                        name: "Messages",
+                        tokens: 80_000,
+                        kind: "used" as const,
+                      },
+                    ],
+                    mcpTools: [],
+                    memoryFiles: [],
+                    skills: [],
+                  },
+                  mcpServers: [],
+                };
+              }),
+          },
+        } as unknown as ProviderAdapter.ProviderAdapterV2SessionRuntime;
+
+        const testLayer = ThreadInspector.layer.pipe(
+          Layer.provide(
+            Layer.mergeAll(
+              Layer.mock(ThreadManagementService.ThreadManagementService)({
+                getThreadRecords: (_id, _fields, filter) =>
+                  Effect.succeed({
+                    thread: {
+                      id: threadId,
+                      projectId,
+                      activeProviderThreadId: providerThreadId,
+                      worktreePath: null,
+                      modelSelection: { instanceId, model: "claude-opus-4-6" },
+                    },
+                    providerThreads: [
+                      {
+                        id: otherProviderThreadId,
+                        driver: ProviderDriverKind.make("claudeAgent"),
+                        providerInstanceId: instanceId,
+                        providerSessionId: null,
+                        contextUsage: null,
+                      } as unknown as OrchestrationV2ProviderThread,
+                      {
+                        id: providerThreadId,
+                        driver: ProviderDriverKind.make("claudeAgent"),
+                        providerInstanceId: instanceId,
+                        providerSessionId,
+                        contextUsage: {
+                          usedTokens: 80_000,
+                          maxTokens: 200_000,
+                        },
+                      } as unknown as OrchestrationV2ProviderThread,
+                    ],
+                    providerTurns: filter?.providerTurnThreadIds?.includes(providerThreadId)
+                      ? [
+                          {
+                            id: "turn-2",
+                            providerThreadId,
+                            tokenUsage: activeTurnUsage,
+                          },
+                        ]
+                      : [
+                          {
+                            id: "turn-other",
+                            providerThreadId: otherProviderThreadId,
+                            tokenUsage: {
+                              usedTokens: 5_000,
+                              maxTokens: 200_000,
+                              updatedAt: "2026-11-30T09:10:00.000Z",
+                            },
+                          },
+                        ],
+                  } as never),
+              }),
+              Layer.mock(ProviderSessionManager.ProviderSessionManagerV2)({
+                get: () => (active ? Effect.succeedSome(runtime) : Effect.succeedNone),
+              }),
+            ),
+          ),
+        );
+
+        yield* Effect.gen(function* () {
+          const inspector = yield* ThreadInspector.ThreadInspector;
+          const live = yield* inspector.inspect({ threadId });
+          assert.equal(live.context?.source, "provider");
+          assert.equal(live.context?.totalTokens, 80_000);
+
+          // Next idle inspect sees the compacted 20k turn-2 updatedAt and MUST NOT return stale 80k provider cache.
+          active = false;
+          const idle = yield* inspector.inspect({ threadId });
+          assert.equal(idle.context?.source, "estimated");
+        }).pipe(Effect.provide(testLayer));
+      }),
+  );
+
+  it.effect(
     "enriches idle or non-inspector providers with estimated breakdown, deduped memory files, and workspace skills",
     () =>
       Effect.scoped(

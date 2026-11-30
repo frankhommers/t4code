@@ -200,6 +200,26 @@ function normalizedEndpoint(provider: ServerProvider): string | null {
   }
 }
 
+function isLoopbackEndpoint(endpoint: string): boolean {
+  try {
+    const rawHost = new URL(endpoint).hostname.toLowerCase();
+    const host = rawHost.startsWith("[") && rawHost.endsWith("]") ? rawHost.slice(1, -1) : rawHost;
+    return (
+      host === "localhost" ||
+      host.endsWith(".localhost") ||
+      host === "::1" ||
+      host === "0:0:0:0:0:0:0:1" ||
+      host === "0.0.0.0" ||
+      host === "::" ||
+      /^127\.(?:\d{1,3}\.){2}\d{1,3}$/.test(host) ||
+      host.startsWith("::ffff:7f") ||
+      host.startsWith("::ffff:127.")
+    );
+  } catch {
+    return false;
+  }
+}
+
 function isPeerProviderEligible(provider: ServerProvider): boolean {
   return provider.enabled && provider.installed && isProviderAvailable(provider);
 }
@@ -209,23 +229,25 @@ function sameProviderAccount(local: ServerProvider, remote: ServerProvider): boo
   const remoteEndpoint = normalizedEndpoint(remote);
   if (localEndpoint !== null || remoteEndpoint !== null) {
     if (localEndpoint !== remoteEndpoint) return false;
+    // Loopback endpoints identify a machine-local proxy/hub rather than a shared remote hub.
+    if (localEndpoint !== null && isLoopbackEndpoint(localEndpoint)) {
+      return false;
+    }
   }
 
   const localEmail = normalizedEmail(local);
   const remoteEmail = normalizedEmail(remote);
   const localWorkspace = normalizedWorkspaceId(local);
   const remoteWorkspace = normalizedWorkspaceId(remote);
-  if (localEmail && remoteEmail) {
-    if (localEmail !== remoteEmail) return false;
-    // If local specifies a workspace, remote must match it explicitly; an unlabelled remote
-    // cannot be proven to belong to local's workspace.
-    if (localWorkspace !== null) {
-      return remoteWorkspace === localWorkspace;
-    }
-    return true;
+
+  if (localWorkspace !== null && remoteWorkspace !== localWorkspace) {
+    return false;
   }
-  if (localWorkspace !== null && remoteWorkspace !== null) {
-    return localWorkspace === remoteWorkspace;
+  if (localEmail !== null) {
+    return remoteEmail === localEmail;
+  }
+  if (localWorkspace !== null) {
+    return remoteWorkspace === localWorkspace;
   }
   return localEndpoint !== null && localEndpoint === remoteEndpoint;
 }

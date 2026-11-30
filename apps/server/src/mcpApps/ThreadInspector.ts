@@ -274,41 +274,9 @@ const make = Effect.gen(function* () {
         projection.providerThreads.at(-1) ??
         null;
 
-      const project = Option.isSome(projects)
-        ? Option.getOrUndefined(
-            yield* projects.value
-              .getById(projection.thread.projectId)
-              .pipe(Effect.orElseSucceed(() => Option.none())),
-          )
-        : undefined;
-      const cwd = projection.thread.worktreePath ?? project?.workspaceRoot ?? null;
-
-      let sessionActive = false;
-      let providerContext: ProviderContextBreakdown | null = null;
-      let mcpServers: ReadonlyArray<ProviderMcpServerEntry> = [];
-
-      if (providerThread?.providerSessionId != null) {
-        const runtime = Option.getOrUndefined(
-          yield* providerSessions.get(providerThread.providerSessionId),
-        );
-        if (runtime !== undefined) {
-          sessionActive = true;
-          if (runtime.threadInspector !== undefined) {
-            const inspected = yield* runtime.threadInspector.inspect({ providerThread }).pipe(
-              Effect.catch((cause) =>
-                Effect.logWarning("thread-inspector.provider-inspect-failed", {
-                  threadId: input.threadId,
-                  driver: runtime.driver,
-                  cause: Predicate.hasProperty(cause, "_tag") ? cause._tag : "unknown",
-                }).pipe(Effect.as({ context: null, mcpServers: [] as const })),
-              ),
-            );
-            providerContext = inspected.context;
-            mcpServers = inspected.mcpServers;
-          }
-        }
-      }
-
+      // Resolve the active providerThread's latest turn usage BEFORE calling the live provider
+      // inspector so a compaction arriving during inspect cannot stamp a post-compaction
+      // watermark onto an older pre-compaction native snapshot.
       let providerTurns = projection.providerTurns ?? [];
       if (
         providerThread !== null &&
@@ -346,6 +314,41 @@ const make = Effect.gen(function* () {
         }
       }
       const usageWatermark = `${usage?.usedTokens ?? ""}|${usage?.maxTokens ?? ""}|${latestTurnWithUsage?.id ?? ""}|${latestTurnWithUsage?.tokenUsage.usedTokens ?? ""}|${latestTurnWithUsage?.tokenUsage.updatedAt ?? ""}`;
+
+      const project = Option.isSome(projects)
+        ? Option.getOrUndefined(
+            yield* projects.value
+              .getById(projection.thread.projectId)
+              .pipe(Effect.orElseSucceed(() => Option.none())),
+          )
+        : undefined;
+      const cwd = projection.thread.worktreePath ?? project?.workspaceRoot ?? null;
+
+      let sessionActive = false;
+      let providerContext: ProviderContextBreakdown | null = null;
+      let mcpServers: ReadonlyArray<ProviderMcpServerEntry> = [];
+
+      if (providerThread?.providerSessionId != null) {
+        const runtime = Option.getOrUndefined(
+          yield* providerSessions.get(providerThread.providerSessionId),
+        );
+        if (runtime !== undefined) {
+          sessionActive = true;
+          if (runtime.threadInspector !== undefined) {
+            const inspected = yield* runtime.threadInspector.inspect({ providerThread }).pipe(
+              Effect.catch((cause) =>
+                Effect.logWarning("thread-inspector.provider-inspect-failed", {
+                  threadId: input.threadId,
+                  driver: runtime.driver,
+                  cause: Predicate.hasProperty(cause, "_tag") ? cause._tag : "unknown",
+                }).pipe(Effect.as({ context: null, mcpServers: [] as const })),
+              ),
+            );
+            providerContext = inspected.context;
+            mcpServers = inspected.mcpServers;
+          }
+        }
+      }
 
       if (providerThread !== null) {
         if (providerContext !== null && providerContext.source === "provider") {

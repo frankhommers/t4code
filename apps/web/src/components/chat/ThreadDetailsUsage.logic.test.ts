@@ -617,12 +617,25 @@ describe("resolveThreadDetailsLimits", () => {
       expect(picked.limits.windows.map((w) => w.id)).toEqual(["gemini-5h"]);
     }
 
-    const peerHubProvider = claudeInstance(unsupported);
-    const peerHubSources = [hub("PeerHub", [{ id: "a.json", limits: limitsAt(25) }])];
+    const sharedHubOrigin = "https://hub.example.com";
+    const localSharedHubProvider: ServerProvider = {
+      ...claudeInstance(unsupported),
+      auth: { status: "authenticated", type: "customEndpoint", endpoint: sharedHubOrigin },
+    };
+    const peerHubProvider: ServerProvider = {
+      ...claudeInstance(unsupported),
+      auth: { status: "authenticated", type: "customEndpoint", endpoint: sharedHubOrigin },
+    };
+    const peerHubSources = [
+      {
+        ...hub("PeerHub", [{ id: "a.json", limits: limitsAt(25) }]),
+        origin: sharedHubOrigin,
+      },
+    ];
     const fromPeerHub = resolveThreadDetailsLimits(
       instanceId,
       null,
-      [claudeInstance(unsupported)],
+      [localSharedHubProvider],
       [],
       now,
       {
@@ -639,6 +652,7 @@ describe("resolveThreadDetailsLimits", () => {
     );
     expect(fromPeerHub?.kind).toBe("pool");
     if (fromPeerHub?.kind === "pool") {
+      expect(fromPeerHub.sourceLabel).toBe("Home");
       expect(fromPeerHub.windows.map((w) => [w.label, w.remainingPercent])).toEqual([
         ["Session", 75],
       ]);
@@ -776,6 +790,114 @@ describe("resolveThreadDetailsLimits", () => {
         "apiPercentUsed",
       ]);
     }
+  });
+
+  it("does not bypass a known local workspace via shared endpoint and isolates loopback hubs per machine", () => {
+    const workId = EnvironmentId.make("env:work");
+    const homeId = EnvironmentId.make("env:home");
+    const teamBId = EnvironmentId.make("env:team-b");
+
+    // 1. Known local workspace + shared public endpoint must reject an unlabelled peer (no email/workspace).
+    const localWorkspaceEndpoint: ServerProvider = {
+      ...claudeInstance(unsupported),
+      auth: {
+        status: "authenticated",
+        type: "customEndpoint",
+        endpoint: "https://hub.example.com",
+        email: "alice@example.com",
+        workspaceId: "teamA",
+      },
+    };
+    const peerOtherWorkspace: ServerProvider = {
+      ...claudeInstance({
+        checkedAt,
+        windows: [{ id: "five_hour", kind: "session", label: "5-hour", usedPercent: 10 }],
+      }),
+      auth: {
+        status: "authenticated",
+        type: "customEndpoint",
+        endpoint: "https://hub.example.com",
+        email: "alice@example.com",
+        workspaceId: "teamB",
+      },
+    };
+    const peerUnlabelledSameEndpoint: ServerProvider = {
+      ...claudeInstance({
+        checkedAt,
+        windows: [{ id: "five_hour", kind: "session", label: "5-hour", usedPercent: 25 }],
+      }),
+      auth: {
+        status: "authenticated",
+        type: "customEndpoint",
+        endpoint: "https://hub.example.com",
+      },
+    };
+    const workspaceEndpointResolved = resolveThreadDetailsLimits(
+      instanceId,
+      null,
+      [localWorkspaceEndpoint],
+      [],
+      now,
+      {
+        currentEnvironmentId: workId,
+        otherEnvironments: [
+          { environmentId: teamBId, label: "Team B", providers: [peerOtherWorkspace], sources: [] },
+          {
+            environmentId: homeId,
+            label: "Home",
+            providers: [peerUnlabelledSameEndpoint],
+            sources: [],
+          },
+        ],
+      },
+    );
+    expect(workspaceEndpointResolved).toEqual({ kind: "instance", limits: unsupported });
+
+    // 2. Two machines each running a loopback hub on 127.0.0.1:8317 must never cross-borrow quotas.
+    const localLoopbackHub: ServerProvider = {
+      ...claudeInstance(unsupported),
+      auth: { status: "authenticated", type: "customEndpoint", endpoint: "http://127.0.0.1:8317" },
+    };
+    const peerLoopbackHub: ServerProvider = {
+      ...claudeInstance(unsupported),
+      auth: { status: "authenticated", type: "customEndpoint", endpoint: "http://127.0.0.1:8317" },
+    };
+    const peerLoopbackSource: UsageLimitSourceSnapshot = {
+      id: UsageLimitSourceId.make("home-local-hub"),
+      kind: "cliproxy",
+      label: "Local Hub",
+      origin: "http://127.0.0.1:8317",
+      checkedAt,
+      accounts: [
+        {
+          id: "claude.json",
+          driver: claude,
+          usageLimits: {
+            checkedAt,
+            windows: [{ id: "five_hour", kind: "session", label: "5-hour", usedPercent: 25 }],
+          },
+        },
+      ],
+    };
+    const loopbackResolved = resolveThreadDetailsLimits(
+      instanceId,
+      null,
+      [localLoopbackHub],
+      [],
+      now,
+      {
+        currentEnvironmentId: workId,
+        otherEnvironments: [
+          {
+            environmentId: homeId,
+            label: "Home",
+            providers: [peerLoopbackHub],
+            sources: [peerLoopbackSource],
+          },
+        ],
+      },
+    );
+    expect(loopbackResolved).toEqual({ kind: "instance", limits: unsupported });
   });
 });
 
