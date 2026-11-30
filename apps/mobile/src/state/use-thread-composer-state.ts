@@ -48,6 +48,7 @@ import {
   type EnvironmentThreadStatus,
 } from "@t3tools/client-runtime/state/threads";
 import { resolveThreadWorkingStartedAt } from "@t3tools/client-runtime/state/models";
+import type { EnvironmentShellStatus } from "@t3tools/client-runtime/state/shell";
 import { deriveThreadTitleSeed } from "@t3tools/client-runtime/operations";
 import { upgradeLegacyContextMessage } from "@t3tools/shared/composerContextLegacy";
 import { restoreAttachmentOnlyBootstrapPrompt } from "@t3tools/shared/composerContextReferences";
@@ -230,7 +231,8 @@ export function useThreadComposerState(input: {
     message: SideChatMessage,
     settings: { readonly runtimeMode: RuntimeMode; readonly modelSelection: ModelSelection },
   ) => Promise<boolean>;
-  readonly detailStatus?: EnvironmentThreadStatus;
+  readonly detailStatus: EnvironmentThreadStatus;
+  readonly shellStatus: EnvironmentShellStatus;
 }) {
   const {
     selectedThread: selectedThreadShell,
@@ -374,10 +376,11 @@ export function useThreadComposerState(input: {
     selectedThreadShell?.latestRun ?? null,
   );
   // Before the detail stream catches up, a cached projection can still hold a prior
-  // running turn after the live shell has already settled.
+  // running turn after the live shell has already settled. A shell that is not live
+  // yet may be older than the detail, so it cannot overrule it.
   const detailRuntimeStale =
     selectedThreadShell !== null &&
-    input.detailStatus !== undefined &&
+    input.shellStatus === "live" &&
     input.detailStatus !== "live" &&
     (selectedThreadDetailBehindShell ||
       detailRuntime?.status !== selectedThreadShell.runtime?.status ||

@@ -254,7 +254,11 @@ import { questionAttachmentDraftKey } from "./question-attachments";
 import { startQuestionImagePreparation } from "./question-attachment-preparation";
 import { abortComposerDraftOperations } from "./composerDraftOperations";
 
-const NO_SIDE_CHATS = { startSideChat: async () => false };
+const NO_SIDE_CHATS = {
+  startSideChat: async () => false,
+  detailStatus: "live" as const,
+  shellStatus: "live" as const,
+};
 
 beforeEach(() => {
   state.grantedEnvironments = new Set(["primary"]);
@@ -466,7 +470,7 @@ describe("mobile task permissions", () => {
       runtimeMode: "approval-required",
     };
     const startSideChat = vi.fn(async () => true);
-    const composer = useThreadComposerState({ startSideChat });
+    const composer = useThreadComposerState({ ...NO_SIDE_CHATS, startSideChat });
     expect(composer.sideChatUnavailableReason).toBeNull();
     expect(await composer.onSendMessage()).toBeNull();
     expect(startSideChat).toHaveBeenCalledExactlyOnceWith(
@@ -497,7 +501,9 @@ describe("mobile task permissions", () => {
       ],
       context: { version: 1, records: [imageRecord] },
     };
-    expect(await useThreadComposerState({ startSideChat }).onSendMessage()).toBeNull();
+    expect(
+      await useThreadComposerState({ ...NO_SIDE_CHATS, startSideChat }).onSendMessage(),
+    ).toBeNull();
     expect(startSideChat).toHaveBeenCalledExactlyOnceWith(
       { environmentId: "secondary", threadId: "thread" },
       expect.objectContaining({
@@ -522,7 +528,7 @@ describe("mobile task permissions", () => {
     const shot = { id: "shot", fileUri: "file:///shot.png" } as DraftComposerImageAttachment;
     const sent = { ...state.draft, attachments: [shot] };
     state.draft = sent;
-    const restoring = useThreadComposerState({ startSideChat });
+    const restoring = useThreadComposerState({ ...NO_SIDE_CHATS, startSideChat });
     const restoreOrder: string[] = [];
     state.mergeDraft.mockImplementationOnce(async (_key, content) => {
       state.draft = { ...sent, text: "new text" };
@@ -544,7 +550,9 @@ describe("mobile task permissions", () => {
       providers: [{ instanceId: "codex", driver: "codex", enabled: false }],
     } as unknown as ServerConfig;
     state.draft = { ...state.draft, attachments: [] };
-    expect(await useThreadComposerState({ startSideChat }).onSendMessage()).toBeNull();
+    expect(
+      await useThreadComposerState({ ...NO_SIDE_CHATS, startSideChat }).onSendMessage(),
+    ).toBeNull();
     expect(startSideChat).not.toHaveBeenCalled();
     expect(Alert.alert).toHaveBeenCalledOnce();
   });
@@ -860,6 +868,13 @@ describe("mobile handoff preview and submission", () => {
     });
     expect(synchronizing.interruptibleRunId).toBeNull();
     expect(synchronizing.activeThreadBusy).toBe(false);
+
+    const shellNotLive = useThreadComposerState({
+      ...NO_SIDE_CHATS,
+      detailStatus: "cached",
+      shellStatus: "synchronizing",
+    });
+    expect(shellNotLive.interruptibleRunId).toBe(runId);
 
     const live = useThreadComposerState({ ...NO_SIDE_CHATS, detailStatus: "live" });
     expect(live.interruptibleRunId).toBe(runId);
