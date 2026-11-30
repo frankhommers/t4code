@@ -1071,3 +1071,171 @@ describe("sidebar thread card layout", () => {
     }
   });
 });
+
+describe("sidebar project-grouped Completed shelf", () => {
+  it("orders Pinned -> Completed -> Working -> Project folders and hides Completed once visited", async () => {
+    using stack = new DisposableStack();
+    const previousSettings = getClientSettings();
+    stack.defer(() => __setClientSettingsForTests(previousSettings));
+    __setClientSettingsForTests({
+      ...DEFAULT_CLIENT_SETTINGS,
+      boringSidebarEnabled: true,
+      sidebarWorkingShelfEnabled: true,
+      sidebarWorkingShelfPosition: "top",
+    });
+
+    const envId = EnvironmentId.make("local");
+    const web = project("web");
+    vi.mocked(usePrimaryEnvironmentId).mockReturnValue(envId);
+    vi.mocked(useConnectedEnvironmentIds).mockReturnValue([envId]);
+    vi.mocked(useProjects).mockReturnValue([web]);
+    vi.mocked(useThreadRouteTarget).mockReturnValue(null);
+    vi.mocked(useHandleNewThread).mockReturnValue({
+      activeDraftThread: null,
+      activeThread: null,
+      defaultProjectRef: scopeProjectRef(envId, web.id),
+      defaultProjectFallbackReady: true,
+      handleNewThread: vi.fn().mockResolvedValue(null),
+      routeDraftId: null,
+      routeThreadRef: null,
+    });
+
+    const pinnedThread = makeThreadFixture({
+      environmentId: envId,
+      id: ThreadId.make("t-pinned"),
+      projectId: web.id,
+      title: "Pinned task",
+      pinnedAt: "2026-03-09T09:00:00.000Z",
+    });
+    const unseenCompletedThread = makeThreadFixture({
+      environmentId: envId,
+      id: ThreadId.make("t-completed"),
+      projectId: web.id,
+      title: "Unseen finished task",
+      runtime: {
+        status: "completed",
+        activeRunId: null,
+        providerInstanceId: ProviderInstanceId.make("codex"),
+        providerName: "Codex",
+        lastError: null,
+        updatedAt: "2026-03-09T10:05:00.000Z",
+      },
+      latestRun: {
+        runId: "run-done" as never,
+        status: "completed",
+        startedAt: "2026-03-09T10:00:00.000Z",
+        completedAt: "2026-03-09T10:05:00.000Z",
+      },
+      lastVisitedAt: "2026-03-09T10:01:00.000Z",
+    });
+    const workingThread = makeThreadFixture({
+      environmentId: envId,
+      id: ThreadId.make("t-working"),
+      projectId: web.id,
+      title: "Running task",
+      runtime: {
+        status: "running",
+        activeRunId: null,
+        providerInstanceId: ProviderInstanceId.make("codex"),
+        providerName: "Codex",
+        lastError: null,
+        updatedAt: "2026-03-09T10:06:00.000Z",
+      },
+    });
+    const seenFolderThread = makeThreadFixture({
+      environmentId: envId,
+      id: ThreadId.make("t-seen"),
+      projectId: web.id,
+      title: "Visited project task",
+      runtime: {
+        status: "completed",
+        activeRunId: null,
+        providerInstanceId: ProviderInstanceId.make("codex"),
+        providerName: "Codex",
+        lastError: null,
+        updatedAt: "2026-03-09T08:05:00.000Z",
+      },
+      latestRun: {
+        runId: "run-seen" as never,
+        status: "completed",
+        startedAt: "2026-03-09T08:00:00.000Z",
+        completedAt: "2026-03-09T08:05:00.000Z",
+      },
+      lastVisitedAt: "2026-03-09T08:10:00.000Z",
+    });
+
+    vi.mocked(useQuietThreadShells).mockReturnValue([
+      pinnedThread,
+      unseenCompletedThread,
+      workingThread,
+      seenFolderThread,
+    ]);
+
+    await using screen = await render(
+      <SidebarProvider>
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </SidebarProvider>,
+    );
+
+    const completedHeader = screen.getByTestId("sidebar-completed-header");
+    const workingHeader = screen.getByTestId("sidebar-working-header");
+    const folderHeader = screen.getByRole("button", { name: /^web/ });
+    await expect.element(completedHeader).toBeVisible();
+    await expect.element(workingHeader).toBeVisible();
+    await expect.element(folderHeader).toBeVisible();
+
+    const rowsInDom = [
+      ...screen.container.querySelectorAll<HTMLElement>(
+        '[data-thread-item], [data-testid="sidebar-completed-header"], [data-testid="sidebar-working-header"], [data-sidebar-row^="folder:"]',
+      ),
+    ];
+    const order = rowsInDom.map(
+      (el) =>
+        el.dataset.testid ||
+        (el.dataset.threadItem ? `thread:${el.dataset.threadItem.split(":").at(-1)}` : null) ||
+        (el.dataset.sidebarRow?.startsWith("folder:") ? "folder:web" : ""),
+    );
+    expect(order).toEqual([
+      "thread:t-pinned",
+      "sidebar-completed-header",
+      "thread:t-completed",
+      "sidebar-working-header",
+      "thread:t-working",
+      "folder:web",
+      "thread:t-seen",
+    ]);
+
+    // Once the user visits the completed thread, Completed hides and the thread returns to its project folder.
+    vi.mocked(useQuietThreadShells).mockReturnValue([
+      pinnedThread,
+      { ...unseenCompletedThread, lastVisitedAt: "2026-03-09T10:06:00.000Z" },
+      workingThread,
+      seenFolderThread,
+    ]);
+    await screen.rerender(
+      <SidebarProvider>
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </SidebarProvider>,
+    );
+
+    await expect.element(screen.getByTestId("sidebar-completed-header")).not.toBeInTheDocument();
+    const afterVisitOrder = [
+      ...screen.container.querySelectorAll<HTMLElement>(
+        '[data-thread-item], [data-testid="sidebar-completed-header"], [data-testid="sidebar-working-header"], [data-sidebar-row^="folder:"]',
+      ),
+    ].map(
+      (el) =>
+        el.dataset.testid ||
+        (el.dataset.threadItem ? `thread:${el.dataset.threadItem.split(":").at(-1)}` : null) ||
+        (el.dataset.sidebarRow?.startsWith("folder:") ? "folder:web" : ""),
+    );
+    expect(afterVisitOrder).toEqual([
+      "thread:t-pinned",
+      "sidebar-working-header",
+      "thread:t-working",
+      "folder:web",
+      "thread:t-completed",
+      "thread:t-seen",
+    ]);
+  });
+});

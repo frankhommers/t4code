@@ -18,7 +18,8 @@ const isCardSection = (section: SidebarSection) =>
   section === "pinned" || section === "active" || section === "working";
 const isShelfHeader = (item: SidebarListItem | undefined) =>
   item?.kind === "marker" &&
-  (item.marker === "working-header" ||
+  (item.marker === "completed-header" ||
+    item.marker === "working-header" ||
     item.marker === "snoozed-header" ||
     item.marker === "settled-header");
 

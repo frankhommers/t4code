@@ -175,9 +175,12 @@ Each entry uses `<!-- t4-lock: <id> -->` and explicit path prefixes/files so `sc
 - **Protected Paths**:
   - `apps/server/src/environment/ServerEnvironment.ts`
   - `apps/web/src/components/Sidebar.tsx`
+  - `apps/web/src/components/Sidebar.logic.ts`
+  - `apps/web/src/components/sidebar/SidebarListMarkers.tsx`
 - **Non-Negotiable Invariants**:
   - Runtime-readable custom `environmentLabel` from `settings.json` in `ServerEnvironment.ts`.
   - Pinned `All` tab, icon-labeled drag-to-reorder environment filter chips with horizontal scroll fade, and top `Working` sidebar shelf.
+  - In project-grouped (`按项目分组` / `boringSidebarEnabled`) sidebar mode, sections order as `Pinned` → `Completed` (unseen completed / attention-needing threads, hidden completely when empty and returning each thread to its project folder once visited) → `Working` (when top shelf is enabled) → `Project folders` (without duplicating threads currently shown in `Completed`) → `Snoozed` / `Settled`.
 
 ### 9. Quote Images from Chat Context Menu & Dashboard Project Icons
 

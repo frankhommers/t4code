@@ -219,6 +219,7 @@ import {
   firstValidTimestampMs,
   isNestedSidebarListItem,
   isSidebarNestedLinkClick,
+  isThreadInProjectGroupedCompletedShelf,
   isTrailingDoubleClick,
   orderItemsByPreferredIds,
   planSidebarThreadDrop,
@@ -229,6 +230,7 @@ import {
   resolveSidebarDropVerb,
   resolveSidebarThreadSection,
   resolveSidebarReorderableThreadKeys,
+  resolveThreadLastVisitedAt,
   searchSidebarThreads,
   shouldCreateNewThreadInCurrentProject,
   resolveScopedNewThreadProjectRef,
@@ -379,12 +381,15 @@ export const sidebarProviderEntriesAtom = Atom.make((get) => {
 const EMPTY_PROVIDER_ENTRIES: ReadonlyMap<string, SidebarProviderEntry> = new Map();
 const EMPTY_THREADS: readonly EnvironmentThreadShell[] = [];
 const EMPTY_DRAFT_IDS: readonly DraftId[] = [];
+const EMPTY_LAST_VISITED_BY_ID: Readonly<Record<string, string>> = {};
+const EMPTY_STRING_SET: ReadonlySet<string> = new Set();
 
 const SETTLED_TAIL_INITIAL_COUNT = 10;
 const SETTLED_TAIL_PAGE_COUNT = 25;
 const SETTLED_SHELF_EXPANDED_KEY = "t3code:sidebar:settled-expanded";
 const SNOOZED_SHELF_EXPANDED_KEY = "t3code:sidebar:snoozed-expanded";
 const WORKING_SHELF_EXPANDED_KEY = "t3code:sidebar:working-expanded";
+const COMPLETED_SHELF_EXPANDED_KEY = "t4code:sidebar:completed-expanded";
 const FOLDED_LAUNCH_GROUPS_KEY = "t3code:sidebar:folded-launch-groups";
 const FoldedLaunchGroupKeys = Schema.Array(Schema.String);
 const SIDEBAR_SECTION_ORDER = [
@@ -543,6 +548,11 @@ function useSidebarThreads(input: {
     workingShelfPosition === "top",
     Schema.Boolean,
   );
+  const [completedShelfExpanded, setCompletedShelfExpanded] = useLocalStorage(
+    COMPLETED_SHELF_EXPANDED_KEY,
+    true,
+    Schema.Boolean,
+  );
   // Launch groups start open. Folding one keeps its launcher, the open
   // thread, and any launched thread that needs you.
   const [foldedLaunchGroupKeys, setFoldedLaunchGroupKeys] = useLocalStorage(
@@ -557,6 +567,9 @@ function useSidebarThreads(input: {
   // Shared with the old per-project sidebar, so folders keep their open state.
   const projectExpandedById = useUiStateStore((store) => store.projectExpandedById);
   const setProjectExpanded = useUiStateStore((store) => store.setProjectExpanded);
+  const localLastVisitedAtById = useUiStateStore((store) =>
+    folderGroups !== null ? store.threadLastVisitedAtById : EMPTY_LAST_VISITED_BY_ID,
+  );
   const [settledTail, setSettledTail] = useState({
     scopeKey: projectScopeKey,
     count: SETTLED_TAIL_INITIAL_COUNT,
@@ -727,10 +740,40 @@ function useSidebarThreads(input: {
           .flat()
           .find((block) => block.rows.some((row) => row.key === routeRowThreadKey))?.leadKey ??
         routeRowThreadKey);
+  const completedThreads =
+    folderGroups === null
+      ? EMPTY_THREADS
+      : sortInboxThreadsByReturn(
+          activeThreads.filter((thread) => {
+            const threadKey = threadShellKey(thread);
+            return isThreadInProjectGroupedCompletedShelf(thread, {
+              now: partition.snoozeNow,
+              lastVisitedAt: resolveThreadLastVisitedAt(
+                thread.lastVisitedAt,
+                localLastVisitedAtById[threadKey],
+              ),
+            });
+          }),
+          inboxReturns.returnedAt,
+        );
+  const completedThreadKeys: ReadonlySet<string> =
+    completedThreads.length === 0
+      ? EMPTY_STRING_SET
+      : new Set(completedThreads.map(threadShellKey));
+  const visibleCompletedThreads =
+    completedThreads.length === 0
+      ? EMPTY_THREADS
+      : completedShelfExpanded
+        ? completedThreads
+        : routeThreadOnly(completedThreads, routeRowThreadKey);
+  const folderActiveThreads =
+    completedThreadKeys.size === 0
+      ? activeThreads
+      : activeThreads.filter((thread) => !completedThreadKeys.has(threadShellKey(thread)));
   const projectFolders =
     folderGroups === null
       ? null
-      : groupSidebarThreadsByProject(folderGroups, activeThreads, keepEmpty).map((folder) => {
+      : groupSidebarThreadsByProject(folderGroups, folderActiveThreads, keepEmpty).map((folder) => {
           const collapsed = !resolveProjectExpanded(
             projectExpandedById,
             sidebarFolderExpansionKeys(folder.group),
@@ -751,6 +794,7 @@ function useSidebarThreads(input: {
     blocks.flatMap(({ rows }) => rows.map((row) => row.thread));
   const orderedThreads = [
     ...blockThreads(renderedLaunchBlocks.pinned),
+    ...visibleCompletedThreads,
     ...(workingShelfPosition === "top" ? blockThreads(renderedLaunchBlocks.working) : []),
     ...(projectFolders === null
       ? blockThreads(renderedLaunchBlocks.active)
@@ -799,6 +843,11 @@ function useSidebarThreads(input: {
     toggleSnoozedShelf: () => setSnoozedShelfExpanded((value) => !value),
     workingShelfExpanded,
     toggleWorkingShelf: () => setWorkingShelfExpanded((value) => !value),
+    completedThreads,
+    visibleCompletedThreads,
+    completedThreadKeys,
+    completedShelfExpanded,
+    toggleCompletedShelf: () => setCompletedShelfExpanded((value) => !value),
     launchLayout,
     renderedLaunchBlocks,
     launchChildKeys,
@@ -1875,6 +1924,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     toggleSnoozedShelf,
     workingShelfExpanded,
     toggleWorkingShelf,
+    completedThreads,
+    visibleCompletedThreads,
+    completedThreadKeys,
+    completedShelfExpanded,
+    toggleCompletedShelf,
     launchLayout,
     renderedLaunchBlocks,
     launchChildKeys,
@@ -2695,12 +2749,26 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     const items: SidebarListItem[] = [{ kind: "marker", marker: "pinned-header" }];
     items.push(...rowsOf(renderedLaunchBlocks.pinned));
     items.push({ kind: "marker", marker: "pinned-divider" });
+    if (completedThreads.length > 0) {
+      items.push({ kind: "marker", marker: "completed-header" });
+      for (const thread of visibleCompletedThreads) {
+        items.push({ kind: "thread", key: threadShellKey(thread), section: "active" });
+      }
+    }
     if (workingShelfPosition === "top" && shelfThreadCounts.working > 0) {
       items.push({ kind: "marker", marker: "working-header" });
       items.push(...rowsOf(renderedLaunchBlocks.working));
     }
     items.push({ kind: "marker", marker: "active-placeholder" });
-    items.push(...rowsOf(renderedLaunchBlocks.active));
+    if (projectFolders === null) {
+      items.push(...rowsOf(renderedLaunchBlocks.active));
+    } else {
+      for (const row of rowsOf(renderedLaunchBlocks.active)) {
+        if (row.kind !== "thread" || !completedThreadKeys.has(row.key)) {
+          items.push(row);
+        }
+      }
+    }
     if (workingShelfPosition !== "top" && shelfThreadCounts.working > 0) {
       items.push({ kind: "marker", marker: "working-header" });
       items.push(...rowsOf(renderedLaunchBlocks.working));
@@ -2755,9 +2823,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     dragState === null && sidebarListItems.length + visibleDraftSessionCount > 0;
   // Cache on both fields so layout-key changes trigger the effect even when animate is unchanged.
   const listMotionPass = { layoutKey: listMotionLayoutKey, animate: listMotionAnimate };
-  const shelfExpansionKey = [workingShelfExpanded, snoozedShelfExpanded, settledShelfExpanded].join(
-    ":",
-  );
+  const shelfExpansionKey = [
+    completedShelfExpanded,
+    workingShelfExpanded,
+    snoozedShelfExpanded,
+    settledShelfExpanded,
+  ].join(":");
   const previousShelfExpansionKeyRef = useRef(shelfExpansionKey);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- records moved rows and updates list motion after each layout-affecting commit
   useLayoutEffect(() => {
@@ -4460,11 +4531,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             onLaunchGroupContextMenu={handleLaunchGroupContextMenu}
                             navigationParent={
                               folderRow ??
-                              (section === "working" ||
-                              section === "snoozed" ||
-                              section === "settled"
-                                ? `shelf:${section}`
-                                : undefined)
+                              (completedThreadKeys.has(threadKey)
+                                ? "shelf:completed"
+                                : section === "working" ||
+                                    section === "snoozed" ||
+                                    section === "settled"
+                                  ? `shelf:${section}`
+                                  : undefined)
                             }
                             variantAction={
                               section === "snoozed"
@@ -4568,8 +4641,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       ];
                       for (const item of sidebarListItems) {
                         if (item.kind === "thread") {
-                          // Folders draw active rows in their own place below.
-                          if (projectFolders !== null && item.section === "active") continue;
+                          // Folders draw remaining active rows below; unseen completed rows render in the Completed shelf above.
+                          if (
+                            projectFolders !== null &&
+                            item.section === "active" &&
+                            !completedThreadKeys.has(item.key)
+                          ) {
+                            continue;
+                          }
                           items.push(
                             renderThreadRow(
                               threadByKey.get(item.key)!,
@@ -4643,6 +4722,20 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                       dragTargetSection !== "active"))
                                 }
                                 isDropTarget={dragTargetSection === "active"}
+                              />,
+                            );
+                            break;
+                          case "completed-header":
+                            items.push(
+                              <SidebarSectionHeader
+                                key="completed-shelf-header"
+                                marker="completed-header"
+                                label={gt("Completed", { $context: "sidebar section" })}
+                                count={completedThreads.length}
+                                toggle={{
+                                  expanded: completedShelfExpanded,
+                                  onToggle: toggleCompletedShelf,
+                                }}
                               />,
                             );
                             break;

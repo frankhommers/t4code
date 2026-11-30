@@ -38,6 +38,7 @@ import {
   type SidebarSection,
   resolveSidebarDropVerb,
   groupSidebarThreadsByProject,
+  isThreadInProjectGroupedCompletedShelf,
   resolveSidebarFolderDot,
   sidebarFolderExpansionKeys,
   withoutRemovedCheckout,
@@ -1928,5 +1929,120 @@ describe("filterSidebarV2VisibleThreads", () => {
     expect(
       filterSidebarV2VisibleThreads([left, archived], null, new Set()).map((entry) => entry.id),
     ).toEqual(["thread-left"]);
+  });
+});
+
+describe("isThreadInProjectGroupedCompletedShelf", () => {
+  const now = "2026-03-09T10:10:00.000Z";
+  const completedAt = "2026-03-09T10:05:00.000Z";
+  const base = makeThreadFixture({
+    runtime: null,
+    latestRun: {
+      runId: "run-1" as never,
+      status: "completed",
+      startedAt: "2026-03-09T10:00:00.000Z",
+      completedAt,
+    },
+    lastVisitedAt: "2026-03-09T10:01:00.000Z",
+  });
+
+  it("includes unseen completed runs and moves them out once visited", () => {
+    expect(
+      isThreadInProjectGroupedCompletedShelf(base, {
+        now,
+        lastVisitedAt: "2026-03-09T10:01:00.000Z",
+      }),
+    ).toBe(true);
+
+    expect(
+      isThreadInProjectGroupedCompletedShelf(base, {
+        now,
+        lastVisitedAt: "2026-03-09T10:06:00.000Z",
+      }),
+    ).toBe(false);
+  });
+
+  it("excludes interrupted/cancelled runs and idle/working threads", () => {
+    expect(
+      isThreadInProjectGroupedCompletedShelf(
+        {
+          ...base,
+          latestRun: { ...base.latestRun!, status: "interrupted" },
+        },
+        { now, lastVisitedAt: "2026-03-09T10:01:00.000Z" },
+      ),
+    ).toBe(false);
+
+    expect(
+      isThreadInProjectGroupedCompletedShelf(
+        {
+          ...base,
+          runtime: {
+            status: "idle",
+            activeRunId: null,
+            providerInstanceId: "codex" as never,
+            providerName: "Codex",
+            lastError: null,
+            updatedAt: completedAt,
+          },
+        },
+        { now, lastVisitedAt: "2026-03-09T10:01:00.000Z" },
+      ),
+    ).toBe(false);
+  });
+
+  it("includes unseen failures, pending attention, and unvisited snooze wakes", () => {
+    const failedThread = {
+      ...base,
+      runtime: {
+        status: "failed" as const,
+        activeRunId: null,
+        providerInstanceId: "codex" as never,
+        providerName: "Codex",
+        lastError: "boom",
+        updatedAt: completedAt,
+      },
+      latestRun: { ...base.latestRun!, status: "failed" as const },
+    };
+    expect(
+      isThreadInProjectGroupedCompletedShelf(failedThread, {
+        now,
+        lastVisitedAt: "2026-03-09T10:01:00.000Z",
+      }),
+    ).toBe(true);
+    expect(
+      isThreadInProjectGroupedCompletedShelf(failedThread, {
+        now,
+        lastVisitedAt: "2026-03-09T10:06:00.000Z",
+      }),
+    ).toBe(false);
+
+    expect(
+      isThreadInProjectGroupedCompletedShelf(
+        { ...base, hasPendingApprovals: true },
+        { now, lastVisitedAt: "2026-03-09T10:06:00.000Z" },
+      ),
+    ).toBe(true);
+
+    expect(
+      isThreadInProjectGroupedCompletedShelf(
+        {
+          ...base,
+          snoozedAt: "2026-03-09T10:00:00.000Z",
+          snoozedUntil: "2026-03-09T10:08:00.000Z",
+        },
+        { now, lastVisitedAt: "2026-03-09T10:06:00.000Z" },
+      ),
+    ).toBe(true);
+    expect(
+      isThreadInProjectGroupedCompletedShelf(
+        {
+          ...base,
+          snoozedAt: "2026-03-09T10:00:00.000Z",
+          snoozedUntil: "2026-03-09T10:08:00.000Z",
+        },
+        { now, lastVisitedAt: "2026-03-09T10:09:00.000Z" },
+      ),
+    ).toBe(false);
   });
 });
