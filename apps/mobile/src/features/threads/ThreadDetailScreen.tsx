@@ -478,6 +478,7 @@ function ThreadDetailBody(
   const liveKeyboardHeight = useKeyboardState((state) => state.height);
   // Android can lose IME hide callbacks on backgrounding. Quarantine translation on resume unless focused input retained its keyboard.
   const [keyboardStateSuspect, setKeyboardStateSuspect] = useState(false);
+  const [composerFocused, setComposerFocused] = useState(false);
   const ownedInputFocusedRef = useRef(false);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes to AppState on Android to mark keyboard state suspect when the app resumes
   useEffect(() => {
@@ -501,6 +502,7 @@ function ThreadDetailBody(
   }, [isKeyboardVisible, liveKeyboardHeight]);
   const handleOwnedInputFocusChange = (focused: boolean) => {
     ownedInputFocusedRef.current = focused;
+    setComposerFocused(focused);
     if (focused) {
       if (deviceType === "duo-folded" || deviceType === "duo-unfolded")
         setComposerOwnsKeyboard(true);
@@ -1549,6 +1551,8 @@ function ThreadDetailBody(
     return quoted;
   };
 
+  const dismissComposerOnFeedTap = isKeyboardVisible || composerFocused;
+
   return (
     <QuoteMediaContext
       value={
@@ -1568,10 +1572,10 @@ function ThreadDetailBody(
         ) : showContent ? (
           <View
             style={{ flex: 1 }}
-            onTouchStart={handleFeedTouchStart}
-            onTouchMove={handleFeedTouchMove}
-            onTouchEnd={handleFeedTouchEnd}
-            onTouchCancel={handleFeedTouchCancel}
+            onTouchStart={dismissComposerOnFeedTap ? handleFeedTouchStart : undefined}
+            onTouchMove={dismissComposerOnFeedTap ? handleFeedTouchMove : undefined}
+            onTouchEnd={dismissComposerOnFeedTap ? handleFeedTouchEnd : undefined}
+            onTouchCancel={dismissComposerOnFeedTap ? handleFeedTouchCancel : undefined}
           >
             <View
               pointerEvents="none"

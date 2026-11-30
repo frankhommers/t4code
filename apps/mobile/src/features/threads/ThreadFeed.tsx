@@ -3917,6 +3917,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   const feedThreadKey = scopedThreadKey(props.environmentId, props.threadId);
   const [loadedListKey, setLoadedListKey] = useState<string | null>(null);
   const [landedListKey, setLandedListKey] = useState<string | null>(null);
+  const [isAtEndForPull, setIsAtEndForPull] = useState(true);
   // LegendList reports ready, and shows its rows, while rows measured during its initial scroll can
   // still leave it hundreds of points short of the end; isAtEnd stays true through that.
   const settling = props.feed.length > 0 && landedListKey !== feedThreadKey;
@@ -3931,9 +3932,11 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     ) {
       setLandedListKey(feedThreadKey);
     }
+    const atEnd = settling || state.isAtEnd || state.isFollowingEnd;
+    setIsAtEndForPull((current) => (current === atEnd ? current : atEnd));
     // Offset 0 before the first positioning, and the gaps while rows measure in, are not the
     // user leaving the end; only a scroll away stops end following.
-    onIsAtEndChange?.(settling || state.isAtEnd || state.isFollowingEnd);
+    onIsAtEndChange?.(atEnd);
   };
   const userScrolledUpForHistoryRef = useRef(false);
   const lastAutoLoadHistoryKeyRef = useRef<string | null>(null);
@@ -3986,7 +3989,9 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
       userScrolledUpForHistoryRef.current = true;
     }
     reportHeaderMaterialVisibility(topOffset > 6);
-    handleMetricsChange();
+    if (settling) {
+      handleMetricsChange();
+    }
 
     // Auto-load earlier activity once the user's finger lifts so prepending never jolts an active drag.
     const historyControls = props.historyControls;
@@ -4096,6 +4101,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     workflowOpeningMessageId: workflowOpening?.messageId,
     setupAnchorIndex: props.worktreeSetup || props.preparingWorktree ? setupAnchorIndex : undefined,
   });
+  const hasMediaVisibilityRow = groupedFeed.some(feedRowNeedsMediaVisibility);
   const { contentInsetEndAdjustment } = props;
   const attachList = (list: LegendListRef | null) => {
     listRef.current = list;
@@ -4576,7 +4582,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
         <T3ScrollPull
           style={splitLayout && viewportWidth > 0 ? { flex: 1, width: viewportWidth } : { flex: 1 }}
           onPull={pullStretchEvents}
-          onFinger={pullFinger}
+          onFinger={isAtEndForPull ? pullFinger : undefined}
         >
           {/* oxlint-disable-next-line t3code/require-registered-list-scroll -- ThreadFeedScrollView is passed through the iOS-only spread below; the prop rejects undefined. */}
           <KeyboardAwareLegendList
@@ -4603,7 +4609,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             data={groupedFeed}
             extraData={listAppearanceData}
             renderItem={renderItem}
-            viewabilityConfig={THREAD_MEDIA_VIEWABILITY_CONFIG}
+            viewabilityConfig={hasMediaVisibilityRow ? THREAD_MEDIA_VIEWABILITY_CONFIG : undefined}
             keyExtractor={(entry) => entry.id}
             getItemType={(entry) => {
               // Same container as the live fold that replaces it.
@@ -4659,7 +4665,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
               triggerPendingLoadEarlier();
             }}
             onScroll={handleScroll}
-            scrollEventThrottle={16}
+            scrollEventThrottle={32}
             ListHeaderComponent={
               <>
                 {usesNativeAutomaticInsets ? null : <View style={{ height: topContentInset }} />}

@@ -776,7 +776,7 @@ export function UsageLimitsSection({
             : "flex-row items-center justify-between gap-2"
         }
       >
-        {openPrimaryAccount ? (
+        {detailedWide && openPrimaryAccount ? (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={label}
@@ -943,18 +943,33 @@ export function UsageLimitsSection({
         </View>
       );
     }
-    return (
-      <View
-        key={pool.driver}
-        className={
-          compactGrid
-            ? "min-w-0 flex-1 gap-2.5 rounded-[20px] border-continuous bg-grouped-card px-4 py-3.5"
-            : "gap-2 rounded-2xl border-continuous bg-grouped-card px-3.5 py-3"
-        }
-      >
+    const cardClassName = compactGrid
+      ? "min-w-0 flex-1 gap-2.5 rounded-[20px] border-continuous bg-grouped-card px-4 py-3.5"
+      : "gap-2 rounded-2xl border-continuous bg-grouped-card px-3.5 py-3";
+    const cardBody = (
+      <>
         {header}
         <View className={compactGrid ? "gap-2" : "gap-1.5"}>{windowCards}</View>
-      </View>
+      </>
+    );
+    if (!openPrimaryAccount) {
+      return (
+        <View key={pool.driver} className={cardClassName}>
+          {cardBody}
+        </View>
+      );
+    }
+    return (
+      <Pressable
+        key={pool.driver}
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityHint={gt("Show account details")}
+        onPress={openPrimaryAccount}
+        className={`${cardClassName} active:opacity-80`}
+      >
+        {cardBody}
+      </Pressable>
     );
   };
 
@@ -1151,7 +1166,18 @@ export function UsageLimitAccountScreen({ route }: AccountScreenProps) {
   const availableCredits = account?.limits.resetCredits?.availableCount ?? 0;
 
   return (
-    <SettingsScreen title={gt("Account", { $context: "screen title" })}>
+    <SettingsScreen
+      title={gt("Account", { $context: "screen title" })}
+      actions={[
+        {
+          accessibilityLabel: gt("Refresh"),
+          icon: "arrow.clockwise",
+          loading: refreshing,
+          disabled: refreshing,
+          onPress: () => void refresh(),
+        },
+      ]}
+    >
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         contentContainerClassName="gap-3.5 px-4 pt-3.5"

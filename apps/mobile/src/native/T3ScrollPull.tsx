@@ -25,8 +25,13 @@ export function T3ScrollPull(props: PropsWithChildren<T3ScrollPullProps>) {
     onFinger?.(event.nativeEvent.pageX, event.nativeEvent.pageY);
   // Raw touches keep arriving while the feed scrolls. A gesture handler bound to the scroll view
   // would also read them, but it leaves Legend List with blank space past the last message.
+  // Omit listeners whenever onFinger is absent so mid-feed drags never cross UI->JS at 120Hz.
   return (
-    <View style={props.style} onTouchStart={report} onTouchMove={report}>
+    <View
+      style={props.style}
+      onTouchStart={onFinger ? report : undefined}
+      onTouchMove={onFinger ? report : undefined}
+    >
       {props.children}
     </View>
   );

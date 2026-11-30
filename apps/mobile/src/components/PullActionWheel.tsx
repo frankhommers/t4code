@@ -120,12 +120,18 @@ export function usePullActionWheel(actions: ReadonlyArray<PullAction>, defaultIn
   const pullStartY = useSharedValue(0);
   const { progress: keyboard } = useReanimatedKeyboardAnimation();
 
+  const pullActiveRef = useRef(false);
+  const lastFingerXRef = useRef(0);
+  const lastFingerYRef = useRef(0);
+  const hasFingerRef = useRef(false);
+
   const steer = (tick: boolean) => {
     "worklet";
     const options = choices.get();
     const dx = aimDx.get();
     const dy = aimDy.get();
-    needle.set(pullNeedleAngle(dx, dy, options.count, options.defaultIndex));
+    const nextNeedle = pullNeedleAngle(dx, dy, options.count, options.defaultIndex);
+    if (nextNeedle !== needle.get()) needle.set(nextNeedle);
     const nextPointed = pointPullAction(
       dx,
       dy,
@@ -134,7 +140,7 @@ export function usePullActionWheel(actions: ReadonlyArray<PullAction>, defaultIn
       options.count,
       options.defaultIndex,
     );
-    pointed.set(nextPointed);
+    if (nextPointed !== pointed.get()) pointed.set(nextPointed);
     const next = selectedPullAction(nextPointed, options.enabledMask);
     if (next === selected.get()) return;
     selected.set(next);
@@ -142,36 +148,8 @@ export function usePullActionWheel(actions: ReadonlyArray<PullAction>, defaultIn
   };
   const aim = (dx: number, dy: number) => {
     "worklet";
-    aimDx.set(dx);
-    aimDy.set(dy);
-  };
-  const begin = () => {
-    "worklet";
-    armedAt.set(null);
-    pullStartX.set(null);
-    aim(0, 0);
-    drag.set(keyboard.get() < 0.01 ? "pulling" : "keyboard");
-    pointed.set(-1);
-    selected.set(-1);
-    steer(false);
-  };
-  const update = (next: number) => {
-    "worklet";
-    if (drag.get() !== "pulling" || next === distance.get()) return;
-    if (next === 0) {
-      pullStartX.set(null);
-      aim(0, 0);
-    } else if (SCROLL_PULL_SWING_FROM_FEED_TOUCHES && pullStartX.get() === null) {
-      pullStartX.set(fingerX.get());
-      pullStartY.set(fingerY.get());
-      aim(0, 0);
-    }
-    distance.set(next);
-    const nextArmedAt = trackPull(armedAt.get(), next, THRESHOLD, Date.now());
-    const arming = nextArmedAt !== null && armedAt.get() === null;
-    armedAt.set(nextArmedAt);
-    steer(!arming);
-    if (arming && selected.get() >= 0) runOnJS(armedHaptic)();
+    if (aimDx.get() !== dx) aimDx.set(dx);
+    if (aimDy.get() !== dy) aimDy.set(dy);
   };
   const swing = (dx: number, dy: number) => {
     "worklet";
@@ -179,17 +157,70 @@ export function usePullActionWheel(actions: ReadonlyArray<PullAction>, defaultIn
     aim(dx, dy);
     steer(true);
   };
+  const touchAt = (x: number, y: number) => {
+    "worklet";
+    fingerX.set(x);
+    fingerY.set(y);
+    const startX = pullStartX.get();
+    if (startX !== null) {
+      swing(x - startX, pullStartY.get() - y);
+    } else if (drag.get() === "pulling" && distance.get() > 0) {
+      pullStartX.set(x);
+      pullStartY.set(y);
+      aim(0, 0);
+    }
+  };
+  const [setPullActiveJs] = useState(() => (active: boolean) => {
+    pullActiveRef.current = active;
+    if (active && hasFingerRef.current) {
+      runOnUI(touchAt)(lastFingerXRef.current, lastFingerYRef.current);
+    }
+  });
+  const begin = () => {
+    "worklet";
+    if (armedAt.get() !== null) armedAt.set(null);
+    if (pullStartX.get() !== null) pullStartX.set(null);
+    aim(0, 0);
+    const nextDrag = keyboard.get() < 0.01 ? "pulling" : "keyboard";
+    if (drag.get() !== nextDrag) drag.set(nextDrag);
+    if (pointed.get() !== -1) pointed.set(-1);
+    if (selected.get() !== -1) selected.set(-1);
+  };
+  const update = (next: number) => {
+    "worklet";
+    const previous = distance.get();
+    if (drag.get() !== "pulling" || next === previous) return;
+    if (next === 0) {
+      if (pullStartX.get() !== null) pullStartX.set(null);
+      aim(0, 0);
+      if (SCROLL_PULL_SWING_FROM_FEED_TOUCHES && previous > 0) {
+        runOnJS(setPullActiveJs)(false);
+      }
+    } else if (SCROLL_PULL_SWING_FROM_FEED_TOUCHES && previous === 0) {
+      runOnJS(setPullActiveJs)(true);
+    }
+    distance.set(next);
+    const nextArmedAt = trackPull(armedAt.get(), next, THRESHOLD, Date.now());
+    const arming = nextArmedAt !== null && armedAt.get() === null;
+    if (nextArmedAt !== armedAt.get()) armedAt.set(nextArmedAt);
+    steer(!arming);
+    if (arming && selected.get() >= 0) runOnJS(armedHaptic)();
+  };
   const release = (released: boolean, velocity: number) => {
     "worklet";
     const index = selected.get();
+    const wasOverscrolling = distance.get() > 0;
     const run =
       index >= 0 &&
       isPullActionEnabled(choices.get().enabledMask, index) &&
       shouldRunPullAction(armedAt.get(), Date.now(), released, velocity);
-    drag.set("idle");
-    armedAt.set(null);
-    pullStartX.set(null);
-    distance.set(withTiming(0, SETTLE));
+    if (drag.get() !== "idle") drag.set("idle");
+    if (armedAt.get() !== null) armedAt.set(null);
+    if (pullStartX.get() !== null) pullStartX.set(null);
+    if (wasOverscrolling) {
+      distance.set(withTiming(0, SETTLE));
+      if (SCROLL_PULL_SWING_FROM_FEED_TOUCHES) runOnJS(setPullActiveJs)(false);
+    }
     if (run) runOnJS(runAction)(index);
   };
 
@@ -215,14 +246,15 @@ export function usePullActionWheel(actions: ReadonlyArray<PullAction>, defaultIn
     },
     ["onPull", "onPullEnd"],
   );
-  const touchAt = (x: number, y: number) => {
-    "worklet";
-    fingerX.set(x);
-    fingerY.set(y);
-    const startX = pullStartX.get();
-    if (startX !== null) swing(x - startX, pullStartY.get() - y);
+  // Keep normal drags off the JS->UI worklet bridge; only forward touch coordinates during active overscroll.
+  const onFinger = (x: number, y: number) => {
+    lastFingerXRef.current = x;
+    lastFingerYRef.current = y;
+    hasFingerRef.current = true;
+    if (pullActiveRef.current) {
+      runOnUI(touchAt)(x, y);
+    }
   };
-  const onFinger = (x: number, y: number) => runOnUI(touchAt)(x, y);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- LegendList owns the scroll view's event props, so the pull listens on its view tag the way Reanimated's useScrollOffset does
   useEffect(
     () =>
