@@ -145,7 +145,7 @@ Each entry uses `<!-- t4-lock: <id> -->` and explicit path prefixes/files so `sc
   - `apps/mobile/src/features/usage/UsageLimitsPooled.tsx`
   - `apps/desktop/src/window/DesktopTray.ts`
 - **Non-Negotiable Invariants**:
-  - Compact 2-column Usage Limits grid with pace curve on Web/Desktop, iPadOS 2-column Compact / Standard view switcher (`usageLimitsViewMode`, defaulting to Compact in both portrait & landscape, intentionally omitting the pace curve on iOS), per-provider window visibility menu, provider drag-reordering in Settings & Usage Limits, close-to-tray background agent continuity, and Apple HIG T4 monochrome tray icon.
+  - Compact 2-column Usage Limits grid with pace curve on Web/Desktop (stacking each provider's quota windows one full-width row per line inside its card), iPadOS 2-column Compact / Standard view switcher (`usageLimitsViewMode`, defaulting to Compact in both portrait & landscape, intentionally omitting the pace curve on iOS), per-provider window visibility menu, provider drag-reordering in Settings & Usage Limits, close-to-tray background agent continuity, and Apple HIG T4 monochrome tray icon.
 
 ### 7. Configurable Agent Message Sender Note (`agentMessageSenderNote`)
 

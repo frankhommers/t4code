@@ -878,14 +878,12 @@ function CompactWindowTile({
   window,
   color,
   now,
-  fullWidth,
   paceModel,
 }: {
   readonly pool: LimitPool;
   readonly window: LimitPoolWindow;
   readonly color: string;
   readonly now: number;
-  readonly fullWidth: boolean;
   readonly paceModel: PaceCurveModel | null;
 }) {
   const m = useMessages();
@@ -901,7 +899,7 @@ function CompactWindowTile({
   const delta = paceModel?.paceDeltaPercent ?? null;
   const deltaText = delta === null ? null : delta > 0 ? `+${delta}%` : `${delta}%`;
   return (
-    <div className={cn("flex min-w-0 flex-col gap-1.5", fullWidth && "sm:col-span-2")}>
+    <div className="flex min-w-0 flex-col gap-1.5">
       <div className="flex items-baseline justify-between gap-2">
         <span className="truncate text-xs font-medium text-muted-foreground">{label}</span>
         <span className="shrink-0 text-sm font-semibold text-foreground tabular-nums">
@@ -1053,7 +1051,7 @@ function CompactPoolCard({
             ) : null}
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-x-4 gap-y-2.5 sm:grid-cols-2">
+          <div className="flex flex-col gap-2.5">
             {windowModels.map(({ window, model }) => (
               <CompactWindowTile
                 key={`${window.kind}:${window.id}`}
@@ -1061,7 +1059,6 @@ function CompactPoolCard({
                 window={window}
                 color={color}
                 now={now}
-                fullWidth={visibleWindows.length === 1}
                 paceModel={model}
               />
             ))}

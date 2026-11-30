@@ -103,3 +103,75 @@ describe("UsageLimitsPooled next refill", () => {
     await expect.element(screen.getByText(/^↻ \+\d+%$/)).not.toBeInTheDocument();
   });
 });
+
+describe("UsageLimitsPooled compact card layout", () => {
+  it("stacks quota rows one per full-width line inside each compact provider card", async () => {
+    const provider: ServerProvider = {
+      ...managedChatGpt("claude", "Claude"),
+      driver: ProviderDriverKind.make("claudeAgent"),
+      usageLimits: {
+        checkedAt,
+        windows: [
+          {
+            id: "session",
+            label: "Session",
+            kind: "session",
+            usedPercent: 0,
+            resetsAt: "2026-10-25T20:00:00.000Z",
+          },
+          {
+            id: "weekly",
+            label: "Weekly",
+            kind: "weekly",
+            usedPercent: 18,
+            resetsAt: "2026-10-30T16:00:00.000Z",
+          },
+          {
+            id: "weekly_fable",
+            label: "Weekly · Fable",
+            kind: "weekly",
+            usedPercent: 16,
+            resetsAt: "2026-10-30T16:00:00.000Z",
+          },
+        ],
+      },
+    };
+    const presentations = new Map([
+      [
+        EnvironmentId.make("desk"),
+        {
+          entry: { target: { label: "Desk" } },
+          serverConfig: { providers: [provider] },
+        },
+      ],
+    ]);
+
+    await using screen = await render(
+      <div style={{ width: 960 }}>
+        <UsageLimitsPooled
+          presentations={presentations}
+          now={Date.parse(checkedAt)}
+          viewMode="compact"
+        />
+      </div>,
+    );
+
+    const sessionRect = screen
+      .getByText("Session", { exact: true })
+      .element()
+      .getBoundingClientRect();
+    const weeklyRect = screen
+      .getByText("Weekly", { exact: true })
+      .element()
+      .getBoundingClientRect();
+    const modelRect = screen
+      .getByText("Weekly · Fable", { exact: true })
+      .element()
+      .getBoundingClientRect();
+
+    expect(weeklyRect.top).toBeGreaterThan(sessionRect.bottom);
+    expect(modelRect.top).toBeGreaterThan(weeklyRect.bottom);
+    expect(Math.abs(sessionRect.left - weeklyRect.left)).toBeLessThanOrEqual(1);
+    expect(Math.abs(weeklyRect.left - modelRect.left)).toBeLessThanOrEqual(1);
+  });
+});
