@@ -280,6 +280,7 @@ import * as TriageService from "./triage/TriageService.ts";
 import * as PullRequestService from "./pullRequest/PullRequestService.ts";
 import * as IssueService from "./issue/IssueService.ts";
 import * as ThreadIssueService from "./orchestration-v2/ThreadIssueService.ts";
+import * as ThreadTaskService from "./t4/threadTasks/ThreadTaskService.ts";
 import * as ProjectTodoService from "./t4/todo/ProjectTodoService.ts";
 import * as SyncedDraftService from "./t4/drafts/SyncedDraftService.ts";
 import * as IssueTrackerConnections from "./issue/IssueTrackerConnections.ts";
@@ -4135,6 +4136,7 @@ export const layer = Layer.unwrap(
     const pullRequests = yield* PullRequestService.PullRequestService;
     const issues = yield* IssueService.IssueService;
     const threadIssues = yield* ThreadIssueService.ThreadIssueService;
+    const threadTasks = yield* ThreadTaskService.ThreadTaskService;
     const projectTodos = yield* ProjectTodoService.ProjectTodoService;
     const syncedDrafts = yield* SyncedDraftService.SyncedDraftService;
     const issueTrackers = yield* IssueTrackerConnections.IssueTrackerConnections;
@@ -4244,10 +4246,15 @@ export const layer = Layer.unwrap(
               Layer.provide(Layer.succeed(ServerSelfUpdate.ServerSelfUpdate, serverSelfUpdate)),
               // Share server-lifetime PR caches so WS mutations invalidate every client's HTTP diffs.
               Layer.provide(Layer.succeed(PullRequestService.PullRequestService, pullRequests)),
-              Layer.provide(Layer.succeed(IssueService.IssueService, issues)),
-              Layer.provide(Layer.succeed(ThreadIssueService.ThreadIssueService, threadIssues)),
-              Layer.provide(Layer.succeed(ProjectTodoService.ProjectTodoService, projectTodos)),
-              Layer.provide(Layer.succeed(SyncedDraftService.SyncedDraftService, syncedDrafts)),
+              Layer.provide(
+                Layer.mergeAll(
+                  Layer.succeed(IssueService.IssueService, issues),
+                  Layer.succeed(ThreadIssueService.ThreadIssueService, threadIssues),
+                  Layer.succeed(ThreadTaskService.ThreadTaskService, threadTasks),
+                  Layer.succeed(ProjectTodoService.ProjectTodoService, projectTodos),
+                  Layer.succeed(SyncedDraftService.SyncedDraftService, syncedDrafts),
+                ),
+              ),
               Layer.provide(
                 Layer.succeed(IssueTrackerConnections.IssueTrackerConnections, issueTrackers),
               ),

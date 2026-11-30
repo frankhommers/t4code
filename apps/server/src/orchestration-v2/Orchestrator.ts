@@ -1720,12 +1720,69 @@ const hasRunningDelegatedTasks = (subagents: ReadonlyArray<OrchestrationV2Subage
       isOrchestrationV2WorkActive(task.status),
   );
 
+interface StopListener {
+  onStop: (threadId: ThreadId, acceptedAt: DateTime.Utc) => Effect.Effect<void>;
+  shouldCancelQueued: (run: OrchestrationV2Run) => boolean;
+}
+
+export class ThreadStopObserver extends Context.Service<
+  ThreadStopObserver,
+  {
+    listen: (listener: StopListener) => Effect.Effect<void, never, import("effect/Scope").Scope>;
+    onThreadStopped: StopListener["onStop"];
+    shouldCancelQueued: StopListener["shouldCancelQueued"];
+  }
+>()("t3/orchestration-v2/Orchestrator/ThreadStopObserver") {}
+
+export const layerThreadStopObserver = Layer.sync(ThreadStopObserver, () => {
+  const listeners = new Set<StopListener>();
+  return ThreadStopObserver.of({
+    listen: Effect.fn("ThreadStopObserver.listen")((listener) =>
+      Effect.acquireRelease(
+        Effect.sync(() => listeners.add(listener)),
+        () => Effect.sync(() => listeners.delete(listener)),
+      ).pipe(Effect.asVoid),
+    ),
+    shouldCancelQueued: (run) => {
+      for (const listener of listeners) if (listener.shouldCancelQueued(run)) return true;
+      return false;
+    },
+    onThreadStopped: Effect.fn("ThreadStopObserver.onThreadStopped")((id, at) =>
+      Effect.forEach(listeners, (listener) => listener.onStop(id, at), { discard: true }),
+    ),
+  });
+});
+
+// A worker that hydrates persistent watches pins its cursor before loading them.
+export const DomainEventStartSequence = Context.Reference<number | undefined>(
+  "t3/orchestration-v2/Orchestrator/DomainEventStartSequence",
+  { defaultValue: () => undefined },
+);
+
+// A server notification can be withdrawn while waiting for the thread dispatch lock.
+export const NotificationAdmission = Context.Reference<((id: MessageId) => boolean) | undefined>(
+  "t3/orchestration-v2/NotificationAdmission",
+  { defaultValue: () => undefined },
+);
+
 const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(function* () {
   const checkpointService = yield* CheckpointServiceV2;
   const commandPolicy = yield* CommandPolicyV2;
   const contextHandoffService = yield* ContextHandoffServiceV2;
   const eventSink = yield* EventSinkV2;
   const commandReceipts = yield* CommandReceiptStoreV2;
+  const observer = yield* ThreadStopObserver;
+  const notifyStop = (
+    command: OrchestrationV2ServerCommand,
+    receiptType: string,
+    at: DateTime.Utc,
+  ) =>
+    receiptType === command.type &&
+    (command.type === "thread.stop" ||
+      (command.type === "run.interrupt" && command.holdQueue === true))
+      ? observer.onThreadStopped(command.threadId, at)
+      : Effect.void;
+
   const idAllocator = yield* IdAllocator.IdAllocatorV2;
   const projects = yield* ProjectStore.ProjectStoreV2;
   const taskFolderStore = yield* TaskFolderStore.TaskFolderStore;
@@ -2643,7 +2700,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             );
       while (
         storedQueuedRun !== undefined &&
-        isStalePullRequestWatchWake(projection, storedQueuedRun)
+        (observer.shouldCancelQueued(storedQueuedRun) ||
+          isStalePullRequestWatchWake(projection, storedQueuedRun))
       ) {
         yield* writeSystemEvents(
           queuedRunCancellationEvents(projection, storedQueuedRun, yield* DateTime.now),
@@ -17139,6 +17197,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         commandThreadId: dispatchThreadId,
       });
     }
+    yield* notifyStop(command, receipt.commandType, receipt.acceptedAt);
     const storedEvents = yield* eventSink.readByCommandId({ commandId: command.commandId }).pipe(
       Stream.runCollect,
       Effect.map((events): ReadonlyArray<OrchestrationV2StoredEvent> => Array.from(events)),
@@ -17193,6 +17252,16 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       return yield* replayCommandReceipt(command, existingReceipt.value);
     }
 
+    if (command.type === "message.dispatch" && command.notification?.source.kind === "system") {
+      const admit = yield* NotificationAdmission;
+      if (admit && !admit(command.messageId)) {
+        return yield* new OrchestratorCommandRejectedError({
+          commandId: command.commandId,
+          commandType: command.type,
+          cause: "Notification withdrawn.",
+        });
+      }
+    }
     // Recheck under the lock; the user may have raised modes since sender preflight.
     const limit = yield* DispatchModeLimit;
     if (limit !== undefined) {
@@ -17310,18 +17379,19 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     if (plan.events.length === 0 && plan.effects.length === 0 && cancelledTask === undefined) {
       // A settle that ended nothing still records its receipt: a replayed Stop
       // effect then finds it instead of settling work that appeared since.
-      const { resultSequence, inserted } = yield* Effect.gen(function* () {
+      const { resultSequence, inserted, acceptedAt } = yield* Effect.gen(function* () {
         const sequence = yield* eventSink.latestSequence({ threadId: commandThreadId(command) });
+        const acceptedAt = yield* DateTime.now;
         const inserted = yield* commandReceipts.insertIfAbsent({
           commandId: command.commandId,
           threadId: commandThreadId(command),
           commandType: command.type,
-          acceptedAt: yield* DateTime.now,
+          acceptedAt,
           resultSequence: sequence,
           status: "accepted",
           error: null,
         });
-        return { resultSequence: sequence, inserted };
+        return { resultSequence: sequence, inserted, acceptedAt };
       }).pipe(
         Effect.mapError(
           (cause) =>
@@ -17345,6 +17415,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         }
         return yield* replayCommandReceipt(command, receipt.value);
       }
+      yield* notifyStop(command, command.type, acceptedAt);
       return {
         sequence: resultSequence,
         storedEvents: [],
@@ -17406,6 +17477,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         commandThreadId: commandThreadId(command),
       });
     }
+    yield* notifyStop(command, committed.receipt.commandType, committed.receipt.acceptedAt);
     if (
       command.type === "queue.resume" ||
       command.type === "queued-run.start" ||
@@ -18299,9 +18371,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       ),
     // Start at the latest sequence; awareness needs no historical replay.
     streamDomainEvents: Stream.unwrap(
-      eventSink
-        .latestSequence()
-        .pipe(Effect.map((latest) => eventSink.stream({ afterSequence: latest }))),
+      Effect.gen(function* () {
+        const cursor = yield* DomainEventStartSequence;
+        return eventSink.stream({ afterSequence: cursor ?? (yield* eventSink.latestSequence()) });
+      }),
     ).pipe(
       Stream.map((stored) => stored.event),
       Stream.mapError(
@@ -18315,7 +18388,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
 });
 
 export const layer: Layer.Layer<
-  OrchestratorV2,
+  OrchestratorV2 | ThreadStopObserver,
   never,
   | CheckpointServiceV2
   | FileSystem.FileSystem
@@ -18338,4 +18411,5 @@ export const layer: Layer.Layer<
 > = Layer.effect(OrchestratorV2, makeOrchestrator()).pipe(
   // Layers memoize by reference, so this is the tracker ThreadLaunchService holds workspaces in.
   Layer.provide(Layer.merge(ThreadCommandExecutor.layer, WorktreeSetupTracker.layer)),
+  Layer.provideMerge(layerThreadStopObserver),
 );

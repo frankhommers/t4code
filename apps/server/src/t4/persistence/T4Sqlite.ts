@@ -100,6 +100,44 @@ const migrateSyncedComposerDrafts = Effect.fn("T4Sqlite.migration.002_SyncedComp
   },
 );
 
+const migrateThreadTasks = Effect.fn("T4Sqlite.migration.003_ThreadTasks")(function* (
+  sql: SqlClient.SqlClient,
+) {
+  yield* sql`CREATE TABLE IF NOT EXISTS t4_thread_tasks (
+    id TEXT PRIMARY KEY, subscriber_thread_id TEXT NOT NULL, subscriber_project_id TEXT NOT NULL,
+    target_thread_id TEXT NOT NULL, target_project_id TEXT NOT NULL,
+    state TEXT NOT NULL CHECK (state IN ('dispatching','working','blocked','completed','failed','redirected','cancelled','expired')),
+    terminal_reason TEXT, current_round INTEGER NOT NULL DEFAULT 1, chain_depth INTEGER NOT NULL DEFAULT 1,
+    max_chain_depth INTEGER NOT NULL DEFAULT 5, resume_hint TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, expires_at TEXT NOT NULL
+)`;
+  yield* sql`CREATE INDEX IF NOT EXISTS idx_t4_thread_tasks_active_target ON t4_thread_tasks(target_thread_id,state) WHERE state IN ('dispatching','working','blocked')`;
+  yield* sql`CREATE INDEX IF NOT EXISTS idx_t4_thread_tasks_active_subscriber ON t4_thread_tasks(subscriber_thread_id,state) WHERE state IN ('dispatching','working','blocked')`;
+  yield* sql`CREATE TABLE IF NOT EXISTS t4_thread_task_rounds (
+    task_id TEXT NOT NULL REFERENCES t4_thread_tasks(id) ON DELETE CASCADE, round INTEGER NOT NULL,
+    subscriber_thread_id TEXT NOT NULL, target_thread_id TEXT NOT NULL, request_key TEXT, request_fingerprint TEXT NOT NULL,
+    target_command_id TEXT NOT NULL UNIQUE, target_message_id TEXT NOT NULL UNIQUE, target_run_id TEXT,
+    chain_depth INTEGER NOT NULL DEFAULT 1, dispatch_status TEXT, delivery TEXT,
+    expects_output INTEGER NOT NULL DEFAULT 0, notify_on_blocked INTEGER NOT NULL DEFAULT 1,
+    state TEXT NOT NULL CHECK (state IN ('dispatching','dispatch_refused','working','blocked','completed','failed','redirected','cancelled','expired')),
+    terminal_reason TEXT, refusal_code TEXT, refusal_message TEXT, notified_block_keys_json TEXT NOT NULL DEFAULT '[]',
+    created_at TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY(task_id,round)
+)`;
+  yield* sql`CREATE UNIQUE INDEX IF NOT EXISTS idx_t4_thread_task_rounds_request_dedupe ON t4_thread_task_rounds(subscriber_thread_id,request_key) WHERE request_key IS NOT NULL`;
+  yield* sql`CREATE TABLE IF NOT EXISTS t4_thread_task_wakes (
+    id TEXT PRIMARY KEY, task_id TEXT NOT NULL REFERENCES t4_thread_tasks(id) ON DELETE CASCADE, subscriber_thread_id TEXT NOT NULL,
+    round INTEGER NOT NULL, wake_seq INTEGER NOT NULL, kind TEXT NOT NULL CHECK(kind IN ('blocked','terminal')),
+    command_id TEXT NOT NULL UNIQUE, message_id TEXT NOT NULL UNIQUE, payload_text TEXT NOT NULL, notification_json TEXT NOT NULL,
+    attempt_count INTEGER NOT NULL DEFAULT 0, delivery_status TEXT NOT NULL CHECK(delivery_status IN ('pending','committed','voided','rejected')),
+    error_reason TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, UNIQUE(task_id,round,wake_seq)
+)`;
+  yield* sql`CREATE INDEX IF NOT EXISTS idx_t4_thread_task_wakes_pending ON t4_thread_task_wakes(delivery_status,created_at) WHERE delivery_status='pending'`;
+  yield* sql`CREATE TABLE IF NOT EXISTS t4_thread_causal_budget (
+    message_id TEXT PRIMARY KEY, thread_id TEXT NOT NULL, task_id TEXT NOT NULL REFERENCES t4_thread_tasks(id) ON DELETE CASCADE,
+    direction TEXT NOT NULL CHECK(direction IN ('outbound_task','inbound_wake')), chain_depth INTEGER NOT NULL, created_at TEXT NOT NULL
+)`;
+  yield* sql`CREATE INDEX IF NOT EXISTS idx_t4_thread_causal_budget_thread_created ON t4_thread_causal_budget(thread_id,created_at)`;
+});
+
 const T4_MIGRATIONS: ReadonlyArray<T4Migration> = [
   {
     id: 1,
@@ -111,6 +149,7 @@ const T4_MIGRATIONS: ReadonlyArray<T4Migration> = [
     name: "002_SyncedComposerDrafts",
     up: migrateSyncedComposerDrafts,
   },
+  { id: 3, name: "003_ThreadTasks", up: migrateThreadTasks },
 ];
 
 export class T4Sqlite extends Context.Service<

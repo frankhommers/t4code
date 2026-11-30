@@ -132,6 +132,7 @@ import * as ProviderSessionManager from "./orchestration-v2/ProviderSessionManag
 import * as PullRequestReviewGuideService from "./pullRequest/PullRequestReviewGuideService.ts";
 import * as IssueService from "./issue/IssueService.ts";
 import * as ThreadIssueService from "./orchestration-v2/ThreadIssueService.ts";
+import * as ThreadTaskService from "./t4/threadTasks/ThreadTaskService.ts";
 import * as ProjectTodoService from "./t4/todo/ProjectTodoService.ts";
 import * as SyncedDraftService from "./t4/drafts/SyncedDraftService.ts";
 import * as IssueTrackerConnections from "./issue/IssueTrackerConnections.ts";
@@ -1057,6 +1058,7 @@ const layerUnusedConfigRpcServices = Layer.mergeAll(
   Layer.mock(PullRequestService.PullRequestService)({}),
   Layer.mock(IssueService.IssueService)({}),
   Layer.mock(ThreadIssueService.ThreadIssueService)({}),
+  Layer.mock(ThreadTaskService.ThreadTaskService)({}),
   Layer.mock(ProjectTodoService.ProjectTodoService)({}),
   Layer.mock(SyncedDraftService.SyncedDraftService)({
     clear: () => Effect.succeed({ cleared: false }),

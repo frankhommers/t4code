@@ -384,3 +384,19 @@ Each entry uses `<!-- t4-lock: <id> -->` and explicit path prefixes/files so `sc
   - `AntigravitySettings.usageProbeIntervalMinutes` defaults to `"60"` (1 hour) and lets users choose safe auto-refresh intervals (`15`, `30`, `60`, `120`, `240`, `360`, `720`, `1440` minutes) to reduce Google account suspension risk.
   - The `Auto-refresh interval` selector in `ProviderSettingsForm` is shown only when `usageProbeMode === "auto"` (via `visibleWhen`) and preserves ascending option order with `defaultValue: "60"`.
   - Automatic failure backoff in `antigravityCliUsage.ts` never retries faster than the user's configured `usageProbeIntervalMinutes`.
+
+### 21. Cross-Thread Automated Handoff & Wakeup (`T4 Thread Tasks`)
+
+<!-- t4-lock: t4-thread-tasks -->
+
+- **Status**: `Locked`
+- **Surfaces**: Contracts, Server, MCP Tools, Orchestration V2, Provider Instructions, Evals
+- **Protected Paths**:
+  - `packages/contracts/src/t4/threadTask.ts`
+  - `apps/server/src/t4/threadTasks/`
+  - `apps/server/src/t4/mcp/ThreadTaskToolkit.ts`
+- **Non-Negotiable Invariants**:
+  - Isolated local peer-thread handoff toolkit (`t4_thread_dispatch`, `t4_thread_unwatch`, `t4_thread_watch_list`) using `McpToolAccess.writesThreads` + `callerLinkOrigin` local refusal + `isListedThreadLineage && !isDelegatedAppThread` on both caller and target (zero changes to upstream `t3_thread_send` wire contracts and zero remote-forwarding bypass risk).
+  - Durable reserve-before-dispatch in `T4Sqlite` migration `003_ThreadTasks` (`t4_thread_tasks`, per-round `t4_thread_task_rounds` with `(subscriber_thread_id, request_key)` idempotency & request fingerprint, `t4_thread_task_wakes` frozen-payload outbox, and `t4_thread_causal_budget` tracking both outbound sends & inbound wakes across hops with `MAX_CHAIN_DEPTH = 5` and active dependency graph cycle check).
+  - Event-driven `ThreadTaskReactor` with O(1) in-memory active watch routing, strict per-run attribution (explicit `queue` mode, `redirected` detection, `latestRestartContinuation` + `awaitRestartContinuation`, delayed `run.output-submitted` with `>8KB` `outputOmitted`), owned live runtime-request & `queue_held` blocking wakes, and post-commit non-blocking `ThreadStopObserver` (exported via `Orchestrator.layer` `provideMerge`) covering both `thread.stop` and `run.interrupt({ holdQueue: true })` with lock-free stop fencing & `NotificationAdmission`.
+  - Preserves Locked #7 (`agentMessageSenderNote: "off"`) and Locked #17 (`CommandStallWatchdog`) untouched.
