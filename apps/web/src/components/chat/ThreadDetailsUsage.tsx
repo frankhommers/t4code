@@ -70,19 +70,19 @@ export function ThreadDetailsUsage({
   const gt = useGT();
   const nowMinute = useNowMinute();
   const now = Date.parse(`${nowMinute}:00Z`);
-  // Enabled environments only, matching /usage so disabled connections' cached snapshots are ignored.
+  // Enabled and currently connected environments only so disk-cached offline configs never override live limits.
   const presentationsWithProviders = useAtomValue(
     environmentPresentations.presentationsWithProvidersAtom,
   );
   const usagePreferences = useUsagePagePreferences();
-  const otherEnvironments = [...presentationsWithProviders.entries()].map(
-    ([peerEnvironmentId, presentation]) => ({
+  const otherEnvironments = [...presentationsWithProviders.entries()]
+    .filter(([, presentation]) => presentation.connection.phase === "connected")
+    .map(([peerEnvironmentId, presentation]) => ({
       environmentId: peerEnvironmentId,
       label: resolveEnvironmentLabel(presentation.serverConfig, presentation.entry.target.label),
       providers: presentation.serverConfig?.providers ?? [],
       sources: presentation.serverConfig?.usageLimitSources ?? [],
-    }),
-  );
+    }));
   const resolved = resolveThreadDetailsLimits(providerInstanceId, model, providers, sources, now, {
     ...(environmentId !== undefined ? { currentEnvironmentId: environmentId } : {}),
     otherEnvironments,
@@ -101,7 +101,14 @@ export function ThreadDetailsUsage({
     >
       <div className="grid grid-cols-[auto_minmax(3rem,1fr)_auto] gap-x-3 text-xs">
         {resolved?.kind === "pool"
-          ? resolved.windows.map((window) => <PoolRow key={window.id} window={window} now={now} />)
+          ? resolved.windows.map((window) => (
+              <PoolRow
+                key={window.id}
+                window={window}
+                now={now}
+                {...(resolved.sourceLabel ? { environmentLabel: resolved.sourceLabel } : {})}
+              />
+            ))
           : resolved &&
             (quotas.length === 0 || limitsNotice(resolved.limits) === null) && (
               <InstanceRows
@@ -204,14 +211,28 @@ function LimitRow({
   );
 }
 
-function PoolRow({ window, now }: { readonly window: LimitPoolWindow; readonly now: number }) {
+function PoolRow({
+  window,
+  now,
+  environmentLabel,
+}: {
+  readonly window: LimitPoolWindow;
+  readonly now: number;
+  readonly environmentLabel?: string;
+}) {
   const gt = useGT();
   const m = useMessages();
   const timestampFormat = usePrimarySettings((settings) => settings.timestampFormat);
   const left = window.remainingPercent;
   const accounts = window.members.length;
   const from = poolSources(window);
-  const sourceLabels = [...from.hubs, ...(from.signedIn ? [gt("Signed-in accounts")] : [])];
+  const hubLabels = environmentLabel
+    ? from.hubs.map((hubLabel) => `${environmentLabel} (${hubLabel})`)
+    : from.hubs;
+  const sourceLabels = [
+    ...hubLabels,
+    ...(from.signedIn ? [environmentLabel ?? gt("Signed-in accounts")] : []),
+  ];
   const next = nextPoolReset(window, now);
   const resetsAt = next?.member.window.resetsAt;
   const reset =

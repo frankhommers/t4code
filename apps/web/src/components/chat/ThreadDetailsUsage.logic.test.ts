@@ -454,8 +454,102 @@ describe("resolveThreadDetailsLimits", () => {
     );
     expect(resolved?.kind).toBe("pool");
     if (resolved?.kind === "pool") {
+      expect(resolved.sourceLabel).toBe("Home");
       expect(resolved.windows.map((w) => [w.id, w.remainingPercent])).toEqual([["gemini-5h", 85]]);
     }
+  });
+
+  it("returns null instead of local unsupported when the only matching peer/hub windows are hidden", () => {
+    const antigravity = ProviderDriverKind.make("antigravity");
+    const agInstanceId = ProviderInstanceId.make("antigravity");
+    const workId = EnvironmentId.make("env:work");
+    const homeId = EnvironmentId.make("env:home");
+
+    const workProvider: ServerProvider = {
+      ...claudeInstance(unsupported),
+      instanceId: agInstanceId,
+      driver: antigravity,
+      auth: { status: "authenticated" },
+    };
+    const homeProvider: ServerProvider = {
+      ...claudeInstance({
+        checkedAt,
+        windows: [{ id: "gemini-5h", kind: "session", label: "Gemini · 5-hour", usedPercent: 10 }],
+      }),
+      instanceId: agInstanceId,
+      driver: antigravity,
+      auth: { status: "authenticated", email: "user@example.com" },
+    };
+
+    const resolved = resolveThreadDetailsLimits(
+      agInstanceId,
+      "gemini-4-neon",
+      [workProvider],
+      [],
+      now,
+      {
+        currentEnvironmentId: workId,
+        otherEnvironments: [
+          { environmentId: homeId, label: "Home", providers: [homeProvider], sources: [] },
+        ],
+        hiddenWindowKeys: ["antigravity:gemini-5h"],
+      },
+    );
+    expect(resolved).toBeNull();
+  });
+
+  it("rejects reverse workspace ambiguity and isolates distinct hub endpoints across peers", () => {
+    const workId = EnvironmentId.make("env:work");
+    const homeId = EnvironmentId.make("env:home");
+    const vpsId = EnvironmentId.make("env:vps");
+
+    const localTeamA: ServerProvider = {
+      ...claudeInstance(unsupported),
+      auth: { status: "authenticated", email: "alice@example.com", workspaceId: "teamA" },
+    };
+    const peerTeamB: ServerProvider = {
+      ...claudeInstance(limitsAt(15)),
+      auth: { status: "authenticated", email: "alice@example.com", workspaceId: "teamB" },
+    };
+    const peerNoWorkspace: ServerProvider = {
+      ...claudeInstance(limitsAt(35)),
+      auth: { status: "authenticated", email: "alice@example.com" },
+    };
+    const reverseAmbiguous = resolveThreadDetailsLimits(instanceId, null, [localTeamA], [], now, {
+      currentEnvironmentId: workId,
+      otherEnvironments: [
+        { environmentId: homeId, label: "Home", providers: [peerTeamB], sources: [] },
+        { environmentId: vpsId, label: "VPS", providers: [peerNoWorkspace], sources: [] },
+      ],
+    });
+    expect(reverseAmbiguous).toEqual({ kind: "instance", limits: unsupported });
+
+    const localHubA: ServerProvider = {
+      ...claudeInstance(unsupported),
+      auth: {
+        status: "authenticated",
+        type: "customEndpoint",
+        endpoint: "http://hub-a.local:8317",
+      },
+    };
+    const peerHubB: ServerProvider = {
+      ...claudeInstance(unsupported),
+      auth: {
+        status: "authenticated",
+        type: "customEndpoint",
+        endpoint: "http://hub-b.local:8317",
+      },
+    };
+    const hubBSources = [
+      hub("Hub", [{ id: "b.json", limits: limitsAt(10) }], "http://hub-b.local:8317"),
+    ];
+    const crossHub = resolveThreadDetailsLimits(instanceId, null, [localHubA], [], now, {
+      currentEnvironmentId: workId,
+      otherEnvironments: [
+        { environmentId: homeId, label: "Home", providers: [peerHubB], sources: hubBSources },
+      ],
+    });
+    expect(crossHub).toEqual({ kind: "instance", limits: unsupported });
   });
 
   it("filters peer windows before picking freshest peer and supports peer hub pools", () => {

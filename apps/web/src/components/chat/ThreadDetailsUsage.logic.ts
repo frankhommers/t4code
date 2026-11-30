@@ -35,7 +35,11 @@ export type ThreadDetailsLimits =
       readonly limits: ServerProviderUsageLimits;
       readonly sourceLabel?: string | null;
     }
-  | { readonly kind: "pool"; readonly windows: readonly LimitPoolWindow[] };
+  | {
+      readonly kind: "pool";
+      readonly windows: readonly LimitPoolWindow[];
+      readonly sourceLabel?: string | null;
+    };
 
 export interface ResolveThreadDetailsLimitsOptions {
   readonly currentEnvironmentId?: EnvironmentId | null;
@@ -148,19 +152,30 @@ function filterInstanceLimits(
   return { kind: "ok", limits: nextLimits };
 }
 
+type PoolFilterResult =
+  | { readonly kind: "ok"; readonly windows: readonly LimitPoolWindow[] }
+  | { readonly kind: "no-matching-model-windows" }
+  | { readonly kind: "all-hidden" };
+
 function filterPoolWindows(
   windows: readonly LimitPoolWindow[],
   model: string | null,
   hiddenSet: ReadonlySet<string>,
-): readonly LimitPoolWindow[] {
-  return windows.filter((window) => {
+): PoolFilterResult {
+  const modelFiltered = windows.filter((window) => {
     const driver = window.members[0]?.account.driver;
-    if (driver === undefined) return true;
     if (driver === "antigravity" && !antigravityWindowLimitsModel(window, model)) {
       return false;
     }
+    return true;
+  });
+  if (modelFiltered.length === 0) return { kind: "no-matching-model-windows" };
+  const visible = modelFiltered.filter((window) => {
+    const driver = window.members[0]?.account.driver;
+    if (driver === undefined) return true;
     return !hiddenSet.has(limitWindowVisibilityKey(String(driver), window.id));
   });
+  return visible.length > 0 ? { kind: "ok", windows: visible } : { kind: "all-hidden" };
 }
 
 function normalizedEmail(provider: ServerProvider): string | null {
@@ -173,20 +188,46 @@ function normalizedWorkspaceId(provider: ServerProvider): string | null {
   return workspaceId && workspaceId.length > 0 ? workspaceId : null;
 }
 
+function normalizedEndpoint(provider: ServerProvider): string | null {
+  const raw = provider.auth.endpoint?.trim();
+  if (!raw) return null;
+  try {
+    const parsed = new URL(raw);
+    const pathname = parsed.pathname.replace(/\/+$/, "");
+    return `${parsed.origin.toLowerCase()}${pathname}`;
+  } catch {
+    return raw.toLowerCase().replace(/\/+$/, "");
+  }
+}
+
 function isPeerProviderEligible(provider: ServerProvider): boolean {
   return provider.enabled && provider.installed && isProviderAvailable(provider);
 }
 
 function sameProviderAccount(local: ServerProvider, remote: ServerProvider): boolean {
+  const localEndpoint = normalizedEndpoint(local);
+  const remoteEndpoint = normalizedEndpoint(remote);
+  if (localEndpoint !== null || remoteEndpoint !== null) {
+    if (localEndpoint !== remoteEndpoint) return false;
+  }
+
   const localEmail = normalizedEmail(local);
   const remoteEmail = normalizedEmail(remote);
   const localWorkspace = normalizedWorkspaceId(local);
   const remoteWorkspace = normalizedWorkspaceId(remote);
   if (localEmail && remoteEmail) {
     if (localEmail !== remoteEmail) return false;
-    return !localWorkspace || !remoteWorkspace || localWorkspace === remoteWorkspace;
+    // If local specifies a workspace, remote must match it explicitly; an unlabelled remote
+    // cannot be proven to belong to local's workspace.
+    if (localWorkspace !== null) {
+      return remoteWorkspace === localWorkspace;
+    }
+    return true;
   }
-  return Boolean(localWorkspace && remoteWorkspace && localWorkspace === remoteWorkspace);
+  if (localWorkspace !== null && remoteWorkspace !== null) {
+    return localWorkspace === remoteWorkspace;
+  }
+  return localEndpoint !== null && localEndpoint === remoteEndpoint;
 }
 
 interface CrossEnvironmentCandidate {
@@ -194,6 +235,11 @@ interface CrossEnvironmentCandidate {
   readonly checkedAtMs: number;
   readonly exactMatch: boolean;
 }
+
+type FallbackResolution =
+  | { readonly kind: "resolved"; readonly limits: ThreadDetailsLimits }
+  | { readonly kind: "all-hidden" }
+  | { readonly kind: "none" };
 
 function latestPoolCheckedAtMs(windows: readonly LimitPoolWindow[]): number {
   let latest = 0;
@@ -212,15 +258,16 @@ function resolveCrossEnvironmentFallback(
   options: ResolveThreadDetailsLimitsOptions,
   hiddenSet: ReadonlySet<string>,
   now: number,
-): ThreadDetailsLimits | null {
+): FallbackResolution {
   const peers = (options.otherEnvironments ?? []).filter(
     (env) => env.environmentId !== options.currentEnvironmentId,
   );
-  if (peers.length === 0) return null;
+  if (peers.length === 0) return { kind: "none" };
 
   const localEmail = normalizedEmail(localProvider);
   const localWorkspace = normalizedWorkspaceId(localProvider);
-  const localHasIdentity = Boolean(localEmail || localWorkspace);
+  const localEndpoint = normalizedEndpoint(localProvider);
+  const localHasIdentity = Boolean(localEmail || localWorkspace || localEndpoint);
 
   // Check workspace ambiguity across ALL eligible peers sharing local's email before dropping
   // failed probes so a failing teamB peer does not silently expose teamA's limits.
@@ -230,6 +277,7 @@ function resolveCrossEnvironmentFallback(
       for (const remoteProvider of env.providers) {
         if (remoteProvider.driver !== localProvider.driver) continue;
         if (!isPeerProviderEligible(remoteProvider)) continue;
+        if (normalizedEndpoint(remoteProvider) !== localEndpoint) continue;
         if (normalizedEmail(remoteProvider) !== localEmail) continue;
         const remoteWorkspace = normalizedWorkspaceId(remoteProvider);
         if (remoteWorkspace !== null) {
@@ -238,21 +286,23 @@ function resolveCrossEnvironmentFallback(
       }
     }
     if (distinctWorkspaces.size > 1) {
-      return null;
+      return { kind: "none" };
     }
   }
 
   const candidates: CrossEnvironmentCandidate[] = [];
+  let sawMatchingAllHidden = false;
 
   for (const env of peers) {
-    for (const remoteProvider of env.providers) {
+    const eligiblePeerProviders = env.providers.filter(isPeerProviderEligible);
+    for (const remoteProvider of eligiblePeerProviders) {
       if (remoteProvider.driver !== localProvider.driver) continue;
-      if (!isPeerProviderEligible(remoteProvider)) continue;
       const exactMatch = sameProviderAccount(localProvider, remoteProvider);
+      if (localHasIdentity && !exactMatch) continue;
 
       const report = collectProviderUsageLimits(
         remoteProvider.instanceId,
-        env.providers,
+        eligiblePeerProviders,
         env.sources,
         now,
         model,
@@ -277,6 +327,7 @@ function resolveCrossEnvironmentFallback(
           });
           matchedInstance = true;
         } else if (filtered.kind === "all-hidden") {
+          sawMatchingAllHidden = true;
           matchedInstance = true;
         }
       }
@@ -287,32 +338,34 @@ function resolveCrossEnvironmentFallback(
           const pooled = hubPool(
             remoteProvider.driver,
             model,
-            env.providers,
+            eligiblePeerProviders,
             peerHubs,
             now,
             hiddenSet,
+            env.label,
           );
-          if (pooled !== null && pooled.kind === "pool") {
+          if (pooled.kind === "resolved" && pooled.limits.kind === "pool") {
             candidates.push({
-              resolved: pooled,
-              checkedAtMs: latestPoolCheckedAtMs(pooled.windows),
+              resolved: pooled.limits,
+              checkedAtMs: latestPoolCheckedAtMs(pooled.limits.windows),
               exactMatch,
             });
+          } else if (pooled.kind === "all-hidden") {
+            sawMatchingAllHidden = true;
           }
         }
       }
     }
   }
 
-  if (candidates.length === 0) return null;
+  if (candidates.length === 0) {
+    return sawMatchingAllHidden ? { kind: "all-hidden" } : { kind: "none" };
+  }
 
   const exactMatches = candidates.filter((candidate) => candidate.exactMatch);
-  // If local knows its account identity and peers have a different account, only match exact peers.
-  const selected = exactMatches.length > 0 ? exactMatches : localHasIdentity ? [] : candidates;
-  if (selected.length === 0) return null;
-
+  const selected = exactMatches.length > 0 ? exactMatches : candidates;
   const best = [...selected].toSorted((left, right) => right.checkedAtMs - left.checkedAtMs)[0];
-  return best?.resolved ?? null;
+  return best ? { kind: "resolved", limits: best.resolved } : { kind: "none" };
 }
 
 export function resolveThreadDetailsLimits(
@@ -350,11 +403,13 @@ export function resolveThreadDetailsLimits(
   const hubs = instanceHubs(provider, sources);
   if (hubs.length > 0) {
     const pooled = hubPool(provider.driver, model, providers, hubs, now, hiddenSet);
-    if (pooled !== null) return pooled;
+    if (pooled.kind === "resolved") return pooled.limits;
+    if (pooled.kind === "all-hidden") return null;
   }
 
   const crossEnv = resolveCrossEnvironmentFallback(provider, model, options, hiddenSet, now);
-  if (crossEnv !== null) return crossEnv;
+  if (crossEnv.kind === "resolved") return crossEnv.limits;
+  if (crossEnv.kind === "all-hidden") return null;
 
   if (!own || ownHadNoModelWindows) return null;
   return { kind: "instance", limits: own };
@@ -394,7 +449,8 @@ function hubPool(
   sources: UsageLimitSourceSnapshots,
   now: number,
   hiddenSet: ReadonlySet<string>,
-): ThreadDetailsLimits | null {
+  sourceLabel?: string | null,
+): FallbackResolution {
   const routes = hubRoutes(sources, driver, model);
   const routed = sources.map((source) => ({
     ...source,
@@ -415,7 +471,7 @@ function hubPool(
   const readable = routed
     .flatMap((source) => source.accounts)
     .filter((account) => limitsNotice(account.usageLimits) === null);
-  if (readable.length === 0) return null;
+  if (readable.length === 0) return { kind: "none" };
   // A signed-in login joins the pool only as a fresher reading of an account the hub routes to.
   const signedIn = providers
     .filter((provider) =>
@@ -450,12 +506,21 @@ function hubPool(
     ],
   ]);
   const pools = collectLimitPools(collectLimitAccounts(presentations), now);
-  const windows = filterPoolWindows(
+  const filtered = filterPoolWindows(
     pools.flatMap((pool) => displayLimitWindows(pool)),
     model,
     hiddenSet,
   );
-  return windows.length > 0 ? { kind: "pool", windows } : null;
+  if (filtered.kind === "all-hidden") return { kind: "all-hidden" };
+  if (filtered.kind === "no-matching-model-windows") return { kind: "none" };
+  return {
+    kind: "resolved",
+    limits: {
+      kind: "pool",
+      windows: filtered.windows,
+      ...(sourceLabel ? { sourceLabel } : {}),
+    },
+  };
 }
 
 export function poolSources(window: LimitPoolWindow) {

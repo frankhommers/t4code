@@ -259,10 +259,14 @@ const make = Effect.gen(function* () {
 
   const inspect = Effect.fn("ThreadInspector.inspect")(
     function* (input: ProviderThreadInspectInput) {
-      const projection = yield* threadManagement.getThreadRecords(input.threadId, [
-        "providerThreads",
-        "providerTurns",
-      ]);
+      // Capture sequence before any async yield so a stalled earlier request can never
+      // overwrite or invalidate a newer request's cached breakdown.
+      const inspectSequence = ++nextInspectSequence;
+      const projection = yield* threadManagement.getThreadRecords(
+        input.threadId,
+        ["providerThreads", "providerTurns"],
+        { latestProviderTurnUsageOnly: true },
+      );
       const providerThread =
         projection.providerThreads.find(
           (candidate) => candidate.id === projection.thread.activeProviderThreadId,
@@ -279,7 +283,6 @@ const make = Effect.gen(function* () {
         : undefined;
       const cwd = projection.thread.worktreePath ?? project?.workspaceRoot ?? null;
 
-      const inspectSequence = ++nextInspectSequence;
       let sessionActive = false;
       let providerContext: ProviderContextBreakdown | null = null;
       let mcpServers: ReadonlyArray<ProviderMcpServerEntry> = [];
@@ -306,14 +309,43 @@ const make = Effect.gen(function* () {
         }
       }
 
+      let providerTurns = projection.providerTurns ?? [];
+      if (
+        providerThread !== null &&
+        projection.providerThreads.length > 1 &&
+        providerTurns.length > 0 &&
+        !providerTurns.some((turn) => turn.providerThreadId === providerThread.id)
+      ) {
+        const scoped = yield* threadManagement.getThreadRecords(input.threadId, ["providerTurns"], {
+          providerTurnThreadIds: [providerThread.id],
+          latestProviderTurnUsageOnly: true,
+        });
+        providerTurns = scoped.providerTurns ?? [];
+      }
+
       const usage = providerThread?.contextUsage ?? null;
-      const latestTurnWithUsage =
-        providerThread === null
-          ? undefined
-          : (projection.providerTurns ?? []).findLast(
-              (turn) => turn.providerThreadId === providerThread.id && turn.tokenUsage != null,
-            );
-      const usageWatermark = `${usage?.usedTokens ?? ""}|${usage?.maxTokens ?? ""}|${latestTurnWithUsage?.id ?? ""}|${latestTurnWithUsage?.tokenUsage?.usedTokens ?? ""}|${latestTurnWithUsage?.tokenUsage?.updatedAt ?? ""}`;
+      let latestTurnWithUsage:
+        | (NonNullable<typeof projection.providerTurns>[number] & {
+            readonly tokenUsage: NonNullable<
+              NonNullable<typeof projection.providerTurns>[number]["tokenUsage"]
+            >;
+          })
+        | undefined;
+      let latestTurnUpdatedAtMs = Number.NEGATIVE_INFINITY;
+      if (providerThread !== null) {
+        for (const turn of providerTurns) {
+          if (turn.providerThreadId !== providerThread.id || turn.tokenUsage == null) continue;
+          const updatedAtMs = turn.tokenUsage.updatedAt
+            ? Date.parse(turn.tokenUsage.updatedAt)
+            : Number.NaN;
+          const candidateMs = Number.isFinite(updatedAtMs) ? updatedAtMs : Number.NEGATIVE_INFINITY;
+          if (latestTurnWithUsage === undefined || candidateMs >= latestTurnUpdatedAtMs) {
+            latestTurnWithUsage = turn as typeof latestTurnWithUsage;
+            latestTurnUpdatedAtMs = candidateMs;
+          }
+        }
+      }
+      const usageWatermark = `${usage?.usedTokens ?? ""}|${usage?.maxTokens ?? ""}|${latestTurnWithUsage?.id ?? ""}|${latestTurnWithUsage?.tokenUsage.usedTokens ?? ""}|${latestTurnWithUsage?.tokenUsage.updatedAt ?? ""}`;
 
       if (providerThread !== null) {
         if (providerContext !== null && providerContext.source === "provider") {

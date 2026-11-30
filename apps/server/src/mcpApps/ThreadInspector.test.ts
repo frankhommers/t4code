@@ -388,17 +388,20 @@ describe("ThreadInspector service", () => {
           };
         }> = [];
 
-        const firstGate = yield* Deferred.make<void>();
+        const firstProjectEntered = yield* Deferred.make<void>();
+        const firstProjectGate = yield* Deferred.make<void>();
+        let projectReadCount = 0;
         let callIndex = 0;
 
         const runtime = {
           driver: ProviderDriverKind.make("claudeAgent"),
           threadInspector: {
             inspect: () =>
-              Effect.gen(function* () {
+              Effect.sync(() => {
                 const idx = ++callIndex;
-                if (idx === 1) {
-                  yield* Deferred.await(firstGate);
+                // Request 2 reaches provider inspect first (idx === 1) and returns 20k native breakdown;
+                // Request 1 resumes afterwards (idx === 2) and returns null.
+                if (idx === 2) {
                   return { context: null, mcpServers: [] };
                 }
                 return {
@@ -453,6 +456,16 @@ describe("ThreadInspector service", () => {
                     providerTurns,
                   } as never),
               }),
+              Layer.mock(ProjectService.ProjectService)({
+                getById: () =>
+                  Effect.gen(function* () {
+                    if (++projectReadCount === 1) {
+                      yield* Deferred.succeed(firstProjectEntered, undefined);
+                      yield* Deferred.await(firstProjectGate);
+                    }
+                    return Option.none<Project>();
+                  }),
+              }),
               Layer.mock(ProviderSessionManager.ProviderSessionManagerV2)({
                 get: () => (active ? Effect.succeedSome(runtime) : Effect.succeedNone),
               }),
@@ -462,9 +475,9 @@ describe("ThreadInspector service", () => {
 
         yield* Effect.gen(function* () {
           const inspector = yield* ThreadInspector.ThreadInspector;
-          // Request 1 starts at 80k and stalls.
+          // Request 1 reads thread at 80k, then stalls inside projects.getById before provider inspect.
           const staleFiber = yield* Effect.forkChild(inspector.inspect({ threadId }));
-          yield* Effect.yieldNow;
+          yield* Deferred.await(firstProjectEntered);
 
           // Request 2 starts at 20k and caches the newer 20k native breakdown.
           contextUsage = { usedTokens: 20_000, maxTokens: 200_000 };
@@ -472,8 +485,8 @@ describe("ThreadInspector service", () => {
           assert.equal(newer.context?.source, "provider");
           assert.equal(newer.context?.totalTokens, 20_000);
 
-          // Now Request 1 finishes late with null — it must NOT wipe out Request 2's 20k cache.
-          yield* Deferred.succeed(firstGate, undefined);
+          // Now Request 1 resumes and returns null — it must NOT wipe out Request 2's 20k cache.
+          yield* Deferred.succeed(firstProjectGate, undefined);
           yield* Fiber.join(staleFiber);
 
           active = false;
@@ -481,13 +494,22 @@ describe("ThreadInspector service", () => {
           assert.equal(idleStillFresh.context?.source, "provider");
           assert.equal(idleStillFresh.context?.totalTokens, 20_000);
 
-          // Compaction written to providerTurn.tokenUsage invalidates the cached snapshot.
+          // Compaction written to an earlier turn (turn-2 updated later than turn-3) invalidates the cache.
           providerTurns = [
             {
               id: "turn-2",
               providerThreadId,
               tokenUsage: {
                 usedTokens: 12_000,
+                maxTokens: 200_000,
+                updatedAt: "2026-11-30T09:05:00.000Z",
+              },
+            },
+            {
+              id: "turn-3",
+              providerThreadId,
+              tokenUsage: {
+                usedTokens: 80_000,
                 maxTokens: 200_000,
                 updatedAt: "2026-11-30T09:00:00.000Z",
               },
