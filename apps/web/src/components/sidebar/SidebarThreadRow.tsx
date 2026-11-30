@@ -1756,10 +1756,7 @@ export const SidebarThreadRow = memo(
                 </span>
               ) : null}
               {activeWaitsSummary ? (
-                <Badge
-                  size="sm"
-                  variant={activeWaitsSummary.needsAttention ? "warning" : "info"}
-                >
+                <Badge size="sm" variant={activeWaitsSummary.needsAttention ? "warning" : "info"}>
                   {formatActiveWaitBadge(activeWaitsSummary, messages)}
                 </Badge>
               ) : null}

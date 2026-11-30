@@ -100,9 +100,9 @@ const make = Effect.gen(function* () {
   const rowToResult = Effect.fn("ExternalWatchService.rowToResult")(function* (
     row: ExternalWatchRow,
     candidateCount?: number,
-  ): Effect.fn.Return<T4CiWatchResult, T4ExternalWatchError> {
-    const spec = yield* decodeSpec(row.spec_json).pipe(Effect.mapError(storageError));
-    const cursor = yield* decodeCursor(row.cursor_json).pipe(Effect.mapError(storageError));
+  ) {
+    const spec = yield* decodeSpec(row.spec_json);
+    const cursor = yield* decodeCursor(row.cursor_json);
     const runId = cursor.runId ?? spec.runId;
     const active = row.state === "active";
     return {
@@ -119,8 +119,8 @@ const make = Effect.gen(function* () {
       updatedAt: cursor.lastUpdatedAt ?? row.updated_at,
       ...(candidateCount === undefined ? {} : { candidateCount }),
       ...(active ? { next: WATCH_NEXT } : {}),
-    };
-  });
+    } satisfies T4CiWatchResult;
+  }, Effect.mapError(storageError));
 
   const watchCi = Effect.fn("ExternalWatchService.watchCi")(function* (
     caller: OrchestrationV2ThreadShell,
@@ -429,7 +429,9 @@ const make = Effect.gen(function* () {
             Effect.gen(function* () {
               // Recheck Stop fence under the lock so a Stop during the initial GitHub read wins.
               if (reactor.getStopFence(caller.id) !== fenceBefore) {
-                return yield* invalidWatch("Thread was stopped before the CI watch was registered.");
+                return yield* invalidWatch(
+                  "Thread was stopped before the CI watch was registered.",
+                );
               }
               if (input.clientRequestId) {
                 const [replayed] = yield* sql<ExternalWatchRow>`
@@ -525,7 +527,7 @@ const make = Effect.gen(function* () {
   const list = Effect.fn("ExternalWatchService.list")(function* (
     caller: ThreadId,
     input: T4CiWatchListInput,
-  ): Effect.fn.Return<T4CiWatchListResult, T4ExternalWatchError> {
+  ) {
     const sql = yield* db.getClient;
     const limit = input.limit ?? 20;
     const rows = yield* sql<ExternalWatchRow>`
@@ -560,7 +562,7 @@ const make = Effect.gen(function* () {
     return {
       items,
       nextCursor: rows.length > limit && last ? { id: last.id, updatedAt: last.updated_at } : null,
-    };
+    } satisfies T4CiWatchListResult;
   }, Effect.mapError(storageError));
 
   return { watchCi, unwatch, list, hasActiveWatch: reactor.hasActiveWatch };

@@ -66,7 +66,11 @@ const invokeWatch = Effect.fn("ExternalWatchToolkitTest.watch")(function* (
   const ctx = yield* makeContext(caller, options);
   const results = yield* toolkit
     .handle("t4_ci_watch", params as never)
-    .pipe(Stream.unwrap, Stream.runCollect, Effect.provideService(Invocation.McpInvocationContext, ctx));
+    .pipe(
+      Stream.unwrap,
+      Stream.runCollect,
+      Effect.provideService(Invocation.McpInvocationContext, ctx),
+    );
   return results.at(-1)!;
 });
 
@@ -78,7 +82,11 @@ const invokeList = Effect.fn("ExternalWatchToolkitTest.list")(function* (
   const ctx = yield* makeContext(caller);
   const results = yield* toolkit
     .handle("t4_ci_watch_list", params as never)
-    .pipe(Stream.unwrap, Stream.runCollect, Effect.provideService(Invocation.McpInvocationContext, ctx));
+    .pipe(
+      Stream.unwrap,
+      Stream.runCollect,
+      Effect.provideService(Invocation.McpInvocationContext, ctx),
+    );
   return results.at(-1)!;
 });
 
@@ -90,7 +98,11 @@ const invokeUnwatch = Effect.fn("ExternalWatchToolkitTest.unwatch")(function* (
   const ctx = yield* makeContext(caller);
   const results = yield* toolkit
     .handle("t4_ci_unwatch", params as never)
-    .pipe(Stream.unwrap, Stream.runCollect, Effect.provideService(Invocation.McpInvocationContext, ctx));
+    .pipe(
+      Stream.unwrap,
+      Stream.runCollect,
+      Effect.provideService(Invocation.McpInvocationContext, ctx),
+    );
   return results.at(-1)!;
 });
 
@@ -193,66 +205,69 @@ it.effect("returns orchestration_error when T4Sqlite is unavailable", () => {
   }).pipe(Effect.provide(testLayer));
 });
 
-it.effect("handles watch, list, unwatch, and delivers bare JSON wake with Locked #7 sender note off", () => {
-  let runState: "in_progress" | "completed" = "in_progress";
-  const controller = makeController({
-    readRunImpl: (input) =>
-      Effect.succeed({
-        kind: "ok",
-        etag: `"e-${runState}"`,
-        run: makeRun({
-          id: input.runId,
-          status: runState,
-          conclusion: runState === "completed" ? "success" : null,
-          htmlUrl: `https://github.com/acme/app/actions/runs/${input.runId}`,
+it.effect(
+  "handles watch, list, unwatch, and delivers bare JSON wake with Locked #7 sender note off",
+  () => {
+    let runState: "in_progress" | "completed" = "in_progress";
+    const controller = makeController({
+      readRunImpl: (input) =>
+        Effect.succeed({
+          kind: "ok",
+          etag: `"e-${runState}"`,
+          run: makeRun({
+            id: input.runId,
+            status: runState,
+            conclusion: runState === "completed" ? "success" : null,
+            htmlUrl: `https://github.com/acme/app/actions/runs/${input.runId}`,
+          }),
         }),
-      }),
-  });
-  const testLayer = handlers.pipe(Layer.provideMerge(makeExternalWatchLayer({ controller })));
-
-  return Effect.gen(function* () {
-    const caller = yield* createThread("caller");
-    yield* sendMessage(caller.id, "user-turn");
-    const settings = yield* (yield* Settings.ServerSettingsService).getSettings;
-    expect(settings.agentMessageSenderNote.mode).toBe("off");
-
-    const w1 = yield* decodeWatch(
-      (yield* invokeWatch(caller.id, {
-        runUrl: "https://github.com/acme/app/actions/runs/701",
-        resumeHint: "publish release notes",
-      })).result,
-    );
-    const w2 = yield* decodeWatch(
-      (yield* invokeWatch(caller.id, {
-        runUrl: "https://github.com/acme/app/actions/runs/702",
-      })).result,
-    );
-    expect(w1.alreadyTerminal).toBe(false);
-    expect(w1.status).toBe("in_progress");
-    expect(w1.runId).toBe(701);
-
-    const listed = yield* decodeList((yield* invokeList(caller.id, { limit: 1 })).result);
-    expect(listed.items).toHaveLength(1);
-    expect(listed.nextCursor).not.toBeNull();
-
-    const unwatched = yield* decodeUnwatch(
-      (yield* invokeUnwatch(caller.id, { watchId: w2.watchId })).result,
-    );
-    expect(unwatched.cancelled).toBe(1);
-
-    runState = "completed";
-    yield* (yield* ExternalWatchReactor.ExternalWatchReactor).reconcileWatch(w1.watchId);
-
-    const wakes = yield* wakeMessages(caller.id);
-    expect(wakes).toHaveLength(1);
-    expect(wakes[0]!.text.startsWith("{")).toBe(true);
-    expect(yield* decodePayload(wakes[0]!.text)).toMatchObject({
-      watchId: w1.watchId,
-      watchKind: "github_workflow_run",
-      runId: 701,
-      outcome: "completed",
-      conclusion: "success",
-      resumeHint: "publish release notes",
     });
-  }).pipe(Effect.provide(testLayer));
-});
+    const testLayer = handlers.pipe(Layer.provideMerge(makeExternalWatchLayer({ controller })));
+
+    return Effect.gen(function* () {
+      const caller = yield* createThread("caller");
+      yield* sendMessage(caller.id, "user-turn");
+      const settings = yield* (yield* Settings.ServerSettingsService).getSettings;
+      expect(settings.agentMessageSenderNote.mode).toBe("off");
+
+      const w1 = yield* decodeWatch(
+        (yield* invokeWatch(caller.id, {
+          runUrl: "https://github.com/acme/app/actions/runs/701",
+          resumeHint: "publish release notes",
+        })).result,
+      );
+      const w2 = yield* decodeWatch(
+        (yield* invokeWatch(caller.id, {
+          runUrl: "https://github.com/acme/app/actions/runs/702",
+        })).result,
+      );
+      expect(w1.alreadyTerminal).toBe(false);
+      expect(w1.status).toBe("in_progress");
+      expect(w1.runId).toBe(701);
+
+      const listed = yield* decodeList((yield* invokeList(caller.id, { limit: 1 })).result);
+      expect(listed.items).toHaveLength(1);
+      expect(listed.nextCursor).not.toBeNull();
+
+      const unwatched = yield* decodeUnwatch(
+        (yield* invokeUnwatch(caller.id, { watchId: w2.watchId })).result,
+      );
+      expect(unwatched.cancelled).toBe(1);
+
+      runState = "completed";
+      yield* (yield* ExternalWatchReactor.ExternalWatchReactor).reconcileWatch(w1.watchId);
+
+      const wakes = yield* wakeMessages(caller.id);
+      expect(wakes).toHaveLength(1);
+      expect(wakes[0]!.text.startsWith("{")).toBe(true);
+      expect(yield* decodePayload(wakes[0]!.text)).toMatchObject({
+        watchId: w1.watchId,
+        watchKind: "github_workflow_run",
+        runId: 701,
+        outcome: "completed",
+        conclusion: "success",
+        resumeHint: "publish release notes",
+      });
+    }).pipe(Effect.provide(testLayer));
+  },
+);

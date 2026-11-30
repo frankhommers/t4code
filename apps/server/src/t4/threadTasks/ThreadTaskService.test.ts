@@ -484,12 +484,14 @@ it.effect("does not falsely fail a slow in-flight sendToThread as dispatch_lost 
     const entered = yield* Deferred.make<void>();
     const release = yield* Deferred.make<void>();
     const original = threads.sendToThread;
-    using _spy = vi.spyOn(threads, "sendToThread").mockImplementation((input) =>
-      Deferred.succeed(entered, undefined).pipe(
-        Effect.andThen(Deferred.await(release)),
-        Effect.andThen(original(input)),
-      ),
-    );
+    using _spy = vi
+      .spyOn(threads, "sendToThread")
+      .mockImplementation((input) =>
+        Deferred.succeed(entered, undefined).pipe(
+          Effect.andThen(Deferred.await(release)),
+          Effect.andThen(original(input)),
+        ),
+      );
     const fiber = yield* service
       .dispatch(a, { targetThreadId: b.id, message: "Slow worktree restore." }, "target")
       .pipe(Effect.forkChild);

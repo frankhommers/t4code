@@ -20,6 +20,7 @@ import {
   decodePayload,
   makeController,
   makeExternalWatchLayer,
+  makeExternalWatchWithThreadTasksLayer,
   makeRun,
   sendMessage,
   sqlClient,
@@ -128,103 +129,109 @@ it.effect("returns already_terminal without writing DB rows when run already fin
   }).pipe(Effect.provide(makeExternalWatchLayer({ controller })));
 });
 
-it.effect("resolves default repository from PullRequestService.addressedProject when omitted", () => {
-  const controller = makeController();
-  const pullRequests = Layer.mock(PullRequestService.PullRequestService)({
-    addressedProject: (projectId: ProjectId) =>
-      Effect.succeed({
-        projectId,
-        workspaceRoot: "/tmp/repo",
-        repositoryIdentity: {
-          provider: "github",
-          canonicalKey: "github.com/acme/default-repo",
-          displayName: "acme/default-repo",
-          owner: "acme",
-          name: "default-repo",
-          locator: {
-            source: "git-remote",
-            remoteName: "origin",
-            remoteUrl: "https://github.com/acme/default-repo.git",
+it.effect(
+  "resolves default repository from PullRequestService.addressedProject when omitted",
+  () => {
+    const controller = makeController();
+    const pullRequests = Layer.mock(PullRequestService.PullRequestService)({
+      addressedProject: (projectId: ProjectId) =>
+        Effect.succeed({
+          projectId,
+          workspaceRoot: "/tmp/repo",
+          repositoryIdentity: {
+            provider: "github",
+            canonicalKey: "github.com/acme/default-repo",
+            displayName: "acme/default-repo",
+            owner: "acme",
+            name: "default-repo",
+            locator: {
+              source: "git-remote",
+              remoteName: "origin",
+              remoteUrl: "https://github.com/acme/default-repo.git",
+            },
           },
-        },
-      } as never),
-  });
-  return Effect.gen(function* () {
-    const caller = yield* createThread("caller");
-    const service = yield* ExternalWatchService.ExternalWatchService;
-    const res = yield* service.watchCi(caller, { runId: 888 });
-    expect(res.repository).toBe("acme/default-repo");
-    expect(res.runId).toBe(888);
-  }).pipe(Effect.provide(makeExternalWatchLayer({ controller, pullRequests })));
-});
-
-it.effect("workflow discovery rejects fork PR runs, filters by triggeredAfter, and picks newest match", () => {
-  const controller = makeController();
-  return Effect.gen(function* () {
-    const nowMs = yield* Clock.currentTimeMillis;
-    const iso = (deltaMs: number) => DateTime.formatIso(DateTime.makeUnsafe(nowMs + deltaMs));
-    controller.listRunsImpl = () =>
-      Effect.succeed([
-        makeRun({
-          id: 901,
-          headRepositoryFullName: "attacker-fork/app",
-          createdAt: iso(10_000),
-          status: "in_progress",
-        }),
-        makeRun({
-          id: 902,
-          headRepositoryFullName: "acme/app",
-          createdAt: iso(-30 * 60_000),
-          status: "in_progress",
-        }),
-        makeRun({
-          id: 903,
-          headRepositoryFullName: "acme/app",
-          createdAt: iso(-60_000),
-          status: "in_progress",
-        }),
-        makeRun({
-          id: 904,
-          headRepositoryFullName: "acme/app",
-          createdAt: iso(-10_000),
-          status: "in_progress",
-        }),
-      ]);
-
-    const caller = yield* createThread("caller");
-    const service = yield* ExternalWatchService.ExternalWatchService;
-    const res = yield* service.watchCi(caller, {
-      repository: "acme/app",
-      workflow: "release.yml",
-      branch: "main",
+        } as never),
     });
-    expect(res).toMatchObject({
-      alreadyTerminal: false,
-      status: "in_progress",
-      runId: 904,
-      candidateCount: 2,
-    });
+    return Effect.gen(function* () {
+      const caller = yield* createThread("caller");
+      const service = yield* ExternalWatchService.ExternalWatchService;
+      const res = yield* service.watchCi(caller, { runId: 888 });
+      expect(res.repository).toBe("acme/default-repo");
+      expect(res.runId).toBe(888);
+    }).pipe(Effect.provide(makeExternalWatchLayer({ controller, pullRequests })));
+  },
+);
 
-    // Exact headSha skips default 10m lookback so an older matching commit run is still found
-    const exactSha = "c".repeat(40);
-    controller.listRunsImpl = () =>
-      Effect.succeed([
-        makeRun({
-          id: 905,
-          headSha: exactSha,
-          headRepositoryFullName: "acme/app",
-          createdAt: iso(-2 * 60 * 60_000),
-          status: "in_progress",
-        }),
-      ]);
-    const shaRes = yield* service.watchCi(caller, {
-      repository: "acme/app",
-      workflow: "release.yml",
-      headSha: exactSha,
-    });
-    expect(shaRes).toMatchObject({ runId: 905, status: "in_progress" });
-  }).pipe(Effect.provide(makeExternalWatchLayer({ controller })));
-});
+it.effect(
+  "workflow discovery rejects fork PR runs, filters by triggeredAfter, and picks newest match",
+  () => {
+    const controller = makeController();
+    return Effect.gen(function* () {
+      const nowMs = yield* Clock.currentTimeMillis;
+      const iso = (deltaMs: number) => DateTime.formatIso(DateTime.makeUnsafe(nowMs + deltaMs));
+      controller.listRunsImpl = () =>
+        Effect.succeed([
+          makeRun({
+            id: 901,
+            headRepositoryFullName: "attacker-fork/app",
+            createdAt: iso(10_000),
+            status: "in_progress",
+          }),
+          makeRun({
+            id: 902,
+            headRepositoryFullName: "acme/app",
+            createdAt: iso(-30 * 60_000),
+            status: "in_progress",
+          }),
+          makeRun({
+            id: 903,
+            headRepositoryFullName: "acme/app",
+            createdAt: iso(-60_000),
+            status: "in_progress",
+          }),
+          makeRun({
+            id: 904,
+            headRepositoryFullName: "acme/app",
+            createdAt: iso(-10_000),
+            status: "in_progress",
+          }),
+        ]);
+
+      const caller = yield* createThread("caller");
+      const service = yield* ExternalWatchService.ExternalWatchService;
+      const res = yield* service.watchCi(caller, {
+        repository: "acme/app",
+        workflow: "release.yml",
+        branch: "main",
+      });
+      expect(res).toMatchObject({
+        alreadyTerminal: false,
+        status: "in_progress",
+        runId: 904,
+        candidateCount: 2,
+      });
+
+      // Exact headSha skips default 10m lookback so an older matching commit run is still found
+      const exactSha = "c".repeat(40);
+      controller.listRunsImpl = () =>
+        Effect.succeed([
+          makeRun({
+            id: 905,
+            headSha: exactSha,
+            headRepositoryFullName: "acme/app",
+            createdAt: iso(-2 * 60 * 60_000),
+            status: "in_progress",
+          }),
+        ]);
+      const shaRes = yield* service.watchCi(caller, {
+        repository: "acme/app",
+        workflow: "release.yml",
+        headSha: exactSha,
+      });
+      expect(shaRes).toMatchObject({ runId: 905, status: "in_progress" });
+    }).pipe(Effect.provide(makeExternalWatchLayer({ controller })));
+  },
+);
 
 it.effect("enforces clientRequestId replay/mismatch and active target_key dedupe", () => {
   const controller = makeController();
@@ -268,7 +275,11 @@ it.effect("enforces clientRequestId replay/mismatch and active target_key dedupe
     });
     expect(deduped.watchId).toBe(first.watchId);
 
-    const rows = yield* sql<{ id: T4ExternalWatchId; resume_hint: string | null; expires_at: string }>`
+    const rows = yield* sql<{
+      id: T4ExternalWatchId;
+      resume_hint: string | null;
+      expires_at: string;
+    }>`
       SELECT id, resume_hint, expires_at FROM t4_external_watches WHERE subscriber_thread_id=${caller.id}`;
     expect(rows).toHaveLength(1);
     expect(rows[0]!.resume_hint).toBe("updated hint");
@@ -314,116 +325,124 @@ it.effect("Stop during initial GitHub read rejects watch via stop fence with 0 a
   }).pipe(Effect.provide(makeExternalWatchLayer({ controller })));
 });
 
-it.effect("enforces 10-per-loop cap (both with client user message and 24h fallback) and 16-active cap", () => {
-  const controller = makeController();
-  return Effect.gen(function* () {
-    const caller = yield* createThread("caller");
-    const service = yield* ExternalWatchService.ExternalWatchService;
+it.effect(
+  "enforces 10-per-loop cap (both with client user message and 24h fallback) and 16-active cap",
+  () => {
+    const controller = makeController();
+    return Effect.gen(function* () {
+      const caller = yield* createThread("caller");
+      const service = yield* ExternalWatchService.ExternalWatchService;
 
-    // 1) No client user message yet -> rolling 24h fallback enforces 10 watches
-    for (let i = 1; i <= 10; i++) {
-      yield* service.watchCi(caller, { repository: "acme/app", runId: 1000 + i });
-    }
-    const eleventh = yield* service
-      .watchCi(caller, { repository: "acme/app", runId: 1011 })
-      .pipe(Effect.flip);
-    expect(eleventh.code).toBe("invalid_request");
-    expect(eleventh.message).toContain("10");
+      // 1) No client user message yet -> rolling 24h fallback enforces 10 watches
+      for (let i = 1; i <= 10; i++) {
+        yield* service.watchCi(caller, { repository: "acme/app", runId: 1000 + i });
+      }
+      const eleventh = yield* service
+        .watchCi(caller, { repository: "acme/app", runId: 1011 })
+        .pipe(Effect.flip);
+      expect(eleventh.code).toBe("invalid_request");
+      expect(eleventh.message).toContain("10");
 
-    // 2) Client user message resets the autonomous loop counter; active count is 10, so 6 more reach 16-active cap
-    yield* TestClock.adjust("1 second");
-    yield* sendMessage(caller.id, "human-reset", "web");
-    for (let i = 11; i <= 16; i++) {
-      yield* service.watchCi(caller, { repository: "acme/app", runId: 1000 + i });
-    }
-    const seventeenth = yield* service
-      .watchCi(caller, { repository: "acme/app", runId: 1017 })
-      .pipe(Effect.flip);
-    expect(seventeenth.code).toBe("invalid_request");
-    expect(seventeenth.message).toContain("16");
+      // 2) Client user message resets the autonomous loop counter; active count is 10, so 6 more reach 16-active cap
+      yield* TestClock.adjust("1 second");
+      yield* sendMessage(caller.id, "human-reset", "web");
+      for (let i = 11; i <= 16; i++) {
+        yield* service.watchCi(caller, { repository: "acme/app", runId: 1000 + i });
+      }
+      const seventeenth = yield* service
+        .watchCi(caller, { repository: "acme/app", runId: 1017 })
+        .pipe(Effect.flip);
+      expect(seventeenth.code).toBe("invalid_request");
+      expect(seventeenth.message).toContain("16");
 
-    // Unwatching 5 frees active slots, then creating 4 more hits 10-per-loop since human-reset (6 + 4 = 10)
-    const listed = yield* service.list(caller.id, { state: "active", limit: 20 });
-    for (const item of listed.items.slice(0, 5)) {
-      yield* service.unwatch(caller.id, { watchId: item.watchId });
-    }
-    for (let i = 17; i <= 20; i++) {
-      yield* service.watchCi(caller, { repository: "acme/app", runId: 1000 + i });
-    }
-    const loopCapAgain = yield* service
-      .watchCi(caller, { repository: "acme/app", runId: 1021 })
-      .pipe(Effect.flip);
-    expect(loopCapAgain.code).toBe("invalid_request");
-    expect(loopCapAgain.message).toContain("10");
-  }).pipe(Effect.provide(makeExternalWatchLayer({ controller })));
-});
+      // Unwatching 5 frees active slots, then creating 4 more hits 10-per-loop since human-reset (6 + 4 = 10)
+      const listed = yield* service.list(caller.id, { state: "active", limit: 20 });
+      for (const item of listed.items.slice(0, 5)) {
+        yield* service.unwatch(caller.id, { watchId: item.watchId });
+      }
+      for (let i = 17; i <= 20; i++) {
+        yield* service.watchCi(caller, { repository: "acme/app", runId: 1000 + i });
+      }
+      const loopCapAgain = yield* service
+        .watchCi(caller, { repository: "acme/app", runId: 1021 })
+        .pipe(Effect.flip);
+      expect(loopCapAgain.code).toBe("invalid_request");
+      expect(loopCapAgain.message).toContain("10");
+    }).pipe(Effect.provide(makeExternalWatchLayer({ controller })));
+  },
+);
 
-it.effect("interop with Phase 1 ThreadTaskReactor: sets targetStillWaiting and preserves chainDepth", () => {
-  let ciDone = false;
-  const controller = makeController({
-    readRunImpl: (input) =>
-      Effect.succeed({
-        kind: "ok",
-        etag: ciDone ? '"done"' : '"run"',
-        run: makeRun({
-          id: input.runId,
-          status: ciDone ? "completed" : "in_progress",
-          conclusion: ciDone ? "success" : null,
+it.effect(
+  "interop with Phase 1 ThreadTaskReactor: sets targetStillWaiting and preserves chainDepth",
+  () => {
+    let ciDone = false;
+    const controller = makeController({
+      readRunImpl: (input) =>
+        Effect.succeed({
+          kind: "ok",
+          etag: ciDone ? '"done"' : '"run"',
+          run: makeRun({
+            id: input.runId,
+            status: ciDone ? "completed" : "in_progress",
+            conclusion: ciDone ? "success" : null,
+          }),
         }),
-      }),
-  });
-  return Effect.gen(function* () {
-    const subscriber = yield* createThread("sub");
-    const target = yield* createThread("target");
-    const third = yield* createThread("third");
-    yield* sendMessage(subscriber.id, "start", "web");
-
-    const tasks = yield* ThreadTaskService.ThreadTaskService;
-    const taskReactor = yield* ThreadTaskReactor.ThreadTaskReactor;
-    const watches = yield* ExternalWatchService.ExternalWatchService;
-    const watchReactor = yield* ExternalWatchReactor.ExternalWatchReactor;
-
-    // Subscriber dispatches a Phase 1 thread task to Target (chainDepth = 1)
-    const dispatched = yield* tasks.dispatch(
-      subscriber,
-      { targetThreadId: target.id, message: "Deploy and watch CI", clientRequestId: "p1-1" },
-      target.title,
-    );
-    expect(dispatched.chainDepth).toBe(1);
-
-    // Target registers a CI watch and then completes its turn while still waiting on CI
-    const ciWatch = yield* watches.watchCi(target, { repository: "acme/app", runId: 3001 });
-    expect(ciWatch.watchId).not.toBeNull();
-    yield* updateRun(target.id, dispatched.targetRunId, { status: "completed" });
-    yield* taskReactor.reconcileTask(dispatched.threadTaskId);
-
-    // Subscriber's Phase 1 wake reports targetStillWaiting: true!
-    const subWakes = yield* wakeMessages(subscriber.id);
-    expect(subWakes).toHaveLength(1);
-    expect(yield* decodePayload(subWakes[0]!.text)).toMatchObject({
-      threadTaskId: dispatched.threadTaskId,
-      outcome: "completed",
-      targetStillWaiting: true,
     });
+    return Effect.gen(function* () {
+      const subscriber = yield* createThread("sub");
+      const target = yield* createThread("target");
+      const third = yield* createThread("third");
+      yield* sendMessage(subscriber.id, "start", "web");
 
-    // Now CI finishes and wakes Target (creationSource: "server")
-    ciDone = true;
-    yield* watchReactor.reconcileWatch(ciWatch.watchId!);
-    const targetWakes = yield* wakeMessages(target.id);
-    expect(targetWakes).toHaveLength(1);
+      const tasks = yield* ThreadTaskService.ThreadTaskService;
+      const taskReactor = yield* ThreadTaskReactor.ThreadTaskReactor;
+      const watches = yield* ExternalWatchService.ExternalWatchService;
+      const watchReactor = yield* ExternalWatchReactor.ExternalWatchReactor;
 
-    // Verify CI wake did NOT write into t4_thread_causal_budget and did NOT reset Target's chainDepth
-    const sql = yield* sqlClient;
-    const budgetRows = yield* sql<{ message_id: string }>`
+      // Subscriber dispatches a Phase 1 thread task to Target (chainDepth = 1)
+      const dispatched = yield* tasks.dispatch(
+        subscriber,
+        { targetThreadId: target.id, message: "Deploy and watch CI", clientRequestId: "p1-1" },
+        target.title,
+      );
+      expect(dispatched.chainDepth).toBe(1);
+
+      // Target registers a CI watch and then completes its turn while still waiting on CI
+      const ciWatch = yield* watches.watchCi(target, { repository: "acme/app", runId: 3001 });
+      expect(ciWatch.watchId).not.toBeNull();
+      yield* updateRun(target.id, dispatched.targetRunId, { status: "completed" });
+      yield* taskReactor.reconcileTask(dispatched.threadTaskId);
+
+      // Subscriber's Phase 1 wake reports targetStillWaiting: true!
+      const subWakes = yield* wakeMessages(subscriber.id);
+      expect(subWakes).toHaveLength(1);
+      expect(yield* decodePayload(subWakes[0]!.text)).toMatchObject({
+        threadTaskId: dispatched.threadTaskId,
+        outcome: "completed",
+        targetStillWaiting: true,
+      });
+
+      // Now CI finishes and wakes Target (creationSource: "server")
+      ciDone = true;
+      yield* watchReactor.reconcileWatch(ciWatch.watchId!);
+      const targetWakes = yield* wakeMessages(target.id);
+      expect(targetWakes).toHaveLength(1);
+
+      // Verify CI wake did NOT write into t4_thread_causal_budget and did NOT reset Target's chainDepth
+      const sql = yield* sqlClient;
+      const budgetRows = yield* sql<{ message_id: string }>`
       SELECT message_id FROM t4_thread_causal_budget WHERE thread_id=${target.id}`;
-    expect(budgetRows.every((r) => !r.message_id.startsWith("message:t4-extwatch-wake:"))).toBe(true);
+      expect(budgetRows.every((r) => !r.message_id.startsWith("message:t4-extwatch-wake:"))).toBe(
+        true,
+      );
 
-    // Target now dispatches a follow-up Phase 1 task to Third: chainDepth must advance to 2 (not reset to 1!)
-    const followUp = yield* tasks.dispatch(
-      target,
-      { targetThreadId: third.id, message: "Verify release", clientRequestId: "p1-2" },
-      third.title,
-    );
-    expect(followUp.chainDepth).toBe(2);
-  }).pipe(Effect.provide(makeExternalWatchLayer({ controller, includeThreadTasks: true })));
-});
+      // Target now dispatches a follow-up Phase 1 task to Third: chainDepth must advance to 2 (not reset to 1!)
+      const followUp = yield* tasks.dispatch(
+        target,
+        { targetThreadId: third.id, message: "Verify release", clientRequestId: "p1-2" },
+        third.title,
+      );
+      expect(followUp.chainDepth).toBe(2);
+    }).pipe(Effect.provide(makeExternalWatchWithThreadTasksLayer({ controller })));
+  },
+);

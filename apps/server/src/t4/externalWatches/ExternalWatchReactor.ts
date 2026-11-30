@@ -218,7 +218,9 @@ const make = Effect.gen(function* () {
   const hasActiveWatch = (threadId: ThreadId) => (bySubscriber.get(threadId)?.size ?? 0) > 0;
   const getStopFence = (threadId: ThreadId) => stopped.get(threadId)?.fence ?? 0;
 
-  const invalidate = (rows: readonly Pick<ExternalWatchWakeRow, "id" | "message_id" | "updated_at">[]) => {
+  const invalidate = (
+    rows: readonly Pick<ExternalWatchWakeRow, "id" | "message_id" | "updated_at">[],
+  ) => {
     for (const row of rows) {
       withdrawn.set(row.message_id, row.updated_at);
       const flight = inFlight.get(row.id);

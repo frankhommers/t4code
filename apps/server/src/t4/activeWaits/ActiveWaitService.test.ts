@@ -28,6 +28,8 @@ import {
   makeDriversLayer,
   makeExternalWatchLayer,
   makeRun,
+  sendMessage,
+  wakeMessages,
   sqlClient,
   type FakeWorkflowRunsController,
 } from "../externalWatches/ExternalWatch.testkit.ts";
@@ -98,8 +100,10 @@ const dispatchTask = Effect.fn("ActiveWaitTest.dispatchTask")(function* (
   clientRequestId = "initial",
 ) {
   const orch = yield* Orchestrator.OrchestratorV2;
-  const caller = (yield* orch.getThreadShell(ThreadId.make(callerTitle))) ?? (yield* createThread(callerTitle));
-  const target = (yield* orch.getThreadShell(ThreadId.make(targetTitle))) ?? (yield* createThread(targetTitle));
+  const caller =
+    (yield* orch.getThreadShell(ThreadId.make(callerTitle))) ?? (yield* createThread(callerTitle));
+  const target =
+    (yield* orch.getThreadShell(ThreadId.make(targetTitle))) ?? (yield* createThread(targetTitle));
   const tasks = yield* ThreadTaskService.ThreadTaskService;
   const request = { targetThreadId: target.id, message: "Review this.", clientRequestId };
   const task = yield* tasks.dispatch(caller, request, target.title);
@@ -219,9 +223,11 @@ it.effect("notifies the subscriber on every peer-task mutation and stays quiet o
     yield* updateRun(target.id, task.targetRunId, { status: "completed" });
     yield* reactor.reconcileTask(task.threadTaskId);
     expect(yield* drain).toContain(caller.id);
-    expect(yield* ActiveWaitService.ActiveWaitService.pipe(
-      Effect.flatMap((service) => service.listActive(caller.id)),
-    )).toEqual([]);
+    expect(
+      yield* ActiveWaitService.ActiveWaitService.pipe(
+        Effect.flatMap((service) => service.listActive(caller.id)),
+      ),
+    ).toEqual([]);
 
     yield* reactor.reconcileTask(task.threadTaskId);
     expect(yield* drain).toEqual([]);
@@ -231,7 +237,11 @@ it.effect("notifies the subscriber on every peer-task mutation and stays quiet o
 it.effect("notifies on CI status changes but not on 304 or unchanged 200 polls", () => {
   const controller = makeController({
     readRunImpl: (input) =>
-      Effect.succeed({ kind: "ok", etag: '"e1"', run: makeRun({ id: input.runId, status: "queued" }) }),
+      Effect.succeed({
+        kind: "ok",
+        etag: '"e1"',
+        run: makeRun({ id: input.runId, status: "queued" }),
+      }),
   });
   return Effect.gen(function* () {
     const drain = yield* recordNotifications;
@@ -343,6 +353,52 @@ it.effect("notifies when Stop or archive cancels a subscriber's watches and peer
     expect((yield* drain).filter((id) => id === archived.id).length).toBeGreaterThanOrEqual(2);
     expect(yield* service.listActive(archived.id)).toEqual([]);
   }).pipe(Effect.scoped, Effect.provide(makeLayer())),
+);
+
+it.effect.each(["stop", "held interrupt"] as const)(
+  "%s retires both subscriber waits and preserves the target's independent CI watch",
+  (action) =>
+    Effect.gen(function* () {
+      const tasks = yield* ThreadTaskReactor.ThreadTaskReactor;
+      const ci = yield* ExternalWatchReactor.ExternalWatchReactor;
+      const watches = yield* ExternalWatchService.ExternalWatchService;
+      const service = yield* ActiveWaitService.ActiveWaitService;
+      const orch = yield* Orchestrator.OrchestratorV2;
+      yield* ci.start();
+      yield* tasks.start();
+      const { caller, target, task } = yield* dispatchTask("subscriber", "target");
+      const run = yield* sendMessage(caller.id, "start", "web");
+      const spec = { repository: "acme/app", runId: 901 };
+      const mine = yield* watches.watchCi(caller, spec);
+      const theirs = yield* watches.watchCi(target, spec);
+      const { snapshot, next } = yield* openStream;
+      expect(snapshot.type === "snapshot" && snapshot.waits.length).toBe(3);
+
+      const command = { commandId: CommandId.make("stop-waiting"), threadId: caller.id };
+      yield* orch.dispatch(
+        action === "stop"
+          ? { ...command, type: "thread.stop", reason: "user_stop" }
+          : { ...command, type: "run.interrupt", runId: run.id, holdQueue: true },
+      );
+      let event = yield* next;
+      while (event.type === "thread_updated" && event.waits.length > 0) event = yield* next;
+      expect(event).toEqual({ type: "thread_updated", subscriberThreadId: caller.id, waits: [] });
+      yield* updateRun(target.id, task.targetRunId, { status: "completed" });
+      yield* tasks.reconcileTask(task.threadTaskId);
+      yield* ci.reconcileWatch(mine.watchId!);
+      expect(yield* service.listActive()).toMatchObject([{ id: theirs.watchId }]);
+      expect(yield* wakeMessages(caller.id)).toEqual([]);
+      expect(yield* service.unwatch({ subscriberThreadId: target.id, all: true })).toEqual({
+        cancelled: 1,
+      });
+      expect(yield* next).toEqual({
+        type: "thread_updated",
+        subscriberThreadId: target.id,
+        waits: [],
+      });
+      expect(yield* service.listActive()).toEqual([]);
+      expect(yield* wakeMessages(target.id)).toEqual([]);
+    }).pipe(Effect.scoped, Effect.provide(makeLayer())),
 );
 
 it.effect("subscribes before the snapshot read so concurrent mutations are never missed", () => {

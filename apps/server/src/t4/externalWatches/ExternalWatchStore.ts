@@ -3,7 +3,6 @@ import {
   type MessageId,
   OrchestrationV2Notification,
   type ProjectId,
-  T4CiFailedJob,
   T4ExternalWatchError,
   type T4ExternalWatchId,
   type T4ExternalWatchState,
@@ -99,9 +98,6 @@ export const encodeCursor = Schema.encodeEffect(cursorJsonSchema);
 export const decodeCursor = Schema.decodeUnknownEffect(cursorJsonSchema);
 export const encodeNotification = Schema.encodeEffect(notificationJsonSchema);
 export const decodeNotification = Schema.decodeUnknownEffect(notificationJsonSchema);
-export const encodeFailedJobs = Schema.encodeEffect(
-  Schema.fromJsonString(Schema.Array(T4CiFailedJob)),
-);
 
 export const storageError = (cause: unknown) =>
   new T4ExternalWatchError({
@@ -154,7 +150,8 @@ export function validateRepository(repository: string): boolean {
   const segments = repository.split("/");
   if (segments.length !== 2) return false;
   return segments.every(
-    (segment) => segment.length > 0 && segment !== "." && segment !== ".." && !/[?#\\\s]/.test(segment),
+    (segment) =>
+      segment.length > 0 && segment !== "." && segment !== ".." && !/[?#\\\s]/.test(segment),
   );
 }
 

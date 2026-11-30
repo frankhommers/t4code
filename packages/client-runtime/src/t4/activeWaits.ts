@@ -135,7 +135,7 @@ export function summarizeThreadActiveWaits(
   };
 }
 
-export function activeWaitCiLabel(wait: Extract<T4ActiveWait, { kind: "ci_run" }>): string {
+function activeWaitCiLabel(wait: Extract<T4ActiveWait, { kind: "ci_run" }>): string {
   if (wait.workflowName) return wait.workflowName;
   return wait.runId ? `${wait.repository} #${wait.runId}` : wait.repository;
 }

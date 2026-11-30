@@ -1734,7 +1734,7 @@ export class ThreadStopObserver extends Context.Service<
   }
 >()("t3/orchestration-v2/Orchestrator/ThreadStopObserver") {}
 
-export const layerThreadStopObserver = Layer.sync(ThreadStopObserver, () => {
+const layerThreadStopObserver = Layer.sync(ThreadStopObserver, () => {
   const listeners = new Set<StopListener>();
   return ThreadStopObserver.of({
     listen: Effect.fn("ThreadStopObserver.listen")((listener) =>

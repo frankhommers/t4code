@@ -520,10 +520,9 @@ const make = Effect.gen(function* () {
               blockKinds.has(r.kind),
           );
           if (candidates.length > 0) {
-            const { nodes: targetNodes } = yield* store.getThreadRecords(
-              initial.target_thread_id,
-              ["nodes"],
-            );
+            const { nodes: targetNodes } = yield* store.getThreadRecords(initial.target_thread_id, [
+              "nodes",
+            ]);
             const nodes = new Set(
               targetNodes.filter((n) => n.runId !== null && owned.has(n.runId)).map((n) => n.id),
             );

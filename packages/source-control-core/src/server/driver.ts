@@ -17,10 +17,7 @@ import type { SourceControlDefinition } from "../shared/definition.ts";
 
 import type { SourceControlProviderDiscoverySpec } from "./discovery.ts";
 import type { IssueTrackerApi } from "./IssueTracker.ts";
-import type {
-  PullRequestProviderApi,
-  PullRequestProviderError,
-} from "./PullRequestProvider.ts";
+import type { PullRequestProviderApi, PullRequestProviderError } from "./PullRequestProvider.ts";
 import type * as SourceControlHost from "./SourceControlHost.ts";
 import type * as SourceControlProvider from "./SourceControlProvider.ts";
 import type * as SourceControlRateLimit from "./SourceControlRateLimit.ts";

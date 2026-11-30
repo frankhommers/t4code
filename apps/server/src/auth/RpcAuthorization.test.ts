@@ -183,6 +183,49 @@ describe("RPC scope middleware", () => {
   );
 });
 
+it.effect("requires read scope to consume active waits and operate scope to cancel them", () =>
+  Effect.gen(function* () {
+    const tested = [WS_METHODS.activeWaitsSubscribe, WS_METHODS.activeWaitsUnwatch] as const;
+    const group = WsRpcGroup.omit(
+      ...[...WsRpcGroup.requests.keys()].filter(
+        (tag): tag is Exclude<keyof typeof RPC_REQUIRED_SCOPES, (typeof tested)[number]> =>
+          !(tested as ReadonlyArray<string>).includes(tag),
+      ),
+    );
+    const handled: string[] = [];
+    const handlers = group.toLayer({
+      [WS_METHODS.activeWaitsSubscribe]: () =>
+        Stream.sync(() => {
+          handled.push("subscribe");
+          return { type: "snapshot" as const, waits: [] };
+        }),
+      [WS_METHODS.activeWaitsUnwatch]: () =>
+        Effect.sync(() => {
+          handled.push("unwatch");
+          return { cancelled: 0 };
+        }),
+    });
+    const clientWith = (scopes: Parameters<typeof RpcAuthorization.layer>[0]) =>
+      RpcTest.makeClient(group).pipe(
+        Effect.provide(Layer.merge(handlers, RpcAuthorization.layer(scopes))),
+      );
+    const guest = yield* clientWith([]);
+    expect(
+      yield* guest[WS_METHODS.activeWaitsSubscribe]().pipe(Stream.runDrain, Effect.flip),
+    ).toMatchObject({ requiredPermission: AuthOrchestrationReadScope });
+    expect(handled).toEqual([]);
+    const reader = yield* clientWith([AuthOrchestrationReadScope]);
+    yield* reader[WS_METHODS.activeWaitsSubscribe]().pipe(Stream.runDrain);
+    expect(
+      yield* reader[WS_METHODS.activeWaitsUnwatch]({
+        subscriberThreadId: ThreadId.make("subscriber"),
+        all: true,
+      }).pipe(Effect.flip),
+    ).toMatchObject({ requiredPermission: AuthOrchestrationOperateScope });
+    expect(handled).toEqual(["subscribe"]);
+  }).pipe(Effect.scoped),
+);
+
 it.effect("allows issue reads but requires a source-control grant before commenting", () =>
   Effect.gen(function* () {
     const tested = [WS_METHODS.issuesList, WS_METHODS.issuesComment] as const;

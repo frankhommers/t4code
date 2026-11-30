@@ -6,6 +6,7 @@ import {
   ProjectId,
   ProviderDriverKind,
   ProviderInstanceId,
+  SourceControlProviderKind,
   ThreadId,
 } from "@t3tools/contracts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
@@ -17,7 +18,6 @@ import type {
   WorkflowRunSummary,
 } from "@t3tools/source-control-core/server/driver";
 import { PullRequestProviderError } from "@t3tools/source-control-core/server/PullRequestProvider";
-import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
@@ -96,7 +96,9 @@ export interface FakeWorkflowRunsController {
 }
 
 export const makeController = (
-  initial?: Partial<Pick<FakeWorkflowRunsController, "readRunImpl" | "listRunsImpl" | "readFailedJobsImpl">>,
+  initial?: Partial<
+    Pick<FakeWorkflowRunsController, "readRunImpl" | "listRunsImpl" | "readFailedJobsImpl">
+  >,
 ): FakeWorkflowRunsController => {
   const controller: FakeWorkflowRunsController = {
     calls: [],
@@ -131,7 +133,7 @@ export const makeDriversLayer = (controller: FakeWorkflowRunsController) => {
   return Layer.succeed(BuiltInDrivers.SourceControlDrivers, [
     {
       driver: {
-        kind: "github",
+        kind: SourceControlProviderKind.make("github"),
         definition: {} as BuiltInDrivers.SourceControlDriverEntry["driver"]["definition"],
       },
       instance,
@@ -143,7 +145,6 @@ export const makeExternalWatchLayer = (options?: {
   readonly controller?: FakeWorkflowRunsController;
   readonly database?: Layer.Layer<T4Sqlite.T4Sqlite>;
   readonly pullRequests?: Layer.Layer<PullRequestService.PullRequestService>;
-  readonly includeThreadTasks?: boolean;
 }) => {
   const controller = options?.controller ?? makeController();
   const database = options?.database ?? T4Sqlite.layerMemory;
@@ -165,13 +166,18 @@ export const makeExternalWatchLayer = (options?: {
   );
   const base = options?.pullRequests ? Layer.merge(core, options.pullRequests) : core;
   const reactorLayer = ExternalWatchReactor.layer.pipe(Layer.provideMerge(base));
-  const serviceLayer = ExternalWatchService.layer.pipe(
+  return ExternalWatchService.layer.pipe(
     Layer.provideMerge(reactorLayer),
     Layer.provideMerge(Threads.layer.pipe(Layer.provide(core))),
   );
-  if (!options?.includeThreadTasks) {
-    return serviceLayer;
-  }
+};
+
+export const makeExternalWatchWithThreadTasksLayer = (options?: {
+  readonly controller?: FakeWorkflowRunsController;
+  readonly database?: Layer.Layer<T4Sqlite.T4Sqlite>;
+  readonly pullRequests?: Layer.Layer<PullRequestService.PullRequestService>;
+}) => {
+  const serviceLayer = makeExternalWatchLayer(options);
   const threadTaskReactorLayer = ThreadTaskReactor.layer.pipe(Layer.provideMerge(serviceLayer));
   return ThreadTaskService.layer.pipe(Layer.provideMerge(threadTaskReactorLayer));
 };
@@ -266,11 +272,11 @@ export const awaitWake = Effect.fn("ExternalWatchTest.awaitWake")(function* (
 
 export const providerError = (
   reason: PullRequestProviderError["reason"],
-  detail = reason,
+  detail: string = reason,
   retryAt?: number,
 ) =>
   new PullRequestProviderError({
-    provider: "github",
+    provider: SourceControlProviderKind.make("github"),
     operation: "readWorkflowRun",
     reason,
     detail,
@@ -280,5 +286,3 @@ export const providerError = (
 export const coldSweep = Effect.flatMap(ExternalWatchReactor.ExternalWatchReactor, (r) =>
   r.start(),
 ).pipe(Effect.provide(Layer.fresh(ExternalWatchReactor.layer)));
-
-export const nowIso = Effect.map(DateTime.now, (dt) => DateTime.formatIso(dt));

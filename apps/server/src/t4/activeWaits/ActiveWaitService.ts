@@ -61,13 +61,15 @@ const storageError = (cause: unknown) =>
     ),
   );
 
-const toWireError = (error: { readonly code: T4ActiveWaitError["code"]; readonly message: string }) =>
-  new T4ActiveWaitError({ code: error.code, message: error.message });
+const toWireError = (error: {
+  readonly code: T4ActiveWaitError["code"];
+  readonly message: string;
+}) => new T4ActiveWaitError({ code: error.code, message: error.message });
 
 const needsAttention = (wait: T4ActiveWait) =>
   wait.status === "waiting" || wait.status === "blocked";
 
-export const compareActiveWaits = (a: T4ActiveWait, b: T4ActiveWait) => {
+const compareActiveWaits = (a: T4ActiveWait, b: T4ActiveWait) => {
   const attention = Number(needsAttention(b)) - Number(needsAttention(a));
   if (attention !== 0) return attention;
   if (a.createdAt !== b.createdAt) return a.createdAt < b.createdAt ? 1 : -1;
@@ -89,7 +91,10 @@ const make = Effect.gen(function* () {
     );
 
   const toCiWait = Effect.fn("ActiveWaitService.toCiWait")(function* (row: ExternalWatchWaitRow) {
-    const decoded = yield* Effect.all([decodeSpec(row.spec_json), decodeCursor(row.cursor_json)]).pipe(
+    const decoded = yield* Effect.all([
+      decodeSpec(row.spec_json),
+      decodeCursor(row.cursor_json),
+    ]).pipe(
       Effect.catch((cause) =>
         Effect.logWarning("Skipping unreadable active external watch", {
           watchId: row.id,
@@ -109,7 +114,8 @@ const make = Effect.gen(function* () {
       id: T4ExternalWatchId.make(row.id),
       subscriberThreadId: row.subscriber_thread_id,
       repository: spec.repository,
-      runId: runId !== null && Number.isSafeInteger(runId) && runId > 0 ? PositiveInt.make(runId) : null,
+      runId:
+        runId !== null && Number.isSafeInteger(runId) && runId > 0 ? PositiveInt.make(runId) : null,
       runUrl,
       workflowName: cursor.workflowName ?? spec.workflow ?? null,
       status: cursor.lastStatus ?? (runId === null ? "discovering" : "queued"),

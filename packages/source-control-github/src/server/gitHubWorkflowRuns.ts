@@ -155,7 +155,10 @@ export const make = Effect.gen(function* () {
         );
       }
       if (!Number.isSafeInteger(input.runId) || input.runId <= 0) {
-        return yield* invalidInputError("readWorkflowRun", `Invalid workflow runId: ${input.runId}`);
+        return yield* invalidInputError(
+          "readWorkflowRun",
+          `Invalid workflow runId: ${input.runId}`,
+        );
       }
       const response = yield* api
         .rest({
