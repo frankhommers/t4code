@@ -353,6 +353,7 @@ const isAcpModelSelectionError = Schema.is(AcpModelSelectionError);
 const isProviderCompactionUnsupportedError = Schema.is(
   ProviderAdapter.ProviderCompactionUnsupportedError,
 );
+const isProviderAdapterTurnStartError = Schema.is(ProviderAdapter.ProviderAdapterTurnStartError);
 
 /**
  * Turn-start refusals that leave the session usable. Other start failures, such as a session that
@@ -10926,7 +10927,19 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
             const needsSessionActivation =
               (yield* Ref.get(activeSessionId)) !== requestedSessionId || restartAfterInterrupt;
             if (needsSessionActivation) {
-              const activated = yield* activateSession(requestedSessionId, turnInput.threadId);
+              const activated = yield* activateSession(requestedSessionId, turnInput.threadId).pipe(
+                Effect.mapError(
+                  (cause) =>
+                    new ProviderAdapter.ProviderAdapterTurnStartError({
+                      driver,
+                      threadId: turnInput.threadId,
+                      providerThreadId: turnInput.providerThread.id,
+                      runId: turnInput.runId,
+                      cause,
+                      nativeSessionLoadFailed: true,
+                    }),
+                ),
+              );
               yield* Ref.set(activeSessionId, activated.sessionId);
               yield* Ref.set(loadingSessionId, null);
               yield* setActiveSessionSetup(activated);
@@ -11322,18 +11335,19 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
               // Runs while the transition permit is still held: the dying
               // start fiber owns `activeTurn` until this cleanup finalizes it.
               Effect.onInterrupt(() => finalizeInterruptedStart()),
-              Effect.mapError(
-                (cause) =>
-                  new ProviderAdapter.ProviderAdapterTurnStartError({
-                    driver,
-                    threadId: turnInput.threadId,
-                    providerThreadId: turnInput.providerThread.id,
-                    runId: turnInput.runId,
-                    cause,
-                    // The prompt is sent from a forked fiber, and its failures settle the turn
-                    // instead of reaching here, so no prompt was sent when this fails.
-                    ...(refusedWithSessionIntact(cause) ? { refusedBeforePrompt: true } : {}),
-                  }),
+              Effect.mapError((cause) =>
+                isProviderAdapterTurnStartError(cause)
+                  ? cause
+                  : new ProviderAdapter.ProviderAdapterTurnStartError({
+                      driver,
+                      threadId: turnInput.threadId,
+                      providerThreadId: turnInput.providerThread.id,
+                      runId: turnInput.runId,
+                      cause,
+                      // The prompt is sent from a forked fiber, and its failures settle the turn
+                      // instead of reaching here, so no prompt was sent when this fails.
+                      ...(refusedWithSessionIntact(cause) ? { refusedBeforePrompt: true } : {}),
+                    }),
               ),
             ),
         );

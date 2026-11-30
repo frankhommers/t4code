@@ -35,7 +35,7 @@ const maxBrowserHelperLineLength =
   Math.max(ANTIGRAVITY_AUTH_BROWSER_MARKER.length, ANTIGRAVITY_AUTH_STDOUT_PREFIX.length) +
   maxAuthorizationUrlLength +
   2;
-const maxStdoutLineBytes = 16 * 1024 * 1024;
+const maxAuthStdoutLineBytes = maxBrowserHelperLineLength;
 const authPrefixBytes = new TextEncoder().encode(ANTIGRAVITY_AUTH_STDOUT_PREFIX);
 const decodeUrl = Schema.decodeUnknownEffect(Schema.URLFromString);
 const decodeBrowserHelperUrl = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.String));
@@ -774,10 +774,9 @@ export function makeAntigravityStdoutTransform(
     ) => Effect.Effect<void, AcpErrors.AcpError>;
   } = {},
 ) {
-  const handleLine = Effect.fn("antigravityAuthSupport.handleStdoutLine")(function* (
+  const handleAuthLine = Effect.fn("antigravityAuthSupport.handleStdoutLine")(function* (
     line: Uint8Array,
   ) {
-    if (!authPrefixBytes.every((byte, index) => line[index] === byte)) return [line];
     const message = new TextDecoder().decode(line).replace(/\r?\n$/, "");
     const request = yield* parseAntigravityAuthorizationUrl(
       message.slice(ANTIGRAVITY_AUTH_STDOUT_PREFIX.length),
@@ -786,17 +785,19 @@ export function makeAntigravityStdoutTransform(
       return yield* authSupportError(ANTIGRAVITY_SIGN_IN_REQUIRED_MESSAGE);
     }
     yield* input.onAuthorizationUrl(request.authorizationUrl);
-    return [];
   });
 
   return (
     stdout: ChildProcessSpawner.ChildProcessHandle["stdout"],
   ): Stream.Stream<Uint8Array, PlatformError.PlatformError | AcpErrors.AcpError> =>
     Stream.suspend(() => {
+      // Stream non-auth JSON-RPC lines directly so multi-megabyte session/load replays never
+      // hit a buffer cap; only buffer lines matching the auth stdout prefix.
+      let mode: "matching-prefix" | "buffering-auth" | "passthrough" = "matching-prefix";
       let pending: Uint8Array[] = [];
       let pendingBytes = 0;
-      const finishLine = () => {
-        const line = Buffer.concat(pending, pendingBytes);
+      const drainPending = () => {
+        const line = pending.length === 1 ? pending[0]! : Buffer.concat(pending, pendingBytes);
         pending = [];
         pendingBytes = 0;
         return line;
@@ -804,31 +805,91 @@ export function makeAntigravityStdoutTransform(
       return stdout.pipe(
         Stream.mapEffect(
           Effect.fn("antigravityAuthSupport.splitStdoutLines")(function* (chunk: Uint8Array) {
-            const lines: Uint8Array[] = [];
+            const forwarded: Uint8Array[] = [];
             let offset = 0;
             while (offset < chunk.byteLength) {
+              if (mode === "passthrough") {
+                const newline = chunk.indexOf(10, offset);
+                if (newline === -1) {
+                  forwarded.push(chunk.subarray(offset));
+                  offset = chunk.byteLength;
+                } else {
+                  forwarded.push(chunk.subarray(offset, newline + 1));
+                  offset = newline + 1;
+                  mode = "matching-prefix";
+                }
+                continue;
+              }
+
+              if (mode === "matching-prefix") {
+                let i = offset;
+                while (
+                  i < chunk.byteLength &&
+                  pendingBytes + (i - offset) < authPrefixBytes.byteLength &&
+                  chunk[i] === authPrefixBytes[pendingBytes + (i - offset)]
+                ) {
+                  i += 1;
+                }
+                const matchedTotal = pendingBytes + (i - offset);
+                if (matchedTotal === authPrefixBytes.byteLength) {
+                  pending.push(chunk.slice(offset, i));
+                  pendingBytes = matchedTotal;
+                  offset = i;
+                  mode = "buffering-auth";
+                  continue;
+                }
+                if (i === chunk.byteLength) {
+                  pending.push(chunk.slice(offset, i));
+                  pendingBytes = matchedTotal;
+                  offset = i;
+                  continue;
+                }
+                if (pendingBytes > 0) {
+                  forwarded.push(drainPending());
+                }
+                const newline = chunk.indexOf(10, offset);
+                if (newline === -1) {
+                  forwarded.push(chunk.subarray(offset));
+                  offset = chunk.byteLength;
+                  mode = "passthrough";
+                } else {
+                  forwarded.push(chunk.subarray(offset, newline + 1));
+                  offset = newline + 1;
+                }
+                continue;
+              }
+
               const newline = chunk.indexOf(10, offset);
               const end = newline === -1 ? chunk.byteLength : newline + 1;
-              const part = chunk.subarray(offset, end);
-              if (pendingBytes + part.byteLength > maxStdoutLineBytes) {
+              const part = chunk.slice(offset, end);
+              if (pendingBytes + part.byteLength > maxAuthStdoutLineBytes) {
                 return yield* authSupportError(
                   "Antigravity sent a protocol line that is too large.",
                 );
               }
               pending.push(part);
               pendingBytes += part.byteLength;
-              if (newline !== -1) lines.push(finishLine());
               offset = end;
+              if (newline !== -1) {
+                const authLine = drainPending();
+                mode = "matching-prefix";
+                yield* handleAuthLine(authLine);
+              }
             }
-            return lines;
+            return forwarded;
           }),
         ),
         Stream.flatMap(Stream.fromIterable),
         Stream.concat(
-          Stream.suspend(() => (pendingBytes > 0 ? Stream.succeed(finishLine()) : Stream.empty)),
+          Stream.suspend(() => {
+            if (pendingBytes === 0) return Stream.empty;
+            const trailing = drainPending();
+            if (mode === "buffering-auth") {
+              return Stream.fromEffect(handleAuthLine(trailing)).pipe(Stream.drain);
+            }
+            return Stream.succeed(trailing);
+          }),
         ),
-        Stream.mapEffect(handleLine),
-        Stream.flatMap(Stream.fromIterable),
       );
     });
 }

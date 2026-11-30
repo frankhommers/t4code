@@ -244,6 +244,7 @@ const NATIVE_SESSION_LOAD_METHODS: ReadonlySet<unknown> = new Set([
 const isAcpRequestError = Schema.is(EffectAcpErrors.AcpRequestError);
 
 const nativeSessionLoadFailed = (error: unknown): boolean =>
+  (isProviderAdapterTurnStartError(error) && error.nativeSessionLoadFailed === true) ||
   (isAcpRequestError(error) && NATIVE_SESSION_LOAD_METHODS.has(error.method)) ||
   (Predicate.hasProperty(error, "cause") && nativeSessionLoadFailed(error.cause));
 

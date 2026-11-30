@@ -433,10 +433,47 @@ describe("Antigravity stdout compatibility", () => {
     }),
   );
 
-  it.effect("bounds unfinished protocol lines", () =>
+  it.effect(
+    "streams multi-megabyte JSON-RPC protocol lines without hitting an auth buffer cap",
+    () =>
+      Effect.gen(function* () {
+        const urls: string[] = [];
+        const payload = "x".repeat(20 * 1024 * 1024);
+        const largeJsonLine = `{"jsonrpc":"2.0","method":"session/update","params":{"output":"${payload}"}}\n`;
+        const largeBytes = encode(largeJsonLine);
+        const half = Math.floor(largeBytes.byteLength / 2);
+        const output = yield* makeAntigravityStdoutTransform({
+          onAuthorizationUrl: (url) => Effect.sync(() => void urls.push(url)),
+        })(
+          Stream.make(
+            largeBytes.subarray(0, half),
+            largeBytes.subarray(half),
+            encode(`${ANTIGRAVITY_AUTH_STDOUT_PREFIX}${authorizationUrl}\n`),
+          ),
+        ).pipe(
+          Stream.runFold(
+            () => 0,
+            (total, chunk) => total + chunk.byteLength,
+          ),
+        );
+        expect(output).toBe(largeBytes.byteLength);
+        expect(urls).toEqual([authorizationUrl]);
+      }),
+  );
+
+  it.effect("forwards lines that share a partial prefix with the auth banner across chunks", () =>
+    Effect.gen(function* () {
+      const output = yield* makeAntigravityStdoutTransform()(
+        Stream.make(encode("Open the "), encode("following file.ts\n")),
+      ).pipe(Stream.decodeText(), Stream.mkString);
+      expect(output).toBe("Open the following file.ts\n");
+    }),
+  );
+
+  it.effect("bounds unfinished authorization lines", () =>
     Effect.gen(function* () {
       const result = yield* makeAntigravityStdoutTransform()(
-        Stream.make(new Uint8Array(16 * 1024 * 1024), encode("x")),
+        Stream.make(encode(ANTIGRAVITY_AUTH_STDOUT_PREFIX), encode("a".repeat(20_000))),
       ).pipe(Stream.runDrain, Effect.result);
       expect(Result.isFailure(result)).toBe(true);
       if (Result.isSuccess(result)) return;
