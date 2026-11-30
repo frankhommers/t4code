@@ -7870,11 +7870,24 @@
   "dc87902396b8ade4": "Lettres, chiffres, '-' ou '_'.",
   "251dfec07b7c3612": "Ce driver n’a aucune configuration requise. Vous pouvez ajouter l’instance maintenant.",
   "08fe32f007e788f1": "Configurer manuellement",
+  "7ae26da5a977d193": "Magpie {version} détecté sur {url}",
+  "c210ac1c25e2fb17": "Clé de passerelle (facultative, pour Magpie distant)",
   "65300794c1edb929": "Jeton Bearer (facultatif)",
   "84eb2878dc17d3eb": "Clé de gestion",
+  "b014b82e62c5cc93": "Par défaut : Magpie",
   "7ac196c1e8175928": "Par défaut, le nom d’hôte du hub",
+  "2738da3005a131b0": "Connecter Magpie",
   "0c026221dcd2820b": "Ajouter une source de quotas HTTP",
   "e3548407052e9e12": "Ajouter un hub CLIProxyAPI",
+  "290445f4e43611bb": [
+    "Synchronise les quotas, soldes et historiques en direct depuis Magpie sur ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " sur tous vos appareils connectés."
+  ],
   "d185c750156b2121": [
     "Consultez les quotas depuis un point de terminaison sur ",
     {
@@ -7894,8 +7907,15 @@
     },
     ". La clé reste sur ce serveur."
   ],
+  "e0d5182f58228b65": "Détecter Magpie local automatiquement",
+  "374c56dfac4d3eb1": "Suit automatiquement ~/.config/magpie/gateway.json.",
+  "f1e7c94beee825ea": "Vérifier si Magpie est actif sur cet hôte.",
+  "2ec6b53d051ea39b": "Aucune passerelle Magpie locale n’a répondu.",
+  "ccb2b3cce1f8bd12": "Détecter",
+  "5e2462b7cffbb1ec": "URL de la passerelle",
   "2324770ba91371ac": "URL du point de terminaison",
   "556a695b117565ac": "URL du hub",
+  "4eb5f793a4c119eb": "Clé de passerelle (facultative, pour Magpie distant)",
   "e4e5b75bba51396c": "Jeton Bearer (facultatif)",
   "e62cedcbcdbafc75": "Clé de gestion",
   "f1b3d0634ec035cb": "Libellé (facultatif)",
@@ -9875,6 +9895,11 @@
   "21d0ef064eefa159": "Statut",
   "f31ce60f3f118c0d": "Nom affiché",
   "c45028de5c2f6cbb": "Libellé de l’instance",
+  "652474bb9c51f44d": "Source des limites d’utilisation",
+  "71e2928e5234e9cf": "Auto privilégie Magpie lorsqu’il est disponible. Magpie uniquement ignore les vérifications natives de quota.",
+  "a0d6954391eb2003": "Magpie uniquement",
+  "460f5524c3cc595a": "Natif uniquement",
+  "0bb5022d79389cb6": "Auto (Magpie)",
   "cf69675106e4bf46": "Configuration",
   "22078dd501ba3102": "Environnement d’exécution",
   "68a76cecbc1e0b6d": "Ajouter une variable",
@@ -11095,7 +11120,6 @@
   "c8aeee3a7cb590dc": "Utilise le jeton agent-device de cette machine ({signedInAs}).",
   "dfb6fb6533b364ec": "Accepté en tant que {signedInAs}.",
   "559c94e83ecc754a": "Effacer le jeton d’agent",
-  "5e2462b7cffbb1ec": "URL de la passerelle",
   "421783b2de6419f4": [
     "Loue, pilote et diffuse les appareils. Créez-en un par environnement avec",
     " ",
@@ -12212,7 +12236,9 @@
   ],
   "39f64d971ba424b5": "Aucune source de suivi de l’utilisation configurée.",
   "dbd877abdc2c7c81": "Source de quotas HTTP",
+  "3f803b0087b2cf64": "Détection automatique locale",
   "4cf6a373a7535324": "{name} · Désactivé",
+  "c70a0890ae163ca4": "Activer {label}",
   "c792e744936dbe1b": "Ajouter une source HTTP",
   "4032a03ee5301037": "La connexion enregistrée et ses identifiants sont supprimés de cet environnement.",
   "0424112d5a0ecd71": "Auto",
@@ -13027,6 +13053,7 @@
     }
   ],
   "8bd6f07136317c8f": "Aucun fournisseur des environnements sélectionnés ne signale de limites d’abonnement.",
+  "1c082f8c87e3d4c3": "Solde",
   "87f5d0c61b335f38": "Consultez l’utilisation dans ChatGPT avec votre compte connecté.",
   "5b4c71b36b979e80": "Coût",
   "fce17caaa0d1a45b": "Sans prix",

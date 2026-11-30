@@ -7869,11 +7869,24 @@
   "dc87902396b8ade4": "Letras, dígitos, '-' o '_'.",
   "251dfec07b7c3612": "Este driver no tiene configuración obligatoria. Puedes añadir la instancia ahora.",
   "08fe32f007e788f1": "Configurar manualmente",
+  "7ae26da5a977d193": "Magpie {version} detectado en {url}",
+  "c210ac1c25e2fb17": "Clave de gateway (opcional, para Magpie remoto)",
   "65300794c1edb929": "Token de portador (opcional)",
   "84eb2878dc17d3eb": "Clave de gestión",
+  "b014b82e62c5cc93": "Por defecto: Magpie",
   "7ac196c1e8175928": "Por defecto, el nombre de host del hub",
+  "2738da3005a131b0": "Conectar Magpie",
   "0c026221dcd2820b": "Añadir una fuente de cuotas HTTP",
   "e3548407052e9e12": "Añadir un hub de CLIProxyAPI",
+  "290445f4e43611bb": [
+    "Sincroniza cuotas de suscripción, saldos e historial en vivo desde Magpie en ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " en todos los dispositivos conectados."
+  ],
   "d185c750156b2121": [
     "Consulta las cuotas desde un punto de conexión en ",
     {
@@ -7893,8 +7906,15 @@
     },
     ". La clave se queda en ese servidor."
   ],
+  "e0d5182f58228b65": "Detectar Magpie local automáticamente",
+  "374c56dfac4d3eb1": "Sigue ~/.config/magpie/gateway.json automáticamente.",
+  "f1e7c94beee825ea": "Comprueba si Magpie se está ejecutando en este equipo.",
+  "2ec6b53d051ea39b": "Ningún gateway local de Magpie respondió.",
+  "ccb2b3cce1f8bd12": "Detectar",
+  "5e2462b7cffbb1ec": "URL del gateway",
   "2324770ba91371ac": "URL del punto de conexión",
   "556a695b117565ac": "URL del hub",
+  "4eb5f793a4c119eb": "Clave de gateway (opcional, para Magpie remoto)",
   "e4e5b75bba51396c": "Token de portador (opcional)",
   "e62cedcbcdbafc75": "Clave de gestión",
   "f1b3d0634ec035cb": "Etiqueta (opcional)",
@@ -9873,6 +9893,11 @@
   "21d0ef064eefa159": "Estado",
   "f31ce60f3f118c0d": "Nombre visible",
   "c45028de5c2f6cbb": "Etiqueta de la instancia",
+  "652474bb9c51f44d": "Origen de límites de uso",
+  "71e2928e5234e9cf": "Automático prioriza Magpie cuando está disponible. Solo Magpie omite las comprobaciones nativas de cuota.",
+  "a0d6954391eb2003": "Solo Magpie",
+  "460f5524c3cc595a": "Solo nativo",
+  "0bb5022d79389cb6": "Auto (Magpie)",
   "cf69675106e4bf46": "Configuración",
   "22078dd501ba3102": "Entorno de ejecución",
   "68a76cecbc1e0b6d": "Añadir variable",
@@ -11093,7 +11118,6 @@
   "c8aeee3a7cb590dc": "Usando el token de agent-device de esta máquina ({signedInAs}).",
   "dfb6fb6533b364ec": "Aceptado como {signedInAs}.",
   "559c94e83ecc754a": "Borrar token de agente",
-  "5e2462b7cffbb1ec": "URL del gateway",
   "421783b2de6419f4": [
     "Alquila, controla y transmite dispositivos. Crea uno por entorno con",
     " ",
@@ -12207,7 +12231,9 @@
   ],
   "39f64d971ba424b5": "No hay fuentes de uso configuradas.",
   "dbd877abdc2c7c81": "Fuente de cuotas HTTP",
+  "3f803b0087b2cf64": "Detección automática de gateway local",
   "4cf6a373a7535324": "{name} · Deshabilitado",
+  "c70a0890ae163ca4": "Activar {label}",
   "c792e744936dbe1b": "Añadir fuente HTTP",
   "4032a03ee5301037": "La conexión guardada y sus credenciales se eliminan de este entorno.",
   "0424112d5a0ecd71": "Automático",
@@ -13022,6 +13048,7 @@
     }
   ],
   "8bd6f07136317c8f": "Ningún proveedor de los entornos seleccionados informa de límites de suscripción.",
+  "1c082f8c87e3d4c3": "Saldo",
   "87f5d0c61b335f38": "Consulta el uso en ChatGPT con tu cuenta conectada.",
   "5b4c71b36b979e80": "Coste",
   "fce17caaa0d1a45b": "Sin precio",

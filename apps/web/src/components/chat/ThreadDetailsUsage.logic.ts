@@ -14,6 +14,7 @@ import {
   collectLimitPools,
   collectProviderUsageLimits,
   displayLimitWindows,
+  findMagpieAccountForProvider,
   hubRoutes,
   instanceHubs,
   type LimitPoolWindow,
@@ -427,6 +428,30 @@ export function resolveThreadDetailsLimits(
     const pooled = hubPool(provider.driver, model, providers, hubs, now, hiddenSet);
     if (pooled.kind === "resolved") return pooled.limits;
     if (pooled.kind === "all-hidden") return null;
+  }
+
+  if (provider.usageLimitSource !== "native") {
+    const magpieSources = sources.filter((source) => source.kind === "magpie");
+    if (magpieSources.length > 0) {
+      const matched = findMagpieAccountForProvider(provider, providers, magpieSources);
+      if (matched) {
+        const filtered = filterInstanceLimits(
+          provider.driver,
+          matched.usageLimits,
+          model,
+          hiddenSet,
+        );
+        if (filtered.kind === "ok") {
+          return { kind: "instance", limits: filtered.limits };
+        }
+        if (filtered.kind === "all-hidden") {
+          return null;
+        }
+      }
+      const pooled = hubPool(provider.driver, model, providers, magpieSources, now, hiddenSet);
+      if (pooled.kind === "resolved") return pooled.limits;
+      if (pooled.kind === "all-hidden") return null;
+    }
   }
 
   const crossEnv = resolveCrossEnvironmentFallback(provider, model, options, hiddenSet, now);

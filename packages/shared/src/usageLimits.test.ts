@@ -19,6 +19,8 @@ import {
   sameUsageLimitCommandCoverage,
   withUsageLimitsCommands,
   collectLimitAccounts,
+  collectHttpQuotaSources,
+  collectUsageLimitBalances,
   collectExternalUsageLinks,
   collectLimitPools,
   elapsedShare,
@@ -2458,5 +2460,114 @@ describe("cooldown fallback and origin restoration", () => {
     );
     const sessionWindow = pools[0]?.windows.find((w) => w.id === "gemini-5h");
     expect(sessionWindow?.remainingPercent).toBe(0);
+  });
+
+  it("prefers Magpie as SSOT in auto mode, respects native-only override, keeps Magpie reset credits read-only, and collects balances", () => {
+    const claudeDriver = ProviderDriverKind.make("claudeAgent");
+    const codexDriver = ProviderDriverKind.make("codex");
+    const nativeClaude = provider({
+      instanceId: ProviderInstanceId.make("claude"),
+      driver: claudeDriver,
+      auth: { status: "authenticated", email: "jack@example.com" },
+      usageLimits: {
+        checkedAt: "2026-09-03T12:05:00.000Z",
+        windows: [{ id: "five_hour", kind: "session", label: "Session", usedPercent: 50 }],
+      },
+    });
+    const nativeOnlyCodex = provider({
+      instanceId: ProviderInstanceId.make("codex"),
+      driver: codexDriver,
+      usageLimitSource: "native",
+      auth: { status: "authenticated", email: "ez@example.com" },
+      usageLimits: {
+        checkedAt: "2026-09-03T12:00:00.000Z",
+        windows: [{ id: "secondary", kind: "weekly", label: "Weekly", usedPercent: 20 }],
+      },
+    });
+    const magpieSource = {
+      id: UsageLimitSourceId.make("magpie-auto"),
+      kind: "magpie" as const,
+      label: "Magpie",
+      origin: "http://127.0.0.1:3100",
+      checkedAt: "2026-09-03T12:01:00.000Z",
+      accounts: [
+        {
+          id: "claude:jack@example.com",
+          driver: claudeDriver,
+          email: "jack@example.com",
+          plan: "Max",
+          usageLimits: {
+            checkedAt: "2026-09-03T12:01:00.000Z",
+            windows: [
+              { id: "five_hour", kind: "session" as const, label: "Session", usedPercent: 8 },
+            ],
+            resetCredits: { availableCount: 2, nextCreditId: "credit-1" },
+          },
+        },
+        {
+          id: "codex:ez@example.com",
+          driver: codexDriver,
+          email: "ez@example.com",
+          usageLimits: {
+            checkedAt: "2026-09-03T12:04:00.000Z",
+            windows: [
+              { id: "secondary", kind: "weekly" as const, label: "Weekly", usedPercent: 72 },
+            ],
+          },
+        },
+      ],
+      quotaAccounts: [
+        {
+          id: "factory:hi@example.com",
+          label: "Factory · hi@example.com",
+          windows: [{ id: "7_days", kind: "weekly" as const, label: "7 days", usedPercent: 34 }],
+        },
+      ],
+      balances: [
+        {
+          id: "deepseek:DeepSeek",
+          provider: "deepseek",
+          label: "DeepSeek",
+          balance: "¥41.80",
+          split: [{ label: "Granted", text: "¥4.04" }],
+        },
+      ],
+    };
+    const presentations = new Map([
+      [
+        EnvironmentId.make("work"),
+        {
+          entry: { target: { label: "Work" } },
+          serverConfig: {
+            providers: [nativeClaude, nativeOnlyCodex],
+            usageLimitSources: [magpieSource],
+          },
+        },
+      ],
+    ]);
+
+    const accounts = collectLimitAccounts(presentations);
+    const claudeAccount = accounts.find((entry) => entry.driver === claudeDriver);
+    const codexAccount = accounts.find((entry) => entry.driver === codexDriver);
+    expect(claudeAccount?.limits.windows[0]?.usedPercent).toBe(8);
+    expect(claudeAccount?.limits.resetCredits?.availableCount).toBe(2);
+    expect(claudeAccount?.redeem).toBeNull();
+    expect(codexAccount?.limits.windows[0]?.usedPercent).toBe(20);
+    expect(collectHttpQuotaSources(presentations)).toHaveLength(1);
+    expect(collectUsageLimitBalances(presentations)[0]?.balances[0]?.balance).toBe("¥41.80");
+
+    // In thread details (collectProviderUsageLimits), Magpie overrides window usage in auto mode
+    // without attaching Magpie's display-only resetCredits to a clickable native redemption button.
+    const threadReport = collectProviderUsageLimits(
+      nativeClaude.instanceId,
+      [nativeClaude, nativeOnlyCodex],
+      [magpieSource],
+      Date.parse("2026-09-03T12:05:00.000Z"),
+    );
+    const threadClaude = threadReport?.accounts.find(
+      (entry) => entry.instanceId === nativeClaude.instanceId,
+    );
+    expect(threadClaude?.limits.windows[0]?.usedPercent).toBe(8);
+    expect(threadClaude?.limits.resetCredits).toBeUndefined();
   });
 });

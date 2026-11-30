@@ -612,6 +612,10 @@ export function EnvironmentProviderSettings({
     serverEnvironment.configValueAtom(environmentId),
     (config) => config?.environment.capabilities.projectProviderInstanceOverrides === true,
   );
+  const supportsMagpieUsageSources = useAtomValue(
+    serverEnvironment.configValueAtom(environmentId),
+    (config) => config?.environment.capabilities.magpieUsageLimitSources === true,
+  );
   const refreshServerProviders = useAtomCommand(serverEnvironment.refreshProviders, {
     reportFailure: false,
   });
@@ -1096,6 +1100,9 @@ export function EnvironmentProviderSettings({
   // resolveModelPreferences falls back to a fresh `[]`; keep it stable for the rows.
   const favorites = settings.favorites.length > 0 ? settings.favorites : NO_FAVORITES;
 
+  const hasMagpieUsageSource = Object.values(settings.usageLimitSources).some(
+    (source) => source.enabled && source.kind === "magpie",
+  );
   const representativeProjectId = projectIds[0];
   const renderProviderInstance = (row: InstanceRow, mode: "list" | "editor") => {
     const showProjectOverride =
@@ -1114,6 +1121,7 @@ export function EnvironmentProviderSettings({
         selected={mode === "list" && selectedRow?.instanceId === row.instanceId}
         readOnly={readOnly}
         canWriteSettings={canWriteSettings}
+        hasMagpieUsageSource={hasMagpieUsageSource}
         liveProvider={serverProviders.find((candidate) => candidate.instanceId === row.instanceId)}
         isUpdateDispatching={updatingProviderInstanceIds.has(row.instanceId)}
         isCheckingUpdates={checkingVersionInstanceIds.has(row.instanceId)}
@@ -1323,6 +1331,7 @@ export function EnvironmentProviderSettings({
         environmentLabel={environmentLabel}
         sources={settings.usageLimitSources}
         readOnly={readOnly}
+        supportsMagpie={supportsMagpieUsageSources}
       />
 
       {/* The server drops text generators under a provider allow-list. */}
@@ -1513,6 +1522,7 @@ function ProviderInstanceRow({
   selected,
   readOnly,
   canWriteSettings,
+  hasMagpieUsageSource,
   liveProvider,
   isUpdateDispatching,
   isCheckingUpdates,
@@ -1535,6 +1545,7 @@ function ProviderInstanceRow({
   readonly selected: boolean;
   readonly readOnly: boolean;
   readonly canWriteSettings: boolean;
+  readonly hasMagpieUsageSource: boolean;
   readonly liveProvider: ServerProvider | undefined;
   readonly isUpdateDispatching: boolean;
   readonly isCheckingUpdates: boolean;
@@ -1610,6 +1621,7 @@ function ProviderInstanceRow({
       selected={selected}
       onSelect={mode === "list" ? () => actions.selectInstance(instanceId) : undefined}
       readOnly={readOnly}
+      hasMagpieUsageSource={hasMagpieUsageSource}
       runtime={
         mode === "editor" && codexSetupMode === "managed" ? (
           <CodexManagedRuntimeFields

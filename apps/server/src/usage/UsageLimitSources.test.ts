@@ -565,3 +565,127 @@ it.effect("the reset fallback refreshes its hub, and a stalled hub cannot hold t
     expect(yield* Fiber.join(stalled)).toBeNull();
   }),
 );
+
+it.effect(
+  "reads Magpie quotas with ?kept=1 on refresh, live on refreshFresh, and loads history on demand",
+  () => {
+    const requestedUrls: string[] = [];
+    return Effect.gen(function* () {
+      const sources = yield* UsageLimitSources.make;
+      yield* sources.refresh;
+      const snapshots = yield* sources.current;
+      expect(snapshots).toHaveLength(1);
+      expect(snapshots[0]?.kind).toBe("magpie");
+      expect(snapshots[0]?.accounts[0]?.driver).toBe(ProviderDriverKind.make("claudeAgent"));
+      expect(snapshots[0]?.quotaAccounts?.[0]?.label).toBe("Factory · dev@example.com");
+      expect(snapshots[0]?.balances?.[0]?.balance).toBe("¥41.80");
+
+      yield* sources.refreshFresh;
+      const history = yield* sources.readHistory(7);
+      expect(history.series).toHaveLength(1);
+      expect(history.series[0]?.driver).toBe(ProviderDriverKind.make("claudeAgent"));
+      expect(history.series[0]?.windowId).toBe("seven_day");
+      expect(requestedUrls).toEqual([
+        "http://127.0.0.1:3100/v1/magpie/quotas?kept=1",
+        "http://127.0.0.1:3100/v1/magpie/quotas",
+        "http://127.0.0.1:3100/v1/magpie/quotas/history?days=7",
+      ]);
+    }).pipe(
+      Effect.provide([
+        Layer.succeed(SecretResolver.SecretResolver, {
+          label: (provider) => Effect.succeed(provider),
+          read: (references) => Effect.succeed(references.map(() => undefined)),
+          invalidate: () => Effect.void,
+        }),
+        ServerSettings.layerTest({
+          usageLimitSources: {
+            [UsageLimitSourceId.make("magpie-local")]: {
+              kind: "magpie",
+              label: "Magpie",
+              url: "http://127.0.0.1:3100",
+              managementKey: "",
+              enabled: true,
+            },
+          },
+        }),
+        Layer.mock(BackgroundPolicy.BackgroundPolicy)({
+          shouldRunScopeWork: () => Effect.succeed(true),
+        }),
+        Layer.succeed(
+          HttpClient.HttpClient,
+          HttpClient.make((request) => {
+            const url = request.url;
+            requestedUrls.push(url);
+            if (url.includes("/v1/magpie/quotas/history")) {
+              return Effect.succeed(
+                HttpClientResponse.fromWeb(
+                  request,
+                  new Response(
+                    JSON.stringify({
+                      object: "list",
+                      data: [
+                        {
+                          provider: "claude",
+                          user: "jack@example.com",
+                          lines: [
+                            {
+                              name: "7 days",
+                              points: [
+                                {
+                                  at: "2026-12-01T00:00:00Z",
+                                  left: 76,
+                                  start: "2026-11-28T00:00:00Z",
+                                  resetsAt: "2099-12-05T00:00:00Z",
+                                },
+                              ],
+                            },
+                          ],
+                        },
+                      ],
+                    }),
+                    { status: 200, headers: { "content-type": "application/json" } },
+                  ),
+                ),
+              );
+            }
+            return Effect.succeed(
+              HttpClientResponse.fromWeb(
+                request,
+                new Response(
+                  JSON.stringify({
+                    object: "list",
+                    data: [
+                      {
+                        provider: "claude",
+                        name: "Claude Code",
+                        kind: "subscription",
+                        plan: "max",
+                        user: "jack@example.com",
+                        windows: [{ name: "7 days", used: 24, remaining: 76 }],
+                      },
+                      {
+                        provider: "factory",
+                        name: "Factory",
+                        kind: "subscription",
+                        user: "dev@example.com",
+                        windows: [{ name: "7 days", used: 34, remaining: 66 }],
+                      },
+                      {
+                        provider: "deepseek",
+                        name: "DeepSeek",
+                        kind: "balance",
+                        balance: "¥41.80",
+                      },
+                    ],
+                  }),
+                  { status: 200, headers: { "content-type": "application/json" } },
+                ),
+              ),
+            );
+          }),
+        ),
+        NodeCrypto.layer,
+      ]),
+    );
+  },
+);

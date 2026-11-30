@@ -73,10 +73,11 @@ const entryEqual = (a: ProviderInstanceConfig, b: ProviderInstanceConfig): boole
 const withoutPresentation = ({
   displayName: _displayName,
   accentColor: _accentColor,
+  usageLimitSource: _usageLimitSource,
   ...runtime
 }: ProviderInstanceConfig) => runtime;
 
-// Display name and accent colour are only labels; changing them must not stop the instance's sessions.
+// Display name, accent colour, and quota source preference do not require restarting live sessions.
 const runtimeEqual = (a: ProviderInstanceConfig, b: ProviderInstanceConfig): boolean =>
   Equal.equals(withoutPresentation(a), withoutPresentation(b));
 
@@ -96,6 +97,11 @@ const withLivePresentation = (
       const stamped = value || (key === "displayName" ? defaultSnapshotDisplayName : undefined);
       if (stamped) next[key] = stamped;
       else delete next[key];
+    }
+    if (current.usageLimitSource !== undefined) {
+      next.usageLimitSource = current.usageLimitSource;
+    } else {
+      delete next.usageLimitSource;
     }
     return next;
   };

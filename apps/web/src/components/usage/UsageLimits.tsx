@@ -6,6 +6,7 @@ import {
   ServerProvider,
   ServerProviderResetCredits,
   ServerProviderUsageWindow,
+  type UsageLimitHistorySeries,
   UsageProviderKind,
 } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
@@ -19,7 +20,7 @@ import {
 } from "@t3tools/shared/usageLimits";
 import { GaugeIcon, TrendingDownIcon, TrendingUpIcon } from "lucide-react";
 import { msg, T, useGT, useMessages } from "gt-react";
-import { Fragment, useLayoutEffect, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useState } from "react";
 
 import { usePrimarySettings } from "../../hooks/useSettings";
 import { observeResize } from "../../lib/observeResize";
@@ -410,6 +411,13 @@ export function UsageLimitsSection({
   readonly now: number;
 }) {
   const presentations = useAtomValue(environmentPresentations.presentationsWithProvidersAtom);
+  const fetchHistory = useAtomCommand(serverEnvironment.usageLimitsHistory, {
+    reportFailure: false,
+  });
+  const [historyState, setHistoryState] = useState<{
+    readonly key: string;
+    readonly series: ReadonlyArray<UsageLimitHistorySeries>;
+  }>({ key: "", series: [] });
   const hiddenDrivers = new Set<ServerProvider["driver"]>(
     [...hiddenProviders].map((provider) => PROVIDER_PRESENTATION[provider].driverKind),
   );
@@ -429,7 +437,9 @@ export function UsageLimitsSection({
               providers: config.providers.filter((provider) => isVisible(provider.driver)),
               usageLimitSources: config.usageLimitSources?.flatMap((source) => {
                 const accounts = source.accounts.filter((account) => isVisible(account.driver));
-                return accounts.length === 0 && source.accounts.length > 0
+                const hasExtra =
+                  (source.quotaAccounts?.length ?? 0) > 0 || (source.balances?.length ?? 0) > 0;
+                return accounts.length === 0 && source.accounts.length > 0 && !hasExtra
                   ? []
                   : [{ ...source, accounts }];
               }),
@@ -439,6 +449,62 @@ export function UsageLimitsSection({
       ];
     }),
   );
+
+  const historyFetchKey =
+    viewMode === "compact"
+      ? JSON.stringify(
+          [...selected].flatMap(([environmentId, presentation]) => {
+            const config = presentation.serverConfig;
+            if (
+              presentation.connection.phase !== "connected" ||
+              !config?.environment.capabilities.usageLimitHistory
+            ) {
+              return [];
+            }
+            const magpieSourceIds = (config.usageLimitSources ?? [])
+              .filter((source) => source.kind === "magpie")
+              .map((source) => source.id)
+              .toSorted();
+            if (magpieSourceIds.length === 0) return [];
+            return [[environmentId, magpieSourceIds.join("|")] as const];
+          }),
+        )
+      : "";
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- loads on-demand Magpie quota history from the server only while compact pace curves are visible
+  useEffect(() => {
+    if (!historyFetchKey || historyFetchKey === "[]") return;
+    const targets = JSON.parse(historyFetchKey) as ReadonlyArray<readonly [EnvironmentId, string]>;
+    if (targets.length === 0) return;
+    let cancelled = false;
+    const loadHistory = () => {
+      void Promise.all(
+        targets.map(async ([environmentId]) => {
+          const result = await fetchHistory({ environmentId, input: { days: 8 } });
+          return result._tag === "Success" ? result.value.series : null;
+        }),
+      ).then((batches) => {
+        if (cancelled) return;
+        const succeeded = batches.filter(
+          (batch): batch is ReadonlyArray<UsageLimitHistorySeries> => batch !== null,
+        );
+        if (succeeded.length === 0) return;
+        setHistoryState({ key: historyFetchKey, series: succeeded.flat() });
+      });
+    };
+    loadHistory();
+    const timer = window.setInterval(loadHistory, 5 * 60_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [fetchHistory, historyFetchKey]);
+
+  const externalHistory =
+    historyFetchKey && historyFetchKey !== "[]" && historyState.key === historyFetchKey
+      ? historyState.series
+      : undefined;
+
   return (
     <UsageLimitsPooled
       presentations={selected}
@@ -447,6 +513,7 @@ export function UsageLimitsSection({
       viewMode={viewMode}
       hiddenWindowKeys={hiddenWindowKeys}
       onHiddenWindowKeysChange={onHiddenWindowKeysChange}
+      externalHistory={externalHistory}
       now={now}
     />
   );

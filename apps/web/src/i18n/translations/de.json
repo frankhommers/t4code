@@ -7868,11 +7868,24 @@
   "dc87902396b8ade4": "Buchstaben, Ziffern, '-' oder '_'.",
   "251dfec07b7c3612": "Dieser Treiber erfordert keine Konfiguration. Du kannst die Instanz jetzt hinzufügen.",
   "08fe32f007e788f1": "Manuell konfigurieren",
+  "7ae26da5a977d193": "Magpie {version} unter {url} gefunden",
+  "c210ac1c25e2fb17": "Gateway-Schlüssel (optional, für Remote-Magpie)",
   "65300794c1edb929": "Bearer-Token (optional)",
   "84eb2878dc17d3eb": "Verwaltungsschlüssel",
+  "b014b82e62c5cc93": "Standardmäßig Magpie",
   "7ac196c1e8175928": "Standardmäßig der Hostname des Hubs",
+  "2738da3005a131b0": "Magpie verbinden",
   "0c026221dcd2820b": "HTTP-Kontingentquelle hinzufügen",
   "e3548407052e9e12": "CLIProxyAPI-Hub hinzufügen",
+  "290445f4e43611bb": [
+    "Synchronisiert Live-Kontingente, Guthaben und Verlauf von Magpie auf ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " über alle verbundenen Geräte."
+  ],
   "d185c750156b2121": [
     "Kontingente von einem Endpunkt auf ",
     {
@@ -7892,8 +7905,15 @@
     },
     ". Der Schlüssel bleibt auf diesem Server."
   ],
+  "e0d5182f58228b65": "Lokales Magpie automatisch erkennen",
+  "374c56dfac4d3eb1": "Folgt ~/.config/magpie/gateway.json automatisch.",
+  "f1e7c94beee825ea": "Prüfen, ob Magpie auf diesem Host läuft.",
+  "2ec6b53d051ea39b": "Kein lokales Magpie-Gateway hat geantwortet.",
+  "ccb2b3cce1f8bd12": "Erkennen",
+  "5e2462b7cffbb1ec": "Gateway-URL",
   "2324770ba91371ac": "Endpunkt-URL",
   "556a695b117565ac": "Hub-URL",
+  "4eb5f793a4c119eb": "Gateway-Schlüssel (optional, für Remote-Magpie)",
   "e4e5b75bba51396c": "Bearer-Token (optional)",
   "e62cedcbcdbafc75": "Verwaltungsschlüssel",
   "f1b3d0634ec035cb": "Bezeichnung (optional)",
@@ -9875,6 +9895,11 @@
   "21d0ef064eefa159": "Status",
   "f31ce60f3f118c0d": "Anzeigename",
   "c45028de5c2f6cbb": "Instanzbezeichnung",
+  "652474bb9c51f44d": "Quelle für Nutzungslimits",
+  "71e2928e5234e9cf": "Auto bevorzugt Magpie, sofern verfügbar. Nur Magpie überspringt native Kontingentprüfungen für diesen Anbieter.",
+  "a0d6954391eb2003": "Nur Magpie",
+  "460f5524c3cc595a": "Nur nativ",
+  "0bb5022d79389cb6": "Auto (Magpie)",
   "cf69675106e4bf46": "Einrichtung",
   "22078dd501ba3102": "Laufzeit",
   "68a76cecbc1e0b6d": "Variable hinzufügen",
@@ -11096,7 +11121,6 @@
   "c8aeee3a7cb590dc": "Das agent-device-Token dieses Rechners wird verwendet ({signedInAs}).",
   "dfb6fb6533b364ec": "Akzeptiert als {signedInAs}.",
   "559c94e83ecc754a": "Agent-Token entfernen",
-  "5e2462b7cffbb1ec": "Gateway-URL",
   "421783b2de6419f4": [
     "Leiht, steuert und streamt Geräte. Erstelle eines pro Umgebung mit",
     " ",
@@ -12213,7 +12237,9 @@
   ],
   "39f64d971ba424b5": "Keine Nutzungsquellen konfiguriert.",
   "dbd877abdc2c7c81": "HTTP-Kontingentquelle",
+  "3f803b0087b2cf64": "Lokales Gateway automatisch erkennen",
   "4cf6a373a7535324": "{name} · Deaktiviert",
+  "c70a0890ae163ca4": "{label} aktivieren",
   "c792e744936dbe1b": "HTTP-Quelle hinzufügen",
   "4032a03ee5301037": "Die gespeicherte Verbindung und ihre Zugangsdaten werden aus dieser Umgebung entfernt.",
   "0424112d5a0ecd71": "Automatisch",
@@ -13029,6 +13055,7 @@
     }
   ],
   "8bd6f07136317c8f": "Kein Anbieter in den ausgewählten Umgebungen meldet Abo-Limits.",
+  "1c082f8c87e3d4c3": "Guthaben",
   "87f5d0c61b335f38": "Nutzung in ChatGPT mit deinem verbundenen Konto ansehen.",
   "5b4c71b36b979e80": "Kosten",
   "fce17caaa0d1a45b": "Ohne Preis",

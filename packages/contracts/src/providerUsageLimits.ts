@@ -98,15 +98,32 @@ export const HttpQuotaAccount = Schema.Struct({
     }),
   ),
 });
+export type HttpQuotaAccount = typeof HttpQuotaAccount.Type;
 
 export const HttpQuotaResponse = Schema.Struct({
   version: Schema.Literal(1),
   accounts: Schema.Array(HttpQuotaAccount),
 });
 
+export const UsageLimitSourceBalancePart = Schema.Struct({
+  label: TrimmedNonEmptyString,
+  text: TrimmedNonEmptyString,
+});
+export type UsageLimitSourceBalancePart = typeof UsageLimitSourceBalancePart.Type;
+
+export const UsageLimitSourceBalance = Schema.Struct({
+  id: TrimmedNonEmptyString,
+  provider: TrimmedNonEmptyString,
+  label: TrimmedNonEmptyString,
+  balance: TrimmedNonEmptyString,
+  split: Schema.optional(Schema.Array(UsageLimitSourceBalancePart)),
+  checkedAt: Schema.optional(IsoDateTime),
+});
+export type UsageLimitSourceBalance = typeof UsageLimitSourceBalance.Type;
+
 export const UsageLimitSourceSnapshot = Schema.Struct({
   id: UsageLimitSourceId,
-  kind: Schema.Literals(["cliproxy", "http"]),
+  kind: Schema.Literals(["cliproxy", "http", "magpie"]),
   label: TrimmedNonEmptyString,
   /** Origin of the hub, which also serves the agents sent through it. */
   origin: Schema.optional(TrimmedNonEmptyString),
@@ -115,9 +132,42 @@ export const UsageLimitSourceSnapshot = Schema.Struct({
   checkedAt: IsoDateTime,
   accounts: ForwardCompatibleArray(UsageLimitSourceAccount),
   quotaAccounts: Schema.optional(ForwardCompatibleArray(HttpQuotaAccount)),
+  balances: Schema.optional(ForwardCompatibleArray(UsageLimitSourceBalance)),
   error: Schema.optional(TrimmedNonEmptyString),
 });
 export type UsageLimitSourceSnapshot = typeof UsageLimitSourceSnapshot.Type;
+
+export const UsageLimitHistoryPoint = Schema.Struct({
+  at: Schema.Number,
+  remaining: Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 100 })),
+});
+export type UsageLimitHistoryPoint = typeof UsageLimitHistoryPoint.Type;
+
+export const UsageLimitHistorySeries = Schema.Struct({
+  driver: ProviderDriverKind,
+  windowId: TrimmedNonEmptyString,
+  windowKind: ServerProviderUsageWindow.fields.kind,
+  points: Schema.Array(UsageLimitHistoryPoint),
+});
+export type UsageLimitHistorySeries = typeof UsageLimitHistorySeries.Type;
+
+export const UsageLimitHistoryInput = Schema.Struct({
+  days: Schema.optional(Schema.Number.check(Schema.isBetween({ minimum: 1, maximum: 45 }))),
+});
+export type UsageLimitHistoryInput = typeof UsageLimitHistoryInput.Type;
+
+export const UsageLimitHistoryResult = Schema.Struct({
+  series: Schema.Array(UsageLimitHistorySeries),
+});
+export type UsageLimitHistoryResult = typeof UsageLimitHistoryResult.Type;
+
+export const DetectMagpieGatewayResult = Schema.Struct({
+  found: Schema.Boolean,
+  url: Schema.optional(TrimmedNonEmptyString),
+  version: Schema.optional(TrimmedNonEmptyString),
+  source: Schema.optional(Schema.Literals(["gatewayFile", "defaultPort"])),
+});
+export type DetectMagpieGatewayResult = typeof DetectMagpieGatewayResult.Type;
 
 export const UsageLimitSourceSnapshots = ForwardCompatibleArray(UsageLimitSourceSnapshot);
 export type UsageLimitSourceSnapshots = typeof UsageLimitSourceSnapshots.Type;

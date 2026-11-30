@@ -1,3 +1,4 @@
+import type { UsageLimitHistorySeries } from "@t3tools/contracts";
 import {
   paceRemainingPercent,
   type LimitPool,
@@ -132,6 +133,35 @@ export function recordUsageLimitHistory(
     }
   }
   return next;
+}
+
+/** Prefer server-supplied Magpie quota history when available; keep local samples for other windows. */
+export function mergeExternalLimitHistory(
+  localStore: LimitHistoryStore,
+  externalSeries: ReadonlyArray<UsageLimitHistorySeries>,
+): LimitHistoryStore {
+  if (externalSeries.length === 0) return localStore;
+  const merged: Record<string, readonly LimitHistorySample[]> = { ...localStore };
+  const latestByKey = new Map<string, number>();
+
+  for (const series of externalSeries) {
+    if (series.points.length === 0) continue;
+    const lastAt = series.points.at(-1)?.at ?? -Infinity;
+    const keys = [limitWindowVisibilityKey(String(series.driver), series.windowId)];
+    // Codex pooled windows key on kind ("session" / "weekly") rather than slot id ("primary" / "secondary").
+    if (series.driver === "codex") {
+      keys.push(limitWindowVisibilityKey(String(series.driver), series.windowKind));
+    }
+    for (const key of keys) {
+      const previousAt = latestByKey.get(key) ?? -Infinity;
+      if (lastAt >= previousAt) {
+        latestByKey.set(key, lastAt);
+        merged[key] = series.points;
+      }
+    }
+  }
+
+  return merged;
 }
 
 export function resolveWindowTiming(

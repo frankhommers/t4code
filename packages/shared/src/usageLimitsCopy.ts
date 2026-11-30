@@ -108,8 +108,13 @@ export function collectLimitNotices(
       if (source.error) {
         notices.add(`${label(environmentLabel, source.label)}: ${source.error}`);
       } else if (
-        (source.kind === "http" ? (source.quotaAccounts?.length ?? 0) : source.accounts.length) ===
-        0
+        (source.kind === "http"
+          ? (source.quotaAccounts?.length ?? 0)
+          : source.kind === "magpie"
+            ? source.accounts.length +
+              (source.quotaAccounts?.length ?? 0) +
+              (source.balances?.length ?? 0)
+            : source.accounts.length) === 0
       ) {
         notices.add(
           resolve(

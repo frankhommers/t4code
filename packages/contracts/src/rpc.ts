@@ -432,6 +432,9 @@ import {
   ResourceTelemetrySnapshot,
 } from "./resourceTelemetry.ts";
 import {
+  DetectMagpieGatewayResult,
+  UsageLimitHistoryInput,
+  UsageLimitHistoryResult,
   UsageLimitSourceError,
   ProviderConsumeResetCreditInput,
   ProviderConsumeResetCreditResult,
@@ -795,6 +798,8 @@ export const WS_METHODS = {
   syncedDraftsClear: "t4.syncedDrafts.clear",
   activeWaitsSubscribe: "t4.activeWaits.subscribe",
   activeWaitsUnwatch: "t4.activeWaits.unwatch",
+  usageLimitsHistory: "t4.usageLimits.history",
+  magpieDetect: "t4.magpie.detect",
 
   sourceControlLookupRepository: "sourceControl.lookupRepository",
   sourceControlCloneRepository: "sourceControl.cloneRepository",
@@ -1747,6 +1752,18 @@ const WsActiveWaitsUnwatchRpc = Rpc.make(WS_METHODS.activeWaitsUnwatch, {
   payload: T4ActiveWaitUnwatchInput,
   success: T4ActiveWaitUnwatchResult,
   error: ActiveWaitRpcError,
+});
+
+const WsUsageLimitsHistoryRpc = Rpc.make(WS_METHODS.usageLimitsHistory, {
+  payload: UsageLimitHistoryInput,
+  success: UsageLimitHistoryResult,
+  error: Schema.Union([UsageLimitSourceError, EnvironmentAuthorizationError]),
+});
+
+const WsMagpieDetectRpc = Rpc.make(WS_METHODS.magpieDetect, {
+  payload: Schema.Struct({}),
+  success: DetectMagpieGatewayResult,
+  error: EnvironmentAuthorizationError,
 });
 
 const IssueTrackerRpcError = Schema.Union([
@@ -2762,6 +2779,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsSyncedDraftsClearRpc,
   WsActiveWaitsSubscribeRpc,
   WsActiveWaitsUnwatchRpc,
+  WsUsageLimitsHistoryRpc,
+  WsMagpieDetectRpc,
   WsGuestShareCreateRpc,
   WsServerProbeRpc,
   WsServerGetConfigRpc,

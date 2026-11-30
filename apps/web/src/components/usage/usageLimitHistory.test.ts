@@ -12,6 +12,7 @@ import {
   buildPaceCurveModel,
   clearHiddenLimitWindowsForDriver,
   limitWindowVisibilityKey,
+  mergeExternalLimitHistory,
   toggleHiddenLimitWindow,
 } from "./usageLimitHistory";
 
@@ -108,5 +109,45 @@ describe("usageLimitHistory", () => {
     expect(model?.depletesAtMs).toBeNull();
     expect(model?.projectedEnd).toEqual({ x: 1, y: 60 });
     expect(model?.actualPoints).toHaveLength(3);
+  });
+
+  it("merges Magpie external history into local history and dual-keys codex windows by kind", () => {
+    const local = {
+      "antigravity:gemini-weekly": [{ at: 1000, remaining: 88 }],
+      "claudeAgent:seven_day": [{ at: 1000, remaining: 95 }],
+    };
+    const merged = mergeExternalLimitHistory(local, [
+      {
+        driver: ProviderDriverKind.make("claudeAgent"),
+        windowId: "seven_day",
+        windowKind: "weekly",
+        points: [
+          { at: 2000, remaining: 90 },
+          { at: 3000, remaining: 76 },
+        ],
+      },
+      {
+        driver: ProviderDriverKind.make("codex"),
+        windowId: "secondary",
+        windowKind: "weekly",
+        points: [
+          { at: 2000, remaining: 60 },
+          { at: 3000, remaining: 28 },
+        ],
+      },
+    ]);
+    expect(merged["antigravity:gemini-weekly"]).toEqual(local["antigravity:gemini-weekly"]);
+    expect(merged["claudeAgent:seven_day"]).toEqual([
+      { at: 2000, remaining: 90 },
+      { at: 3000, remaining: 76 },
+    ]);
+    expect(merged["codex:secondary"]).toEqual([
+      { at: 2000, remaining: 60 },
+      { at: 3000, remaining: 28 },
+    ]);
+    expect(merged["codex:weekly"]).toEqual([
+      { at: 2000, remaining: 60 },
+      { at: 3000, remaining: 28 },
+    ]);
   });
 });

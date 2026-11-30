@@ -70,6 +70,7 @@ import {
   ORCHESTRATION_PROTOCOL_QUERY_PARAM,
   CLIENT_CAPABILITIES_QUERY_PARAM,
   HTTP_USAGE_LIMIT_SOURCES_CAPABILITY,
+  MAGPIE_USAGE_LIMIT_SOURCES_CAPABILITY,
   SETTINGS_SECRET_REFERENCES_CAPABILITY,
   ORCHESTRATION_PROTOCOL_VERSION,
   OrchestrationV2DispatchCommandError,
@@ -275,6 +276,11 @@ import * as AnalyticsService from "./telemetry/AnalyticsService.ts";
 import { commandFeatureUsage, featureUsage } from "./telemetry/FeatureUsage.ts";
 import type { TelemetryOwner } from "./telemetry/Identify.ts";
 import * as UsageService from "./usage/UsageService.ts";
+import {
+  preserveLegacyUsageLimitSourceUpdates,
+  projectUsageLimitSourcesForClient,
+  suppressMagpieManagedNativeLimits,
+} from "./usage/magpieApi.ts";
 import * as TraceDiagnostics from "./diagnostics/TraceDiagnostics.ts";
 import * as TriageService from "./triage/TriageService.ts";
 import * as PullRequestService from "./pullRequest/PullRequestService.ts";
@@ -970,6 +976,7 @@ function readSettingsClient(url: URL) {
   return {
     secretReferences: capabilities.includes(SETTINGS_SECRET_REFERENCES_CAPABILITY),
     httpUsageLimitSources: capabilities.includes(HTTP_USAGE_LIMIT_SOURCES_CAPABILITY),
+    magpieUsageLimitSources: capabilities.includes(MAGPIE_USAGE_LIMIT_SOURCES_CAPABILITY),
   };
 }
 
@@ -2071,9 +2078,13 @@ export const layerWsRpc = (
           ),
         );
         const keybindingsConfig = yield* keybindings.loadConfigState;
-        const currentProviders = yield* providerRegistry.getProviders;
+        const currentSources = yield* usageLimitSources.current;
+        const currentProviders = suppressMagpieManagedNativeLimits(
+          yield* providerRegistry.getProviders,
+          currentSources,
+        );
         const commandProviders = options.usageLimitsCommand
-          ? withUsageLimitsCommands(currentProviders, yield* usageLimitSources.current)
+          ? withUsageLimitsCommands(currentProviders, currentSources)
           : currentProviders;
         const providers = options.workspaceSnapshotsOnDemand
           ? withoutWorkspaceSnapshots(
@@ -2260,6 +2271,8 @@ export const layerWsRpc = (
         [WS_METHODS.syncedDraftsClear]: (input) => syncedDrafts.clear(input),
         [WS_METHODS.activeWaitsSubscribe]: () => activeWaits.subscribe(),
         [WS_METHODS.activeWaitsUnwatch]: (input) => activeWaits.unwatch(input),
+        [WS_METHODS.usageLimitsHistory]: (input) => usageLimitSources.readHistory(input.days),
+        [WS_METHODS.magpieDetect]: () => usageLimitSources.detectLocalMagpie,
         [ORCHESTRATION_V2_WS_METHODS.dispatchCommand]: (command) =>
           Effect.annotateCurrentSpan({
             "orchestration_v2.command_id": command.commandId,
@@ -2841,13 +2854,26 @@ export const layerWsRpc = (
                 input.refreshUsageLimits === true &&
                 currentSession.scopes.includes(AuthProvidersManageScope)
                   ? Effect.gen(function* () {
+                      const currentSettings = yield* serverSettings.getSettings.pipe(
+                        Effect.orElseSucceed(() => null),
+                      );
+                      const hasMagpie =
+                        currentSettings !== null &&
+                        Object.values(currentSettings.usageLimitSources).some(
+                          (source) => source.enabled && source.kind === "magpie",
+                        );
                       const instances = yield* providerInstances.listInstances;
                       const eligible = instances.filter(
                         (instance) =>
                           instance.enabled &&
                           instance.refreshUsageLimits !== undefined &&
                           (input.instanceId === undefined ||
-                            input.instanceId === instance.instanceId),
+                            input.instanceId === instance.instanceId) &&
+                          !(
+                            hasMagpie &&
+                            currentSettings?.providerInstances[instance.instanceId]
+                              ?.usageLimitSource === "magpie"
+                          ),
                       );
                       if (eligible.length > 0) {
                         yield* Effect.forEach(
@@ -2861,7 +2887,11 @@ export const layerWsRpc = (
                   : Effect.void;
               yield* Effect.all(
                 [
-                  input.instanceId === undefined ? usageLimitSources.refresh : Effect.void,
+                  input.instanceId === undefined
+                    ? input.refreshUsageLimits === true
+                      ? usageLimitSources.refreshFresh
+                      : usageLimitSources.refresh
+                    : Effect.void,
                   providerRegistry.refreshUsageLimits(input.instanceId),
                   refreshHumanUsageLimits,
                 ],
@@ -2955,10 +2985,12 @@ export const layerWsRpc = (
             if (input.omitProviders === true && (instanceId === undefined || cwd === undefined)) {
               return { providers: [] };
             }
+            const currentSources = yield* usageLimitSources.current;
+            providers = suppressMagpieManagedNativeLimits(providers, currentSources);
             if (input.workspaceSnapshotsOnDemand !== true) return { providers };
             const commandProviders =
               input.usageLimitsCommand === true
-                ? withUsageLimitsCommands(providers, yield* usageLimitSources.current)
+                ? withUsageLimitsCommands(providers, currentSources)
                 : providers;
             if (instanceId === undefined || cwd === undefined) {
               return { providers: withoutWorkspaceSnapshots(commandProviders) };
@@ -3187,10 +3219,26 @@ export const layerWsRpc = (
                   Effect.provide(deviceHostContext),
                 )
               : undefined;
-            const nextPatch = { ...patch, ...(deviceHosts ? { deviceHosts } : {}) };
-            const settings = yield* providerInstanceMutation === undefined
+            let nextPatch = { ...patch, ...(deviceHosts ? { deviceHosts } : {}) };
+            let nextMutation = providerInstanceMutation;
+            if (
+              settingsClient.magpieUsageLimitSources !== true &&
+              ((nextMutation?.operation === "upsert" &&
+                nextMutation.instance.usageLimitSource === undefined) ||
+                nextPatch.providerInstances !== undefined)
+            ) {
+              const current = yield* serverSettings.getSettings;
+              const preserved = preserveLegacyUsageLimitSourceUpdates({
+                currentInstances: current.providerInstances,
+                patch: nextPatch,
+                mutation: nextMutation,
+              });
+              nextPatch = preserved.patch;
+              nextMutation = preserved.mutation;
+            }
+            const settings = yield* nextMutation === undefined
               ? serverSettings.updateSettings(nextPatch)
-              : serverSettings.updateProviderInstance(providerInstanceMutation, nextPatch);
+              : serverSettings.updateProviderInstance(nextMutation, nextPatch);
             return ServerSettings.redactServerSettingsForClient(settings, settingsClient);
           }),
         [WS_METHODS.serverDiscoverSourceControl]: (_input) => sourceControlDiscovery.discover,
@@ -3929,12 +3977,19 @@ export const layerWsRpc = (
                   providerRegistry.streamChanges,
                 ),
                 usageLimitSources.streamChanges.pipe(
-                  Stream.changesWith(
-                    usageLimitsCommand ? sameUsageLimitCommandCoverage : () => true,
-                  ),
+                  Stream.changesWith((previous, next) => {
+                    const prevMagpie = previous.some((source) => source.kind === "magpie");
+                    const nextMagpie = next.some((source) => source.kind === "magpie");
+                    if (prevMagpie !== nextMagpie) return false;
+                    return usageLimitsCommand
+                      ? sameUsageLimitCommandCoverage(previous, next)
+                      : true;
+                  }),
                 ),
-                (providers, sources) =>
-                  usageLimitsCommand ? withUsageLimitsCommands(providers, sources) : providers,
+                (providers, sources) => {
+                  const filtered = suppressMagpieManagedNativeLimits(providers, sources);
+                  return usageLimitsCommand ? withUsageLimitsCommands(filtered, sources) : filtered;
+                },
               ).pipe(
                 // Stripped before the de-dupe below, so snapshot-only changes send nothing.
                 Stream.mapEffect((commandProviders) =>
@@ -3980,7 +4035,9 @@ export const layerWsRpc = (
                       Stream.map((sources) => ({
                         version: 1 as const,
                         type: "usageLimitSourcesUpdated" as const,
-                        payload: { sources },
+                        payload: {
+                          sources: projectUsageLimitSourcesForClient(sources, settingsClient),
+                        },
                       })),
                     )
                   : Stream.empty;

@@ -7875,11 +7875,24 @@
   "dc87902396b8ade4": "Bokstäver, siffror, '-' eller '_'.",
   "251dfec07b7c3612": "Den här drivrutinen har ingen obligatorisk konfiguration. Du kan lägga till instansen nu.",
   "08fe32f007e788f1": "Konfigurera manuellt",
+  "7ae26da5a977d193": "Hittade Magpie {version} på {url}",
+  "c210ac1c25e2fb17": "Gateway-nyckel (valfritt, för fjärr-Magpie)",
   "65300794c1edb929": "Bearer-token (valfritt)",
   "84eb2878dc17d3eb": "Hanteringsnyckel",
+  "b014b82e62c5cc93": "Standard är Magpie",
   "7ac196c1e8175928": "Standard är hubbens värdnamn",
+  "2738da3005a131b0": "Anslut Magpie",
   "0c026221dcd2820b": "Lägg till en HTTP-källa för kvoter",
   "e3548407052e9e12": "Lägg till en CLIProxyAPI-hubb",
+  "290445f4e43611bb": [
+    "Synkroniserar kvoter, saldon och historik i realtid från Magpie på ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " till alla anslutna enheter."
+  ],
   "d185c750156b2121": [
     "Hämta kvoter från en slutpunkt på ",
     {
@@ -7899,8 +7912,15 @@
     },
     ". Nyckeln stannar på den servern."
   ],
+  "e0d5182f58228b65": "Identifiera lokal Magpie automatiskt",
+  "374c56dfac4d3eb1": "Följer ~/.config/magpie/gateway.json automatiskt.",
+  "f1e7c94beee825ea": "Kontrollera om Magpie körs på den här värden.",
+  "2ec6b53d051ea39b": "Ingen lokal Magpie-gateway svarade.",
+  "ccb2b3cce1f8bd12": "Identifiera",
+  "5e2462b7cffbb1ec": "Gateway-URL",
   "2324770ba91371ac": "Slutpunktens URL",
   "556a695b117565ac": "Hubb-URL",
+  "4eb5f793a4c119eb": "Gateway-nyckel (valfritt, för fjärr-Magpie)",
   "e4e5b75bba51396c": "Bearer-token (valfritt)",
   "e62cedcbcdbafc75": "Hanteringsnyckel",
   "f1b3d0634ec035cb": "Etikett (valfritt)",
@@ -9881,6 +9901,11 @@
   "21d0ef064eefa159": "Status",
   "f31ce60f3f118c0d": "Visningsnamn",
   "c45028de5c2f6cbb": "Instansetikett",
+  "652474bb9c51f44d": "Källa för användningsgränser",
+  "71e2928e5234e9cf": "Auto föredrar Magpie när det är tillgängligt. Endast Magpie hoppar över inbyggda kvotkontroller.",
+  "a0d6954391eb2003": "Endast Magpie",
+  "460f5524c3cc595a": "Endast inbyggd",
+  "0bb5022d79389cb6": "Auto (Magpie)",
   "cf69675106e4bf46": "Konfiguration",
   "22078dd501ba3102": "Körmiljö",
   "68a76cecbc1e0b6d": "Lägg till variabel",
@@ -11103,7 +11128,6 @@
   "c8aeee3a7cb590dc": "Använder den här datorns agent-device-token ({signedInAs}).",
   "dfb6fb6533b364ec": "Godkänd som {signedInAs}.",
   "559c94e83ecc754a": "Rensa agenttoken",
-  "5e2462b7cffbb1ec": "Gateway-URL",
   "421783b2de6419f4": [
     "Hyr, styr och strömmar enheter. Skapa en per miljö med",
     " ",
@@ -12220,7 +12244,9 @@
   ],
   "39f64d971ba424b5": "Inga användningskällor har konfigurerats.",
   "dbd877abdc2c7c81": "HTTP-källa för kvoter",
+  "3f803b0087b2cf64": "Automatisk lokal gateway",
   "4cf6a373a7535324": "{name} · Inaktiverad",
+  "c70a0890ae163ca4": "Aktivera {label}",
   "c792e744936dbe1b": "Lägg till HTTP-källa",
   "4032a03ee5301037": "Den sparade anslutningen och dess autentiseringsuppgifter tas bort från den här miljön.",
   "0424112d5a0ecd71": "Auto",
@@ -13035,6 +13061,7 @@
     }
   ],
   "8bd6f07136317c8f": "Ingen leverantör i de valda miljöerna rapporterar abonnemangsgränser.",
+  "1c082f8c87e3d4c3": "Saldo",
   "87f5d0c61b335f38": "Visa användning i ChatGPT med ditt anslutna konto.",
   "5b4c71b36b979e80": "Kostnad",
   "fce17caaa0d1a45b": "Utan pris",

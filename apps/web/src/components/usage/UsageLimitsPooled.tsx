@@ -1,8 +1,10 @@
+import type { UsageLimitHistorySeries } from "@t3tools/contracts";
 import {
   CHATGPT_USAGE_URL,
   collectHttpQuotaSources,
   collectLimitAccounts,
   collectLimitPools,
+  collectUsageLimitBalances,
   displayLimitWindows,
   type LimitAccount,
   type LimitPool,
@@ -65,6 +67,7 @@ import {
   buildPaceCurveModel,
   clearHiddenLimitWindowsForDriver,
   limitWindowVisibilityKey,
+  mergeExternalLimitHistory,
   readLimitHistory,
   recordUsageLimitHistory,
   toggleHiddenLimitWindow,
@@ -1240,6 +1243,7 @@ export function UsageLimitsPooled({
   viewMode = "standard",
   hiddenWindowKeys,
   onHiddenWindowKeysChange,
+  externalHistory,
   now,
 }: {
   readonly presentations: Parameters<typeof collectLimitAccounts>[0];
@@ -1248,6 +1252,7 @@ export function UsageLimitsPooled({
   readonly viewMode?: UsageLimitsViewMode | undefined;
   readonly hiddenWindowKeys?: readonly string[] | undefined;
   readonly onHiddenWindowKeysChange?: ((next: readonly string[]) => void) | undefined;
+  readonly externalHistory?: ReadonlyArray<UsageLimitHistorySeries> | undefined;
   readonly now: number;
 }) {
   const gt = useGT();
@@ -1259,8 +1264,12 @@ export function UsageLimitsPooled({
     collectLimitPools(collectLimitAccounts(presentations), now),
     providerOrder,
   );
-  const history =
+  const localHistory =
     pools.length > 0 ? appendLimitHistory(initialHistory, pools, now) : initialHistory;
+  const history =
+    externalHistory && externalHistory.length > 0
+      ? mergeExternalLimitHistory(localHistory, externalHistory)
+      : localHistory;
   const hiddenSet = new Set(hiddenWindowKeys ?? []);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- persists sampled usage limits to localStorage for compact pace curves
@@ -1285,6 +1294,7 @@ export function UsageLimitsPooled({
     onHiddenWindowKeysChange(clearHiddenLimitWindowsForDriver(hiddenWindowKeys, driver));
   };
   const quotaSources = collectHttpQuotaSources(presentations);
+  const balanceSources = collectUsageLimitBalances(presentations);
   const notices = collectLimitNotices(presentations, m);
   const externalLinks = collectExternalUsageLinks(presentations, m);
   return (
@@ -1292,7 +1302,8 @@ export function UsageLimitsPooled({
       {pools.length === 0 &&
       notices.length === 0 &&
       externalLinks.length === 0 &&
-      quotaSources.length === 0 ? (
+      quotaSources.length === 0 &&
+      balanceSources.length === 0 ? (
         <p className="text-sm text-muted-foreground">
           <T>No provider on the selected environments reports subscription limits.</T>
         </p>
@@ -1371,31 +1382,119 @@ export function UsageLimitsPooled({
           ) : null
         }
       </Popover>
-      {quotaSources.map((source) => (
-        <section key={source.key} className="space-y-3 rounded-xl border p-4">
-          <h2 className="text-sm font-medium">{source.label}</h2>
-          {source.quotaAccounts?.map((account) => (
-            <div key={account.id} className="space-y-1">
-              <h3 className="text-sm font-medium">{account.label}</h3>
-              {account.windows.map((window) => {
-                const reset = formatResetsIn(window, now, m);
-                return (
-                  <div
-                    key={window.id}
-                    className="flex justify-between gap-3 text-sm text-muted-foreground"
-                  >
-                    <span>{window.label}</span>
-                    <span>
-                      {gt("{remaining}% left", { remaining: remainingPercent(window) })}
-                      {reset ? ` · ${reset}` : ""}
-                    </span>
+      {quotaSources
+        .filter((source) => source.kind === "http")
+        .map((source) => (
+          <section key={source.key} className="space-y-3 rounded-xl border p-4">
+            <h2 className="text-sm font-medium">{source.label}</h2>
+            {source.quotaAccounts?.map((account) => (
+              <div key={account.id} className="space-y-1">
+                <h3 className="text-sm font-medium">{account.label}</h3>
+                {account.windows.map((window) => {
+                  const reset = formatResetsIn(window, now, m);
+                  return (
+                    <div
+                      key={window.id}
+                      className="flex justify-between gap-3 text-sm text-muted-foreground"
+                    >
+                      <span>{window.label}</span>
+                      <span>
+                        {gt("{remaining}% left", { remaining: remainingPercent(window) })}
+                        {reset ? ` · ${reset}` : ""}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            ))}
+          </section>
+        ))}
+      {quotaSources.some((source) => source.kind === "magpie") || balanceSources.length > 0 ? (
+        <div
+          className={cn(
+            viewMode === "compact"
+              ? "grid grid-cols-1 gap-3 lg:grid-cols-2"
+              : "flex flex-col gap-4",
+          )}
+        >
+          {quotaSources
+            .filter((source) => source.kind === "magpie")
+            .flatMap((source) =>
+              (source.quotaAccounts ?? []).map((account) => (
+                <section
+                  key={`${source.key}:${account.id}`}
+                  className="flex min-w-0 flex-col gap-2.5 rounded-xl border border-border/60 bg-card/40 p-3.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="truncate text-sm font-medium text-foreground">
+                      {account.label}
+                    </h2>
+                    <span className="shrink-0 text-2xs text-muted-foreground">{source.label}</span>
                   </div>
-                );
-              })}
-            </div>
-          ))}
-        </section>
-      ))}
+                  <div className="flex flex-col gap-2">
+                    {account.windows.map((window) => {
+                      const remaining = remainingPercent(window);
+                      const reset = formatResetsIn(window, now, m);
+                      return (
+                        <div key={window.id} className="flex min-w-0 flex-col gap-1">
+                          <div className="flex items-baseline justify-between gap-2 text-xs">
+                            <span className="truncate text-muted-foreground">{window.label}</span>
+                            <span className="shrink-0 font-medium text-foreground tabular-nums">
+                              {gt("{remaining}% left", { remaining })}
+                              {reset ? ` · ${reset}` : ""}
+                            </span>
+                          </div>
+                          <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                            <div
+                              className="h-full rounded-full bg-foreground/70"
+                              style={{ width: `${remaining}%` }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+              )),
+            )}
+          {balanceSources.flatMap((source) =>
+            source.balances.map((entry) => (
+              <section
+                key={`${source.key}:${entry.id}`}
+                className="flex min-w-0 flex-col gap-2 rounded-xl border border-border/60 bg-card/40 p-3.5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="truncate text-sm font-medium text-foreground">{entry.label}</h2>
+                  <span className="shrink-0 text-2xs text-muted-foreground">{source.label}</span>
+                </div>
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="text-xs text-muted-foreground">
+                    <T>Balance</T>
+                  </span>
+                  <span className="text-base font-semibold text-foreground tabular-nums">
+                    {entry.balance}
+                  </span>
+                </div>
+                {entry.split && entry.split.length > 0 ? (
+                  <div className="flex flex-col gap-1 border-t border-border/40 pt-2">
+                    {entry.split.map((part) => (
+                      <div
+                        key={`${part.label}:${part.text}`}
+                        className="flex items-center justify-between gap-2 text-xs text-muted-foreground"
+                      >
+                        <span className="truncate">{part.label}</span>
+                        <span className="shrink-0 tabular-nums text-foreground/80">
+                          {part.text}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+              </section>
+            )),
+          )}
+        </div>
+      ) : null}
       {externalLinks.map((link) => (
         <section
           key={link.url}

@@ -1772,6 +1772,22 @@ export function createServerEnvironmentAtoms<R, E>(
         key: ({ environmentId, input }) => JSON.stringify([environmentId, input]),
       },
     }),
+    usageLimitsHistory: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:usage-limits-history",
+      tag: WS_METHODS.usageLimitsHistory,
+      concurrency: {
+        mode: "singleFlight",
+        key: ({ environmentId, input }) => JSON.stringify([environmentId, input.days ?? null]),
+      },
+    }),
+    detectMagpieGateway: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:detect-magpie-gateway",
+      tag: WS_METHODS.magpieDetect,
+      concurrency: {
+        mode: "singleFlight",
+        key: ({ environmentId }) => environmentId,
+      },
+    }),
     refreshProviders: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:refresh-providers",
       tag: WS_METHODS.serverRefreshProviders,

@@ -2,6 +2,9 @@ import {
   DEFAULT_PROVIDER_HEALTH_REFRESH_INTERVAL,
   HttpQuotaResponse,
   UsageLimitSourceError,
+  type DetectMagpieGatewayResult,
+  type UsageLimitHistoryResult,
+  type UsageLimitHistorySeries,
   type UsageLimitSourceConsumeResetCreditInput,
   type ProviderConsumeResetCreditResult,
   type ProviderDriverKind,
@@ -34,6 +37,7 @@ import { resolveSettingsSecrets } from "../secrets/settingsSecretValue.ts";
 import * as Settings from "../serverSettings.ts";
 import { windowLimitsModel } from "../provider/claudeUsageLimits.ts";
 import { makeCliproxyApi } from "./cliproxyApi.ts";
+import { MAGPIE_AUTO_URL, makeMagpieApi } from "./magpieApi.ts";
 
 const decodeHttpQuotaJson = Schema.decodeUnknownEffect(Schema.fromJsonString(HttpQuotaResponse));
 const decodeHttpQuotaResponse = Effect.fn("UsageLimitSources.decodeHttpQuotaResponse")(function* (
@@ -68,6 +72,11 @@ export class UsageLimitSources extends Context.Service<
     readonly current: Effect.Effect<ReadonlyArray<UsageLimitSourceSnapshot>>;
     readonly streamChanges: Stream.Stream<ReadonlyArray<UsageLimitSourceSnapshot>>;
     readonly refresh: Effect.Effect<void>;
+    readonly refreshFresh: Effect.Effect<void>;
+    readonly readHistory: (
+      days?: number,
+    ) => Effect.Effect<UsageLimitHistoryResult, UsageLimitSourceError>;
+    readonly detectLocalMagpie: Effect.Effect<DetectMagpieGatewayResult>;
     readonly consumeResetCredit: (
       input: UsageLimitSourceConsumeResetCreditInput,
     ) => Effect.Effect<ProviderConsumeResetCreditResult, UsageLimitSourceError>;
@@ -76,6 +85,9 @@ export class UsageLimitSources extends Context.Service<
 
 function sourceLabel(id: string, config: UsageLimitSourceConfig): string {
   if (config.label) return config.label;
+  if (config.kind === "magpie" && config.url.trim().toLowerCase() === MAGPIE_AUTO_URL) {
+    return "Magpie";
+  }
   const fallback = id.trim() || "Usage limit source";
   try {
     return new URL(config.url).host || fallback;
@@ -130,6 +142,7 @@ function missingManagementKey(config: UsageLimitSourceConfig): string {
 /** @public */
 export const make = Effect.gen(function* () {
   const api = yield* makeCliproxyApi;
+  const magpieApi = yield* makeMagpieApi;
   const http = yield* HttpClient.HttpClient;
   const settingsService = yield* Settings.ServerSettingsService;
   const secrets = yield* SecretResolver.SecretResolver;
@@ -149,6 +162,7 @@ export const make = Effect.gen(function* () {
   const readSource = Effect.fn("UsageLimitSources.readSource")(function* (
     id: UsageLimitSourceId,
     config: UsageLimitSourceConfig,
+    options?: { readonly fresh?: boolean },
   ) {
     const checkedAt = DateTime.formatIso(yield* DateTime.now);
     const url = URL.parse(config.url);
@@ -165,6 +179,35 @@ export const make = Effect.gen(function* () {
       checkedAt,
     } as const;
     const managementKey = yield* readManagementKey(config);
+    if (config.kind === "magpie") {
+      if (typeof config.managementKey !== "string" && !managementKey) {
+        return { ...base, accounts: [], error: "Could not resolve the Magpie gateway key." };
+      }
+      const snapshot = yield* magpieApi
+        .readQuotas({
+          url: config.url,
+          managementKey,
+          fresh: options?.fresh === true,
+        })
+        .pipe(Effect.result);
+      if (snapshot._tag === "Failure") {
+        yield* Effect.logDebug("magpie usage limit source read failed", {
+          id,
+          cause: snapshot.failure,
+        });
+        return { ...base, accounts: [], error: snapshot.failure.detail };
+      }
+      return {
+        ...base,
+        ...(snapshot.success.origin ? { origin: snapshot.success.origin } : {}),
+        ...(snapshot.success.endpoint ? { endpoint: snapshot.success.endpoint } : {}),
+        accounts: snapshot.success.accounts,
+        ...(snapshot.success.quotaAccounts.length > 0
+          ? { quotaAccounts: snapshot.success.quotaAccounts }
+          : {}),
+        ...(snapshot.success.balances.length > 0 ? { balances: snapshot.success.balances } : {}),
+      };
+    }
     if (config.kind === "http") {
       if (!url || !/^https?:$/.test(url.protocol) || url.username || url.password) {
         return { ...base, accounts: [], error: "Invalid HTTP quota source URL." };
@@ -216,20 +259,72 @@ export const make = Effect.gen(function* () {
 
   // Serialize refreshes so slow old-settings reads cannot resurrect removed sources after newer refreshes.
   const refreshLock = yield* Semaphore.make(1);
-  const refresh = Effect.gen(function* () {
+  const runRefresh = Effect.fn("UsageLimitSources.runRefresh")(
+    function* (fresh: boolean) {
+      const settings = yield* settingsService.getSettings.pipe(
+        Effect.orElseSucceed((): ServerSettings | null => null),
+      );
+      const entries = Object.entries(settings?.usageLimitSources ?? {}).filter(
+        ([, config]) => config.enabled,
+      );
+      const snapshots = yield* Effect.forEach(
+        entries,
+        ([id, config]) => readSource(id as UsageLimitSourceId, config, { fresh }),
+        { concurrency: "unbounded" },
+      );
+      yield* publish(keepLastGoodReadings(yield* Ref.get(stateRef), snapshots));
+    },
+    refreshLock.withPermits(1),
+    Effect.ignoreCause({ log: true }),
+  );
+
+  const refresh = runRefresh(false);
+  const refreshFresh = runRefresh(true);
+
+  const readHistory = Effect.fn("UsageLimitSources.readHistory")(function* (days?: number) {
     const settings = yield* settingsService.getSettings.pipe(
-      Effect.orElseSucceed((): ServerSettings | null => null),
+      Effect.mapError(
+        () => new UsageLimitSourceError({ detail: "Could not read server settings." }),
+      ),
     );
-    const entries = Object.entries(settings?.usageLimitSources ?? {}).filter(
-      ([, config]) => config.enabled,
+    const magpieEntries = Object.entries(settings.usageLimitSources).filter(
+      ([, config]) => config.enabled && config.kind === "magpie",
     );
-    const snapshots = yield* Effect.forEach(
-      entries,
-      ([id, config]) => readSource(id as UsageLimitSourceId, config),
+    if (magpieEntries.length === 0) {
+      return { series: [] } satisfies UsageLimitHistoryResult;
+    }
+    const results = yield* Effect.forEach(
+      magpieEntries,
+      ([, config]) =>
+        Effect.gen(function* () {
+          const managementKey = yield* readManagementKey(config);
+          if (typeof config.managementKey !== "string" && !managementKey) {
+            return [] as ReadonlyArray<UsageLimitHistorySeries>;
+          }
+          return yield* magpieApi
+            .readHistory({
+              url: config.url,
+              managementKey,
+              ...(days !== undefined ? { days } : {}),
+            })
+            .pipe(Effect.orElseSucceed(() => [] as ReadonlyArray<UsageLimitHistorySeries>));
+        }),
       { concurrency: "unbounded" },
     );
-    yield* publish(keepLastGoodReadings(yield* Ref.get(stateRef), snapshots));
-  }).pipe(refreshLock.withPermits(1), Effect.ignoreCause({ log: true }));
+    const merged = new Map<string, UsageLimitHistorySeries>();
+    for (const batch of results) {
+      for (const item of batch) {
+        const key = `${item.driver}:${item.windowId}`;
+        const prev = merged.get(key);
+        const prevLast = prev?.points.at(-1)?.at ?? -Infinity;
+        const nextLast = item.points.at(-1)?.at ?? -Infinity;
+        if (!prev || nextLast > prevLast) {
+          merged.set(key, item);
+        }
+      }
+    }
+    return { series: [...merged.values()] } satisfies UsageLimitHistoryResult;
+  });
 
   // Shares the refresh lock so a stale in-flight read cannot overwrite a redemption.
   const consumeResetCredit = Effect.fn("UsageLimitSources.consumeResetCredit")(function* (
@@ -293,6 +388,9 @@ export const make = Effect.gen(function* () {
     current: Ref.get(stateRef),
     consumeResetCredit,
     refresh,
+    refreshFresh,
+    readHistory,
+    detectLocalMagpie: magpieApi.detectLocalGateway(),
     get streamChanges() {
       return Stream.unwrap(
         Effect.gen(function* () {

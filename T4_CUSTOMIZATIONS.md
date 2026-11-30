@@ -440,3 +440,23 @@ Each entry uses `<!-- t4-lock: <id> -->` and explicit path prefixes/files so `sc
   - The locked Phase 1/2 services and reactors gain only additive `ActiveWaitBus.notify` calls after each committed state change, with no behavior change. Unwatch reuses their existing cancel paths, so stop fencing, wake outboxes and causal budgets stay untouched.
   - Per-thread derived atoms keep array identity for unchanged threads. Mobile list rows subscribe to their own primitive badge key (`threadActiveWaitsBadgeKeyAtom`) in a separate pill component and never pass the wait map through list data or `extraData`. The UI uses only static icons, with no continuous animation.
   - Unwatch all always asks for confirmation (web AlertDialog, mobile `Dialog.confirm`); mobile also confirms a single Unwatch. Failures are reported (web toast, mobile alert).
+
+### 24. Non-Intrusive Magpie Usage Limit Source, Per-Provider Quota Source Selector & On-Demand Quota History
+
+<!-- t4-lock: magpie-usage-limit-source -->
+
+- **Status**: `Locked`
+- **Surfaces**: Contracts, Server, Shared, Client Runtime, Web/Desktop, Mobile (including backward-compatible wire projection for un-updated mobile clients & iOS widgets)
+- **Protected Paths**:
+  - `apps/server/src/usage/magpieApi.ts`
+  - `apps/server/src/usage/UsageLimitSources.ts`
+  - `apps/web/src/components/settings/UsageProviderSettings.tsx`
+  - `apps/web/src/components/settings/AddUsageLimitSourceDialog.tsx`
+  - `apps/web/src/components/usage/usageLimitHistory.ts`
+  - `apps/web/src/components/usage/UsageLimitsPooled.tsx`
+  - `apps/mobile/src/features/usage/UsageLimitsPooled.tsx`
+- **Non-Negotiable Invariants**:
+  - Opt-in external `kind: "magpie"` usage limit source in `UsageLimitSources` (supporting `"auto"` local gateway discovery via `~/.config/magpie/gateway.json` + `/api/hello` with fallback to `127.0.0.1:3425`, or explicit remote URL + optional read-only Bearer key): periodic background polls strictly call `GET /v1/magpie/quotas?kept=1` (zero upstream vendor traffic), explicit manual refreshes call `GET /v1/magpie/quotas`, and Codex reset credits stay strictly read-only (`redeem: null`).
+  - Per-provider `ProviderInstanceConfig.usageLimitSource` (`"auto" | "native" | "magpie"`, surfaced in `ProviderInstanceCard` only when a Magpie source is enabled): `"auto"` prefers Magpie as SSOT when readable and seamlessly falls back to native probes (preserving Antigravity's safe low-frequency probe); `"magpie"` skips native upstream usage probing in `ProviderRegistry` and omits native `usageLimits` on the wire; `"native"` ignores Magpie for that provider.
+  - On-demand `t4.usageLimits.history` RPC (`capabilities.usageLimitHistory`) fetches `/v1/magpie/quotas/history` only when compact pace curves are rendered on `/usage`, filtering to each active reset cycle and downsampling to `<= 80` points per window (zero main WebSocket overhead), dual-keying Codex series by window kind and falling back to local samples for non-Magpie windows.
+  - Backward compatibility via `magpieUsageLimitSources` client capability: `redactServerSettingsForClient` strips `kind: "magpie"` from `ServerSettings` for older clients, `serverUpdateSettings` preserves stored `usageLimitSource` pins when older clients edit provider instances, and `ws.ts` projects `kind: "magpie"` snapshots to `kind: "http"` when extra `quotaAccounts` are present (for `httpUsageLimitSources`-capable clients) or `kind: "cliproxy"` otherwise (never attaching `nextCreditId`) so un-updated Mobile clients and iOS Nowdex widgets immediately receive synced Magpie quotas without breaking schema decoding or showing broken redeem buttons.

@@ -899,6 +899,53 @@ describe("resolveThreadDetailsLimits", () => {
     );
     expect(loopbackResolved).toEqual({ kind: "instance", limits: unsupported });
   });
+
+  it("matches a Magpie-pinned provider's own login instead of pooling all Magpie accounts", () => {
+    const { usageLimits: _strippedNative, ...baseClaude } = claudeInstance(unsupported);
+    const pinnedProvider: ServerProvider = {
+      ...baseClaude,
+      usageLimitSource: "magpie",
+      auth: { status: "authenticated", email: "alice@example.com" },
+    };
+    const magpieSource: UsageLimitSourceSnapshot = {
+      id: UsageLimitSourceId.make("magpie"),
+      kind: "magpie",
+      label: "Magpie",
+      origin: "http://127.0.0.1:3100",
+      checkedAt,
+      accounts: [
+        {
+          id: "claude:alice@example.com",
+          driver: claude,
+          email: "alice@example.com",
+          usageLimits: {
+            checkedAt,
+            windows: [{ id: "five_hour", kind: "session", label: "5-hour", usedPercent: 18 }],
+          },
+        },
+        {
+          id: "claude:bob@example.com",
+          driver: claude,
+          email: "bob@example.com",
+          usageLimits: {
+            checkedAt,
+            windows: [{ id: "five_hour", kind: "session", label: "5-hour", usedPercent: 88 }],
+          },
+        },
+      ],
+    };
+    const resolved = resolveThreadDetailsLimits(
+      instanceId,
+      null,
+      [pinnedProvider],
+      [magpieSource],
+      now,
+    );
+    expect(resolved?.kind).toBe("instance");
+    if (resolved?.kind === "instance") {
+      expect(resolved.limits.windows[0]?.usedPercent).toBe(18);
+    }
+  });
 });
 
 describe("resolveThreadHttpQuotas", () => {

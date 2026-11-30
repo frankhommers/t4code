@@ -15,6 +15,7 @@ import {
   type ServerProviderUsageLimits,
   type ServerProviderUsageWindow,
   type UsageLimitSourceAccount,
+  type UsageLimitSourceBalance,
   type UsageLimitSourceSnapshot,
   type UsageLimitSourceSnapshots,
 } from "@t3tools/contracts";
@@ -543,7 +544,7 @@ export interface LimitAccount {
 export function collectHttpQuotaSources(presentations: Parameters<typeof collectLimitAccounts>[0]) {
   return [...presentations].flatMap(([environmentId, presentation]) =>
     (presentation.serverConfig?.usageLimitSources ?? []).flatMap((source) =>
-      source.kind === "http" && source.quotaAccounts?.length
+      (source.kind === "http" || source.kind === "magpie") && source.quotaAccounts?.length
         ? [
             {
               ...source,
@@ -559,12 +560,42 @@ export function collectHttpQuotaSources(presentations: Parameters<typeof collect
   );
 }
 
+export interface UsageLimitBalanceSource {
+  readonly key: string;
+  readonly sourceId: UsageLimitSourceSnapshot["id"];
+  readonly label: string;
+  readonly balances: ReadonlyArray<UsageLimitSourceBalance>;
+}
+
+export function collectUsageLimitBalances(
+  presentations: LimitPresentations,
+): readonly UsageLimitBalanceSource[] {
+  return [...presentations].flatMap(([environmentId, presentation]) =>
+    (presentation.serverConfig?.usageLimitSources ?? []).flatMap((source) =>
+      source.balances?.length
+        ? [
+            {
+              key: `${environmentId}:${source.id}`,
+              sourceId: source.id,
+              label:
+                presentations.size > 1
+                  ? `${presentation.entry.target.label} · ${source.label}`
+                  : source.label,
+              balances: source.balances,
+            },
+          ]
+        : [],
+    ),
+  );
+}
+
 export function collectLimitAccounts(presentations: LimitPresentations): readonly LimitAccount[] {
   const accounts = new Map<string, LimitAccount>();
   const creditSources = new Map<string, LimitAccount>();
   const hubRedeems = new Map<string, LimitAccount>();
   const planSources = new Map<string, LimitAccount>();
-  const merge = (key: string, next: LimitAccount) => {
+  const magpieKeys = new Set<string>();
+  const merge = (key: string, next: LimitAccount, fromMagpie = false) => {
     // Prefer hub redemption to clear its routing cooldown too; displayed balance still follows the freshest read.
     const previousHub = hubRedeems.get(key);
     if (
@@ -592,10 +623,18 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
     }
     const previous = accounts.get(key);
     if (!previous) {
+      if (fromMagpie) magpieKeys.add(key);
       accounts.set(key, next);
       return;
     }
-    const fresher = Date.parse(next.limits.checkedAt) > Date.parse(previous.limits.checkedAt);
+    // When Magpie reports a readable account for a non-native-pinned driver, prefer Magpie as SSOT.
+    const preferNextAsMagpie = fromMagpie && !magpieKeys.has(key);
+    const keepPreviousAsMagpie = !fromMagpie && magpieKeys.has(key);
+    const fresher =
+      preferNextAsMagpie ||
+      (!keepPreviousAsMagpie &&
+        Date.parse(next.limits.checkedAt) > Date.parse(previous.limits.checkedAt));
+    if (fromMagpie) magpieKeys.add(key);
     const environments = [
       ...previous.environments,
       ...next.environments.filter(
@@ -633,9 +672,29 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
     });
   };
   const resolveKey = limitAccountKeyResolver(presentations);
+  const nativeOnlyDriversByEnv = new Map<EnvironmentId, Set<ServerProvider["driver"]>>();
   for (const [environmentId, presentation] of presentations) {
     const label = presentation.entry.target.label;
-    for (const provider of providersWithLimits(presentation.serverConfig?.providers ?? [])) {
+    const envProviders = presentation.serverConfig?.providers ?? [];
+    const enabledByDriver = new Map<ServerProvider["driver"], ServerProvider[]>();
+    for (const provider of envProviders) {
+      if (!provider.enabled) continue;
+      const list = enabledByDriver.get(provider.driver);
+      if (list) list.push(provider);
+      else enabledByDriver.set(provider.driver, [provider]);
+    }
+    const nativeOnly = new Set<ServerProvider["driver"]>();
+    for (const [driver, list] of enabledByDriver) {
+      if (list.length > 0 && list.every((provider) => provider.usageLimitSource === "native")) {
+        nativeOnly.add(driver);
+      }
+    }
+    nativeOnlyDriversByEnv.set(environmentId, nativeOnly);
+    const hasMagpieSource = (presentation.serverConfig?.usageLimitSources ?? []).some(
+      (source) => source.kind === "magpie",
+    );
+    for (const provider of providersWithLimits(envProviders)) {
+      if (hasMagpieSource && provider.usageLimitSource === "magpie") continue;
       if (!provider.usageLimits || limitsNotice(provider.usageLimits) !== null) continue;
       merge(nativeRowKey(resolveKey, environmentId, provider), {
         key: `${environmentId}:${provider.instanceId}`,
@@ -653,37 +712,44 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
   }
   const labelEnvironment = presentations.size > 1;
   for (const [environmentId, presentation] of presentations) {
+    const nativeOnly = nativeOnlyDriversByEnv.get(environmentId);
     for (const source of presentation.serverConfig?.usageLimitSources ?? []) {
       const sourceLabel = labelEnvironment
         ? `${presentation.entry.target.label} · ${source.label}`
         : source.label;
       for (const account of source.accounts) {
+        if (source.kind === "magpie" && nativeOnly?.has(account.driver)) continue;
         if (limitsNotice(account.usageLimits) !== null) continue;
         const resolved = resolveKey(account);
         // A resolved account already has an identity; its public key must stay distinct from others'.
         const hub = resolved ? `${environmentId}:${source.id}` : hubIdentity(environmentId, source);
         const key = `${hub}:${account.id}${account.workspaceId ? `:${account.workspaceId}` : ""}`;
-        merge(hubRowKey(resolveKey, environmentId, source, account), {
-          key,
-          driver: account.driver,
-          displayName: account.email ? null : hubAccountName(account),
-          email: account.email,
-          plan: account.plan,
-          accentColor: undefined,
-          environments: [],
-          sourceLabel,
-          redeem: account.usageLimits.resetCredits?.nextCreditId
-            ? {
-                environmentId,
-                input: {
-                  sourceId: source.id,
-                  accountId: account.id,
-                  creditId: account.usageLimits.resetCredits.nextCreditId,
-                },
-              }
-            : null,
-          limits: account.usageLimits,
-        });
+        merge(
+          hubRowKey(resolveKey, environmentId, source, account),
+          {
+            key,
+            driver: account.driver,
+            displayName: account.email ? null : hubAccountName(account),
+            email: account.email,
+            plan: account.plan,
+            accentColor: undefined,
+            environments: [],
+            sourceLabel,
+            redeem:
+              source.kind === "cliproxy" && account.usageLimits.resetCredits?.nextCreditId
+                ? {
+                    environmentId,
+                    input: {
+                      sourceId: source.id,
+                      accountId: account.id,
+                      creditId: account.usageLimits.resetCredits.nextCreditId,
+                    },
+                  }
+                : null,
+            limits: account.usageLimits,
+          },
+          source.kind === "magpie",
+        );
       }
     }
   }
@@ -1215,6 +1281,36 @@ export function hubRoutes(
     account.models ? listed(account) : serving.has(account.driver) || account.driver === driver;
 }
 
+export function findMagpieAccountForProvider(
+  provider: ServerProvider,
+  providers: readonly ServerProvider[],
+  sources: UsageLimitSourceSnapshots,
+): UsageLimitSourceAccount | null {
+  const magpieSources = sources.filter((source) => source.kind === "magpie");
+  if (magpieSources.length === 0) return null;
+  const resolveKey = accountKeyResolver([
+    ...providers.filter((entry) => entry.enabled).map(nativeReport),
+    ...magpieSources.flatMap((source) => source.accounts),
+  ]);
+  const providerKey = resolveKey(nativeReport(provider));
+  if (!providerKey) return null;
+  let best: UsageLimitSourceAccount | null = null;
+  for (const source of magpieSources) {
+    for (const account of source.accounts) {
+      if (account.driver !== provider.driver) continue;
+      if (limitsNotice(account.usageLimits) !== null) continue;
+      if (resolveKey(account) !== providerKey) continue;
+      if (
+        !best ||
+        Date.parse(account.usageLimits.checkedAt) > Date.parse(best.usageLimits.checkedAt)
+      ) {
+        best = account;
+      }
+    }
+  }
+  return best;
+}
+
 export function collectProviderUsageLimits(
   instanceId: ProviderInstanceId,
   providers: readonly ServerProvider[],
@@ -1224,24 +1320,40 @@ export function collectProviderUsageLimits(
 ): UsageLimitsReport | null {
   const selected = providers.find((provider) => provider.instanceId === instanceId);
   if (!selected) return null;
+  const effectiveSources =
+    selected.usageLimitSource === "native"
+      ? sources.filter((source) => source.kind !== "magpie")
+      : sources;
   // Only an instance sent to a hub is known to reach the accounts that hub routes its model to.
-  const hubs = instanceHubs(selected, sources);
+  const hubs = instanceHubs(selected, effectiveSources);
   const routes =
     hubs.length > 0
       ? hubRoutes(hubs, selected.driver, model)
       : (account: UsageLimitSourceAccount) => account.driver === selected.driver;
-  const shownHubs = hubs.length > 0 ? hubs : sources;
+  const shownHubs = hubs.length > 0 ? hubs : effectiveSources;
   const drivers = new Set(
     shownHubs.flatMap((source) => source.accounts.filter(routes).map((account) => account.driver)),
   );
   if (drivers.size === 0) drivers.add(selected.driver);
-  if (![...drivers].some((driver) => hasProviderUsageLimits(driver, providers, sources))) {
+  if (![...drivers].some((driver) => hasProviderUsageLimits(driver, providers, effectiveSources))) {
     return null;
   }
   const resolveKey = accountKeyResolver([
     ...providers.filter((provider) => provider.enabled).map(nativeReport),
-    ...sources.flatMap((source) => source.accounts),
+    ...effectiveSources.flatMap((source) => source.accounts),
   ]);
+  const hasMagpieSource = effectiveSources.some((source) => source.kind === "magpie");
+  const magpieAccountsByKey = new Map<string, UsageLimitSourceAccount>();
+  if (hasMagpieSource && selected.usageLimitSource !== "native") {
+    for (const source of shownHubs) {
+      if (source.kind !== "magpie") continue;
+      for (const account of source.accounts.filter(routes)) {
+        if (limitsNotice(account.usageLimits) !== null) continue;
+        const key = resolveKey(account);
+        if (key) magpieAccountsByKey.set(key, account);
+      }
+    }
+  }
   // Behind a hub, a local login counts only when it is one of the accounts the hub routes to.
   const routedKeys =
     hubs.length > 0
@@ -1253,10 +1365,26 @@ export function collectProviderUsageLimits(
     { usage: NativeSnapshot; credits: NativeSnapshot | null }
   >();
   for (const provider of providersWithLimits(providers)) {
+    if (hasMagpieSource && provider.usageLimitSource === "magpie") continue;
     if (!drivers.has(provider.driver) || !provider.usageLimits) continue;
     const accountKey = resolveKey(nativeReport(provider));
     if (routedKeys && (accountKey === null || !routedKeys.has(accountKey))) continue;
-    const snapshot = { provider, limits: provider.usageLimits };
+    const magpieOverride = accountKey ? magpieAccountsByKey.get(accountKey) : undefined;
+    // Magpie reset credits are display-only; keep only the provider's native resetCredits so
+    // thread details never wire Magpie's credit count to a clickable native redemption button.
+    const effectiveLimits: ServerProviderUsageLimits = magpieOverride
+      ? (() => {
+          const { resetCredits: _magpieCredits, ...magpieWithoutCredits } =
+            magpieOverride.usageLimits;
+          return provider.usageLimits.resetCredits
+            ? { ...magpieWithoutCredits, resetCredits: provider.usageLimits.resetCredits }
+            : magpieWithoutCredits;
+        })()
+      : provider.usageLimits;
+    const snapshot = {
+      provider,
+      limits: effectiveLimits,
+    };
     const key = accountKey ?? `instance:${provider.instanceId}`;
     const previous = nativeByAccount.get(key);
     const previousUsable = previous ? limitsNotice(previous.usage.limits) === null : false;
@@ -1292,8 +1420,9 @@ export function collectProviderUsageLimits(
     credits,
   } of native) {
     const key = resolveKey(nativeReport(provider));
-    // Only a hub this instance reaches may redeem a credit for its thread.
+    // Only a CLIProxy hub this instance reaches may redeem a credit for its thread.
     const hubCredits = shownHubs
+      .filter((source) => source.kind === "cliproxy")
       .flatMap((source) => source.accounts.map((account) => ({ source, account })))
       .filter(
         ({ account }) =>
@@ -1344,8 +1473,8 @@ export function collectProviderUsageLimits(
         id: `${source.id}:${account.id}`,
         driver: account.driver,
         label: `${source.label} · ${hubAccountName(account)}`,
-        sourceLabel: "CLI Proxy",
-        ...(account.usageLimits.resetCredits?.nextCreditId
+        sourceLabel: source.kind === "magpie" ? source.label : "CLI Proxy",
+        ...(source.kind === "cliproxy" && account.usageLimits.resetCredits?.nextCreditId
           ? {
               resetCreditInput: {
                 sourceId: source.id,

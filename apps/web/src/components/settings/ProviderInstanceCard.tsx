@@ -25,6 +25,7 @@ import {
   type ProviderInstanceConfig,
   type ProviderInstanceEnvironmentVariable,
   type ProviderInstanceId,
+  type ProviderUsageLimitSourcePreference,
   type AcpRegistryUrlAuthAction,
   type EnvironmentId,
   type ProjectId,
@@ -48,6 +49,7 @@ import { Button } from "../ui/button";
 import { DraftInput } from "../ui/draft-input";
 import { SecretSourceInput, type SecretSource } from "./SecretSourceInput";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
+import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Switch } from "../ui/switch";
 import { ManagedControl, ManagedNotice } from "../ManagedPolicy";
 import { managedInstanceLocks, useManagedPolicy } from "../../state/managedPolicy";
@@ -796,7 +798,19 @@ interface ProviderInstanceCardProps {
         readonly workspaceRoot: string;
       }>
     | undefined;
+  readonly hasMagpieUsageSource?: boolean | undefined;
 }
+
+const MAGPIE_QUOTA_DRIVERS = new Set<string>([
+  "claudeAgent",
+  "codex",
+  "grok",
+  "cursor",
+  "opencode",
+  "pi",
+  "muse",
+  "antigravity",
+]);
 
 const EMPTY_ACP_PROJECTS: NonNullable<ProviderInstanceCardProps["acpProjects"]> = [];
 const NO_SECRET_SOURCES: ReadonlyArray<SecretSource> = [];
@@ -864,6 +878,7 @@ export function ProviderInstanceCard({
   acpProjects = EMPTY_ACP_PROJECTS,
   secretSources = NO_SECRET_SOURCES,
   projectOverride,
+  hasMagpieUsageSource = false,
 }: ProviderInstanceCardProps) {
   const gt = useGT();
   const m = useMessages();
@@ -1006,6 +1021,11 @@ export function ProviderInstanceCard({
         ? ({ ...rest, accentColor: normalized } as ProviderInstanceConfig)
         : (rest as ProviderInstanceConfig),
     );
+  };
+
+  const updateUsageLimitSource = (value: ProviderUsageLimitSourcePreference) => {
+    const { usageLimitSource: _omit, ...rest } = instance;
+    onUpdate(value === "auto" ? rest : { ...rest, usageLimitSource: value });
   };
 
   const updateConfig = (nextConfig: Record<string, unknown> | undefined) => {
@@ -1505,6 +1525,42 @@ export function ProviderInstanceCard({
             </div>
           }
         />
+        {(hasMagpieUsageSource ||
+          (instance.usageLimitSource !== undefined && instance.usageLimitSource !== "auto")) &&
+        MAGPIE_QUOTA_DRIVERS.has(String(instance.driver)) ? (
+          <SettingsRow
+            title={gt("Usage limits source")}
+            description={gt(
+              "Auto prefers Magpie when available. Magpie only skips native quota checks for this provider.",
+            )}
+            control={
+              <Select
+                value={instance.usageLimitSource ?? "auto"}
+                disabled={readOnly}
+                onValueChange={(value) => {
+                  if (value === "auto" || value === "magpie" || value === "native") {
+                    updateUsageLimitSource(value);
+                  }
+                }}
+              >
+                <SelectTrigger size="sm" className="w-44">
+                  <SelectValue>
+                    {instance.usageLimitSource === "magpie"
+                      ? gt("Magpie only")
+                      : instance.usageLimitSource === "native"
+                        ? gt("Native only")
+                        : gt("Auto (Magpie)")}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectPopup align="end">
+                  <SelectItem value="auto">{gt("Auto (Magpie)")}</SelectItem>
+                  <SelectItem value="magpie">{gt("Magpie only")}</SelectItem>
+                  <SelectItem value="native">{gt("Native only")}</SelectItem>
+                </SelectPopup>
+              </Select>
+            }
+          />
+        ) : null}
       </SettingsSection>
 
       {setup || environmentFields.length > 0 ? (

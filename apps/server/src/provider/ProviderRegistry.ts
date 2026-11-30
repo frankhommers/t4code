@@ -34,6 +34,7 @@ import * as ProviderLatestVersions from "@t3tools/provider-core/server/ProviderL
 import * as ModelManifest from "./ModelManifest.ts";
 import { applyProviderCompatibility } from "./providerCompatibility.ts";
 import * as ServerConfig from "../config.ts";
+import * as ServerSettings from "../serverSettings.ts";
 import { refreshPathFromLoginShell, refreshWindowsPath } from "../os-jank.ts";
 import * as ProviderInstanceRegistry from "./ProviderInstanceRegistry.ts";
 import * as ProviderInstanceRegistryMutator from "./ProviderInstanceRegistryMutator.ts";
@@ -1006,6 +1007,54 @@ export const layer = Layer.effect(
       return yield* instance.snapshot.resolveMaintenance(options);
     });
 
+    const settingsServiceOption = yield* Effect.serviceOption(ServerSettings.ServerSettingsService);
+    const hasEnabledMagpieSource = Option.isSome(settingsServiceOption)
+      ? settingsServiceOption.value.getSettings.pipe(
+          Effect.map((settings) =>
+            Object.values(settings.usageLimitSources).some(
+              (source) => source.enabled && source.kind === "magpie",
+            ),
+          ),
+          Effect.orElseSucceed(() => false),
+        )
+      : Effect.succeed(false);
+
+    const refreshOneUsage = Effect.fn("refreshOneUsage")(function* (instance: ProviderInstance) {
+      // Providers with a human-only opt-in usage probe (e.g. Antigravity CLI) are refreshed
+      // explicitly on manual action rather than triggering a full ACP health check here.
+      if (
+        !instance.enabled ||
+        !instance.snapshot.refreshUsage ||
+        instance.refreshUsageLimits !== undefined
+      )
+        return;
+      if (yield* hasEnabledMagpieSource) {
+        const currentSnapshot = yield* instance.snapshot.getSnapshot.pipe(Effect.option);
+        if (Option.isSome(currentSnapshot) && currentSnapshot.value.usageLimitSource === "magpie") {
+          return;
+        }
+      }
+      const providerSource = buildSnapshotSource(instance);
+      const result = yield* instance.snapshot.refreshUsage.pipe(
+        Effect.andThen(providerSource.getSnapshot),
+        Effect.exit,
+      );
+      if (!(yield* isCurrentInstance(instance))) return;
+      if (Exit.isFailure(result)) {
+        if (Cause.hasInterruptsOnly(result.cause)) return yield* Effect.interrupt;
+        yield* Effect.logWarning("provider usage limits refresh failed", result.cause).pipe(
+          Effect.annotateLogs({
+            instanceId: instance.instanceId,
+            failure: Cause.hasDies(result.cause) ? "defect" : "error",
+          }),
+        );
+        return;
+      }
+      yield* correlateSnapshotWithSource(providerSource, result.value).pipe(
+        Effect.flatMap(syncProvider),
+      );
+    });
+
     const syncLiveSources = syncSemaphore.withPermits(1)(
       Effect.gen(function* () {
         const instances = yield* instanceRegistry.listInstances;
@@ -1104,9 +1153,16 @@ export const layer = Layer.effect(
               const previous = published.get(instance.instanceId);
               if (
                 previous?.displayName !== provider.displayName ||
-                previous?.accentColor !== provider.accentColor
+                previous?.accentColor !== provider.accentColor ||
+                previous?.usageLimitSource !== provider.usageLimitSource
               ) {
                 yield* syncProvider(provider);
+                if (
+                  previous?.usageLimitSource === "magpie" &&
+                  provider.usageLimitSource !== "magpie"
+                ) {
+                  yield* refreshOneUsage(instance).pipe(Effect.forkScoped);
+                }
               }
             }).pipe(Effect.ignoreCause({ log: true })),
           { concurrency: "unbounded", discard: true },
@@ -1402,36 +1458,6 @@ export const layer = Layer.effect(
         yield* latestVersions.invalidateAll;
         yield* refreshAll();
       }
-    });
-
-    const refreshOneUsage = Effect.fn("refreshOneUsage")(function* (instance: ProviderInstance) {
-      // Providers with a human-only opt-in usage probe (e.g. Antigravity CLI) are refreshed
-      // explicitly on manual action rather than triggering a full ACP health check here.
-      if (
-        !instance.enabled ||
-        !instance.snapshot.refreshUsage ||
-        instance.refreshUsageLimits !== undefined
-      )
-        return;
-      const providerSource = buildSnapshotSource(instance);
-      const result = yield* instance.snapshot.refreshUsage.pipe(
-        Effect.andThen(providerSource.getSnapshot),
-        Effect.exit,
-      );
-      if (!(yield* isCurrentInstance(instance))) return;
-      if (Exit.isFailure(result)) {
-        if (Cause.hasInterruptsOnly(result.cause)) return yield* Effect.interrupt;
-        yield* Effect.logWarning("provider usage limits refresh failed", result.cause).pipe(
-          Effect.annotateLogs({
-            instanceId: instance.instanceId,
-            failure: Cause.hasDies(result.cause) ? "defect" : "error",
-          }),
-        );
-        return;
-      }
-      yield* correlateSnapshotWithSource(providerSource, result.value).pipe(
-        Effect.flatMap(syncProvider),
-      );
     });
 
     const refreshUsageLimitsInFlightRef = yield* Ref.make<Option.Option<Deferred.Deferred<void>>>(

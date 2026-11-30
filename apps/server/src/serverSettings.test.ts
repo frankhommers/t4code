@@ -1876,6 +1876,33 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
           }).usageLimitSources[quota]?.kind,
           "http",
         );
+        const magpieId = UsageLimitSourceId.make("magpie-local");
+        const withMagpie = {
+          ...withUsage,
+          usageLimitSources: {
+            ...withUsage.usageLimitSources,
+            [magpieId]: {
+              kind: "magpie" as const,
+              url: "auto",
+              managementKey: "",
+              enabled: true,
+            },
+          },
+        };
+        assert.isUndefined(
+          ServerSettingsModule.redactServerSettingsForClient(withMagpie, {
+            secretReferences: false,
+            httpUsageLimitSources: true,
+          }).usageLimitSources[magpieId],
+        );
+        assert.equal(
+          ServerSettingsModule.redactServerSettingsForClient(withMagpie, {
+            secretReferences: false,
+            httpUsageLimitSources: true,
+            magpieUsageLimitSources: true,
+          }).usageLimitSources[magpieId]?.kind,
+          "magpie",
+        );
         assert.equal(legacy.textGenerators[router]?.apiKey, SECRET_REDACTED);
         assert.equal(legacy.easDeviceHosts[0]?.accessToken, SECRET_REDACTED);
         assert.equal(legacy.simlockDeviceHosts[0]?.agentToken, SECRET_REDACTED);

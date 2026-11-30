@@ -14,27 +14,31 @@ import {
   AlertDialogTitle,
 } from "../ui/alert-dialog";
 import { Button } from "../ui/button";
+import { Switch } from "../ui/switch";
 import { AddUsageLimitSourceDialog } from "./AddUsageLimitSourceDialog";
 import { useSearchableSetting } from "./settingsSearch";
 import { SettingsRow, SettingsSection } from "./settingsLayout";
 
 const CLI_PROXY_NAME = "CLI Proxy";
+const MAGPIE_NAME = "Magpie";
 
 export function UsageProviderSettings({
   environmentId,
   environmentLabel,
   sources,
   readOnly,
+  supportsMagpie = false,
 }: {
   readonly environmentId: EnvironmentId;
   readonly environmentLabel: string;
   readonly sources: UnifiedSettings["usageLimitSources"];
   readonly readOnly: boolean;
+  readonly supportsMagpie?: boolean;
 }) {
   const gt = useGT();
   const searchableSetting = useSearchableSetting();
   const updateSettings = useUpdateEnvironmentSettings(environmentId);
-  const [adding, setAdding] = useState<"cliproxy" | "http" | null>(null);
+  const [adding, setAdding] = useState<"cliproxy" | "http" | "magpie" | null>(null);
   const entries = Object.entries(sources);
 
   return (
@@ -43,7 +47,13 @@ export function UsageProviderSettings({
         {...searchableSetting("usage-providers")}
         headerAction={
           !readOnly ? (
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
+              {supportsMagpie ? (
+                <Button size="xs" variant="outline" onClick={() => setAdding("magpie")}>
+                  <PlusIcon className="size-3" aria-hidden />
+                  <T>Connect Magpie</T>
+                </Button>
+              ) : null}
               <Button size="xs" variant="outline" onClick={() => setAdding("cliproxy")}>
                 <PlusIcon className="size-3" aria-hidden />
                 <T>Add hub</T>
@@ -60,8 +70,20 @@ export function UsageProviderSettings({
           <SettingsRow title={gt("No usage sources configured.")} />
         ) : (
           entries.map(([id, source]) => {
-            const kindLabel = source.kind === "http" ? gt("HTTP quota source") : CLI_PROXY_NAME;
-            const label = source.label?.trim() || source.url;
+            const kindLabel =
+              source.kind === "magpie"
+                ? MAGPIE_NAME
+                : source.kind === "http"
+                  ? gt("HTTP quota source")
+                  : CLI_PROXY_NAME;
+            const isAutoMagpie =
+              source.kind === "magpie" && source.url.trim().toLowerCase() === "auto";
+            const label = source.label?.trim() || (isAutoMagpie ? MAGPIE_NAME : source.url);
+            const endpointSummary = isAutoMagpie
+              ? gt("Auto-detect local gateway")
+              : label !== source.url
+                ? source.url
+                : null;
             return (
               <SettingsRow
                 key={id}
@@ -69,15 +91,28 @@ export function UsageProviderSettings({
                 description={
                   <span className="break-all">
                     {source.enabled ? kindLabel : gt("{name} · Disabled", { name: kindLabel })}
-                    {label !== source.url ? ` · ${source.url}` : ""}
+                    {endpointSummary ? ` · ${endpointSummary}` : ""}
                   </span>
                 }
                 control={
                   !readOnly ? (
-                    <RemoveUsageProviderButton
-                      label={label}
-                      onConfirm={() => updateSettings({ usageLimitSources: { [id]: null } })}
-                    />
+                    <div className="flex items-center gap-2">
+                      <Switch
+                        aria-label={gt("Enable {label}", { label })}
+                        checked={source.enabled}
+                        onCheckedChange={(enabled) =>
+                          updateSettings({
+                            usageLimitSources: {
+                              [id]: { ...source, enabled },
+                            },
+                          })
+                        }
+                      />
+                      <RemoveUsageProviderButton
+                        label={label}
+                        onConfirm={() => updateSettings({ usageLimitSources: { [id]: null } })}
+                      />
+                    </div>
                   ) : null
                 }
               />
