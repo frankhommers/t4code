@@ -77,17 +77,42 @@ export function claudeModelLedger(modelUsage: unknown): ClaudeModelLedger | unde
   return ledger;
 }
 
-/** The window each model in the SDK's `modelUsage` is measured against, as Claude Code resolved it. */
-export function claudeReportedContextWindows(modelUsage: unknown): ReadonlyMap<string, number> {
+const CLAUDE_1M_SUFFIX = /\[1m\]$/i;
+
+/**
+ * The window each model in the SDK's `modelUsage` is measured against, as Claude Code resolved it.
+ * Claude Code drops `[1m]` from a Claude model id before reporting `modelUsage`, so when a turn ran
+ * with a `[1m]` model id we attribute that stripped key back to the full `[1m]` id instead of
+ * overwriting or borrowing the non-`[1m]` model's window.
+ */
+export function claudeReportedContextWindows(
+  modelUsage: unknown,
+  selectedApiModelId?: string,
+): ReadonlyMap<string, number> {
   const windows = new Map<string, number>();
   if (typeof modelUsage !== "object" || modelUsage === null) return windows;
+  const strippedSelected =
+    selectedApiModelId !== undefined && CLAUDE_1M_SUFFIX.test(selectedApiModelId)
+      ? selectedApiModelId.replace(CLAUDE_1M_SUFFIX, "")
+      : undefined;
   for (const [model, entry] of Object.entries(modelUsage as Record<string, unknown>)) {
     const window = finiteNonNegativeInteger(
       (entry as Record<string, unknown> | null)?.contextWindow,
     );
-    if (window !== undefined && window > 0) windows.set(model, window);
+    if (window === undefined || window <= 0) continue;
+    const key =
+      strippedSelected !== undefined && model === strippedSelected ? selectedApiModelId! : model;
+    windows.set(key, window);
   }
   return windows;
+}
+
+/** The window Claude Code reported for `apiModelId`. */
+export function claudeReportedContextWindow(
+  windows: ReadonlyMap<string, number>,
+  apiModelId: string,
+): number | undefined {
+  return windows.get(apiModelId);
 }
 
 /** Ledger growth since `previous`. Unknown without a baseline or when a counter goes backwards. */

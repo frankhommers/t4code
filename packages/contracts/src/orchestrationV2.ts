@@ -3752,6 +3752,8 @@ export const OrchestrationV2Command = Schema.Union([
   Schema.Struct({
     type: Schema.Literal("message.dispatch"),
     notification: Schema.optional(OrchestrationV2Notification),
+    /** Server-only background task ids that triggered this wake, used to attribute the owning follow-up run. */
+    wakeBackgroundTaskIds: Schema.optional(Schema.Array(TrimmedNonEmptyString)),
     /** Sends this pending guest message; the server uses the guest's text, not `text`. */
     guestMessageId: Schema.optional(GuestMessageId),
     ...OrchestrationV2CreationFields,

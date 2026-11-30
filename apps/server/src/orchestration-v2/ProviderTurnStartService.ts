@@ -242,9 +242,17 @@ const NATIVE_SESSION_LOAD_METHODS: ReadonlySet<unknown> = new Set([
 
 const isAcpRequestError = Schema.is(EffectAcpErrors.AcpRequestError);
 
+// A lost connection names no method; startTurn fails before the prompt, so the reload never finished.
+const ACP_CONNECTION_LOST_TAGS = [
+  "AcpTransportError",
+  "AcpProcessExitedError",
+  "AcpInputStreamEndedError",
+] as const;
+
 const nativeSessionLoadFailed = (error: unknown): boolean =>
   (isProviderAdapterTurnStartError(error) && error.nativeSessionLoadFailed === true) ||
   (isAcpRequestError(error) && NATIVE_SESSION_LOAD_METHODS.has(error.method)) ||
+  ACP_CONNECTION_LOST_TAGS.some((tag) => Predicate.isTagged(error, tag)) ||
   (Predicate.hasProperty(error, "cause") && nativeSessionLoadFailed(error.cause));
 
 /**
@@ -311,7 +319,7 @@ export const isProviderTurnStartRunStateMissingError = Schema.is(
 const RESUME_PROMPT = "Continue where you left off.";
 
 const START_GAVE_UP_MESSAGE =
-  "T3 Code could not start this turn. Send the message again; if it keeps failing, check the server logs.";
+  "T4 Code could not start this turn. Send the message again; if it keeps failing, check the server logs.";
 
 const startFailureMessage = (error: Error): string => {
   const nestedCause = "cause" in error ? error.cause : undefined;

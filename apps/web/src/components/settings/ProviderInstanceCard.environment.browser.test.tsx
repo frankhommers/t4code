@@ -173,4 +173,48 @@ describe("ProviderEnvironmentSection external settings writes", () => {
     await screen.rerender(<ProviderEnvironmentSection environment={[]} onChange={onChange} />);
     await expect.element(acknowledged).not.toBeInTheDocument();
   });
+
+  it("stops blocking saves after clearing a value or toggling sensitivity back on a blank row", async () => {
+    const onChange = vi.fn();
+    await using screen = await render(
+      <ProviderEnvironmentSection
+        environment={[{ name: "EXISTING_VAR", value: "one", sensitive: true }]}
+        onChange={onChange}
+      />,
+    );
+    const existingName = screen.getByRole("textbox", { name: "Environment variable name 1" });
+
+    await userEvent.click(screen.getByRole("button", { name: "Add variable" }));
+    const clearedValue = screen.getByLabelText("Environment variable value 2");
+
+    await userEvent.fill(clearedValue, "temp");
+    await userEvent.tab();
+    await userEvent.fill(existingName, "UPDATED_VAR");
+    await userEvent.tab();
+    expect(onChange).not.toHaveBeenCalled();
+
+    await userEvent.clear(clearedValue);
+    await userEvent.tab();
+
+    expect(onChange).toHaveBeenLastCalledWith([
+      { name: "UPDATED_VAR", value: "one", sensitive: true },
+    ]);
+
+    await userEvent.click(screen.getByRole("button", { name: "Add variable" }));
+    const toggledLock = screen.getByRole("button", {
+      name: "Mark environment variable 3 as sensitive",
+    });
+
+    onChange.mockClear();
+    await userEvent.click(toggledLock);
+    await userEvent.fill(existingName, "FINAL_VAR");
+    await userEvent.tab();
+    expect(onChange).not.toHaveBeenCalled();
+
+    await userEvent.click(toggledLock);
+
+    expect(onChange).toHaveBeenLastCalledWith([
+      { name: "FINAL_VAR", value: "one", sensitive: true },
+    ]);
+  });
 });

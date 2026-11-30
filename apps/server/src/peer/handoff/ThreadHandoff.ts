@@ -21,10 +21,11 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import type * as Scope from "effect/Scope";
+import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as HttpBody from "effect/http/HttpBody";
 import * as HttpClient from "effect/http/HttpClient";
@@ -121,6 +122,7 @@ const fromRemote = (cause: OrchestratorMcpFailure) =>
   new ThreadHandoffError({ reason: "failed", message: cause.message, cause });
 
 const make = Effect.gen(function* () {
+  const handoffs = yield* Scope.Scope;
   const threads = yield* ThreadManagement.ThreadManagementService;
   const projections = yield* ProjectionStore.ProjectionStoreV2;
   const projects = yield* ProjectService.ProjectService;
@@ -845,54 +847,52 @@ const make = Effect.gen(function* () {
           ? {}
           : { continuationPrompt: request.continuationPrompt }),
       };
-      if (busy) {
-        // The agent that asked is still in its turn; anything else the user stops first.
-        if (request === undefined) {
+      // Once the move starts, the server owns it even if the client stops waiting.
+      return yield* Effect.gen(function* () {
+        if (busy) {
+          // The agent that asked is still in its turn; anything else the user stops first.
+          if (request === undefined) {
+            return yield* new ThreadHandoffError({
+              reason: "refused",
+              message: "The thread is running a turn. Stop it, then move it.",
+            });
+          }
+          const pending: OrchestrationV2ThreadHandoff = {
+            state: "pending",
+            ...base,
+            acceptedAt: DateTime.formatIso(yield* DateTime.now),
+          };
+          yield* setHandoff(input.threadId, current, pending, "pending", undefined, request.id);
+          // The turn may have ended while the other machine was asked about its projects.
+          yield* settle(input.threadId);
+          const settled = yield* threads
+            .getThreadRecords(input.threadId, [])
+            .pipe(Effect.mapError(notFound));
+          if (settled.thread.handoff === undefined) {
+            return yield* new ThreadHandoffError({
+              reason: "refused",
+              message: "A message sent in the meantime keeps this thread here.",
+            });
+          }
+          return settled.thread.handoff;
+        }
+        if (yield* subagentsStillWork(input.threadId)) {
           return yield* new ThreadHandoffError({
             reason: "refused",
-            message: "The thread is running a turn. Stop it, then move it.",
+            message: SUBAGENTS_STILL_WORK,
           });
         }
-        const pending: OrchestrationV2ThreadHandoff = {
-          state: "pending",
-          ...base,
-          acceptedAt: DateTime.formatIso(yield* DateTime.now),
-        };
-        yield* setHandoff(input.threadId, current, pending, "pending", undefined, request.id);
-        // The turn may have ended while the other machine was asked about its projects.
-        yield* settle(input.threadId);
-        const settled = yield* threads
-          .getThreadRecords(input.threadId, [])
-          .pipe(Effect.mapError(notFound));
-        if (settled.thread.handoff === undefined) {
-          return yield* new ThreadHandoffError({
-            reason: "refused",
-            message: "A message sent in the meantime keeps this thread here.",
-          });
-        }
-        return settled.thread.handoff;
-      }
-      if (yield* subagentsStillWork(input.threadId)) {
-        return yield* new ThreadHandoffError({ reason: "refused", message: SUBAGENTS_STILL_WORK });
-      }
-      yield* setHandoff(
-        input.threadId,
-        current,
-        { state: "departing", ...base, confirmingImport: false },
-        "departing",
-        undefined,
-        request?.id,
-      );
-      if (request === undefined) {
-        yield* closeOpenRequests(input.threadId).pipe(Effect.ignoreCause({ log: true }));
-      }
-      return (
-        (yield* depart(input.threadId)) ?? {
+        const moving: OrchestrationV2ThreadHandoff = {
           state: "departing",
           ...base,
           confirmingImport: false,
+        };
+        yield* setHandoff(input.threadId, current, moving, "departing", undefined, request?.id);
+        if (request === undefined) {
+          yield* closeOpenRequests(input.threadId).pipe(Effect.ignoreCause({ log: true }));
         }
-      );
+        return (yield* depart(input.threadId)) ?? moving;
+      }).pipe(Effect.forkIn(handoffs), Effect.flatMap(Fiber.join));
     },
   );
 

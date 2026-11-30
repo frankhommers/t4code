@@ -109,6 +109,7 @@ function makeTestAdapter(input: {
   /** Like an ACP agent restarted under a loaded thread whose native session is gone. */
   readonly loseNativeSessionOnce?: Ref.Ref<boolean>;
   readonly loseNativeSessionCause?: unknown;
+  readonly markSessionLoadFailed?: boolean;
   readonly refuseStarts?: Ref.Ref<number>;
   readonly refusalCause?: unknown;
   readonly failInjectionOnce?: Ref.Ref<boolean>;
@@ -325,7 +326,7 @@ function makeTestAdapter(input: {
                       },
                       { method: "session/load" },
                     ),
-                  ...(input.loseNativeSessionCause !== undefined
+                  ...(input.markSessionLoadFailed === true
                     ? { nativeSessionLoadFailed: true }
                     : {}),
                 });
@@ -2312,9 +2313,9 @@ describe("orchestration v2 provider switching", () => {
       }),
   );
 
-  it.live(
-    "recovers in a fresh native session when session activation fails with a transport error on turn start",
-    () =>
+  it.live.each([true, false])(
+    "recovers from a transport error during session/load (explicit load failure marker: %s)",
+    (markSessionLoadFailed) =>
       Effect.gen(function* () {
         const capturedTurns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
         const loseNativeSessionOnce = yield* Ref.make(false);
@@ -2329,6 +2330,7 @@ describe("orchestration v2 provider switching", () => {
               responseByRunOrdinal: {},
               capturedTurns,
               loseNativeSessionOnce,
+              markSessionLoadFailed,
               loseNativeSessionCause: new EffectAcpErrors.AcpTransportError({
                 detail: "Antigravity sent a protocol line that is too large.",
                 cause: undefined,

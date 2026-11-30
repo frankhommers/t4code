@@ -447,7 +447,7 @@ export function ProviderEnvironmentSection(props: {
           name.length > 0 ||
           row.value !== "" ||
           row.sensitive !== true ||
-          row.valueRedacted !== undefined
+          row.valueRedacted === true
         ) {
           return;
         }
