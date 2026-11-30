@@ -1538,7 +1538,7 @@ describe("AcpAdapterV2", () => {
       );
     }).pipe(Effect.provide(layerTest)),
   );
-  it.live("resends a resumable outcome failure's prompt once before failing the turn", () =>
+  it.live("resends a resumable outcome failure with bounded backoff before failing the turn", () =>
     Effect.gen(function* () {
       const instanceId = ProviderInstanceId.make("acp-test-prompt-resume");
       const threadId = ThreadId.make("thread-acp-prompt-resume");
@@ -1549,7 +1549,10 @@ describe("AcpAdapterV2", () => {
         retryable: true,
       } as const;
       const promptTexts: Array<string> = [];
-      // Checks 1, 3 and 4 fail: turn 1 resumes and completes, turn 2 fails after one resume.
+      const watchHistoryFlags: Array<boolean> = [];
+      // Turn 1: initial + retry 1 fail, retry 2 succeeds (checks 1..3).
+      // Turn 2 (same model): initial + 3 retries all fail (checks 4..7).
+      // Turn 3 (switched model): verifies allowSessionHistoryForNotFound resets to false (check 8).
       let checks = 0;
       const adapter = yield* makeAcpAdapterV2({
         instanceId,
@@ -1558,11 +1561,16 @@ describe("AcpAdapterV2", () => {
           driver: ACP_TEST_DRIVER,
           capabilities: AcpProviderCapabilitiesV2,
           steersWithPrompt: () => true,
-          watchPromptOutcome: () =>
+          outcomeResumePolicy: {
+            maxAttempts: 3,
+            retryDelaysMs: [10, 20, 30],
+          },
+          watchPromptOutcome: (_sessionId, watchOptions) =>
             Effect.sync(() => {
+              watchHistoryFlags.push(watchOptions?.allowSessionHistoryForNotFound === true);
               checks += 1;
               const outcome =
-                checks === 2
+                checks === 3 || checks === 8
                   ? undefined
                   : {
                       failure: notFound,
@@ -1606,13 +1614,14 @@ describe("AcpAdapterV2", () => {
         modelSelection,
         runtimePolicy,
       });
-      const runTurn = (ordinal: number) =>
+      const runTurn = (ordinal: number, model: string = modelSelection.model) =>
         Effect.gen(function* () {
           yield* runtime.startTurn(
             makeTurnInput({
               threadId,
               providerThread,
               instanceId,
+              modelSelection: { instanceId, model },
               runtimePolicy,
               now: yield* DateTime.now,
               ordinal,
@@ -1625,28 +1634,165 @@ describe("AcpAdapterV2", () => {
             ),
           );
         });
-      const retryTitles = (events: ReadonlyArray<ProviderAdapter.ProviderAdapterV2Event>) =>
+      const retryDetails = (events: ReadonlyArray<ProviderAdapter.ProviderAdapterV2Event>) =>
         events.flatMap((event) =>
           event.type === "turn_item.updated" &&
           event.turnItem.type === "error" &&
           event.turnItem.retry !== undefined
-            ? [event.turnItem.title]
+            ? [
+                {
+                  title: event.turnItem.title,
+                  attempt: event.turnItem.retry.attempt,
+                  maxAttempts: event.turnItem.retry.maxAttempts,
+                  retryDelayMs: event.turnItem.retry.retryDelayMs,
+                },
+              ]
             : [],
         );
 
       const resumed = yield* runTurn(1);
       const completed = resumed.at(-1);
       assert.equal(completed?.type === "turn.terminal" ? completed.status : null, "completed");
-      assert.deepEqual(promptTexts.slice(1), ["continue"]);
-      assert.deepEqual(retryTitles(resumed), ["Provider retry", "Provider recovered"]);
+      assert.deepEqual(promptTexts.slice(1), ["continue", "continue"]);
+      assert.deepEqual(retryDetails(resumed), [
+        { title: "Provider retry", attempt: 1, maxAttempts: 3, retryDelayMs: 10 },
+        { title: "Provider retry", attempt: 2, maxAttempts: 3, retryDelayMs: 20 },
+        { title: "Provider recovered", attempt: 2, maxAttempts: 3, retryDelayMs: 20 },
+      ]);
 
+      const promptCountBeforeTurn2 = promptTexts.length;
       const failedEvents = yield* runTurn(2);
       const failed = failedEvents.at(-1);
       if (failed?.type !== "turn.terminal" || failed.status !== "failed") {
         return assert.fail("expected a failed terminal");
       }
       assert.deepEqual(failed.failure, notFound);
-      assert.deepEqual(promptTexts.slice(3), ["continue"], "a turn resumes only once");
+      assert.deepEqual(
+        promptTexts.slice(promptCountBeforeTurn2 + 1),
+        ["continue", "continue", "continue"],
+        "a turn retries up to maxAttempts before failing",
+      );
+      assert.deepEqual(retryDetails(failedEvents), [
+        { title: "Provider retry", attempt: 1, maxAttempts: 3, retryDelayMs: 10 },
+        { title: "Provider retry", attempt: 2, maxAttempts: 3, retryDelayMs: 20 },
+        { title: "Provider retry", attempt: 3, maxAttempts: 3, retryDelayMs: 30 },
+      ]);
+
+      const switched = yield* runTurn(3, "composer-2");
+      assert.equal(
+        switched.at(-1)?.type === "turn.terminal" ? switched.at(-1)?.status : null,
+        "completed",
+      );
+      assert.deepEqual(watchHistoryFlags, [false, true, true, true, true, true, true, false]);
+    }).pipe(Effect.provide(layerTest)),
+  );
+
+  it.live("cancels pending outcome-resume backoff promptly when the turn is interrupted", () =>
+    Effect.gen(function* () {
+      const instanceId = ProviderInstanceId.make("acp-test-prompt-resume-interrupt");
+      const threadId = ThreadId.make("thread-acp-prompt-resume-interrupt");
+      const notFound = {
+        class: "provider_error",
+        message: "Requested entity was not found.",
+        code: "NOT_FOUND",
+        retryable: true,
+      } as const;
+      const promptTexts: Array<string> = [];
+      const adapter = yield* makeAcpAdapterV2({
+        instanceId,
+        selfInvocation: yield* resolveSelfInvocation(),
+        flavor: {
+          driver: ACP_TEST_DRIVER,
+          capabilities: AcpProviderCapabilitiesV2,
+          steersWithPrompt: () => true,
+          outcomeResumePolicy: {
+            maxAttempts: 3,
+            retryDelaysMs: [30_000],
+          },
+          watchPromptOutcome: () =>
+            Effect.succeed(() =>
+              Effect.succeed({
+                failure: notFound,
+                threadDisposition: "reusable" as const,
+                resumeWith: "continue",
+              }),
+            ),
+          makeRuntime: makeMockRuntime({
+            childProcessSpawner: yield* ChildProcessSpawner.ChildProcessSpawner,
+            mockAgentPath: yield* bundledMockAgentPath,
+            wrapRuntime: (runtime) => ({
+              ...runtime,
+              prompt: (payload) =>
+                Effect.sync(() => {
+                  promptTexts.push(
+                    payload.prompt
+                      .flatMap((block) => (block.type === "text" ? [block.text] : []))
+                      .join("\n"),
+                  );
+                  return { stopReason: "end_turn" as const };
+                }),
+            }),
+          }),
+        },
+      });
+      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        cwd: process.cwd(),
+      });
+      const modelSelection = { instanceId, model: "default" } as const;
+      const runtime = yield* adapter.openSession({
+        threadId,
+        providerSessionId: ProviderSessionId.make("provider-session-acp-prompt-resume-interrupt"),
+        modelSelection,
+        runtimePolicy,
+      });
+      const providerThread = yield* runtime.ensureThread({
+        threadId,
+        modelSelection,
+        runtimePolicy,
+      });
+      const retryObserved = yield* Deferred.make<ProviderTurnId>();
+      const eventsFiber = yield* runtime.events.pipe(
+        Stream.tap((event) =>
+          event.type === "turn_item.updated" &&
+          event.turnItem.type === "error" &&
+          event.turnItem.title === "Provider retry" &&
+          event.turnItem.providerTurnId !== null
+            ? Deferred.succeed(retryObserved, event.turnItem.providerTurnId).pipe(Effect.asVoid)
+            : Effect.void,
+        ),
+        Stream.takeUntil((event) => event.type === "turn.terminal"),
+        Stream.runCollect,
+        Effect.forkChild,
+      );
+      yield* runtime.startTurn(
+        makeTurnInput({
+          threadId,
+          providerThread,
+          instanceId,
+          runtimePolicy,
+          now: yield* DateTime.now,
+          ordinal: 1,
+        }),
+      );
+      const providerTurnId = yield* Deferred.await(retryObserved);
+      yield* runtime.interruptTurn({
+        providerThread,
+        providerTurnId,
+      });
+      const events = Array.from(yield* Fiber.join(eventsFiber));
+      const terminal = events.at(-1);
+      assert.equal(terminal?.type === "turn.terminal" ? terminal.status : null, "interrupted");
+      assert.equal(promptTexts.length, 1);
+      assert.include(
+        events.flatMap((event) =>
+          event.type === "turn_item.updated" && event.turnItem.type === "error"
+            ? [event.turnItem.title]
+            : [],
+        ),
+        "Provider retry stopped",
+      );
     }).pipe(Effect.provide(layerTest)),
   );
 

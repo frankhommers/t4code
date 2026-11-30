@@ -90,6 +90,16 @@ interface LastStep {
   readonly type: number;
   readonly payload: Uint8Array | null;
   readonly reachedModel: boolean;
+  readonly sessionReachedModel: boolean;
+}
+
+export interface WatchAntigravityPromptOutcomeOptions {
+  /**
+   * True when the prompt kept a model already confirmed on this session (same model as prior
+   * turns, or a mid-turn steer / retry after the model responded). False on a fresh model switch
+   * so a 404 before that model answers still fails fast as unknown or unentitled.
+   */
+  readonly allowSessionHistoryForNotFound?: boolean;
 }
 
 class AntigravitySessionLogError extends Schema.TaggedError<AntigravitySessionLogError>()(
@@ -140,10 +150,16 @@ const lastStepAfter =
       database
         .prepare("SELECT 1 FROM steps WHERE idx > ? AND step_type = ? LIMIT 1")
         .get(index, PLANNER_RESPONSE_STEP_TYPE) !== undefined;
+    const sessionReachedModel =
+      reachedModel ||
+      database
+        .prepare("SELECT 1 FROM steps WHERE step_type = ? LIMIT 1")
+        .get(PLANNER_RESPONSE_STEP_TYPE) !== undefined;
     return {
       type: row.type,
       payload: row.payload instanceof Uint8Array ? row.payload : null,
       reachedModel,
+      sessionReachedModel,
     };
   };
 
@@ -223,6 +239,7 @@ function turnFailure(
   stopReason: EffectAcpSchema.StopReason,
   step: LastStep | undefined,
   now: DateTime.Utc | undefined,
+  allowSessionHistoryForNotFound = false,
 ):
   | {
       readonly failure: OrchestrationV2ProviderFailure;
@@ -305,16 +322,22 @@ function turnFailure(
   }
   const [, httpStatus, message, status] = apiError;
   const rateLimited = httpStatus === "429" || status === "RESOURCE_EXHAUSTED";
-  // A 404 before the model answered is an unknown or unentitled model; after, a transient edge error.
-  const transientNotFound = httpStatus === "404" && step?.reachedModel === true;
+  // A 404 before the selected model has ever answered is an unknown or unentitled model;
+  // after the turn (or this session on the same model) already reached the model, it is a
+  // transient edge error that can resume cleanly.
+  const transientNotFound =
+    httpStatus === "404" &&
+    (step?.reachedModel === true ||
+      (allowSessionHistoryForNotFound && step?.sessionReachedModel === true));
+  const transientServerError = Number(httpStatus) >= 500;
   const failure = makeProviderFailure({
     class: rateLimited ? "usage_limit" : "provider_error",
     message: message!.trim(),
     code: status ?? null,
-    retryable: rateLimited || transientNotFound || Number(httpStatus) >= 500,
+    retryable: rateLimited || transientNotFound || transientServerError,
     resetAt: resetAtFrom(text, now) ?? null,
   });
-  return transientNotFound
+  return transientNotFound || transientServerError
     ? { failure, threadDisposition: "reusable", resumeWith: "continue" }
     : reusable(failure);
 }
@@ -330,9 +353,15 @@ const conversationSegments = ["antigravity-acp", "conversations"];
 export const watchAntigravityPromptOutcome = Effect.fn("AntigravityTurnOutcome.watch")(function* (
   profileDirectory: string,
   sessionId: string,
+  watchOptions?: WatchAntigravityPromptOutcomeOptions,
 ) {
+  const allowSessionHistoryForNotFound = watchOptions?.allowSessionHistoryForNotFound === true;
   const typedOnly = (result: EffectAcpSchema.PromptResponse) =>
-    DateTime.now.pipe(Effect.map((now) => turnFailure(result.stopReason, undefined, now)));
+    DateTime.now.pipe(
+      Effect.map((now) =>
+        turnFailure(result.stopReason, undefined, now, allowSessionHistoryForNotFound),
+      ),
+    );
   if (!NATIVE_SESSION_ID.test(sessionId)) return typedOnly;
   const segments = [...conversationSegments, `${sessionId}.db`];
   const before = yield* Effect.tryPromise({
@@ -392,6 +421,6 @@ export const watchAntigravityPromptOutcome = Effect.fn("AntigravityTurnOutcome.w
       : undefined;
     // A retired prompt's check runs long after the error, so a relative delay has no anchor.
     const now = options?.retired === true ? undefined : yield* DateTime.now;
-    return turnFailure(result.stopReason, step, now);
+    return turnFailure(result.stopReason, step, now, allowSessionHistoryForNotFound);
   });
 });

@@ -345,8 +345,8 @@ export function makeAntigravityAcpAdapterFlavor(
     ...(profileDirectory === undefined
       ? {}
       : {
-          watchPromptOutcome: (sessionId: string) =>
-            watchAntigravityPromptOutcome(profileDirectory, sessionId).pipe(
+          watchPromptOutcome: (sessionId, watchOptions) =>
+            watchAntigravityPromptOutcome(profileDirectory, sessionId, watchOptions).pipe(
               Effect.map((check) =>
                 Effect.fn("AntigravityAdapterV2.checkPromptOutcome")(function* (
                   result: EffectAcpSchema.PromptResponse,

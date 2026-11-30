@@ -55,6 +55,12 @@ const BAD_GATEWAY_ERROR = Buffer.concat([
   ),
   Buffer.from("\nThe model is currently unreachable."),
 ]);
+const UNAVAILABLE_ERROR = Buffer.concat([
+  Buffer.from([0x12, 0x3b]),
+  Buffer.from(
+    'UNAVAILABLE (code 503): The service is currently unavailable.\u001a\u0080\u0001HTTP 503 Service Unavailable\n\n{"error":{"code":503,"message":"The service is currently unavailable.","status":"UNAVAILABLE"}}',
+  ),
+]);
 const VERIFICATION_URL =
   "https://accounts.google.com/v3/signin/continue?plt=fixture&flowName=GlifWebSignIn";
 const CLASSIC_VERIFICATION_URL =
@@ -138,9 +144,14 @@ describe("watchAntigravityPromptOutcome", () => {
         steps: ReadonlyArray<readonly [number, Uint8Array]>,
         result: EffectAcpSchema.PromptResponse = { stopReason: "end_turn" },
         options?: { readonly retired?: boolean },
+        watchOptions?: { readonly allowSessionHistoryForNotFound?: boolean },
       ) =>
         Effect.gen(function* () {
-          const check = yield* watchAntigravityPromptOutcome(profileDirectory, sessionId);
+          const check = yield* watchAntigravityPromptOutcome(
+            profileDirectory,
+            sessionId,
+            watchOptions,
+          );
           appendSteps(steps);
           return yield* check(result, options);
         });
@@ -227,15 +238,29 @@ describe("watchAntigravityPromptOutcome", () => {
           retryable: false,
         }),
       );
-      assert.deepInclude(
-        (yield* turn([
+      const badGatewayOutcome = yield* turn([
+        [USER_INPUT, input],
+        [ERROR_MESSAGE, BAD_GATEWAY_ERROR],
+      ]);
+      assert.deepInclude(badGatewayOutcome?.failure, {
+        class: "provider_error",
+        message: "Bad Gateway: Failed to connect to backend API",
+        retryable: true,
+      });
+      assert.equal(badGatewayOutcome?.resumeWith, "continue");
+      assert.deepEqual(
+        yield* turn([
           [USER_INPUT, input],
-          [ERROR_MESSAGE, BAD_GATEWAY_ERROR],
-        ]))?.failure,
+          [ERROR_MESSAGE, UNAVAILABLE_ERROR],
+        ]),
         {
-          class: "provider_error",
-          message: "Bad Gateway: Failed to connect to backend API",
-          retryable: true,
+          ...reusable({
+            class: "provider_error",
+            message: "The service is currently unavailable.",
+            code: "UNAVAILABLE",
+            retryable: true,
+          }),
+          resumeWith: "continue",
         },
       );
       // A prompt the watchdog retired keeps an absolute reset time but drops a relative one.
@@ -281,14 +306,59 @@ describe("watchAntigravityPromptOutcome", () => {
           },
         );
       }
-      // A 404 before the model answered is an unknown or unentitled model.
-      assert.equal(
-        (yield* turn([
-          [USER_INPUT, input],
-          [ERROR_MESSAGE, STATUS_NOT_FOUND_ERROR],
-        ]))?.failure.retryable,
-        false,
+      // A 404 right after a mid-turn steer or follow-up prompt on the same model is still
+      // transient when the session already reached the model earlier.
+      for (const error of [NOT_FOUND_ERROR, STATUS_NOT_FOUND_ERROR]) {
+        assert.deepEqual(
+          yield* turn(
+            [
+              [USER_INPUT, input],
+              [ERROR_MESSAGE, error],
+            ],
+            undefined,
+            undefined,
+            { allowSessionHistoryForNotFound: true },
+          ),
+          {
+            ...reusable({
+              class: "provider_error",
+              message: "Requested entity was not found.",
+              code: "NOT_FOUND",
+              retryable: true,
+            }),
+            resumeWith: "continue",
+          },
+        );
+      }
+      // A 404 before the model answered (e.g. after switching models) is unknown or unentitled.
+      const unconfirmedNotFound = yield* turn([
+        [USER_INPUT, input],
+        [ERROR_MESSAGE, STATUS_NOT_FOUND_ERROR],
+      ]);
+      assert.equal(unconfirmedNotFound?.failure.retryable, false);
+      assert.isUndefined(unconfirmedNotFound?.resumeWith);
+      // Even with allowSessionHistoryForNotFound, a brand-new session with no prior planner
+      // response still fails fast on 404.
+      const freshSessionId = "b8b4be41-3d21-4e65-952e-6d8d4c55b001";
+      const freshCheck = yield* watchAntigravityPromptOutcome(profileDirectory, freshSessionId, {
+        allowSessionHistoryForNotFound: true,
+      });
+      const freshDatabase = new NodeSqlite.DatabaseSync(
+        path.join(conversations, `${freshSessionId}.db`),
       );
+      try {
+        freshDatabase.exec(
+          "CREATE TABLE IF NOT EXISTS steps (idx INTEGER PRIMARY KEY, step_type INTEGER, step_payload BLOB)",
+        );
+        const insert = freshDatabase.prepare("INSERT INTO steps VALUES (?, ?, ?)");
+        insert.run(0, USER_INPUT, input);
+        insert.run(1, ERROR_MESSAGE, STATUS_NOT_FOUND_ERROR);
+      } finally {
+        freshDatabase.close();
+      }
+      const freshNotFound = yield* freshCheck({ stopReason: "end_turn" });
+      assert.equal(freshNotFound?.failure.retryable, false);
+      assert.isUndefined(freshNotFound?.resumeWith);
       // Google account verification errors surface the verified continuation link on both
       // pretty-printed and compact HTTP bodies, while rejecting untrusted or malformed URLs.
       for (const [url, compact, accepted] of [
