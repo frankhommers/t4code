@@ -10,7 +10,10 @@ import {
   resolveEnvironmentLabel,
   sessionGrantsScope,
 } from "@t3tools/contracts";
-import { type KnownTerminalSession } from "@t3tools/client-runtime/state/terminal";
+import {
+  terminalRequiresCloseConfirmation,
+  type KnownTerminalSession,
+} from "@t3tools/client-runtime/state/terminal";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppBar } from "../../components/ui/AppBar";
 import { useNativeColumnLayoutMetrics } from "../../native/native-layout-metrics";
@@ -734,6 +737,28 @@ function ThreadTerminal(props: {
   };
 
   const handleCloseTerminal = () => {
+    const performCloseTerminal = async () => {
+      if (!readEnvironmentScope(selectedThread.environmentId, AuthTerminalOperateScope)) return;
+      const result = await closeTerminal({
+        environmentId: selectedThread.environmentId,
+        input: { threadId: selectedThread.id, terminalId, deleteHistory: true },
+      });
+      if (AsyncResult.isSuccess(result)) exitNavigation.exited();
+      else Dialog.alert(gt("Couldn't close terminal"), gt("Check the connection and try again."));
+    };
+
+    const needsConfirmation =
+      terminal.summary !== null
+        ? terminal.status === "running" && terminal.hasRunningSubprocess
+        : knownSessions !== null
+          ? terminalRequiresCloseConfirmation(knownSessions, terminalId)
+          : terminal.status === "running";
+
+    if (!needsConfirmation) {
+      void performCloseTerminal();
+      return;
+    }
+
     Dialog.confirm({
       title: gt('Close terminal "{label}"?', {
         label: resolveTerminalSessionLabel(terminalId, terminal.summary),
@@ -741,15 +766,7 @@ function ThreadTerminal(props: {
       message: gt("This stops the running process and clears its history."),
       confirmText: gt("Confirm"),
       destructive: true,
-      onConfirm: async () => {
-        if (!readEnvironmentScope(selectedThread.environmentId, AuthTerminalOperateScope)) return;
-        const result = await closeTerminal({
-          environmentId: selectedThread.environmentId,
-          input: { threadId: selectedThread.id, terminalId, deleteHistory: true },
-        });
-        if (AsyncResult.isSuccess(result)) exitNavigation.exited();
-        else Dialog.alert(gt("Couldn't close terminal"), gt("Check the connection and try again."));
-      },
+      onConfirm: performCloseTerminal,
     });
   };
 

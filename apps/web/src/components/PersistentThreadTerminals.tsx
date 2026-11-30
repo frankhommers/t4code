@@ -235,6 +235,7 @@ export const PersistentThreadTerminalDrawer = memo(function PersistentThreadTerm
           onCloseTerminal={closeTerminal}
           onHeightChange={setTerminalHeight}
           onAddTerminalContext={handleAddTerminalContext}
+          knownTerminalSessions={knownTerminalSessions ?? null}
           terminalLabelsById={terminalLabelsById}
           terminalLaunchLocationsById={terminalLaunchLocationsById}
         />
@@ -369,6 +370,7 @@ export const PersistentThreadTerminalPanel = memo(function PersistentThreadTermi
       onCloseTerminal={onCloseTerminal}
       onHeightChange={() => undefined}
       onAddTerminalContext={onAddTerminalContext}
+      knownTerminalSessions={knownTerminalSessions}
       terminalLabelsById={terminalLabelsById}
       terminalLaunchLocationsById={terminalLaunchLocationsById}
       keybindings={keybindings}

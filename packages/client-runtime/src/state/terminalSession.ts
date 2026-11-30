@@ -78,6 +78,29 @@ export function selectRunningSubprocessTerminalIds(
     .map((session) => session.target.terminalId);
 }
 
+/**
+ * Only terminals with an active subprocess (or unknown server state) warrant a destructive
+ * close prompt; idle prompts and exited terminals can close immediately.
+ */
+export function terminalRequiresCloseConfirmation(
+  knownSessions: ReadonlyArray<KnownTerminalSession> | null,
+  terminalId: string,
+): boolean {
+  if (knownSessions === null) return true;
+  const session = knownSessions.find((entry) => entry.target.terminalId === terminalId);
+  if (!session) return false;
+  return session.state.status === "running" && session.state.hasRunningSubprocess;
+}
+
+export function selectTerminalIdsRequiringCloseConfirmation(
+  knownSessions: ReadonlyArray<KnownTerminalSession> | null,
+  terminalIds: ReadonlyArray<string>,
+): ReadonlyArray<string> {
+  return terminalIds.filter((terminalId) =>
+    terminalRequiresCloseConfirmation(knownSessions, terminalId),
+  );
+}
+
 export const EMPTY_TERMINAL_BUFFER_STATE = Object.freeze<TerminalBufferState>({
   pid: null,
   supportsConditionalWrites: false,

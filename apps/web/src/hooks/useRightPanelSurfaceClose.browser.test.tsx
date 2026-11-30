@@ -1,3 +1,8 @@
+import {
+  combineTerminalSessionState,
+  EMPTY_TERMINAL_BUFFER_STATE,
+  type KnownTerminalSession,
+} from "@t3tools/client-runtime/state/terminal";
 import { EnvironmentId, ThreadId, type ScopedThreadRef } from "@t3tools/contracts";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { expect, it, vi } from "vite-plus/test";
@@ -11,6 +16,7 @@ const fixture = vi.hoisted(() => ({
   confirm: (_labels: readonly string[]): Promise<boolean> => Promise.resolve(false),
   allowed: new Set<string>(),
   sessions: new Map<string, string>(),
+  knownSessions: null as ReadonlyArray<KnownTerminalSession> | null,
   failClose: false,
   shells: new Map<string, unknown>(),
 }));
@@ -41,7 +47,9 @@ vi.mock("../state/entities", () => ({
   readThreadShell: (ref: ScopedThreadRef) => fixture.shells.get(ref.threadId) ?? null,
   waitForThreadShellRemoval: async () => true,
 }));
-vi.mock("../state/terminalSessions", () => ({ useKnownTerminalSessions: () => null }));
+vi.mock("../state/terminalSessions", () => ({
+  useKnownTerminalSessions: () => fixture.knownSessions,
+}));
 vi.mock("../composerDraftStore", async () => {
   const Schema = await import("effect/Schema");
   return {
@@ -74,6 +82,7 @@ vi.mock("@t3tools/client-runtime/state/runtime", () => ({
 function setup(mode: "single" | "all") {
   fixture.allowed = new Set(["environment-a", "environment-b"]);
   fixture.sessions = new Map();
+  fixture.knownSessions = null;
   fixture.failClose = false;
   useRightPanelStore.setState({ byThreadKey: {} });
   useTerminalUiStateStore.setState({ terminalUiStateByThreadKey: {} });
@@ -193,5 +202,83 @@ it("does not offer a side chat for reopen once closing it deleted it", async () 
     await vi.waitFor(() => expect(useClosedViewStore.getState().entries).toEqual([]));
   } finally {
     fixture.shells = new Map();
+  }
+});
+
+it("closes idle terminal tabs without confirmation and only prompts for running subprocesses", async () => {
+  fixture.allowed = new Set(["environment-a"]);
+  fixture.sessions = new Map();
+  fixture.failClose = false;
+  const ref: ScopedThreadRef = {
+    environmentId: EnvironmentId.make("environment-a"),
+    threadId: ThreadId.make("thread-idle-check"),
+  };
+  useRightPanelStore.setState({ byThreadKey: {} });
+  useTerminalUiStateStore.setState({ terminalUiStateByThreadKey: {} });
+
+  const makeKnown = (terminalId: string, hasRunningSubprocess: boolean): KnownTerminalSession => ({
+    target: { environmentId: ref.environmentId, threadId: ref.threadId, terminalId },
+    state: combineTerminalSessionState(
+      {
+        threadId: ref.threadId,
+        terminalId,
+        cwd: "/repo",
+        worktreePath: null,
+        status: "running",
+        pid: 123,
+        exitCode: null,
+        exitSignal: null,
+        hasRunningSubprocess,
+        label: hasRunningSubprocess ? "vite" : "Terminal 1",
+        updatedAt: "2026-11-30T00:00:00.000Z",
+      },
+      EMPTY_TERMINAL_BUFFER_STATE,
+    ),
+  });
+
+  fixture.knownSessions = [makeKnown("term-idle", false), makeKnown("term-busy", true)];
+  fixture.sessions.set("environment-a/thread-idle-check/term-idle", "idle");
+  fixture.sessions.set("environment-a/thread-idle-check/term-busy", "busy");
+  useRightPanelStore.getState().openTerminal(ref, "term-idle");
+  useRightPanelStore.getState().openTerminal(ref, "term-busy");
+
+  const confirmCalls: Array<readonly string[]> = [];
+  fixture.confirm = async (labels) => {
+    confirmCalls.push(labels);
+    return false;
+  };
+
+  function Harness() {
+    const { closeSurface, closeAllSurfaces } = useRightPanelSurfaceClose({
+      threadRef: ref,
+      terminalLabelsById: new Map([
+        ["term-idle", "Terminal 1"],
+        ["term-busy", "vite"],
+      ]),
+    });
+    const surfaces = selectThreadRightPanelState(
+      useRightPanelStore.getState().byThreadKey,
+      ref,
+    ).surfaces;
+    return (
+      <div>
+        <button onClick={() => closeSurface(surfaces[0]!)}>Close idle</button>
+        <button onClick={() => closeAllSurfaces()}>Close all</button>
+      </div>
+    );
+  }
+
+  try {
+    await using screen = await render(<Harness />);
+    await screen.getByRole("button", { name: "Close idle" }).click();
+    expect(confirmCalls).toEqual([]);
+    expect(fixture.sessions.has("environment-a/thread-idle-check/term-idle")).toBe(false);
+    expect(fixture.sessions.has("environment-a/thread-idle-check/term-busy")).toBe(true);
+
+    await screen.getByRole("button", { name: "Close all" }).click();
+    expect(confirmCalls).toEqual([["vite"]]);
+    expect(fixture.sessions.has("environment-a/thread-idle-check/term-busy")).toBe(true);
+  } finally {
+    fixture.knownSessions = null;
   }
 });

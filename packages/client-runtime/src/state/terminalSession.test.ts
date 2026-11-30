@@ -17,7 +17,10 @@ import {
   INITIAL_TERMINAL_OUTPUT_CURSOR,
   nextTerminalAttachSeedState,
   readTerminalOutputUpdate,
+  selectTerminalIdsRequiringCloseConfirmation,
   terminalOutputText,
+  terminalRequiresCloseConfirmation,
+  type KnownTerminalSession,
 } from "./terminalSession.ts";
 
 const TARGET = {
@@ -497,5 +500,52 @@ describe("terminal session reducers", () => {
       type: "append",
       data: writes.slice(100).join(""),
     });
+  });
+
+  it("requires close confirmation only for terminals with a running subprocess or unknown metadata", () => {
+    const makeKnownSession = (
+      terminalId: string,
+      status: "starting" | "running" | "exited" | "error",
+      hasRunningSubprocess: boolean,
+    ): KnownTerminalSession => ({
+      target: { ...TARGET, terminalId },
+      state: combineTerminalSessionState(
+        {
+          threadId: TARGET.threadId,
+          terminalId,
+          cwd: "/repo",
+          worktreePath: null,
+          status,
+          pid: status === "running" ? 123 : null,
+          exitCode: status === "exited" ? 0 : null,
+          exitSignal: null,
+          hasRunningSubprocess,
+          label: terminalId,
+          updatedAt: "2026-04-01T00:00:00.000Z",
+        },
+        EMPTY_TERMINAL_BUFFER_STATE,
+      ),
+    });
+
+    const sessions = [
+      makeKnownSession("idle", "running", false),
+      makeKnownSession("busy", "running", true),
+      makeKnownSession("exited", "exited", true),
+      makeKnownSession("starting", "starting", false),
+    ];
+
+    expect(terminalRequiresCloseConfirmation(null, "idle")).toBe(true);
+    expect(terminalRequiresCloseConfirmation(sessions, "idle")).toBe(false);
+    expect(terminalRequiresCloseConfirmation(sessions, "busy")).toBe(true);
+    expect(terminalRequiresCloseConfirmation(sessions, "exited")).toBe(false);
+    expect(terminalRequiresCloseConfirmation(sessions, "starting")).toBe(false);
+    expect(terminalRequiresCloseConfirmation(sessions, "missing")).toBe(false);
+    expect(
+      selectTerminalIdsRequiringCloseConfirmation(sessions, ["idle", "busy", "exited", "missing"]),
+    ).toEqual(["busy"]);
+    expect(selectTerminalIdsRequiringCloseConfirmation(null, ["idle", "busy"])).toEqual([
+      "idle",
+      "busy",
+    ]);
   });
 });
