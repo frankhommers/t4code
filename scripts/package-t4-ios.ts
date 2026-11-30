@@ -266,8 +266,11 @@ const command = Command.make(
     if (!(yield* fs.exists(path.join(mobile, "ios/T4Code.xcworkspace")))) {
       yield* run("./node_modules/.bin/expo", ["prebuild", "--platform", "ios"], options);
     }
-    const tmp = yield* fs.makeTempDirectoryScoped({ directory: cache, prefix: "release-" });
-    const archive = path.join(tmp, "T4Code.xcarchive");
+    const derivedData = path.join(cache, "DerivedData");
+    const archive = path.join(cache, "T4Code.xcarchive");
+    yield* fs.makeDirectory(cache, { recursive: true });
+    yield* fs.remove(archive, { recursive: true, force: true });
+    const tmp = yield* fs.makeTempDirectoryScoped({ directory: cache, prefix: "export-" });
     const archiveOptions = path.join(tmp, "export.plist");
     yield* fs.writeFileString(
       archiveOptions,
@@ -278,33 +281,47 @@ const command = Command.make(
         manageAppVersionAndBuildNumber: false,
       }),
     );
-    yield* run(
+    // Keep -derivedDataPath and -archivePath fixed across runs so Xcode reuses all unchanged Pod
+    // ArchiveIntermediates instead of recompiling 200+ native targets on every JS/TS change.
+    // Run at nice 10 with 4 jobs so Defender/compiler I/O does not starve desktop responsiveness.
+    const archiveArgs = [
+      "-n",
+      "10",
       "xcodebuild",
-      [
-        "-quiet",
-        "-jobs",
-        "6",
-        "-workspace",
-        "ios/T4Code.xcworkspace",
-        "-scheme",
-        "T4Code",
-        "-configuration",
-        "Release",
-        "-destination",
-        "generic/platform=iOS",
-        "-derivedDataPath",
-        "/tmp/t4code-ios-build",
-        "-archivePath",
-        archive,
-        "DEVELOPMENT_TEAM=" + team,
-        "archive",
-      ],
-      options,
+      "-quiet",
+      "-jobs",
+      "4",
+      "-workspace",
+      "ios/T4Code.xcworkspace",
+      "-scheme",
+      "T4Code",
+      "-configuration",
+      "Release",
+      "-destination",
+      "generic/platform=iOS",
+      "-derivedDataPath",
+      derivedData,
+      "-archivePath",
+      archive,
+      "DEVELOPMENT_TEAM=" + team,
+      "archive",
+    ];
+    // Retry once if a transient ExpoModulesMacros 5s scan timeout interrupts the final phase.
+    yield* run("nice", archiveArgs, options).pipe(
+      Effect.catchTags({
+        PackagingError: () =>
+          Console.log("检测到归档中途失败，复用已有缓存自动重试一次…").pipe(
+            Effect.andThen(run("nice", archiveArgs, options)),
+          ),
+      }),
     );
     const exported = path.join(tmp, "export");
     yield* run(
-      "xcodebuild",
+      "nice",
       [
+        "-n",
+        "10",
+        "xcodebuild",
         "-quiet",
         "-exportArchive",
         "-archivePath",
