@@ -143,7 +143,7 @@ export function buildContextBreakdownView(
             : null;
 
   const autoCompactEnabled =
-    nativeBreakdown?.isAutoCompactEnabled ?? fallbackUsage?.compactsAutomatically ?? true;
+    breakdown?.isAutoCompactEnabled ?? fallbackUsage?.compactsAutomatically ?? true;
   const autoCompactThreshold =
     autoCompactEnabled === false
       ? null

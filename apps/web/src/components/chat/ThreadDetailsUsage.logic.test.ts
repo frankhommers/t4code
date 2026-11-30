@@ -321,6 +321,143 @@ describe("resolveThreadDetailsLimits", () => {
     expect(resolved).toEqual({ kind: "instance", limits: unsupported });
   });
 
+  it("still refuses ambiguous email-only peer fallback when one workspace peer fails its probe", () => {
+    const workId = EnvironmentId.make("env:work");
+    const teamAId = EnvironmentId.make("env:team-a");
+    const teamBId = EnvironmentId.make("env:team-b");
+
+    const localProvider: ServerProvider = {
+      ...claudeInstance(unsupported),
+      auth: { status: "authenticated", email: "user@example.com" },
+    };
+    const teamAProvider: ServerProvider = {
+      ...claudeInstance(limitsAt(20)),
+      auth: { status: "authenticated", email: "user@example.com", workspaceId: "teamA" },
+    };
+    const teamBFailedProvider: ServerProvider = {
+      ...claudeInstance({
+        checkedAt,
+        windows: [],
+        unavailable: { reason: "probeFailed" },
+      }),
+      auth: { status: "authenticated", email: "user@example.com", workspaceId: "teamB" },
+    };
+
+    const resolved = resolveThreadDetailsLimits(instanceId, null, [localProvider], [], now, {
+      currentEnvironmentId: workId,
+      otherEnvironments: [
+        { environmentId: teamAId, label: "Team A", providers: [teamAProvider], sources: [] },
+        { environmentId: teamBId, label: "Team B", providers: [teamBFailedProvider], sources: [] },
+      ],
+    });
+
+    expect(resolved).toEqual({ kind: "instance", limits: unsupported });
+  });
+
+  it("ignores disabled peer providers even when they retain cached usageLimits", () => {
+    const workId = EnvironmentId.make("env:work");
+    const homeId = EnvironmentId.make("env:home");
+    const localProvider: ServerProvider = {
+      ...claudeInstance(unsupported),
+      auth: { status: "authenticated" },
+    };
+    const disabledHomeProvider: ServerProvider = {
+      ...claudeInstance(limitsAt(25)),
+      enabled: false,
+      auth: { status: "authenticated", email: "user@example.com" },
+    };
+
+    const resolved = resolveThreadDetailsLimits(instanceId, null, [localProvider], [], now, {
+      currentEnvironmentId: workId,
+      otherEnvironments: [
+        {
+          environmentId: homeId,
+          label: "Home",
+          providers: [disabledHomeProvider],
+          sources: [],
+        },
+      ],
+    });
+
+    expect(resolved).toEqual({ kind: "instance", limits: unsupported });
+  });
+
+  it("falls through to hub or peer when local or peer instance only has unrelated model windows", () => {
+    const antigravity = ProviderDriverKind.make("antigravity");
+    const agInstanceId = ProviderInstanceId.make("antigravity");
+    const workId = EnvironmentId.make("env:work");
+    const homeId = EnvironmentId.make("env:home");
+
+    const localThirdPartyOnly: ServerProvider = {
+      ...claudeInstance({
+        checkedAt,
+        windows: [
+          { id: "3p-5h", kind: "session", label: "Claude & GPT · 5-hour", usedPercent: 50 },
+        ],
+      }),
+      instanceId: agInstanceId,
+      driver: antigravity,
+      auth: { status: "authenticated" },
+    };
+    const peerThirdPartyWithGeminiHub: ServerProvider = {
+      ...claudeInstance({
+        checkedAt,
+        windows: [
+          { id: "3p-5h", kind: "session", label: "Claude & GPT · 5-hour", usedPercent: 40 },
+        ],
+      }),
+      instanceId: agInstanceId,
+      driver: antigravity,
+      auth: {
+        status: "authenticated",
+        type: "customEndpoint",
+        endpoint: "http://127.0.0.1:8317",
+      },
+    };
+    const peerHub: UsageLimitSourceSnapshot = {
+      id: UsageLimitSourceId.make("peer-ag-hub"),
+      kind: "cliproxy",
+      label: "Peer AG Hub",
+      origin: "http://127.0.0.1:8317",
+      checkedAt,
+      accounts: [
+        {
+          id: "ag.json",
+          driver: antigravity,
+          usageLimits: {
+            checkedAt,
+            windows: [
+              { id: "gemini-5h", kind: "session", label: "Gemini · 5-hour", usedPercent: 15 },
+            ],
+          },
+        },
+      ],
+    };
+
+    const resolved = resolveThreadDetailsLimits(
+      agInstanceId,
+      "gemini-4-neon",
+      [localThirdPartyOnly],
+      [],
+      now,
+      {
+        currentEnvironmentId: workId,
+        otherEnvironments: [
+          {
+            environmentId: homeId,
+            label: "Home",
+            providers: [peerThirdPartyWithGeminiHub],
+            sources: [peerHub],
+          },
+        ],
+      },
+    );
+    expect(resolved?.kind).toBe("pool");
+    if (resolved?.kind === "pool") {
+      expect(resolved.windows.map((w) => [w.id, w.remainingPercent])).toEqual([["gemini-5h", 85]]);
+    }
+  });
+
   it("filters peer windows before picking freshest peer and supports peer hub pools", () => {
     const antigravity = ProviderDriverKind.make("antigravity");
     const agInstanceId = ProviderInstanceId.make("antigravity");
@@ -494,6 +631,32 @@ describe("resolveThreadDetailsLimits", () => {
     expect(codexResolved?.kind).toBe("instance");
     if (codexResolved?.kind === "instance") {
       expect(codexResolved.limits.windows.map((w) => w.id)).toEqual(["secondary"]);
+    }
+
+    // Duplicate Codex kinds mirror /usage: first weekly is `codex:weekly`, second is `codex:weekly:secondary`.
+    const codexDuplicateWeekly: ServerProvider = {
+      ...claudeInstance({
+        checkedAt,
+        windows: [
+          { id: "primary", kind: "weekly", label: "Weekly A", usedPercent: 20 },
+          { id: "secondary", kind: "weekly", label: "Weekly B", usedPercent: 40 },
+        ],
+      }),
+      instanceId: codexId,
+      driver: codex,
+      auth: { status: "authenticated" },
+    };
+    const codexDupResolved = resolveThreadDetailsLimits(
+      codexId,
+      null,
+      [codexDuplicateWeekly],
+      [],
+      now,
+      { hiddenWindowKeys: ["codex:weekly"] },
+    );
+    expect(codexDupResolved?.kind).toBe("instance");
+    if (codexDupResolved?.kind === "instance") {
+      expect(codexDupResolved.limits.windows.map((w) => w.id)).toEqual(["secondary"]);
     }
 
     const cursor = ProviderDriverKind.make("cursor");

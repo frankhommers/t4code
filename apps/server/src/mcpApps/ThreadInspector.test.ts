@@ -12,7 +12,9 @@ import {
   type ServerProvider,
 } from "@t3tools/contracts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -363,6 +365,146 @@ describe("ThreadInspector service", () => {
           const emptyNative = yield* inspector.inspect({ threadId });
           assert.equal(emptyNative.context?.source, "provider");
           assert.equal(emptyNative.context?.categories.length, 0);
+        }).pipe(Effect.provide(testLayer));
+      }),
+  );
+
+  it.effect(
+    "preserves newer cached native breakdown against late out-of-order null reads, clears cache when contextUsage resets to null, and detects providerTurn compaction updates",
+    () =>
+      Effect.gen(function* () {
+        let active = true;
+        let contextUsage: { readonly usedTokens: number; readonly maxTokens: number } | null = {
+          usedTokens: 80_000,
+          maxTokens: 200_000,
+        };
+        let providerTurns: Array<{
+          readonly id: string;
+          readonly providerThreadId: ProviderThreadId;
+          readonly tokenUsage: {
+            readonly usedTokens: number;
+            readonly maxTokens: number;
+            readonly updatedAt: string;
+          };
+        }> = [];
+
+        const firstGate = yield* Deferred.make<void>();
+        let callIndex = 0;
+
+        const runtime = {
+          driver: ProviderDriverKind.make("claudeAgent"),
+          threadInspector: {
+            inspect: () =>
+              Effect.gen(function* () {
+                const idx = ++callIndex;
+                if (idx === 1) {
+                  yield* Deferred.await(firstGate);
+                  return { context: null, mcpServers: [] };
+                }
+                return {
+                  context: {
+                    source: "provider" as const,
+                    model: "claude-opus-4-6",
+                    totalTokens: 20_000,
+                    maxTokens: 200_000,
+                    percentage: 10,
+                    autoCompactThreshold: 167_000,
+                    isAutoCompactEnabled: true,
+                    categories: [
+                      {
+                        id: "messages" as const,
+                        name: "Messages",
+                        tokens: 20_000,
+                        kind: "used" as const,
+                      },
+                    ],
+                    mcpTools: [],
+                    memoryFiles: [],
+                    skills: [],
+                  },
+                  mcpServers: [],
+                };
+              }),
+          },
+        } as unknown as ProviderAdapter.ProviderAdapterV2SessionRuntime;
+
+        const testLayer = ThreadInspector.layer.pipe(
+          Layer.provide(
+            Layer.mergeAll(
+              Layer.mock(ThreadManagementService.ThreadManagementService)({
+                getThreadRecords: () =>
+                  Effect.succeed({
+                    thread: {
+                      id: threadId,
+                      projectId,
+                      activeProviderThreadId: providerThreadId,
+                      worktreePath: null,
+                      modelSelection: { instanceId, model: "claude-opus-4-6" },
+                    },
+                    providerThreads: [
+                      {
+                        id: providerThreadId,
+                        driver: ProviderDriverKind.make("claudeAgent"),
+                        providerInstanceId: instanceId,
+                        providerSessionId,
+                        contextUsage,
+                      } as unknown as OrchestrationV2ProviderThread,
+                    ],
+                    providerTurns,
+                  } as never),
+              }),
+              Layer.mock(ProviderSessionManager.ProviderSessionManagerV2)({
+                get: () => (active ? Effect.succeedSome(runtime) : Effect.succeedNone),
+              }),
+            ),
+          ),
+        );
+
+        yield* Effect.gen(function* () {
+          const inspector = yield* ThreadInspector.ThreadInspector;
+          // Request 1 starts at 80k and stalls.
+          const staleFiber = yield* Effect.forkChild(inspector.inspect({ threadId }));
+          yield* Effect.yieldNow;
+
+          // Request 2 starts at 20k and caches the newer 20k native breakdown.
+          contextUsage = { usedTokens: 20_000, maxTokens: 200_000 };
+          const newer = yield* inspector.inspect({ threadId });
+          assert.equal(newer.context?.source, "provider");
+          assert.equal(newer.context?.totalTokens, 20_000);
+
+          // Now Request 1 finishes late with null — it must NOT wipe out Request 2's 20k cache.
+          yield* Deferred.succeed(firstGate, undefined);
+          yield* Fiber.join(staleFiber);
+
+          active = false;
+          const idleStillFresh = yield* inspector.inspect({ threadId });
+          assert.equal(idleStillFresh.context?.source, "provider");
+          assert.equal(idleStillFresh.context?.totalTokens, 20_000);
+
+          // Compaction written to providerTurn.tokenUsage invalidates the cached snapshot.
+          providerTurns = [
+            {
+              id: "turn-2",
+              providerThreadId,
+              tokenUsage: {
+                usedTokens: 12_000,
+                maxTokens: 200_000,
+                updatedAt: "2026-11-30T09:00:00.000Z",
+              },
+            },
+          ];
+          const afterTurnCompact = yield* inspector.inspect({ threadId });
+          assert.equal(afterTurnCompact.context?.source, "estimated");
+
+          // Re-cache on active, then clear contextUsage from 20k -> null: must NOT return stale 20k.
+          active = true;
+          providerTurns = [];
+          const recached = yield* inspector.inspect({ threadId });
+          assert.equal(recached.context?.source, "provider");
+          active = false;
+          contextUsage = null;
+          const afterReset = yield* inspector.inspect({ threadId });
+          assert.equal(afterReset.context, null);
         }).pipe(Effect.provide(testLayer));
       }),
   );

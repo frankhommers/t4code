@@ -156,10 +156,10 @@ const make = Effect.gen(function* () {
   const fileSystem = yield* Effect.serviceOption(FileSystem.FileSystem);
   const path = yield* Effect.serviceOption(Path.Path);
   // Retains the latest live provider breakdown so idle or sleeping sessions keep their native
-  // segments, keyed with sequence + usage watermark so out-of-order or stale reads never win.
+  // segments, keyed with sequence + usage watermark so out-of-order, cleared, or compacted reads never win.
   interface CachedNativeContext {
     readonly breakdown: ProviderContextBreakdown;
-    readonly usageTokens: number | null;
+    readonly watermark: string;
     readonly sequence: number;
   }
   const nativeContextCache = new Map<ProviderThreadId, CachedNativeContext>();
@@ -168,13 +168,13 @@ const make = Effect.gen(function* () {
   const rememberNativeContext = (
     providerThreadId: ProviderThreadId,
     breakdown: ProviderContextBreakdown,
-    usageTokens: number | null,
+    watermark: string,
     sequence: number,
   ) => {
     const existing = nativeContextCache.get(providerThreadId);
     if (existing !== undefined && existing.sequence > sequence) return;
     nativeContextCache.delete(providerThreadId);
-    nativeContextCache.set(providerThreadId, { breakdown, usageTokens, sequence });
+    nativeContextCache.set(providerThreadId, { breakdown, watermark, sequence });
     if (nativeContextCache.size > MAX_CACHED_NATIVE_BREAKDOWNS) {
       const oldestKey = nativeContextCache.keys().next().value;
       if (oldestKey !== undefined) {
@@ -185,16 +185,18 @@ const make = Effect.gen(function* () {
 
   const readCachedNativeContext = (
     providerThreadId: ProviderThreadId,
-    usage: ThreadTokenUsageSnapshot | null,
+    watermark: string,
+    sequence: number,
   ): ProviderContextBreakdown | null => {
     const cached = nativeContextCache.get(providerThreadId);
     if (cached === undefined) return null;
-    if (usage !== null) {
-      const recordedTokens = cached.usageTokens ?? cached.breakdown.totalTokens;
-      if (usage.usedTokens !== recordedTokens) {
-        nativeContextCache.delete(providerThreadId);
-        return null;
-      }
+    // Never let an older in-flight request invalidate or read past a newer cached snapshot.
+    if (sequence < cached.sequence) {
+      return cached.watermark === watermark ? cached.breakdown : null;
+    }
+    if (cached.watermark !== watermark) {
+      nativeContextCache.delete(providerThreadId);
+      return null;
     }
     return cached.breakdown;
   };
@@ -259,6 +261,7 @@ const make = Effect.gen(function* () {
     function* (input: ProviderThreadInspectInput) {
       const projection = yield* threadManagement.getThreadRecords(input.threadId, [
         "providerThreads",
+        "providerTurns",
       ]);
       const providerThread =
         projection.providerThreads.find(
@@ -304,17 +307,28 @@ const make = Effect.gen(function* () {
       }
 
       const usage = providerThread?.contextUsage ?? null;
+      const latestTurnWithUsage =
+        providerThread === null
+          ? undefined
+          : (projection.providerTurns ?? []).findLast(
+              (turn) => turn.providerThreadId === providerThread.id && turn.tokenUsage != null,
+            );
+      const usageWatermark = `${usage?.usedTokens ?? ""}|${usage?.maxTokens ?? ""}|${latestTurnWithUsage?.id ?? ""}|${latestTurnWithUsage?.tokenUsage?.usedTokens ?? ""}|${latestTurnWithUsage?.tokenUsage?.updatedAt ?? ""}`;
 
       if (providerThread !== null) {
         if (providerContext !== null && providerContext.source === "provider") {
           rememberNativeContext(
             providerThread.id,
             providerContext,
-            usage?.usedTokens ?? null,
+            usageWatermark,
             inspectSequence,
           );
         } else if (providerContext === null) {
-          providerContext = readCachedNativeContext(providerThread.id, usage);
+          providerContext = readCachedNativeContext(
+            providerThread.id,
+            usageWatermark,
+            inspectSequence,
+          );
         }
       }
 

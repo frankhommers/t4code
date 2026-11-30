@@ -119,6 +119,27 @@ describe("ThreadDetailsContext.logic", () => {
     expect(view!.autoCompactThreshold).toBeNull();
     expect(view!.autoCompactTickPercent).toBeNull();
     expect(view!.tokensUntilAutoCompact).toBeNull();
+
+    const estimatedDisabled = buildContextBreakdownView(
+      {
+        source: "estimated",
+        model: "gpt-6.2-astra",
+        totalTokens: 80_000,
+        maxTokens: 200_000,
+        percentage: 40,
+        autoCompactThreshold: 160_000,
+        isAutoCompactEnabled: false,
+        categories: [],
+        mcpTools: [],
+        memoryFiles: [],
+        skills: [],
+      },
+      null,
+    );
+    expect(estimatedDisabled).not.toBeNull();
+    expect(estimatedDisabled!.autoCompactThreshold).toBeNull();
+    expect(estimatedDisabled!.autoCompactTickPercent).toBeNull();
+    expect(estimatedDisabled!.tokensUntilAutoCompact).toBeNull();
   });
 
   it("strips wire prefixes and groups tools without token counts cleanly", () => {
