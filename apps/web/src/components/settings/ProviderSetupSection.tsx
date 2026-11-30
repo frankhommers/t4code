@@ -15,8 +15,9 @@ import {
 } from "@t3tools/contracts";
 import { T, useGT, useMessages } from "gt-react";
 import { useRef, useState } from "react";
-import { Trash2Icon } from "lucide-react";
+import { RefreshCwIcon, Trash2Icon } from "lucide-react";
 
+import { cn } from "../../lib/utils";
 import { ensureLocalApi } from "../../localApi";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
@@ -25,6 +26,7 @@ import { Button } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { SettingsRow } from "./settingsLayout";
 import { ProviderAuthenticationSection } from "./ProviderAuthenticationSection";
+import { getProviderVersionLabel } from "./providerStatus";
 
 interface ProviderSetupSectionProps {
   readonly environmentId: EnvironmentId;
@@ -128,7 +130,10 @@ function ProviderSetupActions({
     serverEnvironment.removeProviderInstallation,
     commandOptions,
   );
+  const refreshProviders = useAtomCommand(serverEnvironment.refreshProviders, commandOptions);
   const [pendingLabel, setPendingLabel] = useState<string | null>(null);
+  const [isCheckingUpdates, setIsCheckingUpdates] = useState(false);
+  const checkingUpdatesRef = useRef(false);
   const pendingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const authActive =
@@ -140,6 +145,33 @@ function ProviderSetupActions({
   const usesCustomBinary = Boolean(binaryPath?.trim());
   const installed =
     provider.installed || (!usesCustomBinary && installation?.installedVersion != null);
+  const currentVersion = !usesCustomBinary
+    ? (installation?.installedVersion ?? provider.version)
+    : provider.version;
+  const currentVersionLabel = getProviderVersionLabel(currentVersion);
+  const latestVersion =
+    (!usesCustomBinary ? installation?.version : null) ??
+    provider.versionAdvisory?.latestVersion ??
+    null;
+  const latestVersionLabel = getProviderVersionLabel(latestVersion);
+  const hasManagedUpdate =
+    !usesCustomBinary &&
+    Boolean(installation?.installedVersion) &&
+    Boolean(installation?.version) &&
+    installation?.version !== installation?.installedVersion;
+  const hasUpdate =
+    installed &&
+    !installActive &&
+    (hasManagedUpdate ||
+      (provider.versionAdvisory?.status === "behind_latest" && Boolean(latestVersion)));
+  const isUpToDate =
+    installed &&
+    !installActive &&
+    !hasUpdate &&
+    (provider.versionAdvisory?.status === "current" ||
+      (!usesCustomBinary &&
+        Boolean(installation?.installedVersion) &&
+        installation?.version === installation?.installedVersion));
   const queryError = authQuery.error ?? installQuery.error;
   const actionsDisabled = pendingLabel !== null || queryError !== null;
   const installationStatusMessage =
@@ -159,7 +191,20 @@ function ProviderSetupActions({
           : installation?.phase === "verifying"
             ? gt("Checking the downloaded runtime.")
             : installed
-              ? gt("Installed.")
+              ? hasUpdate && latestVersionLabel
+                ? currentVersionLabel
+                  ? gt("{current} → {latest}", {
+                      current: currentVersionLabel,
+                      latest: latestVersionLabel,
+                    })
+                  : gt("Update available · {version}", { version: latestVersionLabel })
+                : isUpToDate
+                  ? currentVersionLabel
+                    ? gt("{version} · Up to date", { version: currentVersionLabel })
+                    : gt("Installed · Up to date")
+                  : currentVersionLabel
+                    ? gt("Installed · {version}", { version: currentVersionLabel })
+                    : gt("Installed.")
               : usesCustomBinary
                 ? enabled
                   ? gt("The configured Antigravity runtime is unavailable.")
@@ -169,6 +214,17 @@ function ProviderSetupActions({
                       size: Math.ceil(installation.totalBytes / 1_000_000),
                     })
                   : gt("Not installed.");
+
+  async function checkForUpdates() {
+    if (checkingUpdatesRef.current) return;
+    checkingUpdatesRef.current = true;
+    setIsCheckingUpdates(true);
+    await settlePromise(() =>
+      refreshProviders({ environmentId, input: { instanceId, refreshVersionChecks: true } }),
+    );
+    checkingUpdatesRef.current = false;
+    setIsCheckingUpdates(false);
+  }
 
   async function runCommand<A, E>(
     label: string,
@@ -240,10 +296,51 @@ function ProviderSetupActions({
           </div>
         }
         control={
-          <div className="flex w-full min-w-0 flex-col gap-2 @min-[32rem]/settings-row:w-56 @min-[32rem]/settings-row:text-right">
-            <p role="status" className="min-h-4 text-muted-foreground tabular-nums">
-              {installationStatusMessage}
-            </p>
+          <div className="flex w-full min-w-0 flex-col gap-2 @min-[32rem]/settings-row:w-64 @min-[32rem]/settings-row:text-right">
+            <div className="flex min-h-5 items-center gap-1 @min-[32rem]/settings-row:justify-end">
+              <p
+                role="status"
+                className={cn(
+                  "min-w-0 truncate tabular-nums",
+                  hasUpdate ? "text-foreground" : "text-muted-foreground",
+                )}
+              >
+                {hasUpdate && currentVersionLabel && latestVersionLabel ? (
+                  <>
+                    <span className="text-muted-foreground">{currentVersionLabel}</span>
+                    <span aria-hidden className="mx-1 text-muted-foreground/60">
+                      →
+                    </span>
+                    <span className="font-medium text-info-foreground">{latestVersionLabel}</span>
+                  </>
+                ) : (
+                  installationStatusMessage
+                )}
+              </p>
+              {installed && !installActive && enabled ? (
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <Button
+                        type="button"
+                        size="icon-micro"
+                        variant="ghost-muted"
+                        aria-label={gt("Check for CLI updates")}
+                        disabled={isCheckingUpdates || actionsDisabled}
+                        onClick={() => void checkForUpdates()}
+                      >
+                        <RefreshCwIcon
+                          className={cn("size-3", isCheckingUpdates && "animate-spin")}
+                        />
+                      </Button>
+                    }
+                  />
+                  <TooltipPopup side="top">
+                    <T>Check for CLI updates</T>
+                  </TooltipPopup>
+                </Tooltip>
+              ) : null}
+            </div>
             <div className="h-1">
               {installation?.phase === "downloading" &&
               installation.totalBytes !== null &&
@@ -294,9 +391,10 @@ function ProviderSetupActions({
                     }
                   >
                     {installation?.installedVersion
-                      ? installation.version &&
-                        installation.version !== installation.installedVersion
-                        ? gt("Update Antigravity")
+                      ? hasManagedUpdate || hasUpdate
+                        ? latestVersionLabel
+                          ? gt("Update to {version}", { version: latestVersionLabel })
+                          : gt("Update Antigravity")
                         : gt("Reinstall Antigravity")
                       : installation?.phase === "failed" || installation?.phase === "cancelled"
                         ? gt("Retry installation")

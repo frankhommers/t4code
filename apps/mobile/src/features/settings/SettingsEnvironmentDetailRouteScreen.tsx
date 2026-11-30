@@ -67,6 +67,7 @@ import { OutdatedServerUpdateSection } from "./OutdatedServerUpdateSection";
 import { SettingsScreen } from "./components/SettingsScreen";
 import { SettingsSection } from "./components/SettingsSection";
 import {
+  canManagedInstallUpdateProvider,
   canMaintainEnvironment,
   canUpdateEnvironmentProvider,
   supportsEnvironmentUpdate,
@@ -123,6 +124,7 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
   const outdated = presentation?.entry.serverUpdateRequired === true;
   const updateServer = useAtomCommand(serverEnvironment.updateServer);
   const updateProvider = useAtomCommand(serverEnvironment.updateProvider);
+  const startProviderInstall = useAtomCommand(serverEnvironment.startProviderInstall);
   const refreshProviders = useAtomCommand(serverEnvironment.refreshProviders);
   const updateSettings = useAtomCommand(serverEnvironment.updateSettings);
   const [urlEditorOpen, setUrlEditorOpen] = useState(false);
@@ -331,13 +333,28 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
   }
 
   function requestProviderUpdate(provider: ServerProvider) {
+    const canCliUpdate = canUpdateEnvironmentProvider(provider);
+    const canManagedUpdate = canManagedInstallUpdateProvider(provider);
     if (
       busy ||
       !readEnvironmentScope(environmentId, AuthProvidersManageScope) ||
-      !canUpdateEnvironmentProvider(provider)
+      (!canCliUpdate && !canManagedUpdate)
     )
       return;
     void run(provider.instanceId, async () => {
+      if (canManagedUpdate) {
+        const result = await startProviderInstall({
+          environmentId,
+          input: { instanceId: provider.instanceId },
+        });
+        if (AsyncResult.isFailure(result)) throw squashAtomCommandFailure(result);
+        setNotice(
+          gt("Updating {provider}…", {
+            provider: provider.displayName ?? provider.driver,
+          }),
+        );
+        return;
+      }
       const result = await updateProvider({
         environmentId,
         input: {
@@ -900,23 +917,40 @@ function ProviderStatusRow({
 
   const diagnosticMessage = provider.unavailableReason ?? provider.message ?? null;
   const compatibilityMessage = provider.compatibilityAdvisory?.message ?? null;
+  const canUpdate =
+    canUpdateEnvironmentProvider(provider) || canManagedInstallUpdateProvider(provider);
+  const isBehindLatest =
+    provider.versionAdvisory?.status === "behind_latest" &&
+    Boolean(provider.versionAdvisory.latestVersion);
+  const isUpToDate =
+    provider.installed && !isBehindLatest && provider.versionAdvisory?.status === "current";
   const manualUpdateHint =
-    provider.versionAdvisory?.status === "behind_latest" && !provider.versionAdvisory.canUpdate
-      ? gt("Update this provider on the environment's machine.")
+    isBehindLatest && !canUpdate
+      ? provider.versionAdvisory?.updateCommand
+        ? gt("Run `{command}` on this machine to update.", {
+            command: provider.versionAdvisory.updateCommand,
+          })
+        : gt("Update this provider on the environment's machine.")
       : null;
   const hasDiagnostics = Boolean(
     diagnosticMessage || compatibilityMessage || manualUpdateHint || updateStatusText,
   );
-  const canUpdate = canUpdateEnvironmentProvider(provider);
-  const isBehindLatest =
-    provider.versionAdvisory?.status === "behind_latest" &&
-    Boolean(provider.versionAdvisory.latestVersion);
+  const formatVersion = (value: string | null | undefined) => {
+    if (!value) return null;
+    return /^\d/.test(value) ? `v${value}` : value;
+  };
+  const currentVersionLabel = formatVersion(provider.version);
+  const latestVersionLabel = formatVersion(provider.versionAdvisory?.latestVersion);
 
   const versionSubtitle = !provider.installed
     ? gt("Not installed")
-    : isBehindLatest && provider.versionAdvisory?.latestVersion
-      ? `${provider.version ?? gt("Version unknown")} → ${provider.versionAdvisory.latestVersion}`
-      : (provider.version ?? gt("Version unknown"));
+    : isBehindLatest && latestVersionLabel
+      ? `${currentVersionLabel ?? gt("Version unknown")} → ${latestVersionLabel}`
+      : isUpToDate
+        ? currentVersionLabel
+          ? gt("{version} · Up to date", { version: currentVersionLabel })
+          : gt("Up to date")
+        : (currentVersionLabel ?? gt("Version unknown"));
 
   const statusMeta = !provider.installed
     ? { label: gt("Not installed"), className: "text-foreground-muted" }

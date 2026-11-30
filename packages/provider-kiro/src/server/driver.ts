@@ -3,10 +3,13 @@ import { KiroSettings } from "../settings.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import { HttpClient, HttpClientResponse } from "effect/http";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import type * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
+import * as ProviderLatestVersions from "@t3tools/provider-core/server/ProviderLatestVersions";
 import {
   defaultProviderContinuationIdentity,
   type ProviderDriver,
@@ -16,7 +19,10 @@ import { ProviderDriverError } from "@t3tools/provider-core/server/errors";
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import { withInstanceIdentity } from "@t3tools/provider-core/server/instanceIdentity";
-import { makeManualOnlyProviderMaintenanceCapabilities } from "@t3tools/provider-core/server/maintenanceResolver";
+import {
+  enrichProviderSnapshotWithVersionAdvisory,
+  makeManualOnlyProviderMaintenanceCapabilities,
+} from "@t3tools/provider-core/server/maintenanceResolver";
 import { makeManagedServerProvider } from "@t3tools/provider-core/server/managedProvider";
 import {
   haveProviderSnapshotSettingsChanged,
@@ -33,12 +39,36 @@ import {
 
 const DRIVER_KIND = ProviderDriverKind.make("kiro");
 const decodeKiroSettings = Schema.decodeSync(KiroSettings);
-// Kiro updates itself in the background (`kiro-cli update` reports only), so
-// T3 offers no one-click update.
-const MAINTENANCE = makeManualOnlyProviderMaintenanceCapabilities({
-  provider: DRIVER_KIND,
-  packageName: null,
+export const KIRO_RELEASE_MANIFEST_URL =
+  "https://prod.download.cli.kiro.dev/stable/latest/manifest.json";
+const KiroReleaseManifest = Schema.Struct({
+  version: Schema.String.check(Schema.isPattern(/^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$/u)),
 });
+const decodeKiroReleaseManifest = Schema.decodeUnknownEffect(KiroReleaseManifest);
+
+function lookupKiroLatestVersion(http: HttpClient.HttpClient): Effect.Effect<string | null> {
+  return http.get(KIRO_RELEASE_MANIFEST_URL).pipe(
+    Effect.flatMap(HttpClientResponse.filterStatusOk),
+    Effect.flatMap((response) => response.json),
+    Effect.flatMap(decodeKiroReleaseManifest),
+    Effect.map((manifest) => manifest.version),
+    Effect.timeoutOption("4 seconds"),
+    Effect.map(Option.getOrNull),
+    Effect.orElseSucceed(() => null),
+  );
+}
+
+// Kiro updates itself in the background (`kiro-cli update` reports only), so
+// T3 offers no one-click update, while still checking the official release manifest.
+function makeKiroMaintenanceCapabilities(http: HttpClient.HttpClient) {
+  return makeManualOnlyProviderMaintenanceCapabilities({
+    provider: DRIVER_KIND,
+    packageName: null,
+    manualCommand: "kiro-cli update",
+    latestVersionCacheKey: KIRO_RELEASE_MANIFEST_URL,
+    lookupLatestVersion: lookupKiroLatestVersion(http),
+  });
+}
 
 const unsupportedTextGeneration: ProviderTextGeneration = (() => {
   const unsupported = (operation: string) =>
@@ -61,6 +91,8 @@ const unsupportedTextGeneration: ProviderTextGeneration = (() => {
 export type KiroDriverEnv =
   | KiroAdapterV2DriverEnv
   | ChildProcessSpawner.ChildProcessSpawner
+  | HttpClient.HttpClient
+  | ProviderLatestVersions.ProviderLatestVersions
   | SecureRandom.SecureRandom
   | ProviderHost.ProviderHost;
 
@@ -82,6 +114,9 @@ export const KiroDriver: ProviderDriver<KiroSettings, KiroDriverEnv> = {
   }) {
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
     const crypto = yield* SecureRandom.SecureRandom;
+    const httpClient = yield* HttpClient.HttpClient;
+    const latestVersions = yield* ProviderLatestVersions.ProviderLatestVersions;
+    const maintenanceCapabilities = makeKiroMaintenanceCapabilities(httpClient);
     const processEnv = yield* mergeProviderInstanceEnvironment(
       environment,
       yield* HostProcess.Environment,
@@ -104,16 +139,27 @@ export const KiroDriver: ProviderDriver<KiroSettings, KiroDriverEnv> = {
     } satisfies KiroSettings;
     const snapshotSettings = yield* makeProviderSnapshotSettingsSource(effectiveConfig);
     const snapshot = yield* makeManagedServerProvider<ProviderSnapshotSettings<KiroSettings>>({
-      resolveMaintenance: () => Effect.succeed(MAINTENANCE),
+      resolveMaintenance: () => Effect.succeed(maintenanceCapabilities),
       getSettings: snapshotSettings.getSettings,
       streamSettings: snapshotSettings.streamSettings,
       haveSettingsChanged: haveProviderSnapshotSettingsChanged,
       initialSnapshot: (settings) =>
         buildInitialKiroProviderSnapshot(settings.provider).pipe(Effect.map(stampIdentity)),
-      checkProvider: checkKiroProviderStatus(effectiveConfig, processEnv).pipe(
-        Effect.map(stampIdentity),
-        Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
-        Effect.provideService(SecureRandom.SecureRandom, crypto),
+      checkProvider: snapshotSettings.getSettings.pipe(
+        Effect.flatMap((settings) =>
+          checkKiroProviderStatus(settings.provider, processEnv).pipe(
+            Effect.map(stampIdentity),
+            Effect.flatMap((provider) =>
+              enrichProviderSnapshotWithVersionAdvisory(provider, maintenanceCapabilities, {
+                enableProviderUpdateChecks: settings.enableProviderUpdateChecks,
+              }),
+            ),
+            Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+            Effect.provideService(SecureRandom.SecureRandom, crypto),
+            Effect.provideService(HttpClient.HttpClient, httpClient),
+            Effect.provideService(ProviderLatestVersions.ProviderLatestVersions, latestVersions),
+          ),
+        ),
       ),
     }).pipe(
       Effect.mapError(

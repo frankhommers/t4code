@@ -112,6 +112,7 @@ export class ProviderRegistry extends Context.Service<
       readonly instanceId?: ProviderInstanceId | undefined;
       readonly cwd?: string | undefined;
       readonly fresh?: boolean | undefined;
+      readonly versionsOnly?: boolean | undefined;
     }) => Effect.Effect<void>;
 
     /**
@@ -1363,7 +1364,9 @@ export const layer = Layer.effect(
     const invalidateModelCaches = Effect.fn("ProviderRegistry.invalidateModelCaches")(function* (
       input: Parameters<ProviderRegistry["Service"]["invalidateModelCaches"]>[0],
     ) {
-      yield* manifestService.forceRefresh;
+      if (!input.versionsOnly) {
+        yield* manifestService.forceRefresh;
+      }
       const instances = yield* instanceRegistry.listInstances;
       yield* Effect.forEach(
         instances.filter(
@@ -1371,7 +1374,9 @@ export const layer = Layer.effect(
         ),
         (instance) =>
           Effect.gen(function* () {
-            yield* instance.invalidateCaches ?? Effect.void;
+            if (!input.versionsOnly) {
+              yield* instance.invalidateCaches ?? Effect.void;
+            }
             // Instance and full refreshes resolve installer metadata fresh
             // themselves; a cached workspace refresh needs it resolved here.
             const maintenance = yield* instance.snapshot.resolveMaintenance({

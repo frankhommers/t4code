@@ -618,6 +618,9 @@ export function EnvironmentProviderSettings({
   const updateProvider = useAtomCommand(serverEnvironment.updateProvider, {
     reportFailure: false,
   });
+  const startProviderInstall = useAtomCommand(serverEnvironment.startProviderInstall, {
+    reportFailure: false,
+  });
   const uninstallAcpRegistryManagedBinary = useAtomCommand(
     serverEnvironment.uninstallAcpRegistryManagedBinary,
     { reportFailure: false },
@@ -633,8 +636,12 @@ export function EnvironmentProviderSettings({
   const [updatingProviderInstanceIds, setUpdatingProviderInstanceIds] = useState<
     ReadonlySet<ProviderInstanceId>
   >(() => new Set());
+  const [checkingVersionInstanceIds, setCheckingVersionInstanceIds] = useState<
+    ReadonlySet<ProviderInstanceId>
+  >(() => new Set());
   const refreshingRef = useRef(false);
   const updatingInstanceIdsRef = useRef<Set<ProviderInstanceId>>(new Set());
+  const checkingVersionIdsRef = useRef<Set<ProviderInstanceId>>(new Set());
 
   const acceptUrlAuthentication = useStableCallback(
     (instanceId: ProviderInstanceId, action: AcpRegistryUrlAuthAction) => {
@@ -751,6 +758,62 @@ export function EnvironmentProviderSettings({
       });
     },
   );
+
+  const runManagedInstallUpdate = useStableCallback(
+    async (instanceId: ProviderInstanceId, driver: ProviderDriverKind) => {
+      if (!readEnvironmentScope(environmentId, AuthProvidersManageScope)) return;
+      if (updatingInstanceIdsRef.current.has(instanceId)) return;
+      updatingInstanceIdsRef.current.add(instanceId);
+      setUpdatingProviderInstanceIds((previous) => new Set(previous).add(instanceId));
+
+      const result = await startProviderInstall({
+        environmentId,
+        input: { instanceId },
+      });
+      if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+        const error = squashAtomCommandFailure(result);
+        toastManager.add(
+          stackedThreadToast({
+            type: "error",
+            title: gt("Could not update {provider}", {
+              provider: PROVIDER_DISPLAY_NAMES[driver] ?? driver,
+            }),
+            description:
+              error instanceof Error
+                ? (errorDisplayMessage(error, resolveNow) ?? error.message)
+                : gt("The provider update could not be started."),
+          }),
+        );
+      }
+      updatingInstanceIdsRef.current.delete(instanceId);
+      setUpdatingProviderInstanceIds((previous) => {
+        if (!previous.has(instanceId)) return previous;
+        const next = new Set(previous);
+        next.delete(instanceId);
+        return next;
+      });
+    },
+  );
+
+  const checkProviderVersionUpdates = useStableCallback(async (instanceId: ProviderInstanceId) => {
+    if (!readEnvironmentScope(environmentId, AuthOrchestrationReadScope)) return;
+    if (checkingVersionIdsRef.current.has(instanceId)) return;
+    checkingVersionIdsRef.current.add(instanceId);
+    setCheckingVersionInstanceIds((previous) => new Set(previous).add(instanceId));
+    await settlePromise(() =>
+      refreshServerProviders({
+        environmentId,
+        input: { instanceId, refreshVersionChecks: true },
+      }),
+    );
+    checkingVersionIdsRef.current.delete(instanceId);
+    setCheckingVersionInstanceIds((previous) => {
+      if (!previous.has(instanceId)) return previous;
+      const next = new Set(previous);
+      next.delete(instanceId);
+      return next;
+    });
+  });
 
   interface InstanceRow {
     readonly instanceId: ProviderInstanceId;
@@ -1019,6 +1082,8 @@ export function EnvironmentProviderSettings({
   const actions: ProviderInstanceRowActions = {
     acceptUrlAuthentication,
     runProviderUpdate,
+    runManagedInstallUpdate,
+    checkProviderVersionUpdates,
     updateInstance,
     enableInstance,
     deleteInstance,
@@ -1051,6 +1116,8 @@ export function EnvironmentProviderSettings({
         canWriteSettings={canWriteSettings}
         liveProvider={serverProviders.find((candidate) => candidate.instanceId === row.instanceId)}
         isUpdateDispatching={updatingProviderInstanceIds.has(row.instanceId)}
+        isCheckingUpdates={checkingVersionInstanceIds.has(row.instanceId)}
+        canRefreshProviders={canRefreshProviders}
         showProjectOverride={showProjectOverride}
         projectOverrideValue={
           showProjectOverride
@@ -1403,6 +1470,11 @@ interface ProviderInstanceRowActions {
     candidate: Pick<ProviderSettingsUpdateCandidate, "driver" | "instanceId">,
     targetVersion?: string,
   ) => Promise<void>;
+  readonly runManagedInstallUpdate: (
+    instanceId: ProviderInstanceId,
+    driver: ProviderDriverKind,
+  ) => Promise<void>;
+  readonly checkProviderVersionUpdates: (instanceId: ProviderInstanceId) => Promise<void>;
   readonly updateInstance: (
     instanceId: ProviderInstanceId,
     previous: ProviderInstanceConfig,
@@ -1443,6 +1515,8 @@ function ProviderInstanceRow({
   canWriteSettings,
   liveProvider,
   isUpdateDispatching,
+  isCheckingUpdates,
+  canRefreshProviders,
   showProjectOverride,
   projectOverrideValue,
   projectOverrideEffectiveEnabled,
@@ -1463,6 +1537,8 @@ function ProviderInstanceRow({
   readonly canWriteSettings: boolean;
   readonly liveProvider: ServerProvider | undefined;
   readonly isUpdateDispatching: boolean;
+  readonly isCheckingUpdates: boolean;
+  readonly canRefreshProviders: boolean;
   readonly showProjectOverride: boolean;
   readonly projectOverrideValue: boolean | undefined;
   readonly projectOverrideEffectiveEnabled: boolean;
@@ -1502,6 +1578,13 @@ function ProviderInstanceRow({
       }
     : undefined;
   const codexSetupMode = driver === "codex" ? readCodexSetupMode(instance.config) : null;
+  const usesManagedInstallUpdate =
+    !readOnly &&
+    liveProvider?.enabled === true &&
+    liveProvider.setup?.canInstall === true &&
+    liveProvider.versionAdvisory?.status === "behind_latest" &&
+    ((driver === "antigravity" && !configuredBinaryPath(instance.config)) ||
+      codexSetupMode === "managed");
   const recommendedVersion = liveProvider?.compatibilityAdvisory?.recommendedVersion;
   const canInstallRecommended =
     !readOnly &&
@@ -1655,8 +1738,22 @@ function ProviderInstanceRow({
           ? () => {
               if (!isInstanceUpdateRunning) void actions.runProviderUpdate(updateCandidate);
             }
+          : usesManagedInstallUpdate
+            ? () => {
+                if (!isInstanceUpdateRunning)
+                  void actions.runManagedInstallUpdate(instanceId, driver);
+              }
+            : undefined
+      }
+      showStatusUpdateAction={!usesManagedInstallUpdate}
+      onCheckForUpdates={
+        canRefreshProviders
+          ? () => {
+              void actions.checkProviderVersionUpdates(instanceId);
+            }
           : undefined
       }
+      isCheckingUpdates={isCheckingUpdates}
       isUpdating={isInstanceUpdateRunning}
     />
   );

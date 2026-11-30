@@ -2863,11 +2863,12 @@ export const layerWsRpc = (
               );
               return { providers: [] };
             }
-            if (input.refreshModels) {
+            if (input.refreshModels || input.refreshVersionChecks === true) {
               yield* providerRegistry.invalidateModelCaches({
                 instanceId: input.instanceId,
                 cwd: input.cwd,
                 fresh: input.fresh,
+                ...(input.refreshModels ? {} : { versionsOnly: true }),
               });
             }
             if (input.reloadSecrets === true && input.instanceId === undefined) {

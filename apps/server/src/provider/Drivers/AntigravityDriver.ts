@@ -27,9 +27,15 @@ import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+import * as HttpClient from "effect/http/HttpClient";
 import * as AcpErrors from "effect-acp/errors";
 
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
+import * as ProviderLatestVersions from "@t3tools/provider-core/server/ProviderLatestVersions";
+import {
+  enrichProviderSnapshotWithVersionAdvisory,
+  makeManualOnlyProviderMaintenanceCapabilities,
+} from "@t3tools/provider-core/server/maintenanceResolver";
 import {
   isAntigravityTextGenerationAvailable,
   makeAntigravityPromptSuggestionSampler,
@@ -128,11 +134,13 @@ export type AntigravityDriverEnv =
   | Digest.Digest
   | SecureRandom.SecureRandom
   | FileSystem.FileSystem
+  | HttpClient.HttpClient
   | IdAllocator.IdAllocatorV2
   | McpProviderSessions.McpProviderSessions
   | ModelCatalog.ModelCatalog
   | Path.Path
-  | ProviderEventLoggers.ProviderEventLoggers;
+  | ProviderEventLoggers.ProviderEventLoggers
+  | ProviderLatestVersions.ProviderLatestVersions;
 
 export const AntigravityDriver: ProviderDriver<
   AntigravitySettings,
@@ -158,6 +166,8 @@ export const AntigravityDriver: ProviderDriver<
     const path = yield* Path.Path;
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
     const host = yield* ProviderHost.ProviderHost;
+    const httpClient = yield* HttpClient.HttpClient;
+    const latestVersions = yield* ProviderLatestVersions.ProviderLatestVersions;
     const selfInvocation = yield* resolveSelfInvocation();
     const installation = yield* AntigravityInstallation.AntigravityInstallation;
     const loggers = yield* ProviderEventLoggers.ProviderEventLoggers;
@@ -681,6 +691,13 @@ export const AntigravityDriver: ProviderDriver<
       persistedQuarantine,
       persistQuarantine: persistUsageQuarantine,
     }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner));
+    const maintenanceCapabilities = makeManualOnlyProviderMaintenanceCapabilities({
+      provider: DRIVER,
+      packageName: null,
+      latestVersionCacheKey: "antigravity-cli-manifest",
+      lookupLatestVersion: installation.lookupLatestVersion,
+      ...(settings.binaryPath ? { installPath: settings.binaryPath } : {}),
+    });
     const provider = yield* makeAntigravityProvider(settings, {
       environment: processEnvironment,
       stampIdentity: classifyModels,
@@ -690,6 +707,17 @@ export const AntigravityDriver: ProviderDriver<
       quarantineUsage: usage.quarantineSuspended,
       persistedRestricted,
       persistRestricted: persistAccountRestriction,
+      maintenanceCapabilities,
+      enrichVersionAdvisory: (snapshot) =>
+        host.settings.get.pipe(
+          Effect.flatMap((serverSettings) =>
+            enrichProviderSnapshotWithVersionAdvisory(snapshot, maintenanceCapabilities, {
+              enableProviderUpdateChecks: serverSettings.enableProviderUpdateChecks,
+            }),
+          ),
+          Effect.provideService(HttpClient.HttpClient, httpClient),
+          Effect.provideService(ProviderLatestVersions.ProviderLatestVersions, latestVersions),
+        ),
       auth: { type: auth.authMethod, label: antigravityAuthLabel(auth.authMethod) },
       ...(rememberedRuntimeModes ? { rememberedRuntimeModes } : {}),
       rememberRuntimeModes: (modes) =>

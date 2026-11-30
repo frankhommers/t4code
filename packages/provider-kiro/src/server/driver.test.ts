@@ -5,6 +5,7 @@ import { ProviderInstanceId } from "@t3tools/contracts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
+import * as ProviderLatestVersions from "@t3tools/provider-core/server/ProviderLatestVersions";
 import * as TestProviderHost from "@t3tools/provider-testing/TestProviderHost";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
@@ -13,12 +14,13 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
+import { HttpClient, HttpClientResponse } from "effect/http";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import { KiroSettings } from "../settings.ts";
 import { buildKiroAcpSpawnInput } from "./acpSupport.ts";
-import { KiroDriver } from "./driver.ts";
+import { KIRO_RELEASE_MANIFEST_URL, KiroDriver } from "./driver.ts";
 import { kiroAuthFromWhoami } from "./status.ts";
 
 const decodeSettings = Schema.decodeUnknownSync(KiroSettings);
@@ -81,10 +83,27 @@ describe("KiroDriver", () => {
   });
 });
 
+const makeKiroManifestHttpClient = (latestVersion: string | null) =>
+  HttpClient.make((request) =>
+    Effect.succeed(
+      HttpClientResponse.fromWeb(
+        request,
+        latestVersion !== null && request.url === KIRO_RELEASE_MANIFEST_URL
+          ? new Response(JSON.stringify({ version: latestVersion }), {
+              status: 200,
+              headers: { "content-type": "application/json" },
+            })
+          : new Response("not found", { status: 404 }),
+      ),
+    ),
+  );
+
 const layerTest = TestProviderHost.layer({ runBackgroundWork: false }).pipe(
   Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
   Layer.provideMerge(IdAllocator.layer),
   Layer.provideMerge(McpProviderSessions.layer),
+  Layer.provideMerge(ProviderLatestVersions.layer),
+  Layer.provideMerge(Layer.succeed(HttpClient.HttpClient, makeKiroManifestHttpClient(null))),
   Layer.provideMerge(
     Layer.succeed(
       ProviderEventLoggers.ProviderEventLoggers,
@@ -139,6 +158,30 @@ it.layer(layerTest)("KiroDriver binary path", (it) => {
         [path.join("/test-home", ".local", "bin", "kiro-cli")],
       );
       assert.isTrue(snapshot.installed);
+    }),
+  );
+
+  it.effect("checks the official Kiro CLI release manifest for newer versions", () =>
+    Effect.gen(function* () {
+      const latestVersions = yield* ProviderLatestVersions.ProviderLatestVersions;
+      yield* latestVersions.invalidateAll;
+      const launches: Array<string> = [];
+      const instance = yield* KiroDriver.create({
+        instanceId: ProviderInstanceId.make("kiro-update-check"),
+        displayName: undefined,
+        enabled: true,
+        environment: [],
+        config: decodeSettings({}),
+      }).pipe(
+        Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, recordingSpawner(launches)),
+        Effect.provideService(HttpClient.HttpClient, makeKiroManifestHttpClient("3.7.1")),
+      );
+      const snapshot = yield* instance.snapshot.refresh;
+      assert.equal(snapshot.version, "2.32.0");
+      assert.equal(snapshot.versionAdvisory?.status, "behind_latest");
+      assert.equal(snapshot.versionAdvisory?.latestVersion, "3.7.1");
+      assert.equal(snapshot.versionAdvisory?.updateCommand, "kiro-cli update");
+      assert.equal(snapshot.versionAdvisory?.canUpdate, false);
     }),
   );
 });

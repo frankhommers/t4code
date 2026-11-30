@@ -9,6 +9,7 @@ import {
   ExternalLinkIcon,
   LayersIcon,
   PlusIcon,
+  RefreshCwIcon,
   Trash2Icon,
   XIcon,
   LockIcon,
@@ -780,7 +781,10 @@ interface ProviderInstanceCardProps {
   readonly onModelOrderChange: (next: ReadonlyArray<string>) => void;
   readonly onRunUpdate?: (() => void) | undefined;
   readonly onInstallRecommended?: (() => void) | undefined;
+  readonly onCheckForUpdates?: (() => void) | undefined;
+  readonly isCheckingUpdates?: boolean | undefined;
   readonly isUpdating?: boolean | undefined;
+  readonly showStatusUpdateAction?: boolean | undefined;
   readonly onAcceptUrlAuth?: ((action: AcpRegistryUrlAuthAction) => void) | undefined;
   readonly environmentId?: EnvironmentId | undefined;
   readonly secretSources?: ReadonlyArray<SecretSource>;
@@ -851,7 +855,10 @@ export function ProviderInstanceCard({
   onModelOrderChange,
   onRunUpdate,
   onInstallRecommended,
+  onCheckForUpdates,
+  isCheckingUpdates = false,
   isUpdating = false,
+  showStatusUpdateAction = true,
   onAcceptUrlAuth,
   environmentId,
   acpProjects = EMPTY_ACP_PROJECTS,
@@ -881,6 +888,19 @@ export function ProviderInstanceCard({
     enabled,
     m,
   );
+  const versionAdvisoryLatestLabel = getProviderVersionLabel(
+    liveProvider?.versionAdvisory?.latestVersion,
+  );
+  const isVersionUpToDate =
+    enabled &&
+    liveProvider?.installed === true &&
+    !versionAdvisory &&
+    liveProvider.versionAdvisory?.status === "current";
+  const canCheckForUpdates =
+    enabled &&
+    liveProvider?.installed === true &&
+    onCheckForUpdates !== undefined &&
+    (liveProvider.version !== null || liveProvider.versionAdvisory !== undefined);
   const updateCommand = versionAdvisory?.updateCommand ?? null;
   const updateState = liveProvider?.updateState;
   const updateProgress = isUpdating
@@ -1109,26 +1129,51 @@ export function ProviderInstanceCard({
           render={
             <PopoverTrigger
               render={
-                <Button
-                  type="button"
-                  size={mode === "list" ? "icon-micro" : "icon-xs"}
-                  variant="ghost-muted"
-                  className={mode === "list" ? "pointer-events-auto relative shrink-0" : undefined}
-                  aria-label={gt("{status}, view details", {
-                    status: updateProgress ? gt("Updating") : versionAdvisory.title,
-                  })}
-                >
-                  {updateProgress ? (
-                    <Spinner tone="muted" {...(mode === "list" ? { size: "sm" as const } : {})} />
-                  ) : (
-                    <VersionAdvisoryIcon
-                      className={cn(
-                        mode === "list" && "size-3.5",
-                        hasCompatibilityWarning && "text-warning",
-                      )}
-                    />
-                  )}
-                </Button>
+                mode === "editor" && !hasCompatibilityWarning ? (
+                  <Badge
+                    variant="info"
+                    render={
+                      <button
+                        type="button"
+                        aria-label={gt("{status}, view details", {
+                          status: updateProgress ? gt("Updating") : versionAdvisory.title,
+                        })}
+                      />
+                    }
+                  >
+                    {updateProgress ? <Spinner tone="muted" size="sm" /> : <ArrowUpCircleIcon />}
+                    {updateProgress ? (
+                      <T>Updating</T>
+                    ) : versionAdvisoryLatestLabel ? (
+                      <span className="tabular-nums">{versionAdvisoryLatestLabel}</span>
+                    ) : (
+                      <T>Update</T>
+                    )}
+                  </Badge>
+                ) : (
+                  <Button
+                    type="button"
+                    size={mode === "list" ? "icon-micro" : "icon-xs"}
+                    variant="ghost-muted"
+                    className={
+                      mode === "list" ? "pointer-events-auto relative shrink-0" : undefined
+                    }
+                    aria-label={gt("{status}, view details", {
+                      status: updateProgress ? gt("Updating") : versionAdvisory.title,
+                    })}
+                  >
+                    {updateProgress ? (
+                      <Spinner tone="muted" {...(mode === "list" ? { size: "sm" as const } : {})} />
+                    ) : (
+                      <VersionAdvisoryIcon
+                        className={cn(
+                          mode === "list" && "size-3.5",
+                          hasCompatibilityWarning && "text-warning",
+                        )}
+                      />
+                    )}
+                  </Button>
+                )
               }
             />
           }
@@ -1293,7 +1338,36 @@ export function ProviderInstanceCard({
         </Badge>
       ) : null}
       {versionCodeNode}
+      {isVersionUpToDate ? (
+        <span className="inline-flex items-center gap-1 text-xs text-muted-foreground/75">
+          {versionCodeNode ? <span aria-hidden>·</span> : null}
+          <span>
+            <T>Up to date</T>
+          </span>
+        </span>
+      ) : null}
       {versionAdvisoryNode}
+      {canCheckForUpdates ? (
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                type="button"
+                size="icon-xs"
+                variant="ghost-muted"
+                disabled={isCheckingUpdates || isUpdating}
+                onClick={onCheckForUpdates}
+                aria-label={gt("Check for CLI updates")}
+              >
+                <RefreshCwIcon className={cn("size-3", isCheckingUpdates && "animate-spin")} />
+              </Button>
+            }
+          />
+          <TooltipPopup side="top">
+            <T>Check for CLI updates</T>
+          </TooltipPopup>
+        </Tooltip>
+      ) : null}
       <span
         inert={readOnly}
         aria-disabled={readOnly || undefined}
@@ -1333,7 +1407,7 @@ export function ProviderInstanceCard({
           {restartNotice}
         </p>
       ) : null}
-      {versionAdvisory && onRunVersionAction ? (
+      {showStatusUpdateAction && versionAdvisory && onRunVersionAction ? (
         <div className="flex flex-wrap items-center gap-2 pt-1">
           <ProviderVersionUpdateAction
             advisory={versionAdvisory}

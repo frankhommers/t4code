@@ -215,6 +215,7 @@ export function makeManualOnlyProviderMaintenanceCapabilities(input: {
   readonly packageName: string | null;
   readonly installPath?: string;
   readonly lookupLatestVersion?: Effect.Effect<string | null>;
+  readonly latestVersionCacheKey?: string;
   readonly manualCommand?: string;
 }): ProviderMaintenanceCapabilities {
   return {
@@ -229,6 +230,7 @@ export function makeManualOnlyProviderMaintenanceCapabilities(input: {
         : {}),
     }),
     ...(input.installPath ? { installPath: input.installPath } : {}),
+    ...(input.latestVersionCacheKey ? { latestVersionCacheKey: input.latestVersionCacheKey } : {}),
     ...(input.manualCommand ? { manualCommand: input.manualCommand } : {}),
   };
 }

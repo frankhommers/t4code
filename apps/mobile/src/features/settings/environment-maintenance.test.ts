@@ -1,7 +1,16 @@
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
+import {
+  AuthOrchestrationOperateScope,
+  ProviderDriverKind,
+  ProviderInstanceId,
+  type ServerProvider,
+} from "@t3tools/contracts";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
-import { canMaintainEnvironment, findEnvironmentUpdate } from "./environment-maintenance";
+import {
+  canManagedInstallUpdateProvider,
+  canMaintainEnvironment,
+  findEnvironmentUpdate,
+} from "./environment-maintenance";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -127,5 +136,48 @@ describe("environment release checks", () => {
     );
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ error: "invalid" })));
     await expect(findEnvironmentUpdate("1.0.0", signal)).rejects.toThrow();
+  });
+});
+
+describe("managed provider updates", () => {
+  const baseProvider: ServerProvider = {
+    instanceId: ProviderInstanceId.make("antigravity"),
+    driver: ProviderDriverKind.make("antigravity"),
+    installed: true,
+    enabled: true,
+    version: "1.5.12",
+    status: "ready",
+    auth: { status: "authenticated" },
+    checkedAt: "2026-09-02T00:00:00.000Z",
+    models: [],
+    skills: [],
+    slashCommands: [],
+    setup: { canAuthenticate: true, canInstall: true },
+    versionAdvisory: {
+      status: "behind_latest",
+      currentVersion: "1.5.12",
+      latestVersion: "1.6.0",
+      updateCommand: null,
+      canUpdate: false,
+      canInstallVersion: false,
+      checkedAt: "2026-09-02T00:00:00.000Z",
+      message: null,
+    },
+  };
+
+  it("allows managed install updates when setup.canInstall is true and behind latest", () => {
+    expect(canManagedInstallUpdateProvider(baseProvider)).toBe(true);
+    expect(
+      canManagedInstallUpdateProvider({
+        ...baseProvider,
+        setup: { canAuthenticate: true, canInstall: false },
+      }),
+    ).toBe(false);
+    expect(
+      canManagedInstallUpdateProvider({
+        ...baseProvider,
+        versionAdvisory: { ...baseProvider.versionAdvisory!, status: "current" },
+      }),
+    ).toBe(false);
   });
 });

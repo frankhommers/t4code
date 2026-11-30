@@ -12,6 +12,11 @@ import * as Option from "effect/Option";
 import { ChildProcessSpawner } from "effect/process";
 import { makeCodexTextGeneration } from "../../textGeneration/CodexTextGeneration.ts";
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
+import * as ProviderLatestVersions from "@t3tools/provider-core/server/ProviderLatestVersions";
+import {
+  enrichProviderSnapshotWithVersionAdvisory,
+  makeManualOnlyProviderMaintenanceCapabilities,
+} from "@t3tools/provider-core/server/maintenanceResolver";
 import { chatGptModels } from "../CodexChatGptModels.ts";
 import { makeCodexManagedRuntime } from "../CodexManagedRuntime.ts";
 import { ProviderDriverError } from "../Errors.ts";
@@ -41,6 +46,7 @@ export const makeManagedCodexProvider = Effect.fn("makeManagedCodexProvider")(fu
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const host = yield* ProviderHost.ProviderHost;
+  const latestVersions = yield* ProviderLatestVersions.ProviderLatestVersions;
   const runtime = yield* makeCodexManagedRuntime({
     instanceId,
     enabled,
@@ -215,13 +221,31 @@ export const makeManagedCodexProvider = Effect.fn("makeManagedCodexProvider")(fu
     Effect.provideService(FileSystem.FileSystem, fileSystem),
     Effect.provideService(Path.Path, path),
   );
+  const maintenanceCapabilities = makeManualOnlyProviderMaintenanceCapabilities({
+    provider: DRIVER,
+    packageName: null,
+    latestVersionCacheKey: "codex-managed-release",
+    lookupLatestVersion: runtime.installation.lookupLatestVersion,
+  });
+  const enrichWithVersionAdvisory = (
+    provider: Parameters<typeof enrichProviderSnapshotWithVersionAdvisory>[0],
+  ) =>
+    host.settings.get.pipe(
+      Effect.flatMap((serverSettings) =>
+        enrichProviderSnapshotWithVersionAdvisory(provider, maintenanceCapabilities, {
+          enableProviderUpdateChecks: serverSettings.enableProviderUpdateChecks,
+        }),
+      ),
+      Effect.provideService(HttpClient.HttpClient, http),
+      Effect.provideService(ProviderLatestVersions.ProviderLatestVersions, latestVersions),
+    );
   const snapshot = yield* makeManagedServerProvider({
-    resolveMaintenance: () => Effect.succeed({ provider: DRIVER, packageName: null, update: null }),
+    resolveMaintenance: () => Effect.succeed(maintenanceCapabilities),
     getSettings: host.settings.get,
     streamSettings: host.settings.changes,
     haveSettingsChanged: () => false,
     initialSnapshot: () => pending,
-    checkProvider: check,
+    checkProvider: check.pipe(Effect.flatMap(enrichWithVersionAdvisory)),
   }).pipe(
     Effect.mapError(
       (cause) =>

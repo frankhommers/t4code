@@ -292,3 +292,22 @@ Each entry uses `<!-- t4-lock: <id> -->` and explicit path prefixes/files so `sc
 - **Non-Negotiable Invariants**:
   - Environment Detail screen supports renaming any connected environment (including T4 Connect relay-managed hosts) and changing its machine icon via `serverEnvironment.updateSettings` (`environmentLabel` / `environmentIcon`), with renamed labels consistently surfaced across PR routing and all connection notices.
   - `Settings → Environments` exposes a native `List | Connection map` segmented control: iPhone renders a narrow vertical spine + right peer-link rail + bottom focused inspector; iPad renders a container-width-responsive horizontal topology map with auto-fit scaling (full-width canvas + compact horizontal inspector below in sheets `< 1040pt`, side-by-side split in fullscreen `>= 1040pt`) requiring zero default horizontal scrolling.
+
+### 16. Unified Agent CLI Version Status & Update Checks (Web / Desktop & Mobile)
+
+<!-- t4-lock: provider-cli-version-status -->
+
+- **Status**: `Locked`
+- **Surfaces**: Contracts, Server, Providers (`Antigravity`, `Managed Codex`, `Kiro`, `core`), Web, Desktop, Mobile
+- **Protected Paths**:
+  - `packages/provider-kiro/src/server/driver.ts`
+  - `apps/server/src/provider/AntigravityInstallation.ts`
+  - `apps/server/src/provider/CodexInstallation.ts`
+  - `apps/server/src/provider/Drivers/AntigravityDriver.ts`
+  - `apps/server/src/provider/Drivers/CodexManagedProvider.ts`
+  - `apps/web/src/components/settings/ProviderSetupSection.tsx`
+  - `apps/web/src/components/settings/ProviderInstanceCard.tsx`
+  - `apps/mobile/src/features/settings/environment-maintenance.ts`
+- **Non-Negotiable Invariants**:
+  - Antigravity (managed and custom/PATH), Managed Codex, and Kiro CLI (via `https://prod.download.cli.kiro.dev/stable/latest/manifest.json` with copyable `kiro-cli update`) populate unified `ServerProvider.versionAdvisory`, and `server.refreshProviders` supports lightweight `refreshVersionChecks: true` to invalidate only latest-version caches without triggering model rediscovery or spawning `agy`.
+  - Non-intrusive CLI version status UI across Web/Desktop and Mobile: provider card headers display quiet `vX.Y.Z · Up to date` (`已是最新`) when current, a soft info `Badge` (`↑ vA.B.C`) opening the update popover when behind latest, and a subtle `RefreshCwIcon` button for on-demand CLI update checks; Antigravity's Runtime row displays inline `vX.Y.Z · Up to date` or `vX.Y.Z → vA.B.C` with `Update to vA.B.C` without duplicating an extra update button in the Status row, and Mobile supports triggering managed provider updates directly from Environment Detail.

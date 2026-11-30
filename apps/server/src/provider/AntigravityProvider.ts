@@ -180,6 +180,7 @@ interface AntigravityProviderOptions {
   readonly persistedRestricted?: boolean;
   readonly persistRestricted?: (restricted: boolean) => Effect.Effect<void>;
   readonly maintenanceCapabilities?: ProviderMaintenanceCapabilities;
+  readonly enrichVersionAdvisory?: (snapshot: ServerProvider) => Effect.Effect<ServerProvider>;
   readonly auth?: { readonly type: string; readonly label: string };
   /** Modes the last session advertised, saved because initialize alone does not report them. */
   readonly rememberedRuntimeModes?: ReadonlyArray<RuntimeMode>;
@@ -449,7 +450,17 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
       const stored = deferFailure && state.draft.status === "ready" ? state : checked;
       return [checked, stored === state ? Option.none() : Option.some(stored)];
     });
-    return yield* options.stampIdentity(next.draft);
+    const stamped = yield* options.stampIdentity(next.draft);
+    if (!options.enrichVersionAdvisory) return stamped;
+    const enriched = yield* options.enrichVersionAdvisory(stamped);
+    if (!deferFailure && enriched.versionAdvisory !== undefined) {
+      yield* SubscriptionRef.update(metadata, (state) =>
+        state.authRevision === next.authRevision
+          ? { ...state, draft: { ...state.draft, versionAdvisory: enriched.versionAdvisory } }
+          : state,
+      );
+    }
+    return enriched;
   });
 
   const maintenanceCapabilities =
@@ -540,6 +551,24 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
     yield* rememberRuntimeModes(previousModes, supportedRuntimeModes);
     if (before.restricted) {
       yield* persistRestricted(false);
+    }
+    const after = yield* SubscriptionRef.get(metadata);
+    if (
+      options.enrichVersionAdvisory &&
+      after.draft.version !== null &&
+      after.draft.version !== before.draft.version
+    ) {
+      const enriched = yield* options
+        .stampIdentity(after.draft)
+        .pipe(Effect.flatMap(options.enrichVersionAdvisory), Effect.option);
+      if (Option.isSome(enriched) && enriched.value.versionAdvisory !== undefined) {
+        const versionAdvisory = enriched.value.versionAdvisory;
+        yield* SubscriptionRef.update(metadata, (state) =>
+          state.authRevision === after.authRevision
+            ? { ...state, draft: { ...state.draft, versionAdvisory } }
+            : state,
+        );
+      }
     }
   });
 

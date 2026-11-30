@@ -24,6 +24,7 @@ const setup = vi.hoisted(() => ({
   startInstall: vi.fn(),
   cancelInstall: vi.fn(),
   removeInstall: vi.fn(),
+  refreshProviders: vi.fn(),
   confirm: vi.fn(),
 }));
 
@@ -43,6 +44,7 @@ vi.mock(import("../../state/server"), async (original) => {
       startProviderInstall: setup.startInstall as never,
       cancelProviderInstall: setup.cancelInstall as never,
       removeProviderInstallation: setup.removeInstall as never,
+      refreshProviders: setup.refreshProviders as never,
     },
   };
 });
@@ -174,6 +176,7 @@ function resetSetup() {
     setup.startInstall,
     setup.cancelInstall,
     setup.removeInstall,
+    setup.refreshProviders,
   ]) {
     command.mockReset().mockResolvedValue({ _tag: "Success", value: undefined });
   }
@@ -280,5 +283,68 @@ describe("Antigravity setup", () => {
     });
     expect(screen.button("Sign in")?.disabled).toBe(true);
     expect(setup.startAuth).not.toHaveBeenCalled();
+  });
+
+  it("shows CLI version status, available update, and checks for updates on demand", async () => {
+    resetSetup();
+    setup.auth = authState({ phase: "idle", flowId: null, authorizationUrl: null });
+    setup.installation = {
+      ...setup.installation!,
+      installedVersion: "1.5.12",
+      version: "1.6.0",
+      canRemove: true,
+    };
+    await using screen = await renderSetup({
+      provider: {
+        ...provider,
+        version: "1.5.12",
+        versionAdvisory: {
+          status: "behind_latest",
+          currentVersion: "1.5.12",
+          latestVersion: "1.6.0",
+          updateCommand: null,
+          canUpdate: false,
+          canInstallVersion: false,
+          checkedAt: "2026-09-02T00:00:00.000Z",
+          message: null,
+        },
+      },
+    });
+
+    await expect.element(screen.getByText("v1.5.12")).toBeVisible();
+    await expect.element(screen.getByText("v1.6.0")).toBeVisible();
+    expect(screen.button("Update to v1.6.0")).not.toBeNull();
+
+    await screen.click("Check for CLI updates");
+    expect(setup.refreshProviders).toHaveBeenCalledWith({
+      environmentId,
+      input: { instanceId, refreshVersionChecks: true },
+    });
+
+    setup.installation = {
+      ...setup.installation!,
+      installedVersion: "1.6.0",
+      version: "1.6.0",
+    };
+    await screen.rerender(
+      section({
+        provider: {
+          ...provider,
+          version: "1.6.0",
+          versionAdvisory: {
+            status: "current",
+            currentVersion: "1.6.0",
+            latestVersion: "1.6.0",
+            updateCommand: null,
+            canUpdate: false,
+            canInstallVersion: false,
+            checkedAt: "2026-09-02T00:01:00.000Z",
+            message: null,
+          },
+        },
+      }),
+    );
+    await expect.element(screen.getByText("v1.6.0 · Up to date")).toBeVisible();
+    expect(screen.button("Reinstall Antigravity")).not.toBeNull();
   });
 });

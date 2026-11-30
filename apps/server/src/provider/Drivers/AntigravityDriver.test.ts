@@ -17,6 +17,7 @@ import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
+import { HttpClient, HttpClientResponse } from "effect/http";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as BackgroundPolicy from "../../background/BackgroundPolicy.ts";
@@ -28,6 +29,7 @@ import {
   resolveAntigravityInstanceDirectories,
 } from "../antigravityAuthSupport.ts";
 import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
+import * as ProviderLatestVersions from "@t3tools/provider-core/server/ProviderLatestVersions";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as ModelManifest from "../ModelManifest.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
@@ -136,7 +138,8 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
     selected: AntigravityInstallation.AntigravityExecutable;
     failResolution: boolean;
     beforeAcquire: Effect.Effect<void>;
-  } = { selected: first, failResolution: false, beforeAcquire: Effect.void };
+    latestVersion: string | null;
+  } = { selected: first, failResolution: false, beforeAcquire: Effect.void, latestVersion: null };
   const acquisitions: Array<{ binaryPath: string | undefined; path: string | undefined }> = [];
   const releases: Array<string | null> = [];
   const launches: Array<{
@@ -155,6 +158,7 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
 
   const layerInstallation = Layer.mock(AntigravityInstallation.AntigravityInstallation)({
     managedDirectory: root,
+    lookupLatestVersion: Effect.sync(() => controls.latestVersion),
     compatibility: (version) =>
       Effect.succeed(
         resolveProviderCompatibility(
@@ -298,6 +302,17 @@ const layerDeps = ServerConfig.layerTest(process.cwd(), {
   Layer.provideMerge(ModelManifest.layerTest),
   Layer.provideMerge(IdAllocator.layer),
   Layer.provideMerge(McpProviderSessions.layer),
+  Layer.provideMerge(ProviderLatestVersions.layer),
+  Layer.provideMerge(
+    Layer.succeed(
+      HttpClient.HttpClient,
+      HttpClient.make((request) =>
+        Effect.succeed(
+          HttpClientResponse.fromWeb(request, new Response("unused", { status: 404 })),
+        ),
+      ),
+    ),
+  ),
 );
 const layerTest = ProviderHostLive.layer.pipe(
   Layer.provideMerge(ServerSecretStore.layer),
@@ -698,6 +713,7 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
           Effect.provide(
             Layer.mock(AntigravityInstallation.AntigravityInstallation)({
               managedDirectory: config.stateDir,
+              lookupLatestVersion: Effect.succeed(null),
               resolve: () => Effect.die("unused"),
               acquire: () => Effect.die("unused"),
             }),
@@ -705,6 +721,31 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
         );
         expect(yield* fs.exists(directories.runtimeTemp)).toBe(false);
         expect(yield* fs.exists(legacyRoot)).toBe(false);
+      }),
+  );
+
+  it.effect.skipIf(windowsHost)(
+    "populates versionAdvisory from AntigravityInstallation.lookupLatestVersion",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* makeHarness();
+        h.controls.selected = {
+          ...(yield* h.makeExecutable("v1-5-12")),
+          version: "1.5.12",
+        };
+        h.controls.latestVersion = "1.6.0";
+        const latestVersions = yield* ProviderLatestVersions.ProviderLatestVersions;
+        yield* latestVersions.invalidateAll;
+        const behind = yield* h.instance.snapshot.refresh;
+        expect(behind.version).toBe("1.5.12");
+        expect(behind.versionAdvisory?.status).toBe("behind_latest");
+        expect(behind.versionAdvisory?.latestVersion).toBe("1.6.0");
+
+        h.controls.latestVersion = "1.5.12";
+        yield* latestVersions.invalidateAll;
+        const current = yield* h.instance.snapshot.refresh;
+        expect(current.versionAdvisory?.status).toBe("current");
+        expect(current.versionAdvisory?.latestVersion).toBe("1.5.12");
       }),
   );
 });
