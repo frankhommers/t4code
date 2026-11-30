@@ -58,6 +58,7 @@ import { ReactionPills } from "../pull-requests/PullRequestReactions";
 import { PullRequestSectionHeading } from "../pull-requests/PullRequestSectionHeading";
 import { pullRequestStatus } from "../pull-requests/pullRequestStatus";
 import { usePullRequestConnected } from "../pull-requests/usePullRequestConnected";
+import { useOpenOrReturnToThread } from "../threads/thread-inspector-navigation";
 import { IssueCommentComposer } from "./IssueCommentComposer";
 import { issueIdentity, issueParamsKey, issueTarget, type IssueParams } from "./issueParams";
 import {
@@ -307,7 +308,7 @@ function LinkedPullRequests(props: {
 /** The threads this issue is linked to, most recently active first; hidden while there are none. */
 function LinkedThreads(props: { readonly params: IssueParams; readonly host: string }) {
   const gt = useGT();
-  const navigation = useNavigation();
+  const openOrReturnToThread = useOpenOrReturnToThread();
   const { environmentId, input } = issueTarget(props.params);
   const listsThreads =
     useEnvironmentServerConfig(environmentId)?.environment.capabilities.issueLinkedThreads === true;
@@ -345,12 +346,10 @@ function LinkedThreads(props: { readonly params: IssueParams; readonly host: str
             accessibilityRole="button"
             accessibilityLabel={gt("Open thread {title}", { title })}
             onPress={() =>
-              navigation.dispatch(
-                StackActions.push("Thread", {
-                  environmentId: props.params.environmentId,
-                  threadId: thread.id,
-                }),
-              )
+              openOrReturnToThread({
+                environmentId: props.params.environmentId,
+                threadId: thread.id,
+              })
             }
             className="flex-row items-center gap-2 rounded-2xl bg-grouped-card p-3 active:opacity-70"
           >

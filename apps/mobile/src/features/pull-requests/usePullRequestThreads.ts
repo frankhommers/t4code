@@ -47,6 +47,7 @@ import {
   pullRequestAgentPrompt,
   type PullRequestAgentTask,
 } from "./pullRequestAgentTasks";
+import { useOpenOrReturnToThread } from "../threads/thread-inspector-navigation";
 import { m } from "../../i18n/messages";
 
 type LinkedThread = PullRequestLinkedThreadsResult["threads"][number];
@@ -91,11 +92,12 @@ export function usePullRequestThreads(
   const canAsk = !connected || canOperate;
   const canCheckout = useEnvironmentScope(target.environmentId, AuthSourceControlWriteScope);
   const navigation = useNavigation();
+  const openOrReturnToThread = useOpenOrReturnToThread();
   const gt = useGT();
   const pending = useRef(false);
   const previousPrompts = useRef(new Map<string, string>());
   const openThread = (thread: LinkedThread) => {
-    openThreadRoute({ environmentId: params.environmentId, threadId: thread.id });
+    openOrReturnToThread({ environmentId: params.environmentId, threadId: thread.id });
   };
   const openThreadRoute = (destination: ReactNavigation.RootParamList["Thread"]) => {
     navigation.dispatch(StackActions.push("Thread", destination));

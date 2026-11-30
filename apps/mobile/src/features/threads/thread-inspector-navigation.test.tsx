@@ -29,7 +29,11 @@ vi.mock("@react-navigation/native", async () => {
   };
 });
 
-import { useOpenThreadInspector, useReturnToThread } from "./thread-inspector-navigation";
+import {
+  useOpenOrReturnToThread,
+  useOpenThreadInspector,
+  useReturnToThread,
+} from "./thread-inspector-navigation";
 import { useOpenLinkedThread, useOpenLinkedThreadRead } from "./useOpenLinkedThread";
 
 const requireNavigation = NodeModule.createRequire(
@@ -53,6 +57,9 @@ function setup(fromAgents: boolean, fullscreen = false, inspectorSupported = tru
       "LinkedThread",
       "ThreadReview",
       "GitConfirm",
+      "PullRequest",
+      "PullRequestFile",
+      "Issue",
     ],
     routeParamList: {},
     routeGetIdList: {},
@@ -79,16 +86,19 @@ function setup(fromAgents: boolean, fullscreen = false, inspectorSupported = tru
   let openLinkedThread: ReturnType<typeof useOpenLinkedThread>;
   let openLinkedThreadRead: ReturnType<typeof useOpenLinkedThreadRead>;
   let returnToThread: ReturnType<typeof useReturnToThread>;
+  let openOrReturnToThread: ReturnType<typeof useOpenOrReturnToThread>;
   function Probe() {
     const open = useOpenThreadInspector();
     const openLinked = useOpenLinkedThread();
     const openLinkedRead = useOpenLinkedThreadRead();
     const returnTo = useReturnToThread();
+    const openOrReturn = useOpenOrReturnToThread();
     useLayoutEffect(() => {
       openInspector = open;
       openLinkedThread = openLinked;
       openLinkedThreadRead = openLinkedRead;
       returnToThread = returnTo;
+      openOrReturnToThread = openOrReturn;
     });
     return null;
   }
@@ -116,6 +126,9 @@ function setup(fromAgents: boolean, fullscreen = false, inspectorSupported = tru
     },
     returnTo(thread: Parameters<typeof returnToThread>[0]) {
       act(() => returnToThread(thread));
+    },
+    openOrReturn(thread: Parameters<typeof openOrReturnToThread>[0]) {
+      act(() => openOrReturnToThread(thread));
     },
     [Symbol.dispose]() {
       act(() => root.unmount());
@@ -226,6 +239,45 @@ it.each([
     expect(screen.state.routes.at(-1)?.params).toMatchObject(thread);
   },
 );
+
+it("pops back to the originating thread from a pull request, nested PR stack/diff, or issue instead of pushing a duplicate", () => {
+  using screen = setup(false);
+  screen.dispatch(StackActions.push("PullRequest", { number: 1 }));
+  screen.dispatch(StackActions.push("PullRequest", { number: 2 }));
+  screen.dispatch(StackActions.push("PullRequestFile", { number: 2, filePath: "a.ts" }));
+  screen.openOrReturn(screen.source);
+  expect(screen.state.routes.map((route) => route.name)).toEqual(["Home", "Thread"]);
+  expect(screen.state.routes.at(-1)).toMatchObject({
+    key: screen.parentKey,
+    params: { ...screen.source, prompt: "retained prompt" },
+  });
+
+  screen.dispatch(StackActions.push("Issue", { issueKey: "T4-1" }));
+  screen.openOrReturn(screen.source);
+  expect(screen.state.routes.map((route) => route.name)).toEqual(["Home", "Thread"]);
+  expect(screen.state.routes.at(-1)?.key).toBe(screen.parentKey);
+});
+
+it("pushes a new thread screen from a pull request or issue when targeting a different thread or with no thread below", () => {
+  using screen = setup(false);
+  screen.dispatch(StackActions.push("PullRequest", { number: 1 }));
+  const other = { ...screen.source, threadId: "other-thread" };
+  screen.openOrReturn(other);
+  expect(screen.state.routes.map((route) => route.name)).toEqual([
+    "Home",
+    "Thread",
+    "PullRequest",
+    "Thread",
+  ]);
+  expect(screen.state.routes.at(-1)?.params).toMatchObject(other);
+
+  // Opening from a PR pushed directly over Home (no Thread below) pushes the thread.
+  screen.dispatch(StackActions.popToTop());
+  screen.dispatch(StackActions.push("PullRequest", { number: 1 }));
+  screen.openOrReturn(screen.source);
+  expect(screen.state.routes.map((route) => route.name)).toEqual(["Home", "PullRequest", "Thread"]);
+  expect(screen.state.routes.at(-1)?.params).toMatchObject(screen.source);
+});
 
 it("switches between subagents and devices in the same parent route", () => {
   using screen = setup(false);
