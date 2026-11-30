@@ -219,12 +219,18 @@ const developerDir = Effect.fn("ios-package.developerDir")(function* () {
   return yield* new PackagingError({ message: "找不到完整的 Xcode，请设置 DEVELOPER_DIR。" });
 });
 
+const otaHubUrl = "https://work-mbp.betta-cat.ts.net:41444/";
+
 const command = Command.make(
   "t4-ios-package",
   {
     install: Flag.Literals("install", ["iphone", "ipad"]).pipe(Flag.optional),
+    ota: Flag.Boolean("ota").pipe(
+      Flag.withDescription("打包校验后通过 roamrun ota 发布到无线分发页"),
+      Flag.withDefault(false),
+    ),
   },
-  Effect.fn("ios-package.package")(function* ({ install }) {
+  Effect.fn("ios-package.package")(function* ({ install, ota }) {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const home = yield* Config.String("HOME");
@@ -321,6 +327,10 @@ const command = Command.make(
     yield* fs.copyFile(ipa, verified);
     yield* fs.rename(verified, output);
     yield* Console.log(`校验通过：${output}`);
+    if (ota) {
+      yield* run("roamrun", ["ota", output, "--replace"]);
+      yield* Console.log(`OTA 分发页：${otaHubUrl}`);
+    }
     if (Option.isSome(install)) {
       const device = install.value === "iphone" ? iphone : ipad;
       yield* run(
