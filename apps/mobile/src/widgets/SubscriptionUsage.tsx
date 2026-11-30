@@ -72,8 +72,7 @@ export function SubscriptionUsage(
       : undefined;
   const primary = palette?.foreground ?? "primary";
   const secondary = palette?.secondary ?? "secondary";
-  const trackColor = palette?.track ?? (appearance === "dark" ? "#26262a" : "#e8e8ed");
-  const dividerColor = appearance === "dark" ? "#26262a" : "#e6e6eb";
+  const dividerColor = appearance === "dark" ? "#32343b" : "#e2e4ea";
   const dangerColor = palette?.danger ?? (appearance === "light" ? "#dc2626" : "#f87171");
 
   // English until the app publishes its first snapshot in the UI language.
@@ -328,13 +327,16 @@ export function SubscriptionUsage(
         {Array.from({ length: segments }, (_, index) => index).flatMap((index) => {
           const lit = Math.max(0, Math.min(1, filled - index));
           const inDeficit = showPaceTick && index < paceSlot && lit < 1;
+          // Use translucent foreground so unfilled slots stay clearly legible over iOS dark/Liquid Glass surfaces.
+          const trackOpacity = monochromeBar ? 0.22 : appearance === "dark" ? 0.16 : 0.11;
+          const deficitOpacity = appearance === "dark" ? 0.34 : 0.28;
           const segmentNode = (
             <ZStack key={index} modifiers={[frame({ maxWidth: Infinity }), frame({ height })]}>
               <RoundedRectangle
                 cornerRadius={cornerRadius}
                 modifiers={[
-                  foregroundStyle(monochromeBar ? primary : trackColor),
-                  ...(monochromeBar ? [opacity(0.22)] : []),
+                  foregroundStyle(primary),
+                  opacity(trackOpacity),
                   frame({ maxWidth: Infinity }),
                   frame({ height }),
                 ]}
@@ -344,7 +346,7 @@ export function SubscriptionUsage(
                   cornerRadius={cornerRadius}
                   modifiers={[
                     foregroundStyle(fillColor),
-                    opacity(0.28),
+                    opacity(deficitOpacity),
                     frame({ maxWidth: Infinity }),
                     frame({ height }),
                   ]}
@@ -355,7 +357,7 @@ export function SubscriptionUsage(
                   cornerRadius={cornerRadius}
                   modifiers={[
                     foregroundStyle(fillColor),
-                    opacity(lit * (monochromeBar ? 0.92 : 0.9)),
+                    opacity(lit * (monochromeBar ? 0.92 : 0.94)),
                     frame({ maxWidth: Infinity }),
                     frame({ height }),
                   ]}

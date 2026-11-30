@@ -23,16 +23,20 @@ export function createWidgetTheme(
   mode: MobileThemeMode,
   palettes: Readonly<Record<"light" | "dark", MobileThemeVariables>>,
 ): WidgetTheme {
-  const palette = (variables: MobileThemeVariables) => ({
+  const palette = (variables: MobileThemeVariables, scheme: "light" | "dark") => ({
     background: variables["--color-card"],
     foreground: variables["--color-foreground"],
     secondary: variables["--color-foreground-secondary"],
-    // Surface tokens can coincide; a foreground blend keeps the unfilled track visible.
+    // Keep unfilled tracks legible on dark/translucent widget surfaces.
     track: flattenThemeColor(
-      themeColorWithAlpha(variables["--color-foreground"], 0.07),
+      themeColorWithAlpha(variables["--color-foreground"], scheme === "dark" ? 0.16 : 0.11),
       variables["--color-card"],
     ),
     danger: variables["--color-danger-foreground"],
   });
-  return { mode, light: palette(palettes.light), dark: palette(palettes.dark) };
+  return {
+    mode,
+    light: palette(palettes.light, "light"),
+    dark: palette(palettes.dark, "dark"),
+  };
 }
