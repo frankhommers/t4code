@@ -114,7 +114,6 @@ it("renders categorized section headers for @ mentions on bare and searched quer
   expect(screen.container.textContent).toContain("Recent threads");
   expect(screen.container.textContent).toContain("Machines");
   expect(screen.container.textContent).toContain("Favorite models");
-  expect(screen.container.textContent).toContain("Type to search all");
 
   await screen.rerender(
     <div className="w-96">
@@ -134,5 +133,4 @@ it("renders categorized section headers for @ mentions on bare and searched quer
 
   expect(screen.container.textContent).toContain("Threads");
   expect(screen.container.textContent).toContain("Models");
-  expect(screen.container.textContent).not.toContain("Type to search all");
 });

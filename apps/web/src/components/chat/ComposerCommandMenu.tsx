@@ -184,13 +184,11 @@ export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
                     {
                       key: "thread" as const,
                       label: bareQuery ? gt("Recent threads") : gt("Threads"),
-                      hint: undefined as string | undefined,
                       items: props.items.filter((item) => item.type === "thread"),
                     },
                     {
                       key: "environment" as const,
                       label: gt("Machines"),
-                      hint: undefined as string | undefined,
                       items: props.items.filter((item) => item.type === "environment"),
                     },
                     {
@@ -202,27 +200,18 @@ export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
                           .every((item) => item.isFavorite === true)
                           ? gt("Favorite models")
                           : gt("Models"),
-                      hint: bareQuery ? gt("Type to search all") : undefined,
                       items: props.items.filter((item) => item.type === "model"),
                     },
                     {
                       key: "path" as const,
                       label: gt("Files"),
-                      hint: undefined as string | undefined,
                       items: props.items.filter((item) => item.type === "path"),
                     },
                   ] as const
                 ).filter((section) => section.items.length > 0);
                 return sections.map((section) => (
                   <CommandGroup key={section.key}>
-                    <CommandGroupLabel>
-                      <span className="flex w-full items-center justify-between gap-2">
-                        <span>{section.label}</span>
-                        {section.hint ? (
-                          <span className="font-normal text-muted-foreground">{section.hint}</span>
-                        ) : null}
-                      </span>
-                    </CommandGroupLabel>
+                    <CommandGroupLabel>{section.label}</CommandGroupLabel>
                     {section.items.map((item) => (
                       <ComposerCommandMenuItem
                         key={item.id}

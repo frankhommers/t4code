@@ -291,13 +291,11 @@ export const ComposerCommandPopover = memo(function ComposerCommandPopover(
       {
         key: "thread",
         label: bareQuery ? m(msg("Recent threads")) : m(msg("Threads")),
-        hint: null as string | null,
         items: threadItems,
       },
       {
         key: "environment",
         label: m(msg("Machines")),
-        hint: null as string | null,
         items: machineItems,
       },
       {
@@ -306,13 +304,11 @@ export const ComposerCommandPopover = memo(function ComposerCommandPopover(
           bareQuery && modelItems.every((item) => item.isFavorite === true)
             ? m(msg("Favorite models"))
             : m(msg("Models")),
-        hint: bareQuery ? m(msg("Type to search all")) : null,
         items: modelItems,
       },
       {
         key: "path",
         label: m(msg("Files")),
-        hint: null as string | null,
         items: fileItems,
       },
     ].filter((section) => section.items.length > 0);
@@ -339,13 +335,10 @@ export const ComposerCommandPopover = memo(function ComposerCommandPopover(
                   key={section.key}
                   className={sectionIndex > 0 ? "border-t border-border" : undefined}
                 >
-                  <View className="flex-row items-center justify-between gap-2 px-3.5 pt-2 pb-1">
+                  <View className="px-3.5 pt-2 pb-1">
                     <Text className="text-3xs font-t3-bold tracking-[0.8px] uppercase text-foreground-muted">
                       {section.label}
                     </Text>
-                    {section.hint ? (
-                      <Text className="text-3xs text-foreground-tertiary">{section.hint}</Text>
-                    ) : null}
                   </View>
                   {section.items.map((item, index) => (
                     <CommandRow
