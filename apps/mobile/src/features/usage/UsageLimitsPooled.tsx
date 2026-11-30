@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
+import { useIsFocused, useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { EnvironmentId } from "@t3tools/contracts";
 import { providerClients } from "@t3tools/client-runtime/provider-clients";
 import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
@@ -14,15 +14,16 @@ import {
   paceOf,
   paceRemainingPercent,
   remainingPercent,
+  resetCountdown,
   type LimitAccount,
   type LimitPoolWindow,
 } from "@t3tools/shared/usageLimits";
 import { AsyncResult } from "effect/reactivity";
 import { collectLimitNotices, cursorUsageWindowDetails } from "@t3tools/shared/usageLimitsCopy";
-import { msg, T, useGT, useMessages, Var } from "gt-react-native";
+import { msg, T, useGT, useLocale, useMessages, Var } from "gt-react-native";
 import { Fragment, type ReactNode, useId, useState } from "react";
 import { Pressable, View } from "react-native";
-import { useNowMinuteMs } from "../../lib/clock";
+import { RefreshControl } from "../../components/ui/RefreshControl";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import { Defs, Path, Pattern, Rect, Svg } from "react-native-svg";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -36,7 +37,7 @@ import { SettingsScreen } from "../settings/components/SettingsScreen";
 import { environmentPresentations } from "../../state/presentation";
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { refillLabel, ResetCredits, resetLabels } from "./UsageLimitsSection";
+import { refillLabel, ResetCredits, resetLabels, useRefreshLimits } from "./UsageLimitsSection";
 import { usageProviderKind, useProviderColors } from "./usageProviders";
 
 const PACE_LABEL = {
@@ -91,9 +92,9 @@ function PaceGap({
 }) {
   const [width, setWidth] = useState(0);
   const tickX =
-    timeLeft === null || width < 6
+    timeLeft === null || timeLeft <= 0 || timeLeft >= 100 || width < 12
       ? null
-      : Math.min(Math.max((width * timeLeft) / 100, 3), width - 3);
+      : Math.min(Math.max((width * timeLeft) / 100, 6), width - 6);
   return (
     <View
       pointerEvents="none"
@@ -132,13 +133,16 @@ function AccountSegment({
   remaining,
   color,
   refillPercent,
+  fillOpacity = 0.35,
 }: {
   readonly remaining: number;
   readonly color: string;
   readonly refillPercent: number;
+  readonly fillOpacity?: number;
 }) {
   const patternId = useId().replace(/:/g, "");
   const [size, setSize] = useState({ width: 0, height: 0 });
+  const hatchOpacity = fillOpacity > 0.5 ? 0.3 : 0.22;
   return (
     <View
       pointerEvents="none"
@@ -155,7 +159,12 @@ function AccountSegment({
         <Svg width={size.width} height={size.height} accessible={false}>
           <Defs>
             <Pattern id={patternId} width={6} height={6} patternUnits="userSpaceOnUse">
-              <Path d="M-1 1L1 -1M0 6L6 0M5 7L7 5" stroke={color} strokeWidth={1} opacity={0.22} />
+              <Path
+                d="M-1 1L1 -1M0 6L6 0M5 7L7 5"
+                stroke={color}
+                strokeWidth={1}
+                opacity={hatchOpacity}
+              />
             </Pattern>
           </Defs>
           {refillPercent > 0 ? (
@@ -166,7 +175,7 @@ function AccountSegment({
               fill={`url(#${patternId})`}
             />
           ) : null}
-          <Rect width={`${remaining}%`} height="100%" fill={color} opacity={0.35} />
+          <Rect width={`${remaining}%`} height="100%" fill={color} opacity={fillOpacity} />
         </Svg>
       ) : null}
     </View>
@@ -223,9 +232,9 @@ function PoolWindowCard({
             <Text className="text-sm font-t3-medium text-foreground">{label ?? pool.label}</Text>
           ) : null}
           <View className="flex-row items-baseline gap-1.5">
-            <Text className="text-sm leading-(--text-3xl--line-height) text-foreground-muted">
+            <Text className="text-sm leading-[38px] text-foreground-muted">
               <T>
-                <Text className="text-3xl font-t3-bold tabular-nums text-foreground">
+                <Text className="text-3xl leading-[38px] font-t3-bold tabular-nums text-foreground">
                   <Var>{pool.remainingPercent}</Var>%
                 </Text>{" "}
                 left
@@ -1009,13 +1018,31 @@ type AccountScreenProps = StaticScreenProps<{
   environmentIds: readonly string[] | null;
 }>;
 
+function formatResetDateTime(resetsAt: string, now: number, locale: string): string {
+  const date = new Date(resetsAt);
+  if (Number.isNaN(date.getTime())) return resetsAt;
+  const sameYear = date.getFullYear() === new Date(now).getFullYear();
+  try {
+    return new Intl.DateTimeFormat(
+      locale,
+      sameYear
+        ? { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }
+        : { dateStyle: "medium", timeStyle: "short" },
+    ).format(date);
+  } catch {
+    return date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  }
+}
+
 export function UsageLimitAccountScreen({ route }: AccountScreenProps) {
   const insets = useSafeAreaInsets();
+  const isFocused = useIsFocused();
+  const locale = useLocale();
   const presentations = useAtomValue(environmentPresentations.presentationsWithProvidersAtom);
   const { accountKey, windowId, windowKind, environmentIds } = route.params;
-  const now = useNowMinuteMs();
   const selectedIds =
     environmentIds === null ? null : new Set(environmentIds.map((id) => EnvironmentId.make(id)));
+  const { now, refreshing, refresh } = useRefreshLimits(selectedIds, isFocused);
   const selected =
     selectedIds === null
       ? presentations
@@ -1027,9 +1054,14 @@ export function UsageLimitAccountScreen({ route }: AccountScreenProps) {
     ?.windows.find((candidate) => candidate.id === windowId && candidate.kind === windowKind);
   const member = pool?.members.find((candidate) => candidate.account.key === accountKey);
   const window = member?.window;
-  const evenPace = window ? paceRemainingPercent(window, now) : null;
-  const pace = window ? paceOf(window, now) : null;
+  const countdown = window ? resetCountdown(window, now) : null;
+  const isResetDue = countdown?.kind === "now";
+  const evenPace = window && !isResetDue ? paceRemainingPercent(window, now) : null;
+  const pace = window && !isResetDue ? paceOf(window, now) : null;
   const reset = pool?.resets.find((candidate) => candidate.member.account.key === accountKey);
+  const showPoolRecovery = Boolean(
+    pool && pool.members.length > 1 && reset && reset.restoresPercent > 0,
+  );
   const [revealed, setRevealed] = useState(false);
   const colors = useProviderColors();
   const gt = useGT();
@@ -1049,6 +1081,7 @@ export function UsageLimitAccountScreen({ route }: AccountScreenProps) {
         contentInsetAdjustmentBehavior="automatic"
         contentContainerClassName="gap-3.5 px-4 pt-3.5"
         contentContainerStyle={{ paddingBottom: insets.bottom + 28 }}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} />}
       >
         {!account || !window ? (
           <Text className="text-base text-foreground-muted">
@@ -1139,27 +1172,33 @@ export function UsageLimitAccountScreen({ route }: AccountScreenProps) {
                 ) : null}
               </View>
 
-              <View className="flex-row items-baseline justify-between gap-2">
-                <Text className="text-sm text-foreground-muted">
+              <View className="flex-row items-end justify-between gap-3">
+                <Text className="text-sm leading-[42px] text-foreground-muted">
                   <T>
-                    <Text className="text-4xl font-t3-bold tabular-nums text-foreground">
+                    <Text className="text-[34px] leading-[42px] font-t3-bold tabular-nums text-foreground">
                       <Var>{remaining}</Var>%
                     </Text>{" "}
                     left
                   </T>
                 </Text>
                 {resetInfo?.compact ? (
-                  <View className="flex-row items-center gap-1">
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={gt("Refresh")}
+                    hitSlop={6}
+                    onPress={() => void refresh()}
+                    className="mb-1 flex-row items-center gap-1 rounded-full bg-subtle px-2.5 py-1 active:opacity-60"
+                  >
                     <SymbolView
                       name="arrow.clockwise"
                       size={11}
                       tintColorClassName="accent-foreground-muted"
                       type="monochrome"
                     />
-                    <Text className="text-xs tabular-nums text-foreground-muted">
+                    <Text className="text-xs font-t3-medium tabular-nums text-foreground-muted">
                       {resetInfo.full}
                     </Text>
-                  </View>
+                  </Pressable>
                 ) : null}
               </View>
 
@@ -1170,13 +1209,16 @@ export function UsageLimitAccountScreen({ route }: AccountScreenProps) {
                     <AccountSegment
                       remaining={remaining}
                       color={barColor}
-                      refillPercent={window.resetsAt ? (member?.refillPercent ?? 0) : 0}
+                      refillPercent={
+                        window.resetsAt && !isResetDue ? (member?.refillPercent ?? 0) : 0
+                      }
+                      fillOpacity={0.82}
                     />
                   </View>
                 </PaceGap>
               </View>
 
-              {window.resetsAt || evenPace !== null || (reset && reset.restoresPercent > 0) ? (
+              {window.resetsAt || evenPace !== null || showPoolRecovery ? (
                 <View className="border-t border-border-subtle/60 pt-1">
                   {window.resetsAt ? (
                     <View className="flex-row items-center justify-between gap-3 py-2">
@@ -1187,10 +1229,7 @@ export function UsageLimitAccountScreen({ route }: AccountScreenProps) {
                         selectable
                         className="text-sm font-t3-medium tabular-nums text-foreground"
                       >
-                        {new Date(window.resetsAt).toLocaleString(undefined, {
-                          dateStyle: "medium",
-                          timeStyle: "short",
-                        })}
+                        {formatResetDateTime(window.resetsAt, now, locale)}
                       </Text>
                     </View>
                   ) : null}
@@ -1212,7 +1251,7 @@ export function UsageLimitAccountScreen({ route }: AccountScreenProps) {
                       </Text>
                     </View>
                   ) : null}
-                  {reset && reset.restoresPercent > 0 ? (
+                  {showPoolRecovery && reset ? (
                     <View
                       className={
                         window.resetsAt || evenPace !== null
