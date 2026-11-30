@@ -1215,12 +1215,180 @@ function formatResetDateTime(resetsAt: string, now: number, locale: string): str
   }
 }
 
+function AccountQuotaWindowCard({
+  poolWindow,
+  member,
+  reset,
+  label,
+  description,
+  barColor,
+  now,
+  locale,
+  onRefresh,
+}: {
+  readonly poolWindow: LimitPoolWindow;
+  readonly member: LimitPoolWindow["members"][number];
+  readonly reset: LimitPoolWindow["resets"][number] | undefined;
+  readonly label?: string | null;
+  readonly description?: string;
+  readonly barColor: string;
+  readonly now: number;
+  readonly locale: string;
+  readonly onRefresh: () => void;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const { window } = member;
+  const countdown = resetCountdown(window, now);
+  const isResetDue = countdown?.kind === "now";
+  const evenPace = !isResetDue ? paceRemainingPercent(window, now) : null;
+  const pace = !isResetDue ? paceOf(window, now) : null;
+  const showPoolRecovery = Boolean(
+    poolWindow.members.length > 1 && reset && reset.restoresPercent > 0,
+  );
+  const remaining = remainingPercent(window);
+  const resetInfo = resetLabels(window, now, m);
+
+  return (
+    <View className="gap-3.5 rounded-[22px] border border-border-subtle/70 border-continuous bg-grouped-card p-4">
+      <View className="flex-row items-center justify-between gap-2">
+        <View className="min-w-0 flex-1 gap-0.5">
+          <Text numberOfLines={1} className="text-sm font-t3-semibold text-foreground-muted">
+            {label ?? window.label}
+          </Text>
+          {description ? (
+            <Text className="text-xs text-foreground-tertiary">{description}</Text>
+          ) : null}
+        </View>
+        {pace ? (
+          <View
+            className="shrink-0 flex-row items-center gap-1.5 rounded-full px-2.5 py-0.5"
+            style={{
+              backgroundColor: pace === "ahead" ? "rgba(245, 158, 11, 0.14)" : `${barColor}1E`,
+            }}
+          >
+            <View
+              className="size-1.5 rounded-full"
+              style={{
+                backgroundColor: pace === "ahead" ? "#F59E0B" : barColor,
+              }}
+            />
+            <Text
+              className="text-[11px] font-t3-semibold"
+              style={{
+                color: pace === "ahead" ? "#F59E0B" : barColor,
+              }}
+            >
+              {m(PACE_LABEL[pace])}
+            </Text>
+          </View>
+        ) : null}
+      </View>
+
+      <View className="flex-row items-end justify-between gap-3">
+        <Text className="text-sm leading-[42px] text-foreground-muted">
+          <T>
+            <Text className="text-[34px] leading-[42px] font-t3-bold tabular-nums text-foreground">
+              <Var>{remaining}</Var>%
+            </Text>{" "}
+            left
+          </T>
+        </Text>
+        {resetInfo?.compact ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={gt("Refresh")}
+            hitSlop={6}
+            onPress={onRefresh}
+            className="mb-1 flex-row items-center gap-1 rounded-full bg-subtle px-2.5 py-1 active:opacity-60"
+          >
+            <SymbolView
+              name="arrow.clockwise"
+              size={11}
+              tintColorClassName="accent-foreground-muted"
+              type="monochrome"
+            />
+            <Text className="text-xs font-t3-medium tabular-nums text-foreground-muted">
+              {resetInfo.full}
+            </Text>
+          </Pressable>
+        ) : null}
+      </View>
+
+      <View className="h-3.5 w-full rounded-full">
+        <PaceGap timeLeft={evenPace}>
+          <View className="absolute inset-0 rounded-full bg-subtle" />
+          <View className="absolute inset-0 overflow-hidden rounded-full">
+            <AccountSegment
+              remaining={remaining}
+              color={barColor}
+              refillPercent={window.resetsAt && !isResetDue ? member.refillPercent : 0}
+              fillOpacity={0.82}
+            />
+          </View>
+        </PaceGap>
+      </View>
+
+      {window.resetsAt || evenPace !== null || showPoolRecovery ? (
+        <View className="border-t border-border-subtle/60 pt-1">
+          {window.resetsAt ? (
+            <View className="flex-row items-center justify-between gap-3 py-2">
+              <Text className="text-sm text-foreground-muted">
+                <T>Resets</T>
+              </Text>
+              <Text selectable className="text-sm font-t3-medium tabular-nums text-foreground">
+                {formatResetDateTime(window.resetsAt, now, locale)}
+              </Text>
+            </View>
+          ) : null}
+          {evenPace !== null ? (
+            <View
+              className={
+                window.resetsAt
+                  ? "flex-row items-center justify-between gap-3 border-t border-border-subtle/40 py-2"
+                  : "flex-row items-center justify-between gap-3 py-2"
+              }
+            >
+              <Text className="text-sm text-foreground-muted">
+                <T>Even pace</T>
+              </Text>
+              <Text className="text-sm font-t3-medium tabular-nums text-foreground">
+                <T>
+                  <Var>{evenPace}</Var>% left by now
+                </T>
+              </Text>
+            </View>
+          ) : null}
+          {showPoolRecovery && reset ? (
+            <View
+              className={
+                window.resetsAt || evenPace !== null
+                  ? "flex-row items-center justify-between gap-3 border-t border-border-subtle/40 py-2"
+                  : "flex-row items-center justify-between gap-3 py-2"
+              }
+            >
+              <Text className="text-sm text-foreground-muted">
+                <T>Reset recovery</T>
+              </Text>
+              <Text className="text-sm font-t3-medium tabular-nums text-foreground">
+                <T>
+                  Restores <Var>{reset.restoresPercent}</Var>% of the pool
+                </T>
+              </Text>
+            </View>
+          ) : null}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 export function UsageLimitAccountScreen({ route }: AccountScreenProps) {
   const insets = useSafeAreaInsets();
   const isFocused = useIsFocused();
   const locale = useLocale();
   const presentations = useAtomValue(environmentPresentations.presentationsWithProvidersAtom);
-  const { accountKey, windowId, windowKind, environmentIds } = route.params;
+  const { accountKey, environmentIds } = route.params;
   const selectedIds =
     environmentIds === null ? null : new Set(environmentIds.map((id) => EnvironmentId.make(id)));
   const { now, refreshing, refresh } = useRefreshLimits(selectedIds, isFocused);
@@ -1229,31 +1397,44 @@ export function UsageLimitAccountScreen({ route }: AccountScreenProps) {
       ? presentations
       : new Map([...presentations].filter(([id]) => selectedIds.has(id)));
   const accounts = collectLimitAccounts(selected);
-  const account = accounts.find((candidate) => candidate.key === accountKey);
-  const pool = collectLimitPools(accounts, now)
-    .find((candidate) => candidate.driver === account?.driver)
-    ?.windows.find((candidate) => candidate.id === windowId && candidate.kind === windowKind);
-  const member = pool?.members.find((candidate) => candidate.account.key === accountKey);
-  const window = member?.window;
-  const countdown = window ? resetCountdown(window, now) : null;
-  const isResetDue = countdown?.kind === "now";
-  const evenPace = window && !isResetDue ? paceRemainingPercent(window, now) : null;
-  const pace = window && !isResetDue ? paceOf(window, now) : null;
-  const reset = pool?.resets.find((candidate) => candidate.member.account.key === accountKey);
-  const showPoolRecovery = Boolean(
-    pool && pool.members.length > 1 && reset && reset.restoresPercent > 0,
-  );
+  const initialAccount = accounts.find((candidate) => candidate.key === accountKey);
+  const providerAccounts = initialAccount
+    ? accounts.filter((candidate) => candidate.driver === initialAccount.driver)
+    : [];
+  const [activeAccountKey, setActiveAccountKey] = useState(accountKey);
+  const account =
+    providerAccounts.find((candidate) => candidate.key === activeAccountKey) ?? initialAccount;
+  const providerPool = account
+    ? collectLimitPools(accounts, now).find((candidate) => candidate.driver === account.driver)
+    : undefined;
+  const m = useMessages();
+  const accountWindows =
+    account && providerPool
+      ? displayLimitWindows(providerPool, { antigravityOwnModelsOnly: false })
+          .map((poolWindow) => {
+            const member = poolWindow.members.find(
+              (candidate) => candidate.account.key === account.key,
+            );
+            if (!member) return null;
+            const reset = poolWindow.resets.find(
+              (candidate) => candidate.member.account.key === account.key,
+            );
+            const details =
+              providerPool.driver === "cursor"
+                ? cursorUsageWindowDetails(poolWindow.id, providerPool, m)
+                : undefined;
+            return { poolWindow, member, reset, details };
+          })
+          .filter((entry): entry is NonNullable<typeof entry> => entry !== null)
+      : [];
   const [revealed, setRevealed] = useState(false);
   const colors = useProviderColors();
   const gt = useGT();
-  const m = useMessages();
 
   const barColor = account
     ? (normalizeProviderAccentColor(account.accentColor) ??
       colors[usageProviderKind(account.driver) ?? "codex"])
     : colors.codex;
-  const remaining = window ? remainingPercent(window) : 0;
-  const resetInfo = window ? resetLabels(window, now, m) : null;
   const availableCredits = account?.limits.resetCredits?.availableCount ?? 0;
 
   return (
@@ -1275,7 +1456,7 @@ export function UsageLimitAccountScreen({ route }: AccountScreenProps) {
         contentContainerStyle={{ paddingBottom: insets.bottom + 28 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} />}
       >
-        {!account || !window ? (
+        {!account || accountWindows.length === 0 ? (
           <Text className="text-base text-foreground-muted">
             <T>This account is no longer reporting limits on the selected environments.</T>
           </Text>
@@ -1332,138 +1513,54 @@ export function UsageLimitAccountScreen({ route }: AccountScreenProps) {
               </View>
             </View>
 
-            {/* 2. Quota Window Card with Visual Progress Bar + Pace Tick + Structured KV */}
-            <View className="gap-3.5 rounded-[22px] border border-border-subtle/70 border-continuous bg-grouped-card p-4">
-              <View className="flex-row items-center justify-between gap-2">
-                <Text className="text-sm font-t3-semibold text-foreground-muted">
-                  {window.label}
-                </Text>
-                {pace ? (
-                  <View
-                    className="flex-row items-center gap-1.5 rounded-full px-2.5 py-0.5"
-                    style={{
-                      backgroundColor:
-                        pace === "ahead" ? "rgba(245, 158, 11, 0.14)" : `${barColor}1E`,
-                    }}
-                  >
-                    <View
-                      className="size-1.5 rounded-full"
-                      style={{
-                        backgroundColor: pace === "ahead" ? "#F59E0B" : barColor,
+            {providerAccounts.length > 1 ? (
+              <View className="flex-row flex-wrap gap-2">
+                {providerAccounts.map((candidate) => {
+                  const isActive = candidate.key === account.key;
+                  return (
+                    <Pressable
+                      key={candidate.key}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: isActive }}
+                      onPress={() => {
+                        setActiveAccountKey(candidate.key);
+                        setRevealed(false);
                       }}
-                    />
-                    <Text
-                      className="text-[11px] font-t3-semibold"
-                      style={{
-                        color: pace === "ahead" ? "#F59E0B" : barColor,
-                      }}
+                      className={`rounded-full border px-3 py-1.5 active:opacity-70 ${
+                        isActive
+                          ? "border-foreground/20 bg-subtle-strong"
+                          : "border-border-subtle/70 bg-grouped-card"
+                      }`}
                     >
-                      {m(PACE_LABEL[pace])}
-                    </Text>
-                  </View>
-                ) : null}
-              </View>
-
-              <View className="flex-row items-end justify-between gap-3">
-                <Text className="text-sm leading-[42px] text-foreground-muted">
-                  <T>
-                    <Text className="text-[34px] leading-[42px] font-t3-bold tabular-nums text-foreground">
-                      <Var>{remaining}</Var>%
-                    </Text>{" "}
-                    left
-                  </T>
-                </Text>
-                {resetInfo?.compact ? (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={gt("Refresh")}
-                    hitSlop={6}
-                    onPress={() => void refresh()}
-                    className="mb-1 flex-row items-center gap-1 rounded-full bg-subtle px-2.5 py-1 active:opacity-60"
-                  >
-                    <SymbolView
-                      name="arrow.clockwise"
-                      size={11}
-                      tintColorClassName="accent-foreground-muted"
-                      type="monochrome"
-                    />
-                    <Text className="text-xs font-t3-medium tabular-nums text-foreground-muted">
-                      {resetInfo.full}
-                    </Text>
-                  </Pressable>
-                ) : null}
-              </View>
-
-              <View className="h-3.5 w-full rounded-full">
-                <PaceGap timeLeft={evenPace}>
-                  <View className="absolute inset-0 rounded-full bg-subtle" />
-                  <View className="absolute inset-0 overflow-hidden rounded-full">
-                    <AccountSegment
-                      remaining={remaining}
-                      color={barColor}
-                      refillPercent={
-                        window.resetsAt && !isResetDue ? (member?.refillPercent ?? 0) : 0
-                      }
-                      fillOpacity={0.82}
-                    />
-                  </View>
-                </PaceGap>
-              </View>
-
-              {window.resetsAt || evenPace !== null || showPoolRecovery ? (
-                <View className="border-t border-border-subtle/60 pt-1">
-                  {window.resetsAt ? (
-                    <View className="flex-row items-center justify-between gap-3 py-2">
-                      <Text className="text-sm text-foreground-muted">
-                        <T>Resets</T>
-                      </Text>
                       <Text
-                        selectable
-                        className="text-sm font-t3-medium tabular-nums text-foreground"
+                        numberOfLines={1}
+                        className={`text-xs font-t3-medium ${
+                          isActive ? "text-foreground" : "text-foreground-muted"
+                        }`}
                       >
-                        {formatResetDateTime(window.resetsAt, now, locale)}
+                        {accountName(candidate, m)}
                       </Text>
-                    </View>
-                  ) : null}
-                  {evenPace !== null ? (
-                    <View
-                      className={
-                        window.resetsAt
-                          ? "flex-row items-center justify-between gap-3 border-t border-border-subtle/40 py-2"
-                          : "flex-row items-center justify-between gap-3 py-2"
-                      }
-                    >
-                      <Text className="text-sm text-foreground-muted">
-                        <T>Even pace</T>
-                      </Text>
-                      <Text className="text-sm font-t3-medium tabular-nums text-foreground">
-                        <T>
-                          <Var>{evenPace}</Var>% left by now
-                        </T>
-                      </Text>
-                    </View>
-                  ) : null}
-                  {showPoolRecovery && reset ? (
-                    <View
-                      className={
-                        window.resetsAt || evenPace !== null
-                          ? "flex-row items-center justify-between gap-3 border-t border-border-subtle/40 py-2"
-                          : "flex-row items-center justify-between gap-3 py-2"
-                      }
-                    >
-                      <Text className="text-sm text-foreground-muted">
-                        <T>Reset recovery</T>
-                      </Text>
-                      <Text className="text-sm font-t3-medium tabular-nums text-foreground">
-                        <T>
-                          Restores <Var>{reset.restoresPercent}</Var>% of the pool
-                        </T>
-                      </Text>
-                    </View>
-                  ) : null}
-                </View>
-              ) : null}
-            </View>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            ) : null}
+
+            {/* 2. All Quota Window Cards for this Provider Account */}
+            {accountWindows.map(({ poolWindow, member, reset, details }) => (
+              <AccountQuotaWindowCard
+                key={`${poolWindow.kind}:${poolWindow.id}`}
+                poolWindow={poolWindow}
+                member={member}
+                reset={reset}
+                label={details?.label}
+                description={details?.description}
+                barColor={barColor}
+                now={now}
+                locale={locale}
+                onRefresh={() => void refresh()}
+              />
+            ))}
 
             {/* 3. Signed-in Environments as Compact Device Chips */}
             <View className="gap-3 rounded-[22px] border border-border-subtle/70 border-continuous bg-grouped-card p-4">
