@@ -857,4 +857,94 @@ describe("mergeUsage", () => {
     expect(merged.sessions).toBe(1);
     expect(merged.providers[0]?.sessions).toBe(1);
   });
+
+  it("aggregates per-environment totals and shares while deduplicating shared sources", () => {
+    const merged = mergeUsage(
+      [
+        environment(
+          "env-work",
+          summary(
+            [
+              bucket({
+                day: "2026-08-06" as UsageDay,
+                costUsd: 6,
+                totals: {
+                  uncachedInputTokens: 600,
+                  cachedInputTokens: 0,
+                  cacheCreationTokens: 0,
+                  outputTokens: 0,
+                  reasoningTokens: 0,
+                },
+                records: 6,
+              }),
+            ],
+            [
+              {
+                provider: "claude",
+                hostId: "work",
+                homePath: "/work/.claude",
+                distinctSessions: 4,
+              },
+            ],
+          ),
+          "Work",
+        ),
+        environment(
+          "env-home",
+          summary(
+            [
+              bucket({
+                day: "2026-08-06" as UsageDay,
+                costUsd: 4,
+                totals: {
+                  uncachedInputTokens: 400,
+                  cachedInputTokens: 0,
+                  cacheCreationTokens: 0,
+                  outputTokens: 0,
+                  reasoningTokens: 0,
+                },
+                records: 4,
+              }),
+            ],
+            [
+              {
+                provider: "claude",
+                hostId: "home",
+                homePath: "/home/.claude",
+                distinctSessions: 2,
+              },
+            ],
+          ),
+          "Home",
+        ),
+        environment("env-idle", summary([], []), "Idle"),
+      ],
+      USAGE_CONTRACT_VERSION,
+    );
+
+    expect(merged.environments).toEqual([
+      {
+        environmentId: "env-work",
+        label: "Work",
+        costUsd: 6,
+        totalTokens: 600,
+        records: 6,
+        unpricedRecords: 0,
+        sessions: 4,
+        costShare: 0.6,
+        tokenShare: 0.6,
+      },
+      {
+        environmentId: "env-home",
+        label: "Home",
+        costUsd: 4,
+        totalTokens: 400,
+        records: 4,
+        unpricedRecords: 0,
+        sessions: 2,
+        costShare: 0.4,
+        tokenShare: 0.4,
+      },
+    ]);
+  });
 });

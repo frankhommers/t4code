@@ -2,6 +2,7 @@ import type { UsageTokenTotals } from "@t3tools/contracts";
 import {
   isModelCostUnknown,
   type CategoryCost,
+  type EnvironmentTotals,
   type ModelTotals,
   type SpeedCost,
 } from "@t3tools/shared/usageMerge";
@@ -78,4 +79,30 @@ export function speedCostSegments(cost: SpeedCost): readonly ShareSegment[] {
     { label: msg("Fast"), value: cost.fast, color: ink(66) },
     { label: msg("Ultrafast"), value: cost.ultrafast, color: ink(100) },
   ];
+}
+
+const ENVIRONMENT_SHADES = [ink(100), ink(74), ink(54), ink(38), ink(24), ink(16)] as const;
+
+export function sortEnvironmentsByMetric(
+  environments: readonly EnvironmentTotals[],
+  metric: "cost" | "tokens",
+): readonly EnvironmentTotals[] {
+  return environments.toSorted((left, right) =>
+    metric === "tokens"
+      ? right.totalTokens - left.totalTokens || right.costUsd - left.costUsd
+      : right.costUsd - left.costUsd || right.totalTokens - left.totalTokens,
+  );
+}
+
+export function environmentSegments(
+  environments: readonly EnvironmentTotals[],
+  metric: "cost" | "tokens",
+): readonly ShareSegment[] {
+  return sortEnvironmentsByMetric(environments, metric).map((environment, index) => ({
+    key: environment.environmentId,
+    label: environment.label,
+    rawLabel: true,
+    value: metric === "tokens" ? environment.totalTokens : environment.costUsd,
+    color: ENVIRONMENT_SHADES[index % ENVIRONMENT_SHADES.length]!,
+  }));
 }

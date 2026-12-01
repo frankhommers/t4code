@@ -1,7 +1,13 @@
-import type { ModelTotals } from "@t3tools/shared/usageMerge";
+import { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentTotals, ModelTotals } from "@t3tools/shared/usageMerge";
 import { describe, expect, it } from "vite-plus/test";
 
-import { cacheHitRate, costPerMillionTokens } from "./usageBreakdown";
+import {
+  cacheHitRate,
+  costPerMillionTokens,
+  environmentSegments,
+  sortEnvironmentsByMetric,
+} from "./usageBreakdown";
 
 const model = (
   name: string,
@@ -46,5 +52,51 @@ describe("model rates", () => {
     expect(cacheHitRate(mixed)).toBe(0.25);
     expect(costPerMillionTokens(mixed)).toBe(2);
     expect(costPerMillionTokens({ ...mixed, unpricedRecords: 4 })).toBeNull();
+  });
+
+  it("orders environment shares by the active metric and keeps raw machine labels", () => {
+    const environments: readonly EnvironmentTotals[] = [
+      {
+        environmentId: EnvironmentId.make("env-home"),
+        label: "Home",
+        costUsd: 120,
+        totalTokens: 200_000,
+        records: 10,
+        unpricedRecords: 0,
+        sessions: 3,
+        costShare: 0.6,
+        tokenShare: 0.2,
+      },
+      {
+        environmentId: EnvironmentId.make("env-work"),
+        label: "Work",
+        costUsd: 80,
+        totalTokens: 800_000,
+        records: 20,
+        unpricedRecords: 0,
+        sessions: 8,
+        costShare: 0.4,
+        tokenShare: 0.8,
+      },
+    ];
+
+    expect(sortEnvironmentsByMetric(environments, "cost").map((entry) => entry.label)).toEqual([
+      "Home",
+      "Work",
+    ]);
+    expect(sortEnvironmentsByMetric(environments, "tokens").map((entry) => entry.label)).toEqual([
+      "Work",
+      "Home",
+    ]);
+    expect(
+      environmentSegments(environments, "tokens").map(({ label, value, rawLabel }) => ({
+        label,
+        value,
+        rawLabel,
+      })),
+    ).toEqual([
+      { label: "Work", value: 800_000, rawLabel: true },
+      { label: "Home", value: 200_000, rawLabel: true },
+    ]);
   });
 });

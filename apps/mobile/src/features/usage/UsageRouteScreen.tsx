@@ -13,6 +13,7 @@ import {
   isCompatibleUsageContractVersion,
   isModelCostUnknown,
   type DailyTotals,
+  type EnvironmentTotals,
   type MergedUsage,
   type ProjectTotals,
 } from "@t3tools/shared/usageMerge";
@@ -55,10 +56,11 @@ import type { UsageChartMetric } from "./usageChartData";
 import { PROVIDER_LABEL, useProviderColors, useUsageMixColors } from "./usageProviders";
 
 type UsageView = UsageChartMetric | "limits";
-type UsageBreakdown = "model" | "project";
+type UsageBreakdown = "model" | "project" | "environment";
 const BREAKDOWN_OPTIONS = [
   { value: "model", label: msg("Model") },
   { value: "project", label: msg("Project") },
+  { value: "environment", label: msg("Environment") },
 ] as const satisfies readonly { value: UsageBreakdown; label: string }[];
 
 const VIEW_OPTIONS = [
@@ -492,6 +494,7 @@ function UsageScreen(props: {
                           columns={width >= 900 ? 6 : wide ? 3 : 2}
                         />
                         <CostSection merged={merged} wide={wide} />
+                        <EnvironmentsShareSection merged={merged} metric={metric} />
                         <ModelsSection
                           merged={merged}
                           metric={metric}
@@ -896,13 +899,60 @@ function CostSection(props: { readonly merged: MergedUsage; readonly wide: boole
   );
 }
 
+function EnvironmentsShareSection(props: {
+  readonly merged: MergedUsage;
+  readonly metric: UsageChartMetric;
+}) {
+  const { merged, metric } = props;
+  const colors = useUsageMixColors();
+  const gt = useGT();
+  if (merged.environments.length <= 1) return null;
+  const palette = [
+    colors.output,
+    colors.cacheWrite,
+    colors.input,
+    colors.other,
+    colors.cacheRead,
+  ] as const;
+  // Hermes lacks toSorted.
+  const ordered = [...merged.environments].sort((a, b) =>
+    metric === "tokens"
+      ? b.totalTokens - a.totalTokens || b.costUsd - a.costUsd
+      : b.costUsd - a.costUsd || b.totalTokens - a.totalTokens,
+  );
+  const segments = ordered.map((environment, index) => ({
+    key: environment.environmentId,
+    label: environment.label,
+    value: metric === "tokens" ? environment.totalTokens : environment.costUsd,
+    color: palette[index % palette.length]!,
+  }));
+  const total = segments.reduce((sum, segment) => sum + segment.value, 0);
+  if (total <= 0) return null;
+  return (
+    <SettingsSection
+      title={metric === "tokens" ? gt("Tokens by environment") : gt("Cost by environment")}
+    >
+      <ShareBar
+        label={gt("By environment")}
+        segments={segments}
+        format={metric === "tokens" ? formatTokens : formatUsd}
+        showPercent
+      />
+    </SettingsSection>
+  );
+}
+
 function ShareBar(props: {
   readonly label: string;
-  readonly segments: readonly { label: string; value: number; color: string }[];
+  readonly segments: readonly { key?: string; label: string; value: number; color: string }[];
   readonly aside?: string;
+  readonly format?: (value: number) => string;
+  readonly showPercent?: boolean;
 }) {
   const visible = props.segments.filter((segment) => segment.value > 0);
-  if (visible.length === 0) return null;
+  const total = visible.reduce((sum, segment) => sum + segment.value, 0);
+  if (visible.length === 0 || total <= 0) return null;
+  const formatValue = props.format ?? formatUsd;
 
   return (
     <View className="gap-3 p-4">
@@ -915,7 +965,7 @@ function ShareBar(props: {
       <View className="h-2 flex-row gap-0.5">
         {visible.map((segment) => (
           <View
-            key={segment.label}
+            key={segment.key ?? segment.label}
             className="h-full rounded-sm"
             style={{ flex: segment.value, backgroundColor: segment.color }}
           />
@@ -923,10 +973,17 @@ function ShareBar(props: {
       </View>
       <View className="flex-row flex-wrap gap-x-4 gap-y-1.5">
         {visible.map((segment) => (
-          <View key={segment.label} className="flex-row items-center gap-1.5">
+          <View key={segment.key ?? segment.label} className="flex-row items-center gap-1.5">
             <View className="size-2 rounded-sm" style={{ backgroundColor: segment.color }} />
             <Text className="text-sm text-foreground-muted">{segment.label}</Text>
-            <Text className="text-sm tabular-nums text-foreground">{formatUsd(segment.value)}</Text>
+            <Text className="text-sm tabular-nums text-foreground">
+              {formatValue(segment.value)}
+            </Text>
+            {props.showPercent ? (
+              <Text className="text-sm tabular-nums text-foreground-muted">
+                {formatPercent(segment.value / total)}
+              </Text>
+            ) : null}
           </View>
         ))}
       </View>
@@ -961,7 +1018,12 @@ function ModelsSection(props: {
   const colors = useProviderColors();
   const gt = useGT();
   const m = useMessages();
-  if (merged.models.length === 0 && merged.projects.length === 0) return null;
+  if (
+    merged.models.length === 0 &&
+    merged.projects.length === 0 &&
+    merged.environments.length === 0
+  )
+    return null;
 
   const breakdownOptions = BREAKDOWN_OPTIONS.map((option) => ({
     ...option,
@@ -985,7 +1047,7 @@ function ModelsSection(props: {
           onSelect={props.onBreakdownChange}
           size="compact"
           role="tab"
-          className="w-44 shrink-0"
+          className="w-60 shrink-0"
         />
       }
     >
@@ -995,6 +1057,12 @@ function ModelsSection(props: {
           metric={metric}
           columns={props.columns}
           showEnvironment={props.showEnvironment}
+        />
+      ) : props.breakdown === "environment" ? (
+        <EnvironmentRows
+          environments={merged.environments}
+          metric={metric}
+          columns={props.columns}
         />
       ) : (
         <View className="flex-row flex-wrap">
@@ -1133,6 +1201,103 @@ function ProjectRows(props: {
                 numberOfLines={2}
               >
                 {label}
+              </Text>
+              <Text className="text-sm text-foreground-muted">{detail}</Text>
+              {magnitude > 0 && peak > 0 ? (
+                <View className="mt-1 h-1 overflow-hidden rounded-full bg-border-subtle">
+                  <View
+                    className="h-full rounded-full bg-foreground-muted"
+                    style={{ width: `${(magnitude / peak) * 100}%` }}
+                  />
+                </View>
+              ) : null}
+            </View>
+            <Text className="text-base tabular-nums text-foreground">{value}</Text>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+function EnvironmentRows(props: {
+  readonly environments: readonly EnvironmentTotals[];
+  readonly metric: UsageChartMetric;
+  readonly columns: 1 | 2;
+}) {
+  const { metric } = props;
+  const gt = useGT();
+  const locale = useLocale();
+  // Hermes lacks toSorted.
+  const ordered = [...props.environments].sort((a, b) =>
+    metric === "cost"
+      ? b.costUsd - a.costUsd || b.totalTokens - a.totalTokens
+      : b.totalTokens - a.totalTokens || b.costUsd - a.costUsd,
+  );
+  const peak =
+    ordered[0] === undefined
+      ? 0
+      : metric === "tokens"
+        ? ordered[0].totalTokens
+        : ordered[0].costUsd;
+
+  return (
+    <View className="flex-row flex-wrap">
+      {ordered.map((environment, index) => {
+        const unknown = isModelCostUnknown(environment);
+        const magnitude = metric === "tokens" ? environment.totalTokens : environment.costUsd;
+        const value =
+          metric === "tokens"
+            ? formatTokens(environment.totalTokens)
+            : unknown
+              ? gt("Unpriced", { $context: "model with no known price" })
+              : formatUsd(environment.costUsd);
+        const sessionLabel = gt(
+          "{count, plural, one {{formatted} session} other {{formatted} sessions}}",
+          {
+            count: environment.sessions,
+            formatted: formatCount(environment.sessions, locale),
+          },
+        );
+        const detail = [
+          sessionLabel,
+          metric === "tokens"
+            ? unknown
+              ? gt("{share} of tokens · no known rates", {
+                  share: formatPercent(environment.tokenShare),
+                })
+              : gt("{share} of tokens · {cost}", {
+                  share: formatPercent(environment.tokenShare),
+                  cost: formatUsd(environment.costUsd),
+                })
+            : unknown
+              ? gt("no known rates · {tokens} tokens", {
+                  tokens: formatTokens(environment.totalTokens),
+                })
+              : gt("{share} of cost · {tokens} tokens", {
+                  share: formatPercent(environment.costShare),
+                  tokens: formatTokens(environment.totalTokens),
+                }),
+          !unknown && environment.unpricedRecords > 0 ? gt("Some unpriced") : null,
+        ]
+          .filter((part) => part !== null)
+          .join(" · ");
+
+        return (
+          <View
+            key={environment.environmentId}
+            accessible
+            accessibilityLabel={`${environment.label}, ${value}, ${detail}`}
+            className={cn(
+              "flex-row items-center gap-3 p-4",
+              index >= props.columns && "border-t border-border-subtle",
+              index % props.columns === 1 && "border-l border-border-subtle",
+            )}
+            style={{ width: `${100 / props.columns}%` }}
+          >
+            <View className="min-w-0 flex-1 gap-0.5">
+              <Text className="text-base text-foreground" numberOfLines={1}>
+                {environment.label}
               </Text>
               <Text className="text-sm text-foreground-muted">{detail}</Text>
               {magnitude > 0 && peak > 0 ? (

@@ -26,6 +26,18 @@ export interface ProviderTotals {
   readonly tokenShare: number;
 }
 
+export interface EnvironmentTotals {
+  readonly environmentId: EnvironmentId;
+  readonly label: string;
+  readonly costUsd: number;
+  readonly totalTokens: number;
+  readonly records: number;
+  readonly unpricedRecords: number;
+  readonly sessions: number;
+  readonly costShare: number;
+  readonly tokenShare: number;
+}
+
 export interface ModelTotals {
   readonly model: string;
   readonly provider: UsageProviderKind;
@@ -123,6 +135,7 @@ export interface MergedUsage {
   readonly records: number;
   readonly sessions: number;
   readonly providers: readonly ProviderTotals[];
+  readonly environments: readonly EnvironmentTotals[];
   readonly models: readonly ModelTotals[];
   readonly projects: readonly ProjectTotals[];
   readonly daily: readonly DailyTotals[];
@@ -339,6 +352,7 @@ const EMPTY_MERGED: MergedUsage = {
   records: 0,
   sessions: 0,
   providers: [],
+  environments: [],
   models: [],
   projects: [],
   daily: [],
@@ -489,6 +503,15 @@ export function mergeUsage(
     idsByLabel.set(label, ids);
   }
   const contributingEnvironments: EnvironmentId[] = [];
+  const environmentAccumulator: Array<{
+    readonly environmentId: EnvironmentId;
+    readonly label: string;
+    costUsd: number;
+    totalTokens: number;
+    records: number;
+    unpricedRecords: number;
+    sessions: number;
+  }> = [];
 
   for (const environment of current) {
     const { buckets, owns, sessionsByProvider } = ownedContribution(
@@ -505,6 +528,15 @@ export function mergeUsage(
       labelPeers.length > 1
         ? `${environment.label} · ${distinctIdPrefix(environment.environmentId, labelPeers)}`
         : environment.label;
+    const envTotals = {
+      environmentId: environment.environmentId,
+      label: environmentLabel,
+      costUsd: 0,
+      totalTokens: 0,
+      records: 0,
+      unpricedRecords: 0,
+      sessions: 0,
+    };
     const { projectTotals, projects = [] } = environment.summary;
     if (projectTotals === undefined) {
       for (const bucket of buckets) addProjectUsage(noProjectKey, noProjectIdentity, bucket);
@@ -536,6 +568,7 @@ export function mergeUsage(
 
     for (const [providerKind, providerSessions] of sessionsByProvider) {
       sessions += providerSessions;
+      envTotals.sessions += providerSessions;
       if (providerSessions === 0) continue;
       const provider = providerAccumulator.get(providerKind) ?? {
         costUsd: 0,
@@ -549,6 +582,11 @@ export function mergeUsage(
 
     for (const bucket of buckets) {
       const tokens = bucketTokens(bucket);
+
+      envTotals.costUsd += bucket.costUsd;
+      envTotals.totalTokens += tokens;
+      envTotals.records += bucket.records;
+      envTotals.unpricedRecords += bucket.unpricedRecords;
 
       costUsd += bucket.costUsd;
       cacheSavingsUsd += bucket.cacheSavingsUsd;
@@ -648,6 +686,9 @@ export function mergeUsage(
         hourlyAccumulator.set(bucket.hourStart, hour);
       }
     }
+    if (envTotals.records > 0 || envTotals.sessions > 0) {
+      environmentAccumulator.push(envTotals);
+    }
   }
 
   const totalTokens = uncachedInputTokens + cachedInputTokens + cacheCreationTokens + outputTokens;
@@ -663,6 +704,14 @@ export function mergeUsage(
       tokenShare: totalTokens === 0 ? 0 : totals.totalTokens / totalTokens,
     }))
     .sort((a, b) => b.costUsd - a.costUsd);
+
+  const environmentTotals: EnvironmentTotals[] = environmentAccumulator
+    .map((entry) => ({
+      ...entry,
+      costShare: costUsd === 0 ? 0 : entry.costUsd / costUsd,
+      tokenShare: totalTokens === 0 ? 0 : entry.totalTokens / totalTokens,
+    }))
+    .sort((a, b) => b.costUsd - a.costUsd || b.totalTokens - a.totalTokens);
 
   const models: ModelTotals[] = [...modelAccumulator.entries()]
     .map(([key, totals]) => ({
@@ -730,6 +779,7 @@ export function mergeUsage(
     records,
     sessions,
     providers,
+    environments: environmentTotals,
     models,
     projects,
     daily,

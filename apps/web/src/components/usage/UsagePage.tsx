@@ -5,8 +5,10 @@ import { useAtomValue } from "@effect/atom-react";
 import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { Atom } from "effect/reactivity";
 import {
+  resolveEnvironmentMachineKind,
   USAGE_CONTRACT_VERSION,
   type EnvironmentId,
+  type EnvironmentMachineKind,
   type UsageProviderKind,
   type UsageSummaryInput,
 } from "@t3tools/contracts";
@@ -90,6 +92,7 @@ import {
   WorkspaceBreadcrumbText,
 } from "../WorkspaceBreadcrumb";
 import { WorkspacePageContainer } from "../WorkspacePageContainer";
+import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { UsageLimitsSection } from "./UsageLimits";
 import { UsagePriceOverrides } from "./UsagePriceOverrides";
 import { UsageProviderChart } from "./UsageProviderChart";
@@ -97,7 +100,9 @@ import { SpeedPremium, UsageModelDialog } from "./UsageModelDialog";
 import { UsageShareBar } from "./UsageShareBar";
 import {
   costTypeSegments,
+  environmentSegments,
   modelShare,
+  sortEnvironmentsByMetric,
   sortModelsByTokens,
   speedCostSegments,
   tokenTypeSegments,
@@ -571,6 +576,13 @@ export function UsagePage() {
     </div>
   );
 
+  const machineKinds = new Map<EnvironmentId, EnvironmentMachineKind>(
+    [...presentations].map(([id, presentation]) => [
+      id,
+      resolveEnvironmentMachineKind(presentation.serverConfig),
+    ]),
+  );
+
   return (
     <AppRouteModal label={gt("Usage")} actionsRef={modalActionsRef}>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -629,6 +641,7 @@ export function UsagePage() {
                 showingKept={showingKept}
                 metric={metric === "tokens" ? "tokens" : "cost"}
                 selectedEnvironments={selectedEnvironments}
+                machineKinds={machineKinds}
                 hiddenProviders={hiddenProviders}
                 refreshingUsage={refreshingUsage}
                 showChatGptSharing={showChatGptSharing}
@@ -677,6 +690,7 @@ function UsageOverview({
   showingKept,
   metric,
   selectedEnvironments,
+  machineKinds,
   hiddenProviders,
   refreshingUsage,
   showChatGptSharing,
@@ -690,6 +704,7 @@ function UsageOverview({
   readonly showingKept: boolean;
   readonly metric: "tokens" | "cost";
   readonly selectedEnvironments: readonly EnvironmentUsageStatus[];
+  readonly machineKinds: ReadonlyMap<EnvironmentId, EnvironmentMachineKind>;
   readonly hiddenProviders: ReadonlySet<UsageProviderKind>;
   readonly refreshingUsage: boolean;
   readonly showChatGptSharing: boolean;
@@ -698,7 +713,7 @@ function UsageOverview({
   const gt = useGT();
   const locale = useLocale();
   const m = useMessages();
-  const [breakdown, setBreakdown] = useState<"model" | "project" | "time">("model");
+  const [breakdown, setBreakdown] = useState<"model" | "project" | "environment" | "time">("model");
   const shownHourly = shownWindow.resolution === "hour";
   const loading = usageLoading(showingKept, selectedEnvironments, refreshingUsage, hiddenProviders);
   // Copy the primitive; JSX reads of loading.partial would merge all derivations into one compiler cache
@@ -742,6 +757,12 @@ function UsageOverview({
       : merged.projects;
   const projectPeak = breakdownProjects.reduce(
     (peak, project) => Math.max(peak, metric === "tokens" ? project.totalTokens : project.costUsd),
+    0,
+  );
+  const breakdownEnvironments = sortEnvironmentsByMetric(merged.environments, metric);
+  const environmentPeak = breakdownEnvironments.reduce(
+    (peak, environment) =>
+      Math.max(peak, metric === "tokens" ? environment.totalTokens : environment.costUsd),
     0,
   );
   const rankedProviders = rankProvidersByMetric(activeProviders, merged.providers, metric);
@@ -939,11 +960,21 @@ function UsageOverview({
           className={cn("grid gap-x-12 gap-y-8 lg:grid-cols-2", figureClass(loadingPartial))}
         >
           {metric === "tokens" ? (
-            <UsageShareBar
-              label={gt("Tokens by type")}
-              segments={tokenTypeSegments(merged)}
-              format={formatTokens}
-            />
+            <>
+              <UsageShareBar
+                label={gt("Tokens by type")}
+                segments={tokenTypeSegments(merged)}
+                format={formatTokens}
+              />
+              {merged.environments.length > 1 ? (
+                <UsageShareBar
+                  label={gt("Tokens by environment")}
+                  segments={environmentSegments(merged.environments, "tokens")}
+                  format={formatTokens}
+                  showPercent
+                />
+              ) : null}
+            </>
           ) : (
             <>
               <UsageShareBar
@@ -951,6 +982,14 @@ function UsageOverview({
                 segments={costTypeSegments(merged.categoryCost)}
                 format={(value: number) => formatUsd(value, locale)}
               />
+              {merged.environments.length > 1 ? (
+                <UsageShareBar
+                  label={gt("Cost by environment")}
+                  segments={environmentSegments(merged.environments, "cost")}
+                  format={(value: number) => formatUsd(value, locale)}
+                  showPercent
+                />
+              ) : null}
               {merged.speedCost.fast + merged.speedCost.ultrafast > 0 ? (
                 <UsageShareBar
                   label={gt("Cost by speed")}
@@ -975,7 +1014,12 @@ function UsageOverview({
             value={[breakdown]}
             onValueChange={(next) => {
               const value = next[0];
-              if (value === "model" || value === "project" || value === "time") {
+              if (
+                value === "model" ||
+                value === "project" ||
+                value === "environment" ||
+                value === "time"
+              ) {
                 setBreakdown(value);
               }
             }}
@@ -984,6 +1028,7 @@ function UsageOverview({
               [
                 { value: "model", label: gt("Model") },
                 { value: "project", label: gt("Project") },
+                { value: "environment", label: gt("Environment") },
                 { value: "time", label: shownHourly ? gt("Hour") : gt("Day") },
               ] as const
             ).map((option) => (
@@ -1159,6 +1204,97 @@ function UsageOverview({
                             : formatPercent(project.costShare)}
                       </td>
                       <td className="py-2.5 pr-2 pl-6">{formatTokens(project.totalTokens)}</td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        ) : breakdown === "environment" ? (
+          <table className={cn("w-full text-sm", figureClass(loadingPartial))}>
+            <thead>
+              <tr className="border-b border-border text-right text-xs text-muted-foreground">
+                <th className="py-2 pr-3 pl-2 text-left font-normal">#</th>
+                <th className="w-full py-2 text-left font-normal">
+                  <T>Environment</T>
+                </th>
+                <th className="py-2 pl-6 font-normal">
+                  <T>Cost</T>
+                </th>
+                <th className="hidden py-2 pl-6 font-normal sm:table-cell">
+                  <T context="column heading, percentage share">Share</T>
+                </th>
+                <th className="py-2 pr-2 pl-6 font-normal">
+                  <T>Tokens</T>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {breakdownEnvironments.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="py-6 text-center text-muted-foreground">
+                    <T>No activity in this window.</T>
+                  </td>
+                </tr>
+              ) : (
+                breakdownEnvironments.map((environment, index) => {
+                  const value = metric === "tokens" ? environment.totalTokens : environment.costUsd;
+                  const costUnknown = isModelCostUnknown(environment);
+                  const sessionLabel = gt(
+                    "{count, plural, one {{formatted} session} other {{formatted} sessions}}",
+                    {
+                      count: environment.sessions,
+                      formatted: formatCount(environment.sessions, locale),
+                    },
+                  );
+                  return (
+                    <tr
+                      key={environment.environmentId}
+                      className="border-b border-border/50 text-right whitespace-nowrap text-muted-foreground tabular-nums"
+                    >
+                      <td className="py-2.5 pr-3 pl-2 text-left text-xs">{index + 1}</td>
+                      <td className="py-2.5 text-left whitespace-normal">
+                        <div className="flex items-center gap-2">
+                          <EnvironmentMachineIcon
+                            kind={machineKinds.get(environment.environmentId) ?? "server"}
+                            className="size-3.5 shrink-0 text-muted-foreground"
+                          />
+                          <span className="text-foreground">{environment.label}</span>
+                          <span className="text-xs text-muted-foreground">{sessionLabel}</span>
+                        </div>
+                        {value > 0 && environmentPeak > 0 ? (
+                          <div aria-hidden className="mt-1.5 h-0.5 max-w-48">
+                            <div
+                              className="h-full rounded-full bg-foreground/60"
+                              style={{ width: `max(0.5rem, ${(value / environmentPeak) * 100}%)` }}
+                            />
+                          </div>
+                        ) : null}
+                      </td>
+                      <td className="py-2.5 pl-6 text-foreground">
+                        {costUnknown ? (
+                          <span className="text-muted-foreground">
+                            <T>Unpriced</T>
+                          </span>
+                        ) : (
+                          <>
+                            {formatUsd(environment.costUsd, locale)}
+                            {environment.unpricedRecords > 0 ? (
+                              <span className="block text-xs text-muted-foreground">
+                                <T>Some unpriced</T>
+                              </span>
+                            ) : null}
+                          </>
+                        )}
+                      </td>
+                      <td className="hidden py-2.5 pl-6 sm:table-cell">
+                        {metric === "tokens"
+                          ? formatPercent(environment.tokenShare)
+                          : costUnknown
+                            ? ""
+                            : formatPercent(environment.costShare)}
+                      </td>
+                      <td className="py-2.5 pr-2 pl-6">{formatTokens(environment.totalTokens)}</td>
                     </tr>
                   );
                 })

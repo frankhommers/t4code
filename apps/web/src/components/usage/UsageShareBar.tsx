@@ -5,7 +5,9 @@ import type { ReactNode } from "react";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 
 export interface ShareSegment {
+  readonly key?: string;
   readonly label: string;
+  readonly rawLabel?: boolean;
   readonly value: number;
   readonly color: string;
 }
@@ -15,16 +17,20 @@ export function UsageShareBar({
   segments,
   format,
   aside,
+  showPercent = false,
 }: {
   readonly label: string;
   readonly segments: readonly ShareSegment[];
   readonly format: (value: number) => string;
   readonly aside?: ReactNode;
+  readonly showPercent?: boolean;
 }) {
   const m = useMessages();
   const visible = segments.filter((segment) => segment.value > 0);
   const total = visible.reduce((sum, segment) => sum + segment.value, 0);
   if (total <= 0) return null;
+  const displayLabel = (segment: ShareSegment) =>
+    segment.rawLabel ? segment.label : m(segment.label);
 
   return (
     <div className="flex min-w-0 flex-col gap-2.5">
@@ -35,7 +41,7 @@ export function UsageShareBar({
       {/* The legend below carries every figure; the bar's tooltips are pointer-only. */}
       <div aria-hidden className="flex h-2 gap-0.5">
         {visible.map((segment) => (
-          <Tooltip key={segment.label}>
+          <Tooltip key={segment.key ?? segment.label}>
             <TooltipTrigger
               render={
                 <div
@@ -45,22 +51,29 @@ export function UsageShareBar({
               }
             />
             <TooltipPopup>
-              {m(segment.label)} · {format(segment.value)} · {formatPercent(segment.value / total)}
+              {displayLabel(segment)} · {format(segment.value)} ·{" "}
+              {formatPercent(segment.value / total)}
             </TooltipPopup>
           </Tooltip>
         ))}
       </div>
       <ul aria-label={label} className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
         {visible.map((segment) => (
-          <li key={segment.label} className="flex items-center gap-1.5">
+          <li key={segment.key ?? segment.label} className="flex items-center gap-1.5">
             <span
               aria-hidden
               className="size-2 rounded-xs"
               style={{ backgroundColor: segment.color }}
             />
-            <span className="text-muted-foreground">{m(segment.label)}</span>{" "}
+            <span className="text-muted-foreground">{displayLabel(segment)}</span>{" "}
             <span className="text-foreground tabular-nums">{format(segment.value)}</span>
-            <span className="sr-only">, {formatPercent(segment.value / total)}</span>
+            {showPercent ? (
+              <span className="text-muted-foreground tabular-nums">
+                {formatPercent(segment.value / total)}
+              </span>
+            ) : (
+              <span className="sr-only">, {formatPercent(segment.value / total)}</span>
+            )}
           </li>
         ))}
       </ul>
