@@ -4,6 +4,10 @@ import {
   threadRuntimeIsActive,
   type EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/shell";
+import {
+  effectiveSnoozed,
+  hasUnseenRunFailure,
+} from "@t3tools/client-runtime/state/thread-settled";
 import { AsyncResult } from "effect/reactivity";
 import { msg } from "gt-react-native";
 import { AppState, Platform } from "react-native";
@@ -20,6 +24,7 @@ import type {
   AgentActivityRowProps,
 } from "../../widgets/AgentActivity";
 import { agentActivityText } from "../../widgets/agentActivityWidgetTimeline";
+import { threadHasUnseenCompletion } from "../threads/threadListV2";
 import {
   dismissEndedAgentLiveActivities,
   getAgentLiveActivities,
@@ -28,53 +33,82 @@ import {
 import { setLocalActiveLiveActivityChecker } from "./remoteRegistration";
 
 const MAX_LIVE_ACTIVITY_ROWS = 4;
-const LIVE_ACTIVITY_STALE_AFTER_MS = 10 * 60_000;
-const LIVE_ACTIVITY_KEEPALIVE_MS = 4 * 60_000;
 const FOREGROUND_RECONCILE_SETTLE_MS = 2_500;
 
 interface RankedActivityRow {
   readonly priority: number;
   readonly sortUpdatedAt: number;
+  readonly isInProgress: boolean;
   readonly row: AgentActivityRowProps;
 }
 
-function activePhaseForThread(thread: EnvironmentThreadShell): {
+function activePhaseForThread(
+  thread: EnvironmentThreadShell,
+  nowIso: string,
+): {
   readonly phase: AgentActivityPhase;
   readonly status: string;
   readonly priority: number;
+  readonly isInProgress: boolean;
 } | null {
   if (thread.archivedAt !== null || isProviderNativeSubagentThread(thread.source)) {
     return null;
   }
-  if (thread.hasPendingApprovals) {
+  if (thread.hasPendingApprovals || thread.pendingSubagentRequest === "approval") {
     return {
       phase: "waiting_for_approval",
       status: m(msg("Approval", { $context: "agent waits for an approval" })),
       priority: 0,
+      isInProgress: true,
     };
   }
-  if (thread.hasPendingUserInput) {
+  if (thread.hasPendingUserInput || thread.pendingSubagentRequest === "user_input") {
     return {
       phase: "waiting_for_input",
       status: m(msg("Input", { $context: "agent waits for user input" })),
       priority: 1,
+      isInProgress: true,
     };
   }
-  if (threadRuntimeIsActive(thread.runtime)) {
+  const isRunning = threadRuntimeIsActive(thread.runtime);
+  const isParked =
+    thread.settledOverride === "settled" || effectiveSnoozed(thread, { now: nowIso });
+  if (!isRunning && !isParked) {
+    if (thread.latestRun?.status === "failed" && hasUnseenRunFailure(thread)) {
+      return {
+        phase: "failed",
+        status: m(msg("Failed", { $context: "agent work status" })),
+        priority: 2,
+        isInProgress: false,
+      };
+    }
+    if (threadHasUnseenCompletion(thread)) {
+      return {
+        phase: "completed",
+        status: m(msg("Done", { $context: "agent work status" })),
+        priority: 3,
+        isInProgress: false,
+      };
+    }
+  }
+  if (isRunning) {
     return {
       phase: "running",
       status: m(msg("Working", { $context: "agent status" })),
-      priority: 2,
+      priority: 4,
+      isInProgress: true,
     };
   }
   return null;
 }
 
-export function collectLocalActiveLiveActivitySnapshot(): {
+export function collectLocalActiveLiveActivitySnapshot(nowMs = Date.now()): {
   readonly anyLiveEnvironment: boolean;
   readonly rows: ReadonlyArray<AgentActivityRowProps>;
   readonly totalActiveCount: number;
+  readonly totalDisplayCount: number;
 } {
+  const nowIso = new Date(nowMs).toISOString();
   const threads = appAtomRegistry.get(environmentThreadShells.threadShellsAtom);
   const projects = appAtomRegistry.get(environmentProjects.projectsAtom);
   const projectNames = new Map<string, string>();
@@ -85,6 +119,7 @@ export function collectLocalActiveLiveActivitySnapshot(): {
   let anyLiveEnvironment = false;
   const checkedEnvironments = new Map<string, boolean>();
   const ranked: RankedActivityRow[] = [];
+  let inProgressCount = 0;
 
   for (const thread of threads) {
     let isLive = checkedEnvironments.get(thread.environmentId);
@@ -97,14 +132,19 @@ export function collectLocalActiveLiveActivitySnapshot(): {
     }
     if (!isLive) continue;
 
-    const active = activePhaseForThread(thread);
+    const active = activePhaseForThread(thread, nowIso);
     if (!active) continue;
+    if (active.isInProgress) inProgressCount += 1;
 
-    const updatedAt = thread.updatedAt ?? thread.createdAt;
+    const updatedAt =
+      active.phase === "completed" || active.phase === "failed"
+        ? (thread.latestRun?.completedAt ?? thread.updatedAt ?? thread.createdAt)
+        : (thread.updatedAt ?? thread.createdAt);
     const sortUpdatedAt = Date.parse(updatedAt);
     ranked.push({
       priority: active.priority,
       sortUpdatedAt: Number.isFinite(sortUpdatedAt) ? sortUpdatedAt : 0,
+      isInProgress: active.isInProgress,
       row: {
         environmentId: thread.environmentId,
         threadId: thread.id,
@@ -128,12 +168,13 @@ export function collectLocalActiveLiveActivitySnapshot(): {
   return {
     anyLiveEnvironment,
     rows: ranked.slice(0, MAX_LIVE_ACTIVITY_ROWS).map((entry) => entry.row),
-    totalActiveCount: ranked.length,
+    totalActiveCount: inProgressCount,
+    totalDisplayCount: ranked.length,
   };
 }
 
 export function hasLocalActiveLiveActivityTasks(): boolean {
-  return collectLocalActiveLiveActivitySnapshot().totalActiveCount > 0;
+  return collectLocalActiveLiveActivitySnapshot().totalDisplayCount > 0;
 }
 
 function buildLiveActivityProps(
@@ -144,7 +185,8 @@ function buildLiveActivityProps(
   return {
     text: agentActivityText(Math.max(totalActiveCount, rows.length), m),
     title: "T4 Code",
-    subtitle: m(msg("Agent work in progress")),
+    subtitle:
+      totalActiveCount > 0 ? m(msg("Agent work in progress")) : m(msg("Agent work completed")),
     activeCount: totalActiveCount,
     updatedAt: nowIso,
     activities: rows,
@@ -189,12 +231,7 @@ function readLiveActivitiesEnabledPreference(): boolean {
   return result.value.liveActivitiesEnabled !== false;
 }
 
-/**
- * Keeps the iOS Dynamic Island / Live Activity strictly synced to currently running tasks:
- * - Shows only in-progress tasks (automatically switching across multiple active tasks).
- * - Refreshes staleDate periodically while active so running work never flips to "Out of date".
- * - Immediately dismisses all Live Activities once no tasks are running or the setting is disabled.
- */
+/** Syncs Dynamic Island to unread completed/attention first, then in-progress; omits staleDate and dismisses when empty. */
 export function installLocalLiveActivitySync(): () => void {
   if (Platform.OS !== "ios") {
     return () => {};
@@ -202,24 +239,8 @@ export function installLocalLiveActivitySync(): () => void {
 
   let disposed = false;
   let lastSignature: string | null = null;
-  let lastRefreshAt = 0;
-  let keepaliveTimer: ReturnType<typeof setInterval> | null = null;
   let settleTimer: ReturnType<typeof setTimeout> | null = null;
   let forceDismissIdle = false;
-
-  const stopKeepalive = () => {
-    if (keepaliveTimer !== null) {
-      clearInterval(keepaliveTimer);
-      keepaliveTimer = null;
-    }
-  };
-
-  const ensureKeepalive = () => {
-    if (keepaliveTimer !== null || disposed) return;
-    keepaliveTimer = setInterval(() => {
-      sync(true);
-    }, LIVE_ACTIVITY_KEEPALIVE_MS);
-  };
 
   const scheduleForegroundSettle = () => {
     if (settleTimer !== null) {
@@ -241,7 +262,6 @@ export function installLocalLiveActivitySync(): () => void {
 
     const enabled = readLiveActivitiesEnabledPreference();
     if (!enabled) {
-      stopKeepalive();
       lastSignature = null;
       if (!idleSynced || forceUpdate) {
         idleSynced = true;
@@ -250,10 +270,11 @@ export function installLocalLiveActivitySync(): () => void {
       return;
     }
 
-    const { anyLiveEnvironment, rows, totalActiveCount } = collectLocalActiveLiveActivitySnapshot();
+    const now = Date.now();
+    const { anyLiveEnvironment, rows, totalActiveCount, totalDisplayCount } =
+      collectLocalActiveLiveActivitySnapshot(now);
 
-    if (totalActiveCount === 0) {
-      stopKeepalive();
+    if (totalDisplayCount === 0) {
       lastSignature = null;
       if ((anyLiveEnvironment || forceDismissIdle) && (!idleSynced || forceUpdate)) {
         idleSynced = true;
@@ -263,19 +284,11 @@ export function installLocalLiveActivitySync(): () => void {
     }
 
     idleSynced = false;
-    ensureKeepalive();
     const signature = activitySignature(rows, totalActiveCount);
-    const now = Date.now();
     // Skip native ActivityKit bridge queries while streaming ticks leave the live summary unchanged.
-    if (
-      !forceUpdate &&
-      lastSignature !== null &&
-      signature === lastSignature &&
-      now - lastRefreshAt < LIVE_ACTIVITY_KEEPALIVE_MS
-    ) {
+    if (!forceUpdate && lastSignature !== null && signature === lastSignature) {
       return;
     }
-    const staleDate = new Date(now + LIVE_ACTIVITY_STALE_AFTER_MS);
     const props = buildLiveActivityProps(rows, totalActiveCount, new Date(now).toISOString());
 
     let existing: ReturnType<typeof getAgentLiveActivities> = [];
@@ -294,19 +307,14 @@ export function installLocalLiveActivitySync(): () => void {
 
     const current = existing[0];
     if (current) {
-      const needsRefresh =
-        forceUpdate ||
-        signature !== lastSignature ||
-        now - lastRefreshAt >= LIVE_ACTIVITY_KEEPALIVE_MS;
-      if (!needsRefresh) return;
+      if (!forceUpdate && signature === lastSignature) return;
       lastSignature = signature;
-      lastRefreshAt = now;
-      void current.update(props, staleDate).catch(() => {
+      void current.update(props).catch(() => {
         // If iOS already ended/invalidated this instance, clean it up and start a fresh one in foreground.
         void current.end("immediate").catch(() => {});
         if (!disposed && AppState.currentState === "active") {
           try {
-            startAgentLiveActivity(props, staleDate);
+            startAgentLiveActivity(props);
           } catch {
             // Ignore ActivityKit authorization / foreground limits.
           }
@@ -320,10 +328,9 @@ export function installLocalLiveActivitySync(): () => void {
     }
 
     try {
-      const started = startAgentLiveActivity(props, staleDate);
+      const started = startAgentLiveActivity(props);
       if (started) {
         lastSignature = signature;
-        lastRefreshAt = now;
       }
     } catch {
       // Ignore ActivityKit authorization / foreground limits.
@@ -350,7 +357,6 @@ export function installLocalLiveActivitySync(): () => void {
   return () => {
     disposed = true;
     setLocalActiveLiveActivityChecker(null);
-    stopKeepalive();
     if (settleTimer !== null) {
       clearTimeout(settleTimer);
       settleTimer = null;

@@ -117,17 +117,15 @@ function AgentActivity(
   const phasePriority = (phase: AgentActivityPhase): number => {
     if (phase === "waiting_for_approval" || phase === "waiting_for_input") return 0;
     if (phase === "failed") return 1;
-    if (phase === "running" || phase === "starting") return 2;
-    return 3;
+    if (phase === "completed") return 2;
+    if (phase === "running" || phase === "starting") return 3;
+    return 4;
   };
-  // Mark in-flight rows stale after expiry so they cannot claim agents still work.
-  const activities: ReadonlyArray<AgentActivityRowProps> = environment.isStale
-    ? props.activities.map((row) =>
-        row.phase === "completed" || row.phase === "failed"
-          ? row
-          : { ...row, phase: "stale", status: text?.outOfDate ?? "Out of date" },
-      )
-    : props.activities;
+  // Never surface stale / "Out of date" placeholders on Dynamic Island:
+  // prioritize unread completed/attention rows over in-progress rows and drop stale rows.
+  const activities: ReadonlyArray<AgentActivityRowProps> = props.activities.filter(
+    (row) => row.phase !== "stale",
+  );
   const ordered = [...activities].sort((a, b) => phasePriority(a.phase) - phasePriority(b.phase));
   const row0 = ordered[0];
   const row1 = ordered[1];
@@ -135,19 +133,23 @@ function AgentActivity(
   const row3 = ordered[3];
   const row4 = ordered[4];
 
-  const attentionRows = activities.filter(
+  const attentionRows = ordered.filter(
     (row) => row.phase === "waiting_for_approval" || row.phase === "waiting_for_input",
   );
   const attentionRow = attentionRows[0];
-  const failedRow = activities.find((row) => row.phase === "failed");
-  const heroRow = attentionRow ?? failedRow ?? row0;
+  const failedRow = ordered.find((row) => row.phase === "failed");
+  const completedRow = ordered.find((row) => row.phase === "completed");
+  const heroRow = attentionRow ?? failedRow ?? completedRow ?? row0;
   const tint = phaseTint(heroRow?.phase);
   const headerTint = attentionRow
     ? phaseTint(attentionRow.phase)
     : failedRow
       ? phaseTint(failedRow.phase)
-      : tint;
+      : completedRow
+        ? phaseTint(completedRow.phase)
+        : tint;
 
+  const hasOutcome = failedRow !== undefined || completedRow !== undefined;
   const allDone = props.activeCount === 0;
   const doneLabel = failedRow ? (text?.failed ?? "Failed") : (text?.done ?? "Done");
   const outcomeLabel = failedRow
@@ -155,10 +157,9 @@ function AgentActivity(
     : (text?.workCompleted ?? "Agent work completed");
 
   const agentWord = props.activeCount === 1 ? "agent" : "agents";
-  const agentsLabel = allDone
-    ? outcomeLabel
-    : environment.isStale
-      ? (text?.statusOutOfDate ?? "Agent status out of date")
+  const agentsLabel =
+    allDone || hasOutcome
+      ? outcomeLabel
       : (text?.activeAgents[String(props.activeCount)] ??
         `${props.activeCount} active ${agentWord}`);
   const attentionSuffix =
@@ -166,16 +167,15 @@ function AgentActivity(
       ? (text?.needAttention[String(attentionRows.length)] ??
         `${attentionRows.length} need${attentionRows.length === 1 ? "s" : ""} attention`)
       : "";
-  const activeLabel = allDone
-    ? doneLabel
-    : environment.isStale
-      ? (text?.outOfDate ?? "Out of date")
+  const activeLabel =
+    allDone || hasOutcome
+      ? doneLabel
       : (text?.active[String(props.activeCount)] ?? `${props.activeCount} active`);
-  const showCompactGlyph = !attentionRow && !failedRow && !allDone && !environment.isStale;
+  const showCompactGlyph = !attentionRow && !hasOutcome && !allDone;
   const summary = attentionSuffix || activeLabel;
 
   // Widget taps target the containing app, so its production scheme is safe in every build.
-  const deepLinkRow = attentionRow ?? row0;
+  const deepLinkRow = heroRow ?? row0;
   const deepLink =
     deepLinkRow && deepLinkRow.deepLink.startsWith("/") && !deepLinkRow.deepLink.startsWith("//")
       ? `t4code://${deepLinkRow.deepLink.slice(1)}`
@@ -281,7 +281,7 @@ function AgentActivity(
             <Text
               modifiers={[
                 font({ weight: "semibold", size: 13 }),
-                foregroundStyle(allDone ? headerTint : primaryForeground),
+                foregroundStyle(allDone || hasOutcome ? headerTint : primaryForeground),
                 lineLimit(1),
               ]}
             >
@@ -388,7 +388,7 @@ function AgentActivity(
       <HStack spacing={5} alignment="center" modifiers={[padding({ leading: 4, vertical: 4 })]}>
         {renderLogo(15, tint)}
         <Text modifiers={[font({ weight: "bold", size: 13 }), foregroundStyle(tint)]}>
-          {allDone || environment.isStale ? activeLabel : `${props.activeCount}`}
+          {allDone || hasOutcome ? activeLabel : `${props.activeCount}`}
         </Text>
       </HStack>
     ),

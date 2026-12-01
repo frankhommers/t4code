@@ -59,25 +59,90 @@ function row(overrides: Partial<AgentActivityRowProps>): AgentActivityRowProps {
 }
 
 describe("AgentActivity", () => {
-  it("drops the agent count from the expanded Dynamic Island once the activity is stale", () => {
+  const darkEnv = {
+    colorScheme: "dark",
+    isLuminanceReduced: false,
+    isLiquidGlassAvailable: false,
+    isStale: false,
+    widgetRenderingMode: "fullColor",
+  };
+
+  it("never renders Out of date on Dynamic Island even if iOS flags the activity stale", () => {
     const layout = render(
       {
-        title: "Agents",
+        title: "T4 Code",
         subtitle: "",
         activeCount: 2,
         updatedAt: "2026-01-01T00:00:00.000Z",
-        activities: [row({}), row({ threadId: "thread-2", phase: "starting" })],
+        activities: [
+          row({}),
+          row({ threadId: "thread-2", phase: "starting" }),
+          row({ threadId: "thread-stale", phase: "stale", status: "Out of date" }),
+        ],
       },
       {
-        colorScheme: "dark",
-        isLuminanceReduced: false,
-        isLiquidGlassAvailable: false,
+        ...darkEnv,
         isStale: true,
-        widgetRenderingMode: "fullColor",
       },
     );
+    const serialized = JSON.stringify(layout);
+    expect(serialized).not.toContain("Out of date");
+    expect(serialized).not.toContain("thread-stale");
+    expect(JSON.stringify(layout.expandedLeading)).toContain('"children":"2"');
+  });
+
+  it("prioritizes unread completed work ahead of in-progress tasks", () => {
+    const layout = render(
+      {
+        title: "T4 Code",
+        subtitle: "",
+        activeCount: 1,
+        updatedAt: "2026-01-01T00:00:00.000Z",
+        activities: [
+          row({
+            threadId: "running-1",
+            threadTitle: "Running Task",
+            phase: "running",
+            status: "Working",
+            deepLink: "/env-1/running-1",
+          }),
+          row({
+            threadId: "done-1",
+            threadTitle: "Finished Task",
+            phase: "completed",
+            status: "Done",
+            deepLink: "/env-1/done-1",
+          }),
+        ],
+      },
+      darkEnv,
+    );
+
+    const compactTrailing = JSON.stringify(layout.compactTrailing);
     const expandedLeading = JSON.stringify(layout.expandedLeading);
-    expect(expandedLeading).not.toContain('"children":"2"');
-    expect(expandedLeading).toContain('"children":"Out of date"');
+    const expandedBottom = JSON.stringify(layout.expandedBottom);
+
+    expect(compactTrailing).toContain('"children":"Done"');
+    expect(compactTrailing).toContain("t4code://env-1/done-1");
+    expect(expandedLeading).toContain('"children":"Done"');
+    expect(expandedBottom.indexOf("Finished Task")).toBeLessThan(
+      expandedBottom.indexOf("Running Task"),
+    );
+  });
+
+  it("shows the working indicator when only running tasks exist", () => {
+    const layout = render(
+      {
+        title: "T4 Code",
+        subtitle: "",
+        activeCount: 1,
+        updatedAt: "2026-01-01T00:00:00.000Z",
+        activities: [row({ threadId: "running-1", phase: "running", status: "Working" })],
+      },
+      darkEnv,
+    );
+
+    expect(JSON.stringify(layout.compactTrailing)).toContain('"systemName":"circle.dashed"');
+    expect(JSON.stringify(layout.expandedLeading)).toContain('"children":"1"');
   });
 });

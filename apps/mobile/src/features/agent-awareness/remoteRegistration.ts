@@ -100,9 +100,6 @@ export type AgentAwarenessRegistrationServices =
 const activityPushTokenLocks = new Map<string, Semaphore.Semaphore>();
 // Each accepted registration replays the relay aggregate, repairing drifted or orphaned activities.
 const ACTIVITY_TOKEN_REREGISTER_INTERVAL_MS = 60_000;
-// Match the relay's STALE_AFTER_SECONDS so activities expire even if registration fails.
-const LIVE_ACTIVITY_STALE_AFTER_MS = 10 * 60_000;
-const liveActivityStaleDate = () => new Date(Date.now() + LIVE_ACTIVITY_STALE_AFTER_MS);
 const registeredActivityPushTokens = new Map<string, number>();
 // Refreshes can overlap (sign-in, foreground, retry); only the newest read may
 // repaint, so a slow older response never overwrites newer rows.
@@ -548,16 +545,18 @@ function armAgentAwarenessLiveActivityForLocalWorkNow(input: {
         },
       ],
     };
-    const staleDate = liveActivityStaleDate();
     const existing = getAgentLiveActivities();
     if (existing.length > 0) {
+      if (localActiveLiveActivityChecker?.()) {
+        return;
+      }
       const current = existing[0]!;
-      void current.update(nextProps, staleDate).catch(() => {
+      void current.update(nextProps).catch(() => {
         void current.end("immediate").catch(() => {});
       });
       return;
     }
-    const activity = startAgentLiveActivity(nextProps, staleDate);
+    const activity = startAgentLiveActivity(nextProps);
     if (!activity) {
       return;
     }
@@ -1134,20 +1133,17 @@ export const refreshActiveLiveActivityRemoteRegistration = Effect.fn(
         const aggregate = snapshot.aggregate;
         const primed = yield* Effect.try({
           try: () =>
-            startAgentLiveActivity(
-              {
-                text: agentActivityText(
-                  Math.max(aggregate.activeCount, aggregate.activities.length),
-                  m,
-                ),
-                title: aggregate.title,
-                subtitle: aggregate.subtitle,
-                activeCount: aggregate.activeCount,
-                updatedAt: aggregate.updatedAt,
-                activities: aggregate.activities,
-              },
-              liveActivityStaleDate(),
-            ),
+            startAgentLiveActivity({
+              text: agentActivityText(
+                Math.max(aggregate.activeCount, aggregate.activities.length),
+                m,
+              ),
+              title: aggregate.title,
+              subtitle: aggregate.subtitle,
+              activeCount: aggregate.activeCount,
+              updatedAt: aggregate.updatedAt,
+              activities: aggregate.activities,
+            }),
           catch: (cause) =>
             new AgentAwarenessOperationError({
               operation: "prime-live-activity",
@@ -1184,29 +1180,25 @@ export const refreshActiveLiveActivityRemoteRegistration = Effect.fn(
     scheduleActiveLiveActivityRegistrationRetry();
   }
 
-  // Reconcile any existing card against an explicit relay aggregate so active cards refresh
-  // their staleDate and explicitly finished relay aggregates dismiss cleanly.
+  // Reconcile any existing card against an explicit relay aggregate when local sync does not own it.
   if (hadActivities) {
     const widgetRead = yield* refreshWidget;
     const aggregate = widgetRead?.snapshot?.aggregate ?? null;
-    if (aggregate && aggregate.activeCount > 0) {
+    if (!localActiveLiveActivityChecker?.() && aggregate && aggregate.activeCount > 0) {
       const current = activities[0];
       if (current && typeof current.update === "function") {
         void current
-          .update(
-            {
-              text: agentActivityText(
-                Math.max(aggregate.activeCount, aggregate.activities.length),
-                m,
-              ),
-              title: aggregate.title,
-              subtitle: aggregate.subtitle,
-              activeCount: aggregate.activeCount,
-              updatedAt: aggregate.updatedAt,
-              activities: aggregate.activities,
-            },
-            liveActivityStaleDate(),
-          )
+          .update({
+            text: agentActivityText(
+              Math.max(aggregate.activeCount, aggregate.activities.length),
+              m,
+            ),
+            title: aggregate.title,
+            subtitle: aggregate.subtitle,
+            activeCount: aggregate.activeCount,
+            updatedAt: aggregate.updatedAt,
+            activities: aggregate.activities,
+          })
           .catch(() => {});
       }
     } else if (
