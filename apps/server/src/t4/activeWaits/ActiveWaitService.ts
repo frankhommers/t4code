@@ -236,7 +236,25 @@ const make = Effect.gen(function* () {
     return { cancelled: NonNegativeInt.make(result.cancelled) };
   });
 
-  return { listActive, subscribe, unwatch };
+  const hasActiveWait = Effect.fn("ActiveWaitService.hasActiveWait")(function* (
+    threadId: ThreadId,
+  ) {
+    const sql = yield* db.getClient.pipe(Effect.catch(storageError));
+    // Include pending wake outbox rows: a completed wait hands off to a pending wake before the
+    // subscriber thread acquires its next activeRunId.
+    const rows = yield* sql`SELECT 1 WHERE EXISTS (
+      SELECT 1 FROM t4_thread_tasks WHERE subscriber_thread_id=${threadId} AND state IN ${sql.in(activeStates)}
+    ) OR EXISTS (
+      SELECT 1 FROM t4_external_watches WHERE subscriber_thread_id=${threadId} AND state='active'
+    ) OR EXISTS (
+      SELECT 1 FROM t4_thread_task_wakes WHERE subscriber_thread_id=${threadId} AND delivery_status='pending'
+    ) OR EXISTS (
+      SELECT 1 FROM t4_external_watch_wakes WHERE subscriber_thread_id=${threadId} AND delivery_status='pending'
+    )`.pipe(Effect.catch(storageError));
+    return rows.length > 0;
+  });
+
+  return { hasActiveWait, listActive, subscribe, unwatch };
 });
 
 export class ActiveWaitService extends Context.Service<

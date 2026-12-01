@@ -1554,6 +1554,8 @@ describe("AcpAdapterV2", () => {
       // Turn 2 (same model): initial + 3 retries all fail (checks 4..7).
       // Turn 3 (switched model): verifies allowSessionHistoryForNotFound resets to false (check 8).
       let checks = 0;
+      const watchedChecks: Array<unknown> = [];
+      const turnStarts: Array<unknown> = [];
       const adapter = yield* makeAcpAdapterV2({
         instanceId,
         selfInvocation: yield* resolveSelfInvocation(),
@@ -1577,7 +1579,10 @@ describe("AcpAdapterV2", () => {
                       threadDisposition: "reusable" as const,
                       resumeWith: "continue",
                     };
-              return () => Effect.succeed(outcome);
+              const check = () => Effect.succeed(outcome);
+              watchedChecks.push(check);
+              turnStarts.push(watchOptions?.turnStart);
+              return check;
             }),
           makeRuntime: makeMockRuntime({
             childProcessSpawner: yield* ChildProcessSpawner.ChildProcessSpawner,
@@ -1683,6 +1688,16 @@ describe("AcpAdapterV2", () => {
         switched.at(-1)?.type === "turn.terminal" ? switched.at(-1)?.status : null,
         "completed",
       );
+      assert.deepEqual(turnStarts, [
+        undefined,
+        watchedChecks[0],
+        watchedChecks[0],
+        undefined,
+        watchedChecks[3],
+        watchedChecks[3],
+        watchedChecks[3],
+        undefined,
+      ]);
       assert.deepEqual(watchHistoryFlags, [false, true, true, true, true, true, true, false]);
     }).pipe(Effect.provide(layerTest)),
   );

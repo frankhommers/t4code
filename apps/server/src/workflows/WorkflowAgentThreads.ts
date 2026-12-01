@@ -306,10 +306,10 @@ const make = Effect.gen(function* () {
         };
       }
     }),
-    interrupt: Effect.fn("WorkflowAgentThreads.interrupt")(function* (target) {
+    interrupt: Effect.fn("WorkflowAgentThreads.interrupt")(function* (target, options) {
       const environment = elsewhere(target.environment);
       if (environment !== undefined)
-        return yield* linked.interrupt(target.threadId, environment, target.turnId);
+        return yield* linked.interrupt(target.threadId, environment, target.turnId, options);
       const thread = target.threadId;
       const threadId = ThreadId.make(thread);
       const shell = yield* threads
@@ -324,7 +324,9 @@ const make = Effect.gen(function* () {
             `workflow:interrupt:${thread}:${target.turnId ?? ""}:${yield* Clock.currentTimeMillis}`,
           ),
           reason: "Its workflow run was cancelled",
-          ...(target.turnId === undefined ? {} : { runId: target.turnId as RunId }),
+          ...(target.turnId === undefined
+            ? {}
+            : { runId: target.turnId as RunId, followRestart: true }),
         })
         .pipe(Effect.mapError(failed("Could not stop the thread")));
       return stopped.type === "interrupt_requested" ? ("stopped" as const) : ("ended" as const);

@@ -15,6 +15,7 @@ import * as ServerConfig from "../../../config.ts";
 import { McpSchema, Tool, Toolkit } from "effect/ai";
 
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
+import * as ActiveWaitService from "../../../t4/activeWaits/ActiveWaitService.ts";
 import * as DeviceService from "../../../device/DeviceService.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as ProjectService from "../../../project/ProjectService.ts";
@@ -56,6 +57,7 @@ const DeviceOpenTool = Tool.make("device_open", {
   failure: DeviceToolFailure,
   dependencies: [
     ...dependencies,
+    ActiveWaitService.ActiveWaitService,
     FileSystem.FileSystem,
     Path.Path,
     ServerConfig.ServerConfig,

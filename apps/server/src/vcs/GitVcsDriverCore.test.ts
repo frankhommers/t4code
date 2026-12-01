@@ -196,8 +196,7 @@ it.effect("runs background Git in its own lane so user commands never queue behi
       concurrency: "unbounded",
     }).pipe(Effect.forkChild);
 
-    yield* TestClock.adjust("2 seconds");
-    const started = yield* Queue.takeAll(starts);
+    const started = yield* Queue.takeN(starts, 6);
     assert.deepStrictEqual([...started].toSorted(), [
       "background",
       "background",
@@ -10722,7 +10721,16 @@ it.layer(layerTest)("GitVcsDriver core integration", (it) => {
           `refs/heads/${initialBranch}`,
         );
 
-        const pushed = yield* driver.pushCurrentBranch(cwd, null);
+        // A caller that named another branch pushes nothing from this checkout.
+        const refused = yield* driver
+          .pushCurrentBranch(cwd, null, { expectedBranch: "feature/other" })
+          .pipe(Effect.flip);
+        assert.include(refused.detail, "feature/other is no longer checked out");
+        assert.equal(yield* git(cwd, ["ls-remote", "origin", "refs/heads/feature/push"]), "");
+
+        const pushed = yield* driver.pushCurrentBranch(cwd, null, {
+          expectedBranch: "feature/push",
+        });
 
         assert.deepInclude(pushed, {
           status: "pushed",
@@ -10738,6 +10746,41 @@ it.layer(layerTest)("GitVcsDriver core integration", (it) => {
           remoteBase,
         );
       }),
+    );
+
+    it.effect(
+      "resolves a named branch's push destination from its own upstream rather than HEAD",
+      () =>
+        Effect.gen(function* () {
+          const cwd = yield* makeTmpDir();
+          const privateRemote = yield* makeTmpDir("git-private-");
+          const publicRemote = yield* makeTmpDir("git-public-");
+          yield* initRepoWithCommit(cwd);
+          const driver = yield* GitVcsDriver.GitVcsDriver;
+          yield* git(privateRemote, ["init", "--bare"]);
+          yield* git(publicRemote, ["init", "--bare"]);
+          yield* git(cwd, ["remote", "add", "private", privateRemote]);
+          yield* git(cwd, ["remote", "add", "public", publicRemote]);
+
+          yield* driver.createRef({ cwd, refName: "topic" });
+          yield* driver.switchRef({ cwd, refName: "topic" });
+          yield* git(cwd, ["push", "-u", "private", "topic"]);
+
+          yield* driver.createRef({ cwd, refName: "other" });
+          yield* driver.switchRef({ cwd, refName: "other" });
+          yield* git(cwd, ["push", "-u", "public", "other"]);
+
+          // HEAD is now on `other` (tracking `public/other`), but `topic` must still resolve to `private/topic`.
+          const target = yield* driver.resolvePushTarget(cwd, {
+            branch: "topic",
+            hasUpstream: true,
+          });
+          assert.deepEqual(target, {
+            remoteName: "private",
+            branchName: "topic",
+            viaPushRemote: false,
+          });
+        }),
     );
 
     it.effect("republishes a branch whose upstream was deleted", () =>

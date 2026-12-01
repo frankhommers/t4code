@@ -94,6 +94,14 @@ interface ScanBudget {
   remainingEntries: number;
 }
 
+// A symlink loop (ELOOP, mapped to BadResource) resolves nowhere, like a dangling link.
+const isSymlinkLoop = ({ reason }: PlatformError.PlatformError) =>
+  reason._tag === "BadResource" &&
+  typeof reason.cause === "object" &&
+  reason.cause !== null &&
+  "code" in reason.cause &&
+  reason.cause.code === "ELOOP";
+
 const readIfPresent = <A, R>(
   effect: Effect.Effect<A, PlatformError.PlatformError, R>,
   path: string,
@@ -101,7 +109,7 @@ const readIfPresent = <A, R>(
   effect.pipe(
     Effect.catchTags({
       PlatformError: (cause) =>
-        cause.reason._tag === "NotFound"
+        cause.reason._tag === "NotFound" || isSymlinkLoop(cause)
           ? Effect.undefined
           : Effect.fail(
               new AntigravitySkillsProbeError({ reason: "filesystem-error", path, cause }),
@@ -260,6 +268,19 @@ export const discoverAntigravitySkills = Effect.fn("discoverAntigravitySkills")(
     remainingEntries: MAX_SCAN_ENTRIES,
   };
   const skillsByName = new Map<string, ServerProviderSkill>();
+  const scannedDirectories = new Set<string>();
+  const visitedConfigFiles = new Set<string>();
+
+  const canonicalizePath = (targetPath: string) => {
+    const resolved = path.resolve(targetPath);
+    return fileSystem.realPath(resolved).pipe(Effect.orElseSucceed(() => resolved));
+  };
+
+  const skillFilterKey = (filter: SkillEntryFilter) =>
+    JSON.stringify({
+      includeGroups: filter.includeGroups.map((group) => [...group].toSorted()),
+      excludeNames: [...filter.excludeNames].toSorted(),
+    });
 
   const addSkillFile = Effect.fn("addAntigravitySkillFile")(function* (
     skillPath: string,
@@ -288,6 +309,10 @@ export const discoverAntigravitySkills = Effect.fn("discoverAntigravitySkills")(
     filter: SkillEntryFilter = EMPTY_SKILL_FILTER,
     pluginName?: string,
   ): Effect.fn.Return<void, AntigravitySkillsProbeError, FileSystem.FileSystem> {
+    const canonicalDir = yield* canonicalizePath(directory);
+    const scanKey = `${canonicalDir}\u0000${mode}\u0000${pluginName ?? ""}\u0000${skillFilterKey(filter)}`;
+    if (scannedDirectories.has(scanKey)) return;
+    scannedDirectories.add(scanKey);
     const info = yield* readIfPresent(fileSystem.stat(directory), directory);
     if (info?.type === "File" && mode === "manifest") {
       if (budget.remainingEntries === 0) {
@@ -350,7 +375,10 @@ export const discoverAntigravitySkills = Effect.fn("discoverAntigravitySkills")(
   ): Effect.fn.Return<void, AntigravitySkillsProbeError, FileSystem.FileSystem> {
     if (depth > MAX_INHERIT_DEPTH) return;
     const resolvedConfigPath = path.resolve(configPath);
-    if (visitedConfigs.has(resolvedConfigPath)) return;
+    const canonicalConfigPath = yield* canonicalizePath(resolvedConfigPath);
+    if (visitedConfigs.has(canonicalConfigPath) || visitedConfigFiles.has(canonicalConfigPath)) {
+      return;
+    }
     const configInfo = yield* readIfPresent(
       fileSystem.stat(resolvedConfigPath),
       resolvedConfigPath,
@@ -372,8 +400,9 @@ export const discoverAntigravitySkills = Effect.fn("discoverAntigravitySkills")(
     const parsed = decodeSkillsConfig(raw);
     if (parsed._tag === "None") return;
 
+    visitedConfigFiles.add(canonicalConfigPath);
     const nextVisited = new Set(visitedConfigs);
-    nextVisited.add(resolvedConfigPath);
+    nextVisited.add(canonicalConfigPath);
     for (const inherited of parsed.value.inherits ?? []) {
       const inheritedPath = resolveSkillsConfigPath(path, inherited.path, baseDir);
       yield* scanSkillsConfig(
@@ -405,6 +434,12 @@ export const discoverAntigravitySkills = Effect.fn("discoverAntigravitySkills")(
       configPath: path.resolve(input.cwd, ".agent", "skills.json"),
       baseDir: input.cwd,
       scope: "project",
+    },
+    // agy loads this one (GEMINI_HOME); ~/.gemini's is linked or copied in only at launch.
+    {
+      configPath: path.join(input.profileDirectory, "config", "skills.json"),
+      baseDir: path.join(input.profileDirectory, "config"),
+      scope: "user",
     },
     {
       configPath: path.join(input.userHome, ".gemini", "config", "skills.json"),

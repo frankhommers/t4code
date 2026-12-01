@@ -5826,6 +5826,54 @@ describe("OrchestratorMcpService provider resolution", () => {
       }),
   );
 
+  it.effect(
+    "follows restart continuations when interrupting an explicit runId (e.g. remote workflow timeout)",
+    () =>
+      Effect.gen(function* () {
+        const calls: Array<{ readonly runId?: RunId; readonly followRestart?: boolean }> = [];
+        const originalRunId = RunId.make("run-original");
+        const continuationRunId = RunId.make("run-continuation");
+        const layerDependencies = Layer.mergeAll(
+          NodeServices.layer,
+          NodeCrypto.layer,
+          Layer.mock(ThreadManagementService.ThreadManagementService)({
+            getThreadRecords: () => Effect.succeed(parentProjection([])),
+            interruptThread: (input) => {
+              calls.push({ runId: input.runId, followRestart: input.followRestart });
+              return Effect.succeed({
+                type: "interrupt_requested" as const,
+                run: { id: continuationRunId, status: "running" } as never,
+                dispatch: {} as never,
+              });
+            },
+          }),
+          ServerSettings.layerTest(),
+          Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
+          Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({
+            list: () => Effect.succeed([]),
+          }),
+          Layer.mock(ProjectService.ProjectService)({ getById: () => Effect.succeedNone }),
+          Layer.mock(SecretRequests.SecretRequests)({}),
+          Layer.mock(RemoteDelegation.RemoteDelegation)({}),
+          Layer.mock(ScheduledTaskService.ScheduledTaskService)({}),
+        );
+        const result = yield* Effect.gen(function* () {
+          const service = yield* OrchestratorMcpService.OrchestratorMcpService;
+          return yield* service.interruptThread(scope, {
+            threadId: parentThreadId,
+            runId: originalRunId,
+            reason: "Its workflow run was cancelled",
+          });
+        }).pipe(Effect.provide(layerOrchestratorService.pipe(Layer.provide(layerDependencies))));
+        assert.deepEqual(calls, [{ runId: originalRunId, followRestart: true }]);
+        assert.deepEqual(result, {
+          threadId: parentThreadId,
+          runId: continuationRunId,
+          status: "interrupt_requested",
+        });
+      }),
+  );
+
   describe("resolveRuntimeMode", () => {
     const muse = {
       modelSelection: { instanceId: ProviderInstanceId.make("muse"), model: "muse-model" },

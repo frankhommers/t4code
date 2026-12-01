@@ -26,10 +26,8 @@ import { DispatchModeLimit } from "../../orchestration-v2/DispatchModeLimit.ts";
 import * as EventSink from "../../orchestration-v2/EventSink.ts";
 import * as Orchestrator from "../../orchestration-v2/Orchestrator.ts";
 import * as ProjectionStore from "../../orchestration-v2/ProjectionStore.ts";
-import {
-  isTerminalRunStatus,
-  latestRestartContinuation,
-} from "../../orchestration-v2/ThreadManagementService.ts";
+import { latestRestartContinuation } from "../../orchestration-v2/RestartBackgroundNote.ts";
+import { isTerminalRunStatus } from "../../orchestration-v2/ThreadManagementService.ts";
 import { userFacingDispatchErrorMessage } from "../../orchestration-v2/UserFacingErrors.ts";
 import * as ActiveWaitBus from "../activeWaits/ActiveWaitBus.ts";
 import * as T4Sqlite from "../persistence/T4Sqlite.ts";

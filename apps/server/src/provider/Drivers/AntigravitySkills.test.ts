@@ -357,6 +357,22 @@ it.layer(NodeServices.layer)("discoverAntigravitySkills", (it) => {
       }),
   );
 
+  it.effect.skipIf(!symlinksSupported)("skips a symlink loop in a skills folder", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const input = yield* makeWorkspace();
+      const root = path.join(input.cwd, ".agents", "skills");
+      const skillPath = yield* writeSkill(path.join(root, "review"), "---\nname: review\n---\n");
+      yield* fileSystem.symlink(path.join(root, "loop-b"), path.join(root, "loop-a"));
+      yield* fileSystem.symlink(path.join(root, "loop-a"), path.join(root, "loop-b"));
+
+      assert.deepEqual(yield* discoverAntigravitySkills(input), [
+        { name: "review", path: skillPath, scope: "project", enabled: true },
+      ]);
+    }),
+  );
+
   it.effect("does not spend the scan budget on skill bodies", () =>
     Effect.gen(function* () {
       const path = yield* Path.Path;
@@ -528,6 +544,97 @@ it.layer(NodeServices.layer)("discoverAntigravitySkills", (it) => {
             name: "yagni",
             description: "Keep it simple.",
             path: keptPath,
+            scope: "user",
+            enabled: true,
+          },
+        ]);
+      }),
+  );
+
+  it.effect("reads skills.json from the instance's GEMINI_HOME when ~/.gemini does not exist", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const input = yield* makeWorkspace();
+      const customSkills = path.join(input.userHome, "my-skills");
+      const skillPath = yield* writeSkill(
+        path.join(customSkills, "review"),
+        "---\nname: review\ndescription: Review changes.\n---\n",
+      );
+      // agy runs with GEMINI_HOME=<profileDirectory> and loads this file.
+      const profileConfigDir = path.join(input.profileDirectory, "config");
+      yield* fileSystem.makeDirectory(profileConfigDir, { recursive: true });
+      yield* fileSystem.writeFileString(
+        path.join(profileConfigDir, "skills.json"),
+        JSON.stringify({ entries: [{ path: customSkills }] }),
+      );
+
+      assert.deepEqual(yield* discoverAntigravitySkills(input), [
+        {
+          name: "review",
+          description: "Review changes.",
+          path: skillPath,
+          scope: "user",
+          enabled: true,
+        },
+      ]);
+    }),
+  );
+
+  it.effect(
+    "deduplicates identical directory scans when profile and global skills.json share the same entry",
+    () =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const input = yield* makeWorkspace();
+        const sharedDirectory = path.join(input.userHome, "shared-many-skills");
+        const skillPath = yield* writeSkill(
+          path.join(sharedDirectory, "review"),
+          "---\nname: review\ndescription: Shared.\n---\n",
+        );
+        const configContents = JSON.stringify({ entries: [{ path: sharedDirectory }] });
+        for (const configDir of [
+          path.join(input.profileDirectory, "config"),
+          path.join(input.userHome, ".gemini", "config"),
+        ]) {
+          yield* fileSystem.makeDirectory(configDir, { recursive: true });
+          yield* fileSystem.writeFileString(path.join(configDir, "skills.json"), configContents);
+        }
+
+        // Simulate a 5,001-entry directory so scanning it twice would exceed MAX_SCAN_ENTRIES (10,000).
+        const resolvedShared = yield* fileSystem
+          .realPath(sharedDirectory)
+          .pipe(Effect.orElseSucceed(() => sharedDirectory));
+        let sharedReads = 0;
+        const syntheticEntries = [
+          "review",
+          ...Array.from({ length: 5_000 }, (_, index) => `unused-${index}`),
+        ];
+        const countingFs = FileSystem.makeNoop({
+          ...fileSystem,
+          readDirectory: (target, options) =>
+            Effect.gen(function* () {
+              const resolved = yield* fileSystem
+                .realPath(target)
+                .pipe(Effect.orElseSucceed(() => target));
+              if (resolved === resolvedShared) {
+                sharedReads += 1;
+                return syntheticEntries;
+              }
+              return yield* fileSystem.readDirectory(target, options);
+            }),
+        });
+
+        const discovered = yield* discoverAntigravitySkills(input).pipe(
+          Effect.provideService(FileSystem.FileSystem, countingFs),
+        );
+        assert.equal(sharedReads, 1);
+        assert.deepEqual(discovered, [
+          {
+            name: "review",
+            description: "Shared.",
+            path: skillPath,
             scope: "user",
             enabled: true,
           },

@@ -138,6 +138,10 @@ it.effect("snapshots running, blocked, and CI waits with sanitized run URLs", ()
     const watches = yield* ExternalWatchService.ExternalWatchService;
     const sql = yield* sqlClient;
     const working = yield* dispatchTask("caller", "Peer A", "a");
+    expect(yield* service.hasActiveWait(working.caller.id)).toBe(true);
+    expect(yield* service.hasActiveWait(working.target.id)).toBe(false);
+    yield* watches.watchCi(working.target, { repository: "acme/app", runId: 3003 });
+    expect(yield* service.hasActiveWait(working.target.id)).toBe(true);
     const blocked = yield* dispatchTask("caller", "Peer B", "b");
     const dispatching = yield* dispatchTask("caller", "Peer C", "c");
     yield* sql`UPDATE t4_thread_tasks SET state='blocked' WHERE id=${blocked.task.threadTaskId}`;
@@ -175,7 +179,7 @@ it.effect("snapshots running, blocked, and CI waits with sanitized run URLs", ()
       workflowName: "Release",
       status: "in_progress",
     });
-    expect(yield* service.listActive()).toHaveLength(5);
+    expect(yield* service.listActive()).toHaveLength(6);
 
     const ciRunUrl = () =>
       service.listActive(working.caller.id).pipe(
@@ -533,3 +537,47 @@ it.effect("server T4 services share one bus between producers and the active-wai
     });
   }).pipe(Effect.scoped, Effect.provide(layer));
 });
+
+it.effect(
+  "treats a subscriber thread with a pending terminal wake outbox row as having an active wait",
+  () => {
+    const controller = makeController();
+    return Effect.gen(function* () {
+      const service = yield* ActiveWaitService.ActiveWaitService;
+      const watches = yield* ExternalWatchService.ExternalWatchService;
+      const watchReactor = yield* ExternalWatchReactor.ExternalWatchReactor;
+      const taskReactor = yield* ThreadTaskReactor.ThreadTaskReactor;
+      const db = yield* T4Sqlite.T4Sqlite;
+      const sql = yield* db.getClient;
+
+      // Peer task finishes and writes a wake row; while delivery_status='pending' (before
+      // delivery creates the subscriber's activeRunId), hasActiveWait must still return true.
+      const { caller: peerSub, target, task } = yield* dispatchTask("peer-sub", "peer-target");
+      expect(yield* service.hasActiveWait(peerSub.id)).toBe(true);
+      yield* updateRun(target.id, task.targetRunId, { status: "completed" });
+      yield* taskReactor.reconcileTask(task.threadTaskId);
+      expect(yield* service.listActive(peerSub.id)).toEqual([]);
+      yield* sql`UPDATE t4_thread_task_wakes SET delivery_status='pending' WHERE task_id=${task.threadTaskId}`;
+      expect(yield* service.hasActiveWait(peerSub.id)).toBe(true);
+      yield* sql`UPDATE t4_thread_task_wakes SET delivery_status='committed' WHERE task_id=${task.threadTaskId}`;
+      expect(yield* service.hasActiveWait(peerSub.id)).toBe(false);
+
+      // CI watch finishes and writes a wake row; pending delivery must also hold the active wait.
+      const ciSub = yield* createThread("ci-sub");
+      const watch = yield* watches.watchCi(ciSub, { repository: "acme/app", runId: 4001 });
+      expect(yield* service.hasActiveWait(ciSub.id)).toBe(true);
+      controller.readRunImpl = (input) =>
+        Effect.succeed({
+          kind: "ok",
+          etag: '"e-done"',
+          run: makeRun({ id: input.runId, status: "completed", conclusion: "success" }),
+        });
+      yield* watchReactor.reconcileWatch(watch.watchId!);
+      expect(yield* service.listActive(ciSub.id)).toEqual([]);
+      yield* sql`UPDATE t4_external_watch_wakes SET delivery_status='pending' WHERE watch_id=${watch.watchId!}`;
+      expect(yield* service.hasActiveWait(ciSub.id)).toBe(true);
+      yield* sql`UPDATE t4_external_watch_wakes SET delivery_status='committed' WHERE watch_id=${watch.watchId!}`;
+      expect(yield* service.hasActiveWait(ciSub.id)).toBe(false);
+    }).pipe(Effect.scoped, Effect.provide(makeLayer({ controller })));
+  },
+);

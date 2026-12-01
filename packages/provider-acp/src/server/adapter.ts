@@ -435,12 +435,18 @@ interface AcpPromptOutcomeFailure {
 }
 
 export interface AcpPromptOutcomeWatchOptions {
+  readonly turnStart?: AcpPromptOutcomeCheck;
   /**
    * True when the prompt kept a model already confirmed on this session (same model as prior
    * turns, or a mid-turn steer / retry after the model responded).
    */
   readonly allowSessionHistoryForNotFound?: boolean;
 }
+
+type AcpPromptOutcomeCheck = (
+  result: EffectAcpSchema.PromptResponse,
+  options?: { readonly retired?: boolean },
+) => Effect.Effect<AcpPromptOutcomeFailure | undefined>;
 
 export interface AcpAdapterV2Flavor {
   readonly buildAttachmentPrompt?: (input: {
@@ -460,12 +466,7 @@ export interface AcpAdapterV2Flavor {
   readonly watchPromptOutcome?: (
     sessionId: string,
     options?: AcpPromptOutcomeWatchOptions,
-  ) => Effect.Effect<
-    (
-      result: EffectAcpSchema.PromptResponse,
-      options?: { readonly retired?: boolean },
-    ) => Effect.Effect<AcpPromptOutcomeFailure | undefined>
-  >;
+  ) => Effect.Effect<AcpPromptOutcomeCheck>;
   readonly outcomeResumePolicy?: {
     readonly maxAttempts?: number;
     readonly retryDelaysMs?: ReadonlyArray<number>;
@@ -2096,16 +2097,14 @@ interface ActiveAcpTurn {
   /** Clock millis of the prompt's last progress, for `promptInactivityTimeout`. */
   lastProgressAt: number;
   inactivityWatchdog: Fiber.Fiber<void> | undefined;
-  inactivityOutcomeCheck: PromptOutcomeCheck | undefined;
+  inactivityOutcomeCheck: AcpPromptOutcomeCheck | undefined;
+  /** The outcome check of the turn's first prompt, which later prompt-steers build on. */
+  turnOutcomeCheck: AcpPromptOutcomeCheck | undefined;
 }
 
 const PROMPT_OUTCOME_CHECK_TIMEOUT = Duration.seconds(5);
 const DEFAULT_OUTCOME_RESUME_MAX_ATTEMPTS = 3;
 const DEFAULT_OUTCOME_RESUME_DELAYS_MS: ReadonlyArray<number> = [1_500, 3_000, 6_000];
-
-type PromptOutcomeCheck = Effect.Success<
-  ReturnType<NonNullable<AcpAdapterV2Flavor["watchPromptOutcome"]>>
->;
 
 type AcpRuntimeTeardownState =
   | { readonly _tag: "Idle" }
@@ -10699,9 +10698,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
           ) => Effect.Effect<EffectAcpSchema.PromptResponse, EffectAcpErrors.AcpError>,
           settle: {
             readonly generation: number;
-            readonly checkPromptOutcome:
-              | Effect.Success<ReturnType<NonNullable<AcpAdapterV2Flavor["watchPromptOutcome"]>>>
-              | undefined;
+            readonly checkPromptOutcome: AcpPromptOutcomeCheck | undefined;
             readonly promptParts: Effect.Success<ReturnType<typeof resolvePromptParts>> | null;
             readonly appContext?:
               | {
@@ -11295,6 +11292,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
               lastProgressAt: 0,
               inactivityWatchdog: undefined,
               inactivityOutcomeCheck: undefined,
+              turnOutcomeCheck: undefined,
             };
             const carryover = yield* Ref.getAndSet(carryoverSubagents, null);
             let rehydratedCarryoverSubagents: ReadonlyArray<ActiveAcpSubagent> = [];
@@ -11444,6 +11442,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                 : yield* flavor.watchPromptOutcome(requestedSessionId, {
                     allowSessionHistoryForNotFound: context.allowSessionHistoryForNotFound,
                   });
+            context.turnOutcomeCheck = checkPromptOutcome;
             const promptGeneration = yield* Ref.get(runtimeCallbackGeneration);
             const promptOptions = {
               dispatched: context.promptDispatched,
@@ -11563,6 +11562,9 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                 flavor.watchPromptOutcome === undefined
                   ? undefined
                   : yield* flavor.watchPromptOutcome(context.nativeThreadId, {
+                      ...(context.turnOutcomeCheck === undefined
+                        ? {}
+                        : { turnStart: context.turnOutcomeCheck }),
                       allowSessionHistoryForNotFound: context.allowSessionHistoryForNotFound,
                     });
               const dispatched = yield* Deferred.make<void, never>();
@@ -11633,6 +11635,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                     ...attachmentBlocks,
                   ];
                   // The steer prompt carries the turn on, also past a prompt that already settled.
+                  context.turnOutcomeCheck ??= checkPromptOutcome;
                   const released = context.foregroundIdle;
                   context.foregroundIdle = yield* Deferred.make<void>();
                   context.promptSettled = false;

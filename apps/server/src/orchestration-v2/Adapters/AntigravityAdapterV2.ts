@@ -15,7 +15,6 @@ import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Scope from "effect/Scope";
 import * as EffectAcpErrors from "effect-acp/errors";
-import type * as EffectAcpSchema from "effect-acp/compat";
 
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 import { PULL_REQUEST_LINKING_INSTRUCTIONS } from "@t3tools/provider-core/server/runtimeInstructions";
@@ -346,23 +345,12 @@ export function makeAntigravityAcpAdapterFlavor(
       ? {}
       : {
           watchPromptOutcome: (sessionId, watchOptions) =>
-            watchAntigravityPromptOutcome(profileDirectory, sessionId, watchOptions).pipe(
-              Effect.map((check) =>
-                Effect.fn("AntigravityAdapterV2.checkPromptOutcome")(function* (
-                  result: EffectAcpSchema.PromptResponse,
-                  checkOptions?: { readonly retired?: boolean },
-                ) {
-                  const outcome = yield* check(result, checkOptions);
-                  if (
-                    outcome?.failure.code === "TOS_VIOLATION" &&
-                    options.onAccountRestricted !== undefined
-                  ) {
-                    yield* options.onAccountRestricted();
-                  }
-                  return outcome;
-                }),
-              ),
-            ),
+            watchAntigravityPromptOutcome(profileDirectory, sessionId, {
+              ...watchOptions,
+              ...(options.onAccountRestricted === undefined
+                ? {}
+                : { onAccountRestricted: options.onAccountRestricted }),
+            }),
           subagentsOutlivingPrompt: ({ sessionId, nativeTaskIds }) =>
             readAntigravityChildrenAtWork({
               profileDirectory,
