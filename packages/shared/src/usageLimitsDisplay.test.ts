@@ -1,13 +1,23 @@
 import { describe, expect, it } from "vite-plus/test";
-import { EnvironmentId, type ServerProviderUsageWindow } from "@t3tools/contracts";
+import {
+  EnvironmentId,
+  ProviderDriverKind,
+  ProviderInstanceId,
+  type ServerProvider,
+  type ServerProviderUsageWindow,
+} from "@t3tools/contracts";
 
+import { collectLimitAccounts } from "./usageLimits.ts";
 import {
   balanceUsageLimitCardKey,
+  buildUsageLimitsDisplaySyncPatch,
   cleanCardDisplayPreference,
   magpieUsageLimitCardKey,
   mergeUsageLimitsDisplayPreferences,
   moveUsageCardAccount,
   moveUsageLimitCard,
+  nativeUsageAccountLegacyKeys,
+  nativeUsageAccountPreferenceKey,
   nativeUsageLimitCardKey,
   orderUsageLimitCards,
   parseBalanceSplitSegments,
@@ -172,5 +182,123 @@ describe("balance split parsing and synced preferences merge", () => {
       "codex",
       "magpie:workbuddy",
     ]);
+  });
+
+  it("prefers newer local updatedAt over stale server settings and newer server over older local", () => {
+    const presentations = new Map([
+      [
+        EnvironmentId.make("env-stale"),
+        {
+          entry: { target: { label: "Work" } },
+          serverConfig: {
+            providers: [],
+            settings: {
+              usageLimitsDisplay: {
+                updatedAt: 1000,
+                cardOrder: ["codex"],
+                cards: { codex: { hidden: false } },
+              },
+            },
+          },
+        },
+      ],
+    ]);
+
+    const newerLocal = mergeUsageLimitsDisplayPreferences(
+      { cardOrder: ["codex"] },
+      { cards: { codex: { accounts: { "codex:me@example.com": { alias: "Pro200" } } } } },
+      2000,
+    );
+    expect(resolveSyncedUsageLimitsDisplay(presentations, newerLocal)).toEqual(newerLocal);
+
+    const olderLocal = {
+      updatedAt: 500,
+      cardOrder: ["grok"],
+    };
+    expect(resolveSyncedUsageLimitsDisplay(presentations, olderLocal).cardOrder).toEqual(["codex"]);
+
+    const syncPatch = buildUsageLimitsDisplaySyncPatch(newerLocal, {
+      cards: { grok: null },
+    });
+    expect(syncPatch.updatedAt).toBe(2000);
+    expect(syncPatch.cards?.codex?.accounts?.["codex:me@example.com"]?.alias).toBe("Pro200");
+    expect(syncPatch.cards?.grok).toBeNull();
+  });
+
+  it("keeps native account preference keys stable across environment connect order and matches legacy keys", () => {
+    const makeProvider = (driver: string, email?: string): ServerProvider => ({
+      instanceId: ProviderInstanceId.make(driver),
+      driver: ProviderDriverKind.make(driver),
+      displayName: driver,
+      enabled: true,
+      installed: true,
+      version: "1.0.0",
+      status: "ready",
+      auth: { status: "authenticated", ...(email ? { email } : {}) },
+      checkedAt: "2026-12-01T00:00:00.000Z",
+      models: [],
+      slashCommands: [],
+      skills: [],
+      usageLimits: {
+        checkedAt: "2026-12-01T00:00:00.000Z",
+        windows: [{ id: "weekly", label: "Weekly", kind: "weekly", usedPercent: 20 }],
+      },
+    });
+
+    const envA = EnvironmentId.make("env-a");
+    const envB = EnvironmentId.make("env-b");
+    const orderAB = new Map([
+      [
+        envA,
+        {
+          entry: { target: { label: "A" } },
+          serverConfig: {
+            providers: [makeProvider("codex", "user@example.com"), makeProvider("grok")],
+          },
+        },
+      ],
+      [
+        envB,
+        {
+          entry: { target: { label: "B" } },
+          serverConfig: {
+            providers: [makeProvider("codex", "user@example.com"), makeProvider("grok")],
+          },
+        },
+      ],
+    ]);
+    const orderBA = new Map([...orderAB].reverse());
+
+    const accountsAB = collectLimitAccounts(orderAB);
+    const accountsBA = collectLimitAccounts(orderBA);
+
+    const codexAB = accountsAB.find((a) => a.driver === "codex")!;
+    const codexBA = accountsBA.find((a) => a.driver === "codex")!;
+    expect(nativeUsageAccountPreferenceKey(codexAB)).toBe("codex:user@example.com");
+    expect(nativeUsageAccountPreferenceKey(codexBA)).toBe("codex:user@example.com");
+
+    const grokAB = accountsAB.find((a) => a.driver === "grok")!;
+    const grokBA = accountsBA.find((a) => a.driver === "grok")!;
+    expect(nativeUsageAccountPreferenceKey(grokAB)).toBe("instance:grok:grok");
+    expect(nativeUsageAccountPreferenceKey(grokBA)).toBe("instance:grok:grok");
+
+    // Legacy environment-prefixed preferences saved before stabilization still match.
+    const resolved = resolveUsageCardAccounts(
+      [
+        {
+          key: nativeUsageAccountPreferenceKey(codexBA),
+          legacyKeys: nativeUsageAccountLegacyKeys(codexBA),
+          defaultLabel: "Codex",
+          account: codexBA,
+        },
+      ],
+      {
+        accounts: {
+          "env-a:codex": { alias: "Pro200", hiddenMetrics: ["primary"] },
+        },
+      },
+    );
+    expect(resolved.ordered[0]?.displayLabel).toBe("Pro200");
+    expect(resolved.ordered[0]?.pref?.hiddenMetrics).toEqual(["primary"]);
   });
 });

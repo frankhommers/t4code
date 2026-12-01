@@ -7,7 +7,11 @@ import type {
   UsageLimitsDisplayPreferencesPatch,
 } from "@t3tools/contracts";
 
-import { isAntigravityThirdPartyWindow, type LimitPresentations } from "./usageLimits.ts";
+import {
+  isAntigravityThirdPartyWindow,
+  type LimitAccount,
+  type LimitPresentations,
+} from "./usageLimits.ts";
 
 const UNPRINTABLE_OR_BROKEN_GLYPHS = /[\u0000-\u001F\u007F\u4DC0-\u4DFF\uE000-\uF8FF\uFFFD]/g;
 
@@ -66,9 +70,35 @@ export function moveUsageLimitCard<T extends { readonly cardKey: string }>(
   return nextKeys;
 }
 
+/** Stable cross-machine key for persisting preferences of a native LimitAccount across environment reconnects. */
+export function nativeUsageAccountPreferenceKey(
+  account: Pick<LimitAccount, "key" | "identityKey" | "driver" | "email">,
+): string {
+  const identity = account.identityKey?.trim();
+  if (identity) return identity;
+  const email = account.email?.trim().toLowerCase();
+  if (email) return `${account.driver}:${email}`;
+  return account.key.trim();
+}
+
+/** Legacy environment-prefixed keys previously stored before `identityKey` stabilization. */
+export function nativeUsageAccountLegacyKeys(
+  account: Pick<LimitAccount, "key" | "driver" | "environments">,
+): readonly string[] {
+  const keys = new Set<string>();
+  const trimmedKey = account.key.trim();
+  if (trimmedKey) keys.add(trimmedKey);
+  for (const env of account.environments) {
+    keys.add(`${env.environmentId}:${account.driver}`);
+  }
+  return [...keys];
+}
+
 export interface ResolvedUsageCardAccount<T> {
   readonly account: T;
   readonly key: string;
+  readonly legacyKeys: readonly string[];
+  readonly pref: UsageLimitsAccountDisplayPreference | undefined;
   readonly sanitizedDefaultLabel: string;
   readonly alias: string;
   readonly displayLabel: string;
@@ -76,8 +106,42 @@ export interface ResolvedUsageCardAccount<T> {
   readonly hiddenByCap: boolean;
 }
 
+function findAccountPreference(
+  accountsMap: Readonly<Record<string, UsageLimitsAccountDisplayPreference>> | undefined,
+  key: string,
+  legacyKeys: readonly string[],
+): UsageLimitsAccountDisplayPreference | undefined {
+  if (!accountsMap) return undefined;
+  if (accountsMap[key]) return accountsMap[key];
+  for (const legacy of legacyKeys) {
+    if (legacy !== key && accountsMap[legacy]) {
+      return accountsMap[legacy];
+    }
+  }
+  return undefined;
+}
+
+function findAccountOrderRank(
+  orderList: readonly string[],
+  key: string,
+  legacyKeys: readonly string[],
+): number {
+  const direct = orderList.indexOf(key);
+  if (direct >= 0) return direct;
+  for (const legacy of legacyKeys) {
+    if (legacy === key) continue;
+    const idx = orderList.indexOf(legacy);
+    if (idx >= 0) return idx;
+  }
+  return -1;
+}
+
 export function resolveUsageCardAccounts<
-  T extends { readonly key: string; readonly defaultLabel: string },
+  T extends {
+    readonly key: string;
+    readonly defaultLabel: string;
+    readonly legacyKeys?: readonly string[] | undefined;
+  },
 >(
   accounts: readonly T[],
   cardPref: UsageLimitsCardDisplayPreference | undefined,
@@ -91,7 +155,7 @@ export function resolveUsageCardAccounts<
       ? accounts
           .map((account, index) => ({
             account,
-            rank: orderList.indexOf(account.key),
+            rank: findAccountOrderRank(orderList, account.key, account.legacyKeys ?? []),
             index,
           }))
           .sort(
@@ -109,7 +173,8 @@ export function resolveUsageCardAccounts<
 
   let visibleCount = 0;
   const ordered: ResolvedUsageCardAccount<T>[] = orderedRaw.map((account) => {
-    const pref = cardPref?.accounts?.[account.key];
+    const legacyKeys = account.legacyKeys ?? [];
+    const pref = findAccountPreference(cardPref?.accounts, account.key, legacyKeys);
     const sanitizedDefaultLabel = sanitizeUsageAccountLabel(account.defaultLabel);
     const alias = pref?.alias?.trim() ?? "";
     const displayLabel = alias || sanitizedDefaultLabel;
@@ -121,6 +186,8 @@ export function resolveUsageCardAccounts<
     return {
       account,
       key: account.key,
+      legacyKeys,
+      pref,
       sanitizedDefaultLabel,
       alias,
       displayLabel,
@@ -321,48 +388,119 @@ export function hasUsageLimitsDisplayPreferences(
   prefs: UsageLimitsDisplayPreferences | undefined,
 ): boolean {
   if (!prefs) return false;
+  if (typeof prefs.updatedAt === "number" && prefs.updatedAt > 0) return true;
   if (prefs.cardOrder && prefs.cardOrder.length > 0) return true;
   if (prefs.cards && Object.keys(prefs.cards).length > 0) return true;
   return false;
 }
 
-/** Reads synced `usageLimitsDisplay` from connected environments, preferring the first non-empty config. */
+function preferenceRichnessScore(prefs: UsageLimitsDisplayPreferences): number {
+  const cardCount = prefs.cards ? Object.keys(prefs.cards).length : 0;
+  const orderBonus = prefs.cardOrder && prefs.cardOrder.length > 0 ? 1 : 0;
+  return cardCount * 10 + orderBonus;
+}
+
+/**
+ * Resolves the authoritative `usageLimitsDisplay` across connected environments and local fallback.
+ * Prefers the newest `updatedAt` (last-write-wins), preventing stale or older servers from
+ * clobbering newer mobile/web edits on reconnect.
+ */
 export function resolveSyncedUsageLimitsDisplay(
   presentations: LimitPresentations,
   localFallback?: UsageLimitsDisplayPreferences,
 ): UsageLimitsDisplayPreferences {
-  for (const presentation of presentations.values()) {
-    const synced = presentation.serverConfig?.settings?.usageLimitsDisplay;
-    if (hasUsageLimitsDisplayPreferences(synced)) {
-      return synced!;
+  let winner: UsageLimitsDisplayPreferences | null = null;
+  let winnerUpdatedAt = -1;
+  let winnerRichness = -1;
+
+  const consider = (candidate: UsageLimitsDisplayPreferences | undefined) => {
+    if (!hasUsageLimitsDisplayPreferences(candidate)) return;
+    const updatedAt =
+      typeof candidate!.updatedAt === "number" && Number.isFinite(candidate!.updatedAt)
+        ? candidate!.updatedAt
+        : 0;
+    const richness = preferenceRichnessScore(candidate!);
+    if (
+      winner === null ||
+      updatedAt > winnerUpdatedAt ||
+      (updatedAt === winnerUpdatedAt && richness > winnerRichness)
+    ) {
+      winner = candidate!;
+      winnerUpdatedAt = updatedAt;
+      winnerRichness = richness;
     }
+  };
+
+  for (const presentation of presentations.values()) {
+    consider(presentation.serverConfig?.settings?.usageLimitsDisplay);
   }
-  return localFallback ?? {};
+  consider(localFallback);
+
+  return winner ?? {};
 }
 
 export function mergeUsageLimitsDisplayPreferences(
   current: UsageLimitsDisplayPreferences | undefined,
   patch: UsageLimitsDisplayPreferencesPatch,
+  nowMs?: number,
 ): UsageLimitsDisplayPreferences {
   const base = current ?? {};
   let nextCards = base.cards ? { ...base.cards } : undefined;
   if (patch.cards !== undefined) {
     nextCards = { ...nextCards };
-    for (const [cardKey, cardPatch] of Object.entries(patch.cards)) {
+    for (const [rawKey, cardPatch] of Object.entries(patch.cards)) {
+      const cardKey = rawKey.trim();
+      if (!cardKey) continue;
       if (cardPatch === null) {
         delete nextCards[cardKey];
       } else {
-        nextCards[cardKey] = cardPatch;
+        const cleaned = cleanCardDisplayPreference(cardPatch);
+        if (cleaned) {
+          nextCards[cardKey] = cleaned;
+        } else {
+          delete nextCards[cardKey];
+        }
       }
     }
   }
+  const nextCardOrder =
+    patch.cardOrder !== undefined
+      ? patch.cardOrder.map((key) => key.trim()).filter((key) => key.length > 0)
+      : base.cardOrder;
+  const previousUpdatedAt = typeof base.updatedAt === "number" ? base.updatedAt : 0;
+  const nextUpdatedAt =
+    nowMs !== undefined
+      ? Math.max(nowMs, previousUpdatedAt + 1)
+      : patch.updatedAt !== undefined
+        ? patch.updatedAt
+        : base.updatedAt;
+
   return {
-    ...(patch.cardOrder !== undefined
-      ? { cardOrder: patch.cardOrder }
-      : base.cardOrder !== undefined
-        ? { cardOrder: base.cardOrder }
-        : {}),
+    ...(nextUpdatedAt !== undefined ? { updatedAt: nextUpdatedAt } : {}),
+    ...(nextCardOrder !== undefined ? { cardOrder: nextCardOrder } : {}),
     ...(nextCards !== undefined && Object.keys(nextCards).length > 0 ? { cards: nextCards } : {}),
+  };
+}
+
+/** Builds a full-state sync patch so servers that missed earlier edits converge cleanly. */
+export function buildUsageLimitsDisplaySyncPatch(
+  merged: UsageLimitsDisplayPreferences,
+  appliedPatch: UsageLimitsDisplayPreferencesPatch,
+): UsageLimitsDisplayPreferencesPatch {
+  const cardsPatch: Record<string, UsageLimitsCardDisplayPreference | null> = {};
+  for (const [cardKey, cardPref] of Object.entries(merged.cards ?? {})) {
+    cardsPatch[cardKey] = cardPref;
+  }
+  for (const [rawKey, cardPref] of Object.entries(appliedPatch.cards ?? {})) {
+    const cardKey = rawKey.trim();
+    if (cardKey && cardPref === null) {
+      cardsPatch[cardKey] = null;
+    }
+  }
+  return {
+    ...(merged.updatedAt !== undefined ? { updatedAt: merged.updatedAt } : {}),
+    ...(merged.cardOrder !== undefined ? { cardOrder: merged.cardOrder } : {}),
+    ...(Object.keys(cardsPatch).length > 0 ? { cards: cardsPatch } : {}),
   };
 }
 
@@ -370,9 +508,13 @@ export function cleanCardDisplayPreference(
   pref: UsageLimitsCardDisplayPreference,
 ): UsageLimitsCardDisplayPreference | null {
   const cleanedAccounts: Record<string, UsageLimitsAccountDisplayPreference> = {};
-  for (const [accountKey, accountPref] of Object.entries(pref.accounts ?? {})) {
+  for (const [rawKey, accountPref] of Object.entries(pref.accounts ?? {})) {
+    const accountKey = rawKey.trim();
+    if (!accountKey) continue;
     const alias = accountPref.alias?.trim();
-    const hiddenMetrics = accountPref.hiddenMetrics?.filter((metric) => metric.trim().length > 0);
+    const hiddenMetrics = accountPref.hiddenMetrics
+      ?.map((metric) => metric.trim())
+      .filter((metric) => metric.length > 0);
     const nextAccount: {
       hidden?: boolean;
       alias?: string;
@@ -395,8 +537,9 @@ export function cleanCardDisplayPreference(
   if (typeof pref.maxVisibleAccounts === "number" && pref.maxVisibleAccounts >= 1) {
     nextCard.maxVisibleAccounts = pref.maxVisibleAccounts;
   }
-  if (pref.accountOrder && pref.accountOrder.length > 0) {
-    nextCard.accountOrder = pref.accountOrder;
+  const cleanedOrder = pref.accountOrder?.map((key) => key.trim()).filter((key) => key.length > 0);
+  if (cleanedOrder && cleanedOrder.length > 0) {
+    nextCard.accountOrder = cleanedOrder;
   }
   if (Object.keys(cleanedAccounts).length > 0) {
     nextCard.accounts = cleanedAccounts;

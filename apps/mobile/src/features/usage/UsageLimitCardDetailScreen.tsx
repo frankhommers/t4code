@@ -17,6 +17,8 @@ import {
   cleanCardDisplayPreference,
   magpieUsageLimitCardKey,
   moveUsageCardAccount,
+  nativeUsageAccountLegacyKeys,
+  nativeUsageAccountPreferenceKey,
   nativeUsageLimitCardKey,
   resolveUsageCardAccounts,
   sanitizeUsageAccountLabel,
@@ -24,7 +26,7 @@ import {
 } from "@t3tools/shared/usageLimitsDisplay";
 import { AsyncResult } from "effect/reactivity";
 import { T, useGT, useMessages, Var } from "gt-react-native";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -57,6 +59,7 @@ interface MobileDetailWindow {
 
 interface MobileDetailAccount {
   readonly key: string;
+  readonly legacyKeys?: readonly string[] | undefined;
   readonly defaultLabel: string;
   readonly plan?: string | undefined;
   readonly email?: string | undefined;
@@ -100,16 +103,60 @@ function AliasInputField({
   const gt = useGT();
   const [draft, setDraft] = useState(initialAlias);
   const [synced, setSynced] = useState(initialAlias);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastCommittedRef = useRef(initialAlias);
+  const draftRef = useRef(initialAlias);
+  const onCommitRef = useRef(onCommit);
   if (synced !== initialAlias) {
     setSynced(initialAlias);
     setDraft(initialAlias);
   }
 
-  const commit = () => {
-    const trimmed = draft.trim();
-    if (trimmed !== initialAlias) {
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps unmount flush timer aligned with the latest draft and commit handler
+  useEffect(() => {
+    draftRef.current = draft;
+    lastCommittedRef.current = initialAlias;
+    onCommitRef.current = onCommit;
+  }, [draft, initialAlias, onCommit]);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- flushes pending debounce timer on unmount so remarks typed before tapping Back are persisted
+  useEffect(
+    () => () => {
+      if (timerRef.current !== null) {
+        clearTimeout(timerRef.current);
+        timerRef.current = null;
+      }
+      const trimmed = draftRef.current.trim();
+      if (trimmed !== lastCommittedRef.current) {
+        lastCommittedRef.current = trimmed;
+        onCommitRef.current(trimmed);
+      }
+    },
+    [],
+  );
+
+  const commit = (value = draft) => {
+    if (timerRef.current !== null) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    const trimmed = value.trim();
+    if (trimmed !== lastCommittedRef.current) {
+      lastCommittedRef.current = trimmed;
       onCommit(trimmed);
     }
+  };
+
+  const handleChangeText = (next: string) => {
+    setDraft(next);
+    draftRef.current = next;
+    if (timerRef.current !== null) {
+      clearTimeout(timerRef.current);
+    }
+    timerRef.current = setTimeout(() => {
+      timerRef.current = null;
+      commit(next);
+    }, 400);
   };
 
   return (
@@ -119,9 +166,10 @@ function AliasInputField({
       </Text>
       <AppTextInput
         value={draft}
-        onChangeText={setDraft}
-        onEndEditing={commit}
-        onSubmitEditing={commit}
+        onChangeText={handleChangeText}
+        onBlur={() => commit()}
+        onEndEditing={() => commit()}
+        onSubmitEditing={() => commit()}
         placeholder={placeholder}
         maxLength={80}
         returnKeyType="done"
@@ -182,7 +230,8 @@ export function UsageLimitCardDetailScreen({ route }: UsageLimitCardDetailScreen
 
   const accounts: readonly MobileDetailAccount[] = nativePool
     ? nativePool.accounts.map((account) => ({
-        key: account.key,
+        key: nativeUsageAccountPreferenceKey(account),
+        legacyKeys: nativeUsageAccountLegacyKeys(account),
         defaultLabel: sanitizeUsageAccountLabel(
           account.displayName?.trim() || account.email?.trim() || title,
         ),
@@ -255,17 +304,30 @@ export function UsageLimitCardDetailScreen({ route }: UsageLimitCardDetailScreen
 
   const updateAccount = (
     accountKey: string,
+    legacyKeys: readonly string[],
+    currentPref: NonNullable<UsageLimitsCardDisplayPreference["accounts"]>[string] | undefined,
     updater: (
       current: NonNullable<UsageLimitsCardDisplayPreference["accounts"]>[string] | undefined,
     ) => NonNullable<UsageLimitsCardDisplayPreference["accounts"]>[string],
   ) => {
     const nextAccounts = { ...cardPref?.accounts };
-    nextAccounts[accountKey] = updater(nextAccounts[accountKey]);
+    for (const legacy of legacyKeys) {
+      if (legacy !== accountKey) {
+        delete nextAccounts[legacy];
+      }
+    }
+    nextAccounts[accountKey] = updater(nextAccounts[accountKey] ?? currentPref);
     commitCardPref({ ...cardPref, accounts: nextAccounts });
   };
 
-  const toggleAccountMetric = (accountKey: string, metricId: string, currentlyHidden: boolean) => {
-    updateAccount(accountKey, (current) => {
+  const toggleAccountMetric = (
+    accountKey: string,
+    legacyKeys: readonly string[],
+    currentPref: NonNullable<UsageLimitsCardDisplayPreference["accounts"]>[string] | undefined,
+    metricId: string,
+    currentlyHidden: boolean,
+  ) => {
+    updateAccount(accountKey, legacyKeys, currentPref, (current) => {
       const next = new Set(current?.hiddenMetrics ?? []);
       if (currentlyHidden) next.delete(metricId);
       else next.add(metricId);
@@ -405,7 +467,7 @@ export function UsageLimitCardDetailScreen({ route }: UsageLimitCardDetailScreen
                 nativePool ? String(nativePool.driver) : undefined,
                 { antigravityOwnModelsOnly: !includeAntigravityThirdParty },
               );
-              const accountPref = cardPref?.accounts?.[entry.key];
+              const accountPref = entry.pref;
               const hiddenMetrics = new Set(accountPref?.hiddenMetrics ?? []);
               const hue = accountHue(account.hueSeed);
               const emailRevealed = revealedEmails[entry.key] === true;
@@ -485,7 +547,7 @@ export function UsageLimitCardDetailScreen({ route }: UsageLimitCardDetailScreen
                       <ThemedSwitch
                         value={entry.visible}
                         onValueChange={(visible) =>
-                          updateAccount(entry.key, (current) => {
+                          updateAccount(entry.key, entry.legacyKeys, entry.pref, (current) => {
                             const { hidden: _prev, ...rest } = current ?? {};
                             return visible ? rest : { ...rest, hidden: true };
                           })
@@ -498,7 +560,7 @@ export function UsageLimitCardDetailScreen({ route }: UsageLimitCardDetailScreen
                     initialAlias={entry.alias}
                     placeholder={entry.sanitizedDefaultLabel}
                     onCommit={(nextAlias) =>
-                      updateAccount(entry.key, (current) => {
+                      updateAccount(entry.key, entry.legacyKeys, entry.pref, (current) => {
                         const { alias: _prev, ...rest } = current ?? {};
                         return nextAlias ? { ...rest, alias: nextAlias } : rest;
                       })
@@ -529,7 +591,15 @@ export function UsageLimitCardDetailScreen({ route }: UsageLimitCardDetailScreen
                               key={window.id}
                               accessibilityRole="checkbox"
                               accessibilityState={{ checked: !hidden }}
-                              onPress={() => toggleAccountMetric(entry.key, window.id, hidden)}
+                              onPress={() =>
+                                toggleAccountMetric(
+                                  entry.key,
+                                  entry.legacyKeys,
+                                  entry.pref,
+                                  window.id,
+                                  hidden,
+                                )
+                              }
                               className={`flex-row items-center gap-1.5 rounded-xl border px-2.5 py-1.5 active:opacity-70 ${
                                 hidden
                                   ? "border-border-subtle/70 bg-transparent"

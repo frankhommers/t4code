@@ -652,6 +652,9 @@ export function applyServerSettingsPatch(
       ? {
           usageLimitsDisplay: {
             ...current.usageLimitsDisplay,
+            ...(usageLimitsDisplayPatch.updatedAt !== undefined
+              ? { updatedAt: usageLimitsDisplayPatch.updatedAt }
+              : {}),
             ...(usageLimitsDisplayPatch.cardOrder !== undefined
               ? { cardOrder: usageLimitsDisplayPatch.cardOrder }
               : {}),

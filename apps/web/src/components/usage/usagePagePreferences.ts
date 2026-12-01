@@ -72,6 +72,9 @@ export function readUsagePagePreferences(): UsagePagePreferences {
       ...(stored.dismissedLimitNotices === undefined
         ? {}
         : { dismissedLimitNotices: stored.dismissedLimitNotices }),
+      ...(stored.usageLimitsDisplay === undefined
+        ? {}
+        : { usageLimitsDisplay: stored.usageLimitsDisplay }),
     };
   } catch (error) {
     console.error("Could not read Usage page preferences.", error);

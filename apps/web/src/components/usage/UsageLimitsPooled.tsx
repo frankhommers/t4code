@@ -26,6 +26,8 @@ import {
   balanceUsageLimitCardKey,
   magpieUsageLimitCardKey,
   moveUsageLimitCard,
+  nativeUsageAccountLegacyKeys,
+  nativeUsageAccountPreferenceKey,
   nativeUsageLimitCardKey,
   orderUsageLimitCards,
   parseBalanceSplitSegments,
@@ -856,7 +858,8 @@ function UnifiedNativePoolCard({
   const color = barColor(pool.driver);
 
   const accountInputs = pool.accounts.map((account) => ({
-    key: account.key,
+    key: nativeUsageAccountPreferenceKey(account),
+    legacyKeys: nativeUsageAccountLegacyKeys(account),
     defaultLabel: defaultNativeAccountLabel(account, label),
     account,
   }));
@@ -930,7 +933,7 @@ function UnifiedNativePoolCard({
           <div className="flex flex-col gap-2.5">
             {visibleAccounts.map((entry, accountIndex) => {
               const { account } = entry.account;
-              const accountPref = cardPref?.accounts?.[entry.key];
+              const accountPref = entry.pref;
               const sortedWindows = sortAccountUsageWindows(account.limits.windows, pool.driver);
               const windows = resolveVisibleAccountWindows(
                 sortedWindows,
@@ -1386,7 +1389,8 @@ export function UsageLimitsPooled({
           title: activeDetailEntry.title,
           driver: activeDetailEntry.pool.driver,
           accounts: activeDetailEntry.pool.accounts.map((account): DetailAccountItem => ({
-            key: account.key,
+            key: nativeUsageAccountPreferenceKey(account),
+            legacyKeys: nativeUsageAccountLegacyKeys(account),
             defaultLabel: defaultNativeAccountLabel(account, activeDetailEntry.title),
             plan: account.plan,
             email: account.email,

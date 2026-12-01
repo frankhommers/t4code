@@ -539,6 +539,8 @@ function hubIdentity(environmentId: EnvironmentId, source: UsageLimitSourceSnaps
 
 export interface LimitAccount {
   readonly key: string;
+  /** Environment-independent stable key for persisting cross-device display preferences (aliases, order, hidden metrics). */
+  readonly identityKey?: string | undefined;
   readonly driver: ServerProvider["driver"];
   readonly displayName: string | null;
   readonly email: string | undefined;
@@ -874,8 +876,15 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
       (account) => account.environments.length === 0 && account.email,
     );
     const displayName = previous.displayName ?? next.displayName;
+    const identityKey =
+      previous.identityKey &&
+      !previous.identityKey.startsWith("instance:") &&
+      !previous.identityKey.startsWith("hub:")
+        ? previous.identityKey
+        : (next.identityKey ?? previous.identityKey);
     accounts.set(key, {
       ...previous,
+      ...(identityKey ? { identityKey } : {}),
       displayName:
         hubEmail &&
         displayName?.toLowerCase() === PROVIDER_DISPLAY_NAMES[previous.driver]?.toLowerCase()
@@ -908,8 +917,10 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
     for (const provider of providersWithLimits(envProviders)) {
       if (hasMagpieSource && provider.usageLimitSource === "magpie") continue;
       if (!provider.usageLimits || limitsNotice(provider.usageLimits) !== null) continue;
+      const resolvedIdentity = resolveKey(nativeReport(provider));
       merge(nativeRowKey(resolveKey, environmentId, provider), {
         key: `${environmentId}:${provider.instanceId}`,
+        identityKey: resolvedIdentity ?? `instance:${provider.driver}:${provider.instanceId}`,
         driver: provider.driver,
         displayName: provider.displayName?.trim() || null,
         email: provider.auth.email,
@@ -940,6 +951,9 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
           hubRowKey(resolveKey, environmentId, source, account),
           {
             key,
+            identityKey:
+              resolved ??
+              `hub:${account.driver}:${account.id}${account.workspaceId ? `:${account.workspaceId}` : ""}`,
             driver: account.driver,
             displayName: account.email ? null : hubAccountName(account),
             email: account.email,

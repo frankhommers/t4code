@@ -25,6 +25,8 @@ import {
   balanceUsageLimitCardKey,
   magpieUsageLimitCardKey,
   moveUsageLimitCard,
+  nativeUsageAccountLegacyKeys,
+  nativeUsageAccountPreferenceKey,
   nativeUsageLimitCardKey,
   orderUsageLimitCards,
   parseBalanceSplitSegments,
@@ -571,7 +573,8 @@ export function UsageLimitsSection({
         pool.windows.some((window) => !isAntigravityThirdPartyWindow(window));
 
       const accountInputs = pool.accounts.map((account) => ({
-        key: account.key,
+        key: nativeUsageAccountPreferenceKey(account),
+        legacyKeys: nativeUsageAccountLegacyKeys(account),
         defaultLabel: defaultNativeAccountLabel(account, card.title),
         account,
       }));
@@ -613,7 +616,7 @@ export function UsageLimitsSection({
             <View className={compactGrid ? "gap-2.5" : "gap-2"}>
               {visibleAccounts.map((entry, accountIndex) => {
                 const { account } = entry.account;
-                const accountPref = cardPref?.accounts?.[entry.key];
+                const accountPref = entry.pref;
                 const sortedWindows = sortAccountUsageWindows(
                   account.limits.windows,
                   String(pool.driver),
@@ -754,7 +757,7 @@ export function UsageLimitsSection({
             <View className={compactGrid ? "gap-2.5" : "gap-2"}>
               {visibleAccounts.map((entry, accountIndex) => {
                 const { account } = entry.account;
-                const accountPref = cardPref?.accounts?.[entry.key];
+                const accountPref = entry.pref;
                 const sortedWindows = sortAccountUsageWindows(account.windows);
                 const windows = resolveVisibleAccountWindows(sortedWindows, accountPref);
 

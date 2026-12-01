@@ -1611,12 +1611,14 @@ export const UsageLimitsCardDisplayPreference = Schema.Struct({
 export type UsageLimitsCardDisplayPreference = typeof UsageLimitsCardDisplayPreference.Type;
 
 export const UsageLimitsDisplayPreferences = Schema.Struct({
+  updatedAt: Schema.optionalKey(Schema.Number),
   cardOrder: Schema.optionalKey(Schema.Array(TrimmedNonEmptyString).check(Schema.isMaxLength(80))),
   cards: Schema.optionalKey(Schema.Record(TrimmedNonEmptyString, UsageLimitsCardDisplayPreference)),
 });
 export type UsageLimitsDisplayPreferences = typeof UsageLimitsDisplayPreferences.Type;
 
 export const UsageLimitsDisplayPreferencesPatch = Schema.Struct({
+  updatedAt: Schema.optionalKey(Schema.Number),
   cardOrder: Schema.optionalKey(Schema.Array(TrimmedNonEmptyString).check(Schema.isMaxLength(80))),
   cards: Schema.optionalKey(
     Schema.Record(TrimmedNonEmptyString, Schema.NullOr(UsageLimitsCardDisplayPreference)),

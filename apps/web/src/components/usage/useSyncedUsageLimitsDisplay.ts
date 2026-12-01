@@ -7,12 +7,13 @@ import {
   sessionGrantsScope,
 } from "@t3tools/contracts";
 import {
-  hasUsageLimitsDisplayPreferences,
+  buildUsageLimitsDisplaySyncPatch,
   mergeUsageLimitsDisplayPreferences,
   resolveSyncedUsageLimitsDisplay,
 } from "@t3tools/shared/usageLimitsDisplay";
 import type { LimitPresentations } from "@t3tools/shared/usageLimits";
 import { AsyncResult, Atom } from "effect/reactivity";
+import { useRef } from "react";
 
 import { environmentPresentations } from "../../state/presentation";
 import { serverEnvironment } from "../../state/server";
@@ -57,12 +58,18 @@ export function useSyncedUsageLimitsDisplay(presentations: LimitPresentations): 
       ? synced
       : { ...synced, cardOrder: localPreferences.limitsProviderOrder };
 
+  const pendingRef = useRef<UsageLimitsDisplayPreferences | null>(null);
+
   const patchDisplayPreferences = (patch: UsageLimitsDisplayPreferencesPatch) => {
     const currentLocal = readUsagePagePreferences();
-    const merged = mergeUsageLimitsDisplayPreferences(
-      hasUsageLimitsDisplayPreferences(synced) ? synced : currentLocal.usageLimitsDisplay,
-      patch,
-    );
+    const pending = pendingRef.current;
+    const base =
+      pending && (pending.updatedAt ?? 0) > (displayPreferences.updatedAt ?? 0)
+        ? pending
+        : displayPreferences;
+    const merged = mergeUsageLimitsDisplayPreferences(base, patch, Date.now());
+    pendingRef.current = merged;
+    const syncPatch = buildUsageLimitsDisplaySyncPatch(merged, patch);
     saveUsagePagePreferences({
       ...currentLocal,
       ...(patch.cardOrder !== undefined ? { limitsProviderOrder: [...patch.cardOrder] } : {}),
@@ -71,7 +78,7 @@ export function useSyncedUsageLimitsDisplay(presentations: LimitPresentations): 
     for (const environmentId of writableEnvironmentIds) {
       void updateServerSettings({
         environmentId,
-        input: { patch: { usageLimitsDisplay: patch } },
+        input: { patch: { usageLimitsDisplay: syncPatch } },
       });
     }
   };

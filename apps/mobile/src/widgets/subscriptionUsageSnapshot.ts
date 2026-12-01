@@ -14,6 +14,8 @@ import {
 } from "@t3tools/shared/usageLimits";
 import {
   magpieUsageLimitCardKey,
+  nativeUsageAccountLegacyKeys,
+  nativeUsageAccountPreferenceKey,
   orderUsageLimitCards,
   resolveUsageCardAccounts,
   resolveVisibleAccountWindows,
@@ -496,14 +498,15 @@ export function buildSubscriptionUsageSnapshot(
       const cardPref = options.displayPreferences?.cards?.[driverKey];
       const resolved = resolveUsageCardAccounts(
         driverAccounts.map((account) => ({
-          key: account.key,
+          key: nativeUsageAccountPreferenceKey(account),
+          legacyKeys: nativeUsageAccountLegacyKeys(account),
           defaultLabel: account.displayName ?? account.email ?? account.key,
           account,
         })),
         cardPref,
       );
       for (const entry of resolved.visible) {
-        const accountPref = cardPref?.accounts?.[entry.key];
+        const accountPref = entry.pref;
         const visibleWindows = resolveVisibleAccountWindows(
           entry.account.account.limits.windows,
           accountPref,

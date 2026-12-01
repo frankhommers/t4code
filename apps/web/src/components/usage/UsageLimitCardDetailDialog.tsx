@@ -44,6 +44,7 @@ export interface DetailWindowItem {
 
 export interface DetailAccountItem {
   readonly key: string;
+  readonly legacyKeys?: readonly string[] | undefined;
   readonly defaultLabel: string;
   readonly rawLabel?: string | undefined;
   readonly plan?: string | undefined;
@@ -187,31 +188,54 @@ export function UsageLimitCardDetailDialog({
 
   const updateAccount = (
     accountKey: string,
+    legacyKeys: readonly string[],
+    currentPref: NonNullable<UsageLimitsCardDisplayPreference["accounts"]>[string] | undefined,
     updater: (
       current: NonNullable<UsageLimitsCardDisplayPreference["accounts"]>[string] | undefined,
     ) => NonNullable<UsageLimitsCardDisplayPreference["accounts"]>[string],
   ) => {
     const accounts = { ...cardPref?.accounts };
-    accounts[accountKey] = updater(accounts[accountKey]);
+    for (const legacy of legacyKeys) {
+      if (legacy !== accountKey) {
+        delete accounts[legacy];
+      }
+    }
+    accounts[accountKey] = updater(accounts[accountKey] ?? currentPref);
     commitCardPref({ ...cardPref, accounts });
   };
 
-  const toggleAccountVisible = (accountKey: string, visible: boolean) => {
-    updateAccount(accountKey, (current) => {
+  const toggleAccountVisible = (
+    accountKey: string,
+    legacyKeys: readonly string[],
+    currentPref: NonNullable<UsageLimitsCardDisplayPreference["accounts"]>[string] | undefined,
+    visible: boolean,
+  ) => {
+    updateAccount(accountKey, legacyKeys, currentPref, (current) => {
       const { hidden: _prev, ...rest } = current ?? {};
       return visible ? rest : { ...rest, hidden: true };
     });
   };
 
-  const setAccountAlias = (accountKey: string, alias: string) => {
-    updateAccount(accountKey, (current) => {
+  const setAccountAlias = (
+    accountKey: string,
+    legacyKeys: readonly string[],
+    currentPref: NonNullable<UsageLimitsCardDisplayPreference["accounts"]>[string] | undefined,
+    alias: string,
+  ) => {
+    updateAccount(accountKey, legacyKeys, currentPref, (current) => {
       const { alias: _prev, ...rest } = current ?? {};
       return alias ? { ...rest, alias } : rest;
     });
   };
 
-  const toggleAccountMetric = (accountKey: string, metricId: string, currentlyHidden: boolean) => {
-    updateAccount(accountKey, (current) => {
+  const toggleAccountMetric = (
+    accountKey: string,
+    legacyKeys: readonly string[],
+    currentPref: NonNullable<UsageLimitsCardDisplayPreference["accounts"]>[string] | undefined,
+    metricId: string,
+    currentlyHidden: boolean,
+  ) => {
+    updateAccount(accountKey, legacyKeys, currentPref, (current) => {
       const next = new Set(current?.hiddenMetrics ?? []);
       if (currentlyHidden) next.delete(metricId);
       else next.add(metricId);
@@ -294,7 +318,7 @@ export function UsageLimitCardDetailDialog({
                 {ordered.map((entry, index) => {
                   const { account } = entry;
                   const sortedWindows = sortAccountUsageWindows(account.windows, target.driver);
-                  const accountPref = cardPref?.accounts?.[entry.key];
+                  const accountPref = entry.pref;
                   const hiddenMetrics = new Set(accountPref?.hiddenMetrics ?? []);
                   const hue = accountHue(account.accentHueSeed);
 
@@ -359,7 +383,9 @@ export function UsageLimitCardDetailDialog({
                           ) : null}
                           <Switch
                             checked={entry.visible}
-                            onCheckedChange={(checked) => toggleAccountVisible(entry.key, checked)}
+                            onCheckedChange={(checked) =>
+                              toggleAccountVisible(entry.key, entry.legacyKeys, entry.pref, checked)
+                            }
                             aria-label={gt("Show {name}", { name: entry.displayLabel })}
                           />
                         </div>
@@ -369,7 +395,9 @@ export function UsageLimitCardDetailDialog({
                         accountKey={entry.key}
                         initialAlias={entry.alias}
                         placeholder={entry.sanitizedDefaultLabel}
-                        onCommit={(nextAlias) => setAccountAlias(entry.key, nextAlias)}
+                        onCommit={(nextAlias) =>
+                          setAccountAlias(entry.key, entry.legacyKeys, entry.pref, nextAlias)
+                        }
                       />
 
                       {sortedWindows.length > 0 ? (
@@ -396,7 +424,15 @@ export function UsageLimitCardDetailDialog({
                                   type="button"
                                   size="xs"
                                   variant={hidden ? "ghost-muted" : "secondary"}
-                                  onClick={() => toggleAccountMetric(entry.key, window.id, hidden)}
+                                  onClick={() =>
+                                    toggleAccountMetric(
+                                      entry.key,
+                                      entry.legacyKeys,
+                                      entry.pref,
+                                      window.id,
+                                      hidden,
+                                    )
+                                  }
                                 >
                                   {hidden ? (
                                     <PlusIcon className="size-3" aria-hidden="true" />
