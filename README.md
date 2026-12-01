@@ -1,75 +1,77 @@
 <p align="center">
-  <img src="./assets/prod/t3-black-web-icon-192x192.png" width="84" height="84" alt="T4 Code logo" />
+  <img src="./assets/prod/t3-black-web-icon-192x192.png" width="80" height="80" alt="T4 Code logo" />
 </p>
 
 <h1 align="center">T4 Code</h1>
 
 <p align="center">
-  A better way to control Claude Code, Codex and more from any computer or phone.
+  Everything in <a href="https://github.com/pingdotgg/t3code">T3 Code</a>, plus UI refinements, workflow automation, and zero telemetry.
 </p>
 
 <p align="center">
-  <em>An unofficial fork derived from the MIT-licensed <a href="https://github.com/pingdotgg/t3code">T3 Code</a> source code. Not affiliated with or endorsed by T3 Tools, Inc.</em>
+  <a href="https://github.com/imetn/t4code/releases"><strong>Releases</strong></a> ·
+  <a href="./T4_CUSTOMIZATIONS.md">Customizations</a> ·
+  <a href="./docs/README.md">Docs</a> ·
+  <a href="https://github.com/pingdotgg/t3code">Upstream</a>
+</p>
+
+<p align="center">
+  <em>Unofficial fork based on the MIT-licensed T3 Code source code. Not affiliated with, endorsed by, or maintained by T3 Tools, Inc.</em>
 </p>
 
 ---
 
-## Customizations in T4 Code
+T4 Code tracks upstream [T3 Code](https://github.com/pingdotgg/t3code) and shares `~/.t3` userdata, so existing projects, threads, and provider logins carry over directly.
 
-Built on top of upstream `pingdotgg/t3code` with focused, rebase-friendly enhancements:
+## What's different in T4 Code
 
-- **Unified Personal Branding & Bundle IDs**
-  - Clean `T4 Code` desktop & mobile branding (no `(Beta)` suffix), bespoke geometric `T4` Apple Icon Composer assets (`prod`, `dev`, `nightly`), and unified Bundle ID `com.frameflowtech.t4code` across macOS and iOS (with `.widgets`, `.sharing`, and `group.com.frameflowtech.t4code`).
-  - Shares local `~/.t3` userdata so existing projects, threads, and credentials carry over seamlessly.
-- **Custom Computer / Environment Name**
-  - Override each host's displayed environment name directly in **Settings → Connections** (persisted as `environmentLabel` in `settings.json`, falling back to `T3CODE_ENVIRONMENT_LABEL` / macOS `ComputerName` / hostname).
-  - Automatically refreshes saved remote environment labels on reconnect when a host's name changes.
-- **Sidebar Working Section at Top**
-  - Configurable **Working section position** (`Top` / `Bottom`, defaulting to **Top**) so active/running threads stay prominently at the top of the sidebar, including optional top working shelf visibility when using the project-grouped (boring) sidebar.
-- **Usage → Limits Custom Agent Ordering**
-  - Reorder providers (e.g., Claude Code, Codex, Antigravity) directly in **Usage → Limits** with move up/down controls, persisted in local usage preferences.
+### Interface and workflow
 
-## Development & Build
+- Reworked model picker across web, desktop, and mobile with provider tabs, synced favorites, and a capsule reasoning slider.
+- Task Board (`/board`) with draggable columns and split-pane chat, standalone popout thread windows, and a per-project Todos view (`/todos`) with calendar, timeline, and MCP tools.
+- Sidebar environment filter chips, a top Working section, customizable utility shortcuts, and configurable `@` mention menus.
+- Right-sidebar context breakdown (token budget, MCP tools, memory, skills) and inline connector controls.
+- Mobile improvements including custom chat-list grouping, stacked multi-photo decks, iOS usage widgets, and a responsive environment connection map.
 
-### Prerequisites
+### Agent orchestration and reliability
 
-- Node.js + `pnpm` (`12.14.0`)
-- Xcode (with Icon Composer `ictool`) for icon exports and iOS builds
+- Cross-thread handoffs (`t4_thread_dispatch`) and zero-token GitHub Actions CI watches (`t4_ci_watch`) that wake the waiting thread when work finishes or blocks, with live wait indicators and one-click unwatch across desktop and mobile.
+- Non-interactive runtime defaults and a command stall watchdog that catches hung interactive prompts before runs get stuck.
+- Cross-device composer draft sync, image quoting, unified agent CLI update checks, and agent sender notices disabled by default.
 
-### Install dependencies
+### Usage, remote access, and privacy
 
-```bash
-pnpm install
-```
+- Compact two-column Usage Limits with pace curves, custom provider ordering, per-window filtering, and optional Magpie quota source support.
+- Self-hosted Relay support, certificate-pinned Tailscale direct peer routing, and editable environment names and icons.
+- Zero telemetry or analytics, close-to-tray background runs on desktop, and automatic updates for both the desktop app and headless boot services.
 
-### Regenerate & verify brand icons
+See [T4_CUSTOMIZATIONS.md](./T4_CUSTOMIZATIONS.md) for the full manifest of fork changes.
 
-```bash
-pnpm run icons:export
-pnpm run icons:export:android
-pnpm run icons:check
-```
+## Install
 
-### Build macOS Desktop App (`.dmg`)
+Prebuilt desktop installers (signed macOS Apple Silicon `.dmg`, Windows `x64`) and standalone Linux (`x64`, `arm64`) CLI archives are published on [GitHub Releases](https://github.com/imetn/t4code/releases).
+
+Local use, LAN connections, and Tailscale direct access work out of the box with no account, Clerk setup, or relay server. A self-hosted Relay and Clerk instance is only needed if you want cloud relay tunneling (T4 Connect), which can be configured at runtime on desktop and web under **Settings -> Environments**.
+
+## Build from source
+
+Requires [Vite+](https://viteplus.dev/guide/) (`vp`), which manages the pinned Node.js version.
 
 ```bash
-pnpm run dist:desktop:dmg:arm64
+vp i
+vp run dev
 ```
 
-### Build iOS App
+Common build tasks:
 
 ```bash
-cd apps/mobile
-pnpm run ios:release
+vp run dist:desktop:dmg:arm64   # macOS desktop app (.dmg)
+vp run dist:desktop:win:x64     # Windows installer (.exe)
+vp run icons:check              # Verify brand icons
 ```
 
-### Syncing with Upstream
+See [docs/operations/00_development.md](./docs/operations/00_development.md) for dev server options, mobile builds, and tests.
 
-```bash
-git fetch upstream
-git rebase upstream/main
-```
+## Attribution and license
 
-## Attribution & License
-
-This repository is an unofficial derivative project based on the [T3 Code](https://github.com/pingdotgg/t3code) open-source codebase. All source code remains licensed under the [MIT License](./LICENSE). All T3 Tools trademarks, logos, and official branding have been replaced with independent T4 Code assets.
+T4 Code is an unofficial derivative project based on the [T3 Code](https://github.com/pingdotgg/t3code) open-source codebase. Source code remains under the [MIT License](./LICENSE). All T3 Tools trademarks, logos, and official branding have been replaced with independent T4 Code assets (see [TRADEMARK.md](./TRADEMARK.md)).
