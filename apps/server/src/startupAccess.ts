@@ -6,6 +6,7 @@ import * as NodePath from "node:path";
 
 import {
   formatHostForUrl,
+  isBenchmarkAddressHost,
   isPrivateNetworkHost,
   isSharedAddressSpaceHost,
   isTailnetHost,
@@ -273,6 +274,8 @@ const resolveHeadlessConnectionHost = (
     (entry) =>
       !entry.internal &&
       isIpv4Family(entry.family) &&
+      // A proxy's fake-IP tunnel address reaches nothing from another device.
+      !isBenchmarkAddressHost(entry.address) &&
       (!privateNetworkOnly ||
         (isPrivateNetworkAddress(entry.address) &&
           !(platform === "win32" && WINDOWS_HOST_ADAPTER_MAC.test(entry.mac)))),

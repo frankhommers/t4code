@@ -2,18 +2,15 @@ import { EnvironmentId } from "@t3tools/contracts";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
-import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
-import * as HttpClient from "effect/http/HttpClient";
-import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as TestClock from "effect/testing/TestClock";
 
 import * as RemoteEnvironmentAuthorization from "../authorization/service.ts";
 import * as RpcSession from "../rpc/session.ts";
-import { BearerConnectionProfile, type ConnectionCatalogEntry } from "./catalog.ts";
+import type { ConnectionCatalogEntry } from "./catalog.ts";
 import * as ConnectionDriver from "./driver.ts";
 import {
   BearerConnectionTarget,
@@ -253,80 +250,6 @@ describe("ConnectionDriver", () => {
           connection.prepared,
         );
         expect(attempted).toEqual(["relay", "first-late", "second-late"]);
-      }),
-  );
-
-  it.effect(
-    "treats a slow public route (>900ms) as silent during preflight so healthy relay stays connected",
-    () =>
-      Effect.gen(function* () {
-        const environmentId = EnvironmentId.make("environment-1");
-        const publicTarget = new BearerConnectionTarget({
-          environmentId,
-          label: "Work",
-          connectionId: "public-1",
-        });
-        const publicProfile = new BearerConnectionProfile({
-          connectionId: "public-1",
-          environmentId,
-          label: "Work",
-          httpBaseUrl: "https://t4-host.example.com",
-          wsBaseUrl: "wss://t4-host.example.com/ws",
-        });
-        const publicRoute = { target: publicTarget, profile: Option.some(publicProfile) };
-        const entry: ConnectionCatalogEntry = {
-          target: publicTarget,
-          profile: Option.some(publicProfile),
-          enabled: true,
-          alternateRoutes: [
-            {
-              target: new RelayConnectionTarget({ environmentId, label: "Work" }),
-              profile: Option.none(),
-            },
-          ],
-        };
-
-        const slowHttpClient = HttpClient.make((request) =>
-          Effect.sleep("1200 millis").pipe(
-            Effect.as(
-              HttpClientResponse.fromWeb(
-                request,
-                new Response(
-                  JSON.stringify({
-                    environmentId,
-                    label: "Work",
-                    platform: { os: "darwin", arch: "arm64", machine: "laptop" },
-                    serverVersion: "0.1.13",
-                    orchestrationProtocolVersion: 2,
-                    capabilities: {},
-                  }),
-                  { status: 200, headers: { "content-type": "application/json" } },
-                ),
-              ),
-            ),
-          ),
-        );
-
-        const driver = yield* ConnectionDriver.make.pipe(
-          Effect.provide(
-            Layer.mergeAll(
-              Layer.mock(ConnectionResolver.ConnectionResolver)({
-                prepare: () =>
-                  Effect.die("prepare should not run when slow public preflight times out"),
-              }),
-              Layer.mock(RpcSession.RpcSessionFactory)({}),
-              Layer.mock(RemoteEnvironmentAuthorization.RemoteEnvironmentAuthorization)({
-                rememberCheckedDescriptor: () => Effect.void,
-              }),
-              Layer.succeed(HttpClient.HttpClient, slowHttpClient),
-            ),
-          ),
-        );
-
-        const fiber = yield* driver.preflight(entry, publicRoute).pipe(Effect.forkChild);
-        yield* TestClock.adjust("950 millis");
-        const result = yield* Fiber.join(fiber);
-        expect(result).toBe("silent");
       }),
   );
 });

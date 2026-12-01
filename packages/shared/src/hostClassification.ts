@@ -92,6 +92,16 @@ export const isSharedAddressSpaceHost = (host: string): boolean => {
   return parts !== null && parts[0] === 100 && parts[1]! >= 64 && parts[1]! <= 127;
 };
 
+/**
+ * RFC 2544's 198.18.0.0/15, which proxy TUN modes (Surge, Clash) hand out as
+ * fake IPs. It stays private for SSRF checks, but names a tunnel on one
+ * machine, never a LAN host another device can reach.
+ */
+export const isBenchmarkAddressHost = (host: string): boolean => {
+  const parts = parseIpv4Address(host) ?? parseIpv4MappedIpv6Address(host);
+  return parts !== null && parts[0] === 198 && parts[1]! >= 18 && parts[1]! <= 19;
+};
+
 export const isPrivateNetworkHost = (host: string): boolean => {
   const normalized = normalizeHostname(host);
   if (

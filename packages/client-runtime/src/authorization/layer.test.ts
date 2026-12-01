@@ -146,6 +146,7 @@ const makeHarness = Effect.fn("TestRemoteAuthorization.makeHarness")(function* (
   readonly beforePut?: Effect.Effect<void>;
   readonly beforeCredentialPut?: Effect.Effect<void>;
   readonly clerkToken?: ClientCapabilities.CloudSession["Service"]["clerkToken"];
+  readonly awaitLoaded?: Effect.Effect<void>;
   readonly credentials?: ReadonlyArray<readonly [string, ConnectionCredential]>;
   readonly surface?: "desktop" | "mobile";
   readonly directWebSocketHeaders?: boolean;
@@ -248,6 +249,7 @@ const makeHarness = Effect.fn("TestRemoteAuthorization.makeHarness")(function* (
           identity: Ref.get(session),
           clerkToken: input.clerkToken ?? Effect.succeed("clerk-session"),
           loadError: Ref.get(loadError),
+          ...(input.awaitLoaded ? { awaitLoaded: input.awaitLoaded } : {}),
         }),
         Layer.succeed(ClientCapabilities.RelayDeviceIdentity, {
           deviceId: Effect.succeedSome("device-1"),
@@ -1284,6 +1286,65 @@ describe("RemoteEnvironmentAuthorization", () => {
         const loaded = yield* remote.authorizeDpopHttp({ expectedEnvironmentId: ENVIRONMENT_ID });
         expect(loaded.httpAuthorization.accessToken).toBe("loaded-token");
       }).pipe(Effect.provide(harness.layer));
+      expect(yield* Ref.get(harness.bootstrapCalls)).toBe(1);
+    }),
+  );
+
+  it.effect("waits for the cloud session to load on launch instead of failing", () =>
+    Effect.gen(function* () {
+      const waiting = yield* Deferred.make<void>();
+      const loaded = yield* Deferred.make<void>();
+      const harness = yield* makeHarness({
+        responses: [Response.json(DESCRIPTOR), accessToken("loaded-token")],
+        awaitLoaded: Deferred.succeed(waiting, undefined).pipe(
+          Effect.andThen(Deferred.await(loaded)),
+        ),
+      });
+      yield* Ref.set(harness.session, Option.none());
+      yield* Effect.gen(function* () {
+        const remote = yield* RemoteEnvironmentAuthorization.RemoteEnvironmentAuthorization;
+        const pending = yield* remote
+          .authorizeDpopHttp({ expectedEnvironmentId: ENVIRONMENT_ID })
+          .pipe(Effect.forkChild);
+        yield* Deferred.await(waiting);
+        yield* Ref.set(harness.session, Option.some({ accountId: "account-1" }));
+        yield* Deferred.succeed(loaded, undefined);
+        const authorized = yield* Fiber.join(pending);
+        expect(authorized.httpAuthorization.accessToken).toBe("loaded-token");
+      }).pipe(Effect.provide(Layer.merge(harness.layer, TestClock.layer())));
+    }),
+  );
+
+  it.effect("bounds each cloud session wait and still waits on later resumes", () =>
+    Effect.gen(function* () {
+      const resumed = yield* Deferred.make<void>();
+      let calls = 0;
+      const harness = yield* makeHarness({
+        responses: [Response.json(DESCRIPTOR), accessToken("resumed-token")],
+        awaitLoaded: Effect.suspend(() => {
+          calls += 1;
+          return calls === 1 ? Effect.never : Deferred.await(resumed);
+        }),
+      });
+      yield* Ref.set(harness.session, Option.none());
+      yield* Effect.gen(function* () {
+        const remote = yield* RemoteEnvironmentAuthorization.RemoteEnvironmentAuthorization;
+        const first = yield* remote
+          .authorizeDpopHttp({ expectedEnvironmentId: ENVIRONMENT_ID })
+          .pipe(Effect.flip, Effect.forkChild);
+        yield* TestClock.adjust("10 seconds");
+        expect(yield* Fiber.join(first)).toMatchObject({ reason: "session-pending" });
+
+        // After the initial window has passed (e.g. foreground resume), a new call still waits.
+        const second = yield* remote
+          .authorizeDpopHttp({ expectedEnvironmentId: ENVIRONMENT_ID })
+          .pipe(Effect.forkChild);
+        yield* TestClock.adjust("2 seconds");
+        yield* Ref.set(harness.session, Option.some({ accountId: "account-1" }));
+        yield* Deferred.succeed(resumed, undefined);
+        const authorized = yield* Fiber.join(second);
+        expect(authorized.httpAuthorization.accessToken).toBe("resumed-token");
+      }).pipe(Effect.provide(Layer.merge(harness.layer, TestClock.layer())));
       expect(yield* Ref.get(harness.bootstrapCalls)).toBe(1);
     }),
   );

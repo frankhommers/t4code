@@ -23,6 +23,7 @@ import {
 import { bootstrapRemoteBearerSession } from "@t3tools/client-runtime/authorization";
 import { fetchRemoteEnvironmentDescriptor } from "@t3tools/client-runtime/environment";
 import {
+  awaitManagedRelaySessionLoad,
   managedRelayAccountChanges,
   managedRelayAuthLoadStateAtom,
   managedRelaySessionAtom,
@@ -418,6 +419,7 @@ const layerCapabilities = Layer.effectContext(
         Option.fromNullishOr(appAtomRegistry.get(managedRelaySessionAtom)),
       ),
       loadError: Effect.sync(() => appAtomRegistry.get(managedRelayAuthLoadStateAtom) === "error"),
+      awaitLoaded: awaitManagedRelaySessionLoad(appAtomRegistry),
       clerkToken: Effect.gen(function* () {
         const session = appAtomRegistry.get(managedRelaySessionAtom);
         if (session === null) {

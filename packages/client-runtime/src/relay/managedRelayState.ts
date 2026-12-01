@@ -203,6 +203,20 @@ export function managedRelayAccountChanges(
   );
 }
 
+/** Completes once a session is set or the sign-in failed to load; never while signed out. */
+export function awaitManagedRelaySessionLoad(
+  registry: AtomRegistry.AtomRegistry,
+): Effect.Effect<void> {
+  return Stream.merge(
+    AtomRegistry.toStream(registry, managedRelaySessionAtom).pipe(
+      Stream.filter((session) => session !== null),
+    ),
+    AtomRegistry.toStream(registry, managedRelayAuthLoadStateAtom).pipe(
+      Stream.filter((state) => state === "error"),
+    ),
+  ).pipe(Stream.runHead, Effect.asVoid);
+}
+
 function readSessionClerkToken(
   session: ManagedRelaySession,
 ): Effect.Effect<string, ManagedRelaySessionError> {

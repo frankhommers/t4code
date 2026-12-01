@@ -212,6 +212,9 @@ const fetchDescriptor = Effect.fn("clientRuntime.connection.remote.fetchDescript
   }).pipe(Effect.mapError((error) => mapRemoteEnvironmentError(error, connectionMethod)));
 });
 
+// Below the supervisor's 15 s establishment timeout, so the wait never fails the attempt itself.
+const CLOUD_SESSION_LOAD_WAIT_MS = 10_000;
+
 const makeWithOptions = Effect.fn("RemoteEnvironmentAuthorization.make")(function* (
   options: RemoteEnvironmentAuthorizationOptions = {},
 ) {
@@ -499,7 +502,11 @@ const makeWithOptions = Effect.fn("RemoteEnvironmentAuthorization.make")(functio
   const getDpopToken = Effect.fn("clientRuntime.connection.remote.getDpopToken")(function* (
     input: Parameters<RemoteEnvironmentAuthorization["Service"]["authorizeDpopHttp"]>[0],
   ) {
-    const session = yield* cloudSession.identity;
+    let session = yield* cloudSession.identity;
+    if (Option.isNone(session) && cloudSession.awaitLoaded) {
+      yield* cloudSession.awaitLoaded.pipe(Effect.timeoutOption(CLOUD_SESSION_LOAD_WAIT_MS));
+      session = yield* cloudSession.identity;
+    }
     if (Option.isNone(session)) {
       const loadFailed = cloudSession.loadError ? yield* cloudSession.loadError : false;
       return yield* loadFailed ? sessionLoadFailed() : sessionPending();

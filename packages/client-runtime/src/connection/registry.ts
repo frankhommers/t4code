@@ -52,6 +52,7 @@ import {
   entryWithRoutes,
   findRouteToSameAddress,
   hasSavedBearerRoute,
+  isFakeIpRoute,
   isLearned,
   mergeLearnedRoutes,
   routesAfterRemoving,
@@ -273,9 +274,17 @@ export const make = Effect.gen(function* () {
           const id = connectionRouteId(route.target);
           if (seen.has(id)) return false;
           seen.add(id);
-          return !(id.startsWith("learned:") && Option.isNone(route.profile));
+          return (
+            !(id.startsWith("learned:") && Option.isNone(route.profile)) &&
+            !(isLearned(route) && isFakeIpRoute(route))
+          );
         });
-        const routes = usable.length > 0 ? usable : loaded.slice(0, 1);
+        const kept = usable.length > 0 ? usable : loaded.slice(0, 1);
+        // A paired fake IP keeps its credential for borrowed routes, but goes last.
+        const routes = [
+          ...kept.filter((route) => !isFakeIpRoute(route)),
+          ...kept.filter(isFakeIpRoute),
+        ];
         const first = routes[0]!;
         return [
           environmentId,

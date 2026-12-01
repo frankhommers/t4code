@@ -66,8 +66,6 @@ export type RoutePreflight = "ready" | "refused" | "unprepared" | "silent" | "un
 export type ReportRouteOutcome = (outcome: ConnectionRouteOutcome) => Effect.Effect<void>;
 
 const ROUTE_CHECK_TIMEOUT_MS = 2_500;
-// A jittery public tunnel slower than this should not tear down an already-connected relay.
-const PREFLIGHT_PUBLIC_ROUTE_TIMEOUT_MS = 900;
 // Preferred direct routes share one head start, so a relay connection does not
 // wait the full probe timeout for a LAN the device has already left.
 const ROUTE_CHECK_HEAD_START_MS = 500;
@@ -234,15 +232,10 @@ export const make = Effect.gen(function* () {
 
   // The descriptor is public, so this sends no credential to whatever
   // answers at a saved LAN address on a different network.
-  const checkDescriptor = (
-    httpBaseUrl: string,
-    environmentId: string,
-    keepsItsHost: boolean,
-    timeoutMs: number = ROUTE_CHECK_TIMEOUT_MS,
-  ) =>
+  const checkDescriptor = (httpBaseUrl: string, environmentId: string, keepsItsHost: boolean) =>
     fetchRemoteEnvironmentDescriptor({
       httpBaseUrl,
-      timeoutMs,
+      timeoutMs: ROUTE_CHECK_TIMEOUT_MS,
     }).pipe(
       Effect.option,
       // The connect this check leads to skips its own read. Every answer, even a
@@ -260,19 +253,10 @@ export const make = Effect.gen(function* () {
       Effect.provideService(HttpClient.HttpClient, httpClient),
     );
 
-  const checkRoute = (
-    entry: ConnectionCatalogEntry,
-    route: ConnectionRoute,
-    timeoutMs: number = ROUTE_CHECK_TIMEOUT_MS,
-  ) => {
+  const checkRoute = (entry: ConnectionCatalogEntry, route: ConnectionRoute) => {
     const httpBaseUrl = routeHttpBaseUrl(route);
     if (httpBaseUrl === null) return Effect.succeed<RouteCheck>("unchecked");
-    return checkDescriptor(
-      httpBaseUrl,
-      entry.target.environmentId,
-      routeKeepsItsHost(route),
-      timeoutMs,
-    ).pipe(
+    return checkDescriptor(httpBaseUrl, entry.target.environmentId, routeKeepsItsHost(route)).pipe(
       Effect.withSpan("ConnectionDriver.checkRoute", {
         attributes: { "connection.target.kind": route.target._tag },
       }),
@@ -338,18 +322,13 @@ export const make = Effect.gen(function* () {
     );
   });
 
-  const preflight = (entry: ConnectionCatalogEntry, route: ConnectionRoute) => {
-    const preflightTimeoutMs =
-      connectionRouteKind(route) === "public"
-        ? PREFLIGHT_PUBLIC_ROUTE_TIMEOUT_MS
-        : ROUTE_CHECK_TIMEOUT_MS;
-    return preflightRoute(
+  const preflight = (entry: ConnectionCatalogEntry, route: ConnectionRoute) =>
+    preflightRoute(
       sendsTokenInClear(connectionRoutes(entry), route) || unusedWithTailnetSignIn(entry, route)
         ? Effect.succeed("silent" as const)
-        : checkRoute(entry, route, preflightTimeoutMs),
+        : checkRoute(entry, route),
       resolver.prepare(routeEntryWithSiblings(entry, route)),
     ).pipe(Effect.withSpan("ConnectionDriver.preflight"));
-  };
 
   return ConnectionDriver.of({ connect, preflight, checkHost });
 });

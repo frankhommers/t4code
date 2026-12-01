@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { isPublicFaviconHost } from "./hostClassification.ts";
+import {
+  isBenchmarkAddressHost,
+  isPrivateNetworkHost,
+  isPublicFaviconHost,
+} from "./hostClassification.ts";
 
 describe("isPublicFaviconHost", () => {
   it("treats public hosts as public", () => {
@@ -108,5 +112,27 @@ describe("isPublicFaviconHost", () => {
   it("rejects malformed IPv4 text as a public host", () => {
     expect(isPublicFaviconHost("10.0.0.999")).toBe(true);
     expect(isPublicFaviconHost("10.0.0")).toBe(true);
+  });
+});
+
+describe("isBenchmarkAddressHost", () => {
+  it("matches proxy fake IPs in 198.18.0.0/15, plain or IPv4-mapped", () => {
+    for (const host of ["198.18.0.1", "198.19.255.254", "::ffff:198.18.0.1", "[::ffff:c612:1]"]) {
+      expect(isBenchmarkAddressHost(host)).toBe(true);
+      // Still private, so SSRF and favicon checks keep refusing it.
+      expect(isPrivateNetworkHost(host)).toBe(true);
+    }
+  });
+
+  it("does not match neighbouring or LAN addresses", () => {
+    for (const host of [
+      "198.17.255.255",
+      "198.20.0.1",
+      "192.168.1.10",
+      "10.0.0.2",
+      "example.com",
+    ]) {
+      expect(isBenchmarkAddressHost(host)).toBe(false);
+    }
   });
 });

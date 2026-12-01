@@ -20,6 +20,7 @@ import {
   insertRoute,
   entryWithRoutes,
   findRouteToSameAddress,
+  isFakeIpRoute,
   isNearbyAddress,
   mergeLearnedRoutes,
   pendingRouteOrder,
@@ -562,6 +563,25 @@ describe("learned routes", () => {
         allowInsecure: false,
       }),
     ).toBeNull();
+  });
+
+  it("never learns a proxy's fake IP and drops one learned before", () => {
+    const fakeIp = learned("fake-ip", "http://198.18.0.1:3773/");
+    expect(isFakeIpRoute(fakeIp)).toBe(true);
+    expect(isFakeIpRoute(direct("paired", "http://198.18.0.1:3773/"))).toBe(true);
+    expect(isFakeIpRoute(learned("lan", "http://192.168.1.10:3773/"))).toBe(false);
+    expect(isFakeIpRoute(RELAY)).toBe(false);
+
+    const routes = mergeLearnedRoutes({
+      entry: { ...relayOnly, alternateRoutes: [fakeIp] },
+      activeRoute: RELAY,
+      reported: [
+        { httpBaseUrl: "http://198.18.0.1:3773/" },
+        { httpBaseUrl: "http://192.168.1.10:3773/" },
+      ],
+      allowInsecure: true,
+    });
+    expect(ids(routes)).toEqual([`learned:${ENVIRONMENT_ID}:http://192.168.1.10:3773`, "relay"]);
   });
 
   it("removes learned routes along with the route whose credential they borrow", () => {

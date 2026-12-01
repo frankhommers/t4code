@@ -2851,4 +2851,107 @@ describe("EnvironmentRegistry routes", () => {
       }).pipe(Effect.provide(harness.layer), Effect.scoped);
     }),
   );
+
+  it.effect("drops a saved learned route to a proxy's fake IP when loading", () =>
+    Effect.gen(function* () {
+      const learnedId = `learned:${LAN_TARGET.environmentId}:http://198.18.0.1:3773@${LAN_TARGET.connectionId}`;
+      const learned = new BearerConnectionTarget({ ...LAN_TARGET, connectionId: learnedId });
+      const learnedProfile = new BearerConnectionProfile({
+        connectionId: learnedId,
+        environmentId: LAN_TARGET.environmentId,
+        label: LAN_TARGET.label,
+        httpBaseUrl: "http://198.18.0.1:3773/",
+        wsBaseUrl: "ws://198.18.0.1:3773/",
+        learned: true,
+      });
+      const harness = yield* makeHarness(
+        [LAN_TARGET, learned],
+        [LAN_PROFILE, learnedProfile],
+        [[LAN_TARGET.connectionId, BEARER_CREDENTIAL]],
+      );
+      yield* Effect.gen(function* () {
+        const registry = yield* EnvironmentRegistry.EnvironmentRegistry;
+        const entry = (yield* SubscriptionRef.get(registry.entries)).get(LAN_TARGET.environmentId);
+        expect(entry?.target).toEqual(LAN_TARGET);
+        expect(entry?.alternateRoutes ?? []).toEqual([]);
+      }).pipe(Effect.provide(harness.layer), Effect.scoped);
+    }),
+  );
+
+  it.effect("moves a paired proxy fake-IP route behind valid routes when loading", () =>
+    Effect.gen(function* () {
+      const fakeId = "paired-fake-ip";
+      const fakeTarget = new BearerConnectionTarget({
+        environmentId: RELAY_TARGET.environmentId,
+        label: RELAY_TARGET.label,
+        connectionId: fakeId,
+      });
+      const fakeProfile = new BearerConnectionProfile({
+        connectionId: fakeId,
+        environmentId: RELAY_TARGET.environmentId,
+        label: RELAY_TARGET.label,
+        httpBaseUrl: "http://198.18.0.1:3773/",
+        wsBaseUrl: "ws://198.18.0.1:3773/",
+      });
+      const learnedLanId = `learned:${RELAY_TARGET.environmentId}:http://192.168.1.10:3773@${fakeId}`;
+      const learnedLanTarget = new BearerConnectionTarget({
+        environmentId: RELAY_TARGET.environmentId,
+        label: RELAY_TARGET.label,
+        connectionId: learnedLanId,
+      });
+      const learnedLanProfile = new BearerConnectionProfile({
+        connectionId: learnedLanId,
+        environmentId: RELAY_TARGET.environmentId,
+        label: RELAY_TARGET.label,
+        httpBaseUrl: "http://192.168.1.10:3773/",
+        wsBaseUrl: "ws://192.168.1.10:3773/",
+        learned: true,
+      });
+
+      const pairedWithRelay = yield* makeHarness(
+        [fakeTarget, RELAY_TARGET],
+        [fakeProfile],
+        [[fakeId, BEARER_CREDENTIAL]],
+      );
+      yield* Effect.gen(function* () {
+        const registry = yield* EnvironmentRegistry.EnvironmentRegistry;
+        const entry = (yield* SubscriptionRef.get(registry.entries)).get(
+          RELAY_TARGET.environmentId,
+        );
+        expect(entry?.target).toEqual(RELAY_TARGET);
+        expect(entry?.alternateRoutes?.map((route) => route.target)).toEqual([fakeTarget]);
+      }).pipe(Effect.provide(pairedWithRelay.layer), Effect.scoped);
+
+      const pairedWithLanAndRelay = yield* makeHarness(
+        [fakeTarget, learnedLanTarget, RELAY_TARGET],
+        [fakeProfile, learnedLanProfile],
+        [[fakeId, BEARER_CREDENTIAL]],
+      );
+      yield* Effect.gen(function* () {
+        const registry = yield* EnvironmentRegistry.EnvironmentRegistry;
+        const entry = (yield* SubscriptionRef.get(registry.entries)).get(
+          RELAY_TARGET.environmentId,
+        );
+        expect(entry?.target).toEqual(learnedLanTarget);
+        expect(entry?.alternateRoutes?.map((route) => route.target)).toEqual([
+          RELAY_TARGET,
+          fakeTarget,
+        ]);
+      }).pipe(Effect.provide(pairedWithLanAndRelay.layer), Effect.scoped);
+
+      const soleFake = yield* makeHarness(
+        [fakeTarget],
+        [fakeProfile],
+        [[fakeId, BEARER_CREDENTIAL]],
+      );
+      yield* Effect.gen(function* () {
+        const registry = yield* EnvironmentRegistry.EnvironmentRegistry;
+        const entry = (yield* SubscriptionRef.get(registry.entries)).get(
+          RELAY_TARGET.environmentId,
+        );
+        expect(entry?.target).toEqual(fakeTarget);
+        expect(entry?.alternateRoutes ?? []).toEqual([]);
+      }).pipe(Effect.provide(soleFake.layer), Effect.scoped);
+    }),
+  );
 });

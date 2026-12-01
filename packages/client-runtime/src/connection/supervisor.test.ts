@@ -117,6 +117,26 @@ const LAN_THEN_RELAY_ENTRY: ConnectionCatalogEntry = {
   enabled: true,
 };
 
+const PUBLIC_TARGET = new BearerConnectionTarget({
+  environmentId: TARGET.environmentId,
+  label: TARGET.label,
+  connectionId: "bearer:public",
+});
+const PUBLIC_THEN_RELAY_ENTRY: ConnectionCatalogEntry = {
+  target: PUBLIC_TARGET,
+  profile: Option.some(
+    new BearerConnectionProfile({
+      connectionId: PUBLIC_TARGET.connectionId,
+      environmentId: TARGET.environmentId,
+      label: TARGET.label,
+      httpBaseUrl: "https://tunnel.example.com/",
+      wsBaseUrl: "wss://tunnel.example.com/",
+    }),
+  ),
+  alternateRoutes: [{ target: RELAY_TARGET, profile: Option.none() }],
+  enabled: true,
+};
+
 const SSH_ENTRY: ConnectionCatalogEntry = {
   target: new SshConnectionTarget({
     environmentId: TARGET.environmentId,
@@ -3264,6 +3284,45 @@ describe("EnvironmentSupervisor background fibers", () => {
       expect(yield* SubscriptionRef.get(supervisor.state)).toMatchObject({
         phase: "connected",
         generation: 2,
+      });
+    }).pipe(Effect.provide(TestClock.layer())),
+  );
+
+  it.effect("keeps a live relay session when a public route starts answering", () =>
+    Effect.gen(function* () {
+      const publicReachable = yield* Ref.make(false);
+      const preflights = yield* Ref.make(0);
+      const harness = yield* makeHarness({
+        checkRoute: (route) =>
+          route.target._tag === "BearerConnectionTarget"
+            ? Ref.get(publicReachable).pipe(
+                Effect.map((reachable) => (reachable ? "answered" : "silent")),
+              )
+            : Effect.succeed("unchecked"),
+        preflight: () =>
+          Ref.update(preflights, (count) => count + 1).pipe(Effect.as("ready" as const)),
+        prepare: (_attempt, target) => Effect.succeed(preparedFor(target)),
+      });
+      const supervisor = yield* EnvironmentSupervisor.make(PUBLIC_THEN_RELAY_ENTRY, {
+        initiallyDesired: true,
+      }).pipe(Effect.provide(harness.dependencies));
+      yield* awaitState(
+        supervisor.state,
+        (state) => state.phase === "connected" && state.generation === 1,
+      );
+      expect(Option.getOrThrow(yield* SubscriptionRef.get(supervisor.prepared)).target._tag).toBe(
+        "RelayConnectionTarget",
+      );
+
+      yield* Ref.set(publicReachable, true);
+      for (let minute = 0; minute < 10; minute += 1) {
+        yield* TestClock.adjust("60 seconds");
+      }
+      expect(yield* Ref.get(preflights)).toBe(0);
+      expect(yield* Ref.get(harness.sessionCount)).toBe(1);
+      expect(yield* SubscriptionRef.get(supervisor.state)).toMatchObject({
+        phase: "connected",
+        generation: 1,
       });
     }).pipe(Effect.provide(TestClock.layer())),
   );

@@ -6,6 +6,7 @@ import {
   Wakeups,
 } from "@t3tools/client-runtime/connection";
 import {
+  awaitManagedRelaySessionLoad,
   managedRelayAccountChanges,
   managedRelayAuthLoadStateAtom,
   managedRelaySessionAtom,
@@ -162,6 +163,7 @@ const layerCapabilities = Layer.effectContext(
         loadError: Effect.sync(
           () => appAtomRegistry.get(managedRelayAuthLoadStateAtom) === "error",
         ),
+        awaitLoaded: awaitManagedRelaySessionLoad(appAtomRegistry),
         clerkToken: Effect.gen(function* () {
           const session = appAtomRegistry.get(managedRelaySessionAtom);
           if (session === null) {

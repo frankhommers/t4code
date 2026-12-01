@@ -1,4 +1,5 @@
 import {
+  isBenchmarkAddressHost,
   isLocalLoopbackHost,
   isPrivateNetworkHost,
   isSharedAddressSpaceHost,
@@ -396,8 +397,9 @@ export function mergeLearnedRoutes(input: {
     }
     if (url.protocol !== "http:" && url.protocol !== "https:") continue;
     if (url.protocol === "http:" && !input.allowInsecure) continue;
-    // A loopback address names whichever device opens it, never the server.
-    if (isLocalLoopbackHost(url.hostname)) continue;
+    // A loopback address names whichever device opens it, never the server,
+    // and a proxy's fake IP names a tunnel on the server alone.
+    if (isLocalLoopbackHost(url.hostname) || isBenchmarkAddressHost(url.hostname)) continue;
     reported.set(url.origin, url);
     if (endpoint.kind === "tailnet") tailscaleOrigins.add(url.origin);
   }
@@ -592,6 +594,12 @@ export function credentialConnectionId(connectionId: string): string {
 export function isLearned(route: ConnectionRoute): boolean {
   const profile = Option.getOrNull(route.profile);
   return profile?._tag === "BearerConnectionProfile" && profile.learned === true;
+}
+
+/** A proxy's fake IP names a tunnel on one machine, so only that machine reaches it. */
+export function isFakeIpRoute(route: ConnectionRoute): boolean {
+  const hostname = routeHostname(route);
+  return hostname !== null && isBenchmarkAddressHost(hostname);
 }
 
 export function isRelayLearnedRoute(route: ConnectionRoute): boolean {

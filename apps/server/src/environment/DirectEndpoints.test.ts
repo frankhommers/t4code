@@ -224,6 +224,16 @@ describe("resolveBoundEndpoints", () => {
     ]);
   });
 
+  it("never reports a proxy's fake-IP tunnel address as a LAN route", () => {
+    const interfaces = { en0: INTERFACES.en0, utun6: vpnInterface("198.18.0.1") };
+    expect(
+      resolveBoundEndpoints({ platform: "darwin", host: "0.0.0.0", port: 3773, interfaces }),
+    ).toEqual([{ kind: "lan", httpBaseUrl: "http://192.168.1.10:3773/" }]);
+    expect(
+      resolveBoundEndpoints({ platform: "darwin", host: "198.18.0.1", port: 3773, interfaces }),
+    ).toEqual([]);
+  });
+
   it("never reports a host name, which can resolve to another machine per client", () => {
     for (const host of ["server.local", "devbox", "devbox.home.arpa"]) {
       expect(

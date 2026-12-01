@@ -14,11 +14,13 @@ import { afterEach, vi } from "vite-plus/test";
 
 import * as ManagedRelay from "./managedRelay.ts";
 import {
+  awaitManagedRelaySessionLoad,
   createManagedRelayQueryManager,
   createManagedRelaySession,
   deregisterManagedRelayEnvironment,
   ManagedRelaySessionError,
   managedRelaySessionAtom,
+  setManagedRelayAuthLoadState,
   setManagedRelaySession,
 } from "./managedRelayState.ts";
 
@@ -274,6 +276,36 @@ describe("createManagedRelayQueryManager", () => {
       expect(yield* session!.readClerkToken()).toBe("refreshed-token");
       resolveFirst("older-token");
       expect(yield* Fiber.join(firstRead)).toBe("older-token");
+    }),
+  );
+});
+
+describe("awaitManagedRelaySessionLoad", () => {
+  afterEach(resetRegistry);
+
+  it.effect("waits while signed out and completes once a session is set", () =>
+    Effect.gen(function* () {
+      setManagedRelayAuthLoadState(registry, "ready");
+      let done = false;
+      const fiber = yield* awaitManagedRelaySessionLoad(registry).pipe(
+        Effect.tap(() => Effect.sync(() => (done = true))),
+        Effect.forkChild,
+      );
+      yield* Effect.yieldNow;
+      expect(done).toBe(false);
+      setManagedRelaySession(registry, {
+        accountId: "account-1",
+        readClerkToken: () => Promise.resolve(null),
+      });
+      yield* Fiber.join(fiber);
+      expect(done).toBe(true);
+    }),
+  );
+
+  it.effect("completes when the sign-in failed to load", () =>
+    Effect.gen(function* () {
+      setManagedRelayAuthLoadState(registry, "error");
+      yield* awaitManagedRelaySessionLoad(registry);
     }),
   );
 });

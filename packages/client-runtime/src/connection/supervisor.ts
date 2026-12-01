@@ -487,6 +487,9 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
     const better = connectionRoutes(latest)
       .slice(0, current)
       .filter((route) => {
+        // A switch drops the live session first, and a public address is no
+        // nearer than it with unknown latency, so it stays a route to connect over.
+        if (connectionRouteKind(route) === "public") return false;
         const id = connectionRouteId(route.target);
         return (cooldowns.get(id) ?? 0n) <= now && (silent.routes.get(id)?.until ?? 0n) <= now;
       });

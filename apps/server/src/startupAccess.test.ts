@@ -91,6 +91,18 @@ it("prefers a LAN address over a tailnet one for a private-network pairing URL",
   ).toBe("http://192.168.1.42:3773");
 });
 
+it("skips a proxy's fake-IP tunnel address for a pairing URL", () => {
+  for (const privateNetworkOnly of [false, true]) {
+    expect(
+      resolveHeadlessConnectionString("0.0.0.0", 3773, {
+        interfaces: { utun6: [ipv4("198.18.0.1")], en0: [ipv4("192.168.1.42")] },
+        privateNetworkOnly,
+        platform: "darwin",
+      }),
+    ).toBe("http://192.168.1.42:3773");
+  }
+});
+
 it("skips Windows VirtualBox and VMware host-only adapters for a private-network listener", () => {
   expect(
     resolveHeadlessConnectionString("0.0.0.0", 3773, {
