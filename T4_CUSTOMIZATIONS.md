@@ -541,3 +541,17 @@ Each entry uses `<!-- t4-lock: <id> -->` and explicit path prefixes/files so `sc
 - **Non-Negotiable Invariants**:
   - On narrow viewports (`max-sm`, `< 640px`) when empty or single-line (no attachments, pending questions/approvals, voice dictation, or validation errors), the composer renders a `48px` full-capsule single-line pill (`data-chat-composer-pill="true"`, `rounded-full`) with the live `<ComposerPromptEditor>` mounted in place (zero focus jump, zero IME/cursor loss): left attach button (`📎`), middle single-line input, right provider icon-only trigger (`ProviderModelPicker` `iconOnly`, clicking still opens the full model picker) + circular send/stop button.
   - Wrapping past one line, inserting a newline, or adding attachments/voice/questions smoothly lifts the composer in place into the 2-row `rounded-2xl` card revealing the full model name, thinking level, and mic button, using compact-slot width hysteresis in `useComposerMultilinePrompt` to prevent expand/collapse oscillation when widening, and collapsing back to the single-line pill when shortened or cleared.
+
+### 29. Remember Last Visited Settings Section
+
+<!-- t4-lock: remember-last-settings-section -->
+
+- **Status**: `Locked`
+- **Surfaces**: Web, Desktop
+- **Protected Paths**:
+  - `apps/web/src/components/settings/lastSettingsSection.ts`
+  - `apps/web/src/routes/_chat.settings.tsx`
+  - `apps/web/src/components/settings/SettingsSidebarNav.tsx`
+- **Non-Negotiable Invariants**:
+  - Entering `/settings` (from sidebar icon, `⌘,`, macOS menu, or Command Palette) redirects via `readLastSettingsPath()` to the last visited valid Settings section persisted in `localStorage` (`t4code:last-settings-path`), falling back cleanly to `/settings/general` when unset, corrupted, or unsupported on the current surface, while following `movedSettingsPath` redirects and mapping detail subpages (`/settings/open-source-licenses` → `/settings/about`).
+  - Only active committed/navigated Settings sections (`navPathname` in `SettingsContentLayout`) update the remembered path—hover/focus route preloads (`preloadRoute`) never overwrite it—and reopening Settings scrolls the active section into view in `SettingsSidebarNav` (`block: "nearest"`).

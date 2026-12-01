@@ -1,6 +1,6 @@
 import { workspaceAreaProps } from "../lib/workspaceFocus";
 import { Outlet, createFileRoute, redirect, useLocation, useRouter } from "@tanstack/react-router";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { RotateCcwIcon } from "lucide-react";
 import { Button } from "../components/ui/button";
@@ -22,6 +22,10 @@ import {
   retainSettingsScope,
   validateSettingsRouteSearch,
 } from "../components/settings/settingsScopeNavigation";
+import {
+  readLastSettingsPath,
+  rememberLastSettingsPath,
+} from "../components/settings/lastSettingsSection";
 import {
   getSettingsSearchTargetScope,
   getThreadAutoSettlementSearchAvailability,
@@ -156,6 +160,11 @@ function SettingsContentLayout() {
       : JSON.stringify(search);
   const [restoreSignal, setRestoreSignal] = useState(0);
 
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- persists the active settings section to localStorage so reopening Settings returns here
+  useEffect(() => {
+    rememberLastSettingsPath(navPathname);
+  }, [navPathname]);
+
   return (
     <AppRouteModal label={gt("Settings")}>
       <div className="relative flex min-h-0 flex-1">
@@ -218,10 +227,11 @@ export const Route = createFileRoute("/_chat/settings")({
   validateSearch: validateSettingsRouteSearch,
   search: { middlewares: [retainSettingsScope] },
   beforeLoad: async ({ location }) => {
-    if (location.pathname === "/settings") {
-      throw redirect({ to: "/settings/general", replace: true });
+    const pathname = location.pathname.replace(/\/+$/, "") || "/";
+    if (pathname === "/settings") {
+      throw redirect({ to: readLastSettingsPath(), replace: true });
     }
-    const moved = movedSettingsPath(location.pathname, location.hash);
+    const moved = movedSettingsPath(pathname, location.hash);
     if (moved) throw redirect({ to: moved, search: true, hash: true, replace: true });
   },
   component: SettingsRouteLayout,

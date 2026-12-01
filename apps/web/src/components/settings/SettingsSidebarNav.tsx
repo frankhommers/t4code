@@ -413,7 +413,10 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
                             const Icon = SETTINGS_SECTION_ICONS[to];
                             const isActive = activePath === to || activePath.startsWith(`${to}/`);
                             return (
-                              <SidebarMenuItem key={to}>
+                              <SidebarMenuItem
+                                key={to}
+                                ref={isActive ? scrollResultIntoView : undefined}
+                              >
                                 <SidebarMenuButton
                                   data-settings-section={to}
                                   aria-current={isActive ? "page" : undefined}
