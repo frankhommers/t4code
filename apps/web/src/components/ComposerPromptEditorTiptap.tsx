@@ -237,7 +237,12 @@ export type ComposerCitationCommentRequest = {
   insertedSpaces: CitationInsertedSpaces;
 };
 
-type CitationInsertedSpaces = { before: boolean; after: boolean };
+type CitationInsertedSpaces = {
+  before: boolean;
+  after: boolean;
+  beforeNewline?: boolean;
+  replacedBefore?: string;
+};
 
 type OpenCitationComment = {
   key: string;
@@ -316,6 +321,9 @@ function resolvedThemeFromDocument(): "light" | "dark" {
 
 const CHIP_NODE_SELECTION_CLASS_NAME =
   "relative inline-flex min-w-0 max-w-full select-none items-baseline data-[composer-chip-selected]:after:pointer-events-none data-[composer-chip-selected]:after:absolute data-[composer-chip-selected]:after:inset-0 data-[composer-chip-selected]:after:rounded-sm data-[composer-chip-selected]:after:bg-[Highlight] data-[composer-chip-selected]:after:opacity-30 data-[composer-chip-selected]:after:content-['']";
+
+const CITATION_CHIP_NODE_SELECTION_CLASS_NAME =
+  "relative inline min-w-0 max-w-full select-none data-[composer-chip-selected]:after:pointer-events-none data-[composer-chip-selected]:after:absolute data-[composer-chip-selected]:after:inset-0 data-[composer-chip-selected]:after:rounded-sm data-[composer-chip-selected]:after:bg-[Highlight] data-[composer-chip-selected]:after:opacity-30 data-[composer-chip-selected]:after:content-['']";
 
 const ComposerMentionExtension = Node.create({
   name: "composer-mention",
@@ -565,11 +573,23 @@ function ComposerCitationNodeView({ node, editor, getPos }: NodeViewProps) {
     const current = doc.nodeAt(pos);
     if (!current) return;
     const end = pos + current.nodeSize;
-    const from = removeOnCancel.before && doc.textBetween(pos - 1, pos) === " " ? pos - 1 : pos;
+    const $pos = doc.resolve(pos);
+    const removesLeadingParagraphBreak =
+      removeOnCancel.beforeNewline === true && $pos.parentOffset === 0 && pos >= 2;
+    const from = removesLeadingParagraphBreak
+      ? pos - 2
+      : removeOnCancel.before && doc.textBetween(pos - 1, pos) === " "
+        ? pos - 1
+        : pos;
     const to = removeOnCancel.after && doc.textBetween(end, end + 1) === " " ? end + 1 : end;
     // A read-only composer (dictation) can still receive a new citation, so Cancel must undo it.
     const chain = editor.chain();
-    (editor.isEditable ? chain.focus() : chain).deleteRange({ from, to }).run();
+    const focused = editor.isEditable ? chain.focus() : chain;
+    if (removesLeadingParagraphBreak && removeOnCancel.replacedBefore) {
+      focused.insertContentAt({ from, to }, removeOnCancel.replacedBefore).run();
+      return;
+    }
+    focused.deleteRange({ from, to }).run();
   };
 
   const sentRef = useRef(false);
@@ -597,7 +617,7 @@ function ComposerCitationNodeView({ node, editor, getPos }: NodeViewProps) {
   return (
     <NodeViewWrapper
       as="span"
-      className={CHIP_NODE_SELECTION_CLASS_NAME}
+      className={CITATION_CHIP_NODE_SELECTION_CLASS_NAME}
       contentEditable={false}
       spellCheck={false}
       data-composer-citation-chip="true"

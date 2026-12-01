@@ -2959,6 +2959,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     position: "cursor" | "end",
     options?: {
       ensureLeadingBoundary?: boolean;
+      ensureLeadingNewline?: boolean;
       citationCommentAnchor?: AssistantCitationSourceAnchor;
       clipboardData?: DataTransfer;
     },
@@ -2978,21 +2979,51 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     }
     const prompt = promptRef.current;
     const cursor = position === "cursor" ? readComposerSnapshot().expandedCursor : prompt.length;
-    const needsLeadingSpace =
+    let replaceStart = cursor;
+    let leadingPrefix = "";
+    let beforeSpace = false;
+    let beforeNewline = false;
+    let replacedBefore = "";
+
+    if (options?.ensureLeadingNewline) {
+      let trimmedStart = cursor;
+      while (
+        trimmedStart > 0 &&
+        (prompt[trimmedStart - 1] === " " || prompt[trimmedStart - 1] === "\t")
+      ) {
+        trimmedStart -= 1;
+      }
+      if (trimmedStart > 0 && prompt[trimmedStart - 1] !== "\n") {
+        replaceStart = trimmedStart;
+        replacedBefore = prompt.slice(trimmedStart, cursor);
+        leadingPrefix = "\n";
+        beforeNewline = true;
+      }
+    } else if (
       (options?.ensureLeadingBoundary ?? false) &&
       cursor > 0 &&
-      !/\s/.test(prompt[cursor - 1] ?? "");
+      !/\s/.test(prompt[cursor - 1] ?? "")
+    ) {
+      leadingPrefix = " ";
+      beforeSpace = true;
+    }
+
     const rangeEnd = extendReplacementRangeForTrailingSpace(prompt, cursor, text);
     return applyPromptReplacement(
-      cursor,
+      replaceStart,
       rangeEnd,
-      needsLeadingSpace ? ` ${text}` : text,
+      `${leadingPrefix}${text}`,
       options?.citationCommentAnchor
         ? {
             citationComment: {
-              start: cursor + (needsLeadingSpace ? 1 : 0),
+              start: replaceStart + leadingPrefix.length,
               sourceAnchor: options.citationCommentAnchor,
-              insertedSpaces: { before: needsLeadingSpace, after: rangeEnd === cursor },
+              insertedSpaces: {
+                before: beforeSpace,
+                after: rangeEnd === cursor,
+                ...(beforeNewline ? { beforeNewline: true } : {}),
+                ...(replacedBefore ? { replacedBefore } : {}),
+              },
             },
             focusEditorAfterReplace: false,
           }
@@ -3543,7 +3574,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         insertComposerTextStable(
           formatAssistantCitationForComposer(citation, citation.comment),
           "cursor",
-          { ensureLeadingBoundary: true, citationCommentAnchor: sourceAnchor },
+          { ensureLeadingNewline: true, citationCommentAnchor: sourceAnchor },
         ),
       openCitationCommentByIndex: (ordinal, sourceAnchor) =>
         composerEditorRef.current?.openCitationCommentByIndex(ordinal, sourceAnchor) ?? false,

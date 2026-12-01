@@ -267,11 +267,13 @@ export function AssistantCitationChip({
         },
       }
     : undefined;
-  const label = assistantCitationLabel(citation);
+  const { comment: rawComment, ...quotedCitation } = citation;
+  const commentText = rawComment?.trim() ? rawComment : undefined;
+  const label = assistantCitationLabel(quotedCitation);
   const composerSourceLink = (
     <Link
       {...sourceLinkProps}
-      className="inline-flex min-w-0 items-center gap-[0.2em] self-baseline text-inherit no-underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-current rounded-sm"
+      className="inline-flex max-w-full min-w-0 items-center gap-[0.2em] align-baseline text-inherit no-underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-current rounded-sm"
       aria-label={gt("View cited assistant text: {label}", { label })}
     >
       {index !== undefined ? (
@@ -285,7 +287,10 @@ export function AssistantCitationChip({
       ) : (
         <QuoteIcon aria-hidden="true" />
       )}
-      <ContextChipLabel className="max-w-[16em]" dir={textDirection(label)}>
+      <ContextChipLabel
+        className={commentText ? "max-w-[14em]" : "max-w-[24em]"}
+        dir={textDirection(label)}
+      >
         {label}
       </ContextChipLabel>
     </Link>
@@ -296,8 +301,18 @@ export function AssistantCitationChip({
       contentEditable={false}
       data-assistant-citation-chip="true"
       data-markdown-copy={serializeAssistantCitation(citation)}
+      className="inline leading-relaxed"
     >
       {composerSourceLink}
+      {commentText ? (
+        <span
+          data-citation-chip-comment="true"
+          dir={textDirection(commentText)}
+          className="ml-1.5 inline font-normal whitespace-pre-wrap text-foreground wrap-break-word"
+        >
+          {commentText}
+        </span>
+      ) : null}
       {commentEditor ? (
         <Popover
           open={commentEditor.open && !voiceSetupOpen}
@@ -314,7 +329,7 @@ export function AssistantCitationChip({
               citation.comment ? gt("Edit citation comment") : gt("Add comment to citation")
             }
             data-citation-comment-trigger="true"
-            render={<ContextChipAction />}
+            render={<ContextChipAction className="align-[-0.12em]" />}
           >
             <PencilIcon aria-hidden="true" />
           </PopoverTrigger>

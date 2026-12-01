@@ -2618,6 +2618,17 @@ code {
   margin: 0;
 }
 
+/* Keep citation rows visually distinct on their own lines without creating phantom blank lines. */
+.composer-tiptap p:has([data-composer-citation-chip="true"]) + p,
+.composer-tiptap p + p:has([data-composer-citation-chip="true"]) {
+  margin-top: 0.35rem;
+}
+
+.composer-tiptap [data-composer-citation-chip="true"] ~ [data-composer-citation-chip="true"]::before {
+  content: "\A";
+  white-space: pre;
+}
+
 .composer-tiptap:focus,
 .composer-tiptap .ProseMirror:focus {
   outline: none;

@@ -234,3 +234,48 @@ it("cancels a new citation while dictation makes the composer read-only", async 
   await expect.element(page.getByLabelText("Comment on selected text")).not.toBeInTheDocument();
   expect(screen.container.querySelector("output")?.dataset.prompt).toBe("See ");
 });
+
+it("renders each citation on its own line with inline comment preview and undoes a leading newline on cancel", async () => {
+  const editorRef = createRef<ComposerPromptEditorHandle>();
+  const first = withAssistantCitationComment(citation, "first reply");
+  const second = {
+    ...citation,
+    text: "world",
+    start: 6,
+    end: 11,
+  };
+  const firstOnly = `${serializeAssistantCitation(first)} `;
+  const bothPrompt = `${serializeAssistantCitation(first)}\n${serializeAssistantCitation(second)} `;
+  await using screen = await render(
+    <Composer question={false} editorRef={editorRef} initialPrompt={bothPrompt} />,
+  );
+
+  const chips = screen.container.querySelectorAll<HTMLElement>("[data-composer-citation-chip]");
+  expect(chips).toHaveLength(2);
+  const firstRect = chips[0]!.getBoundingClientRect();
+  const secondRect = chips[1]!.getBoundingClientRect();
+  expect(secondRect.top).toBeGreaterThanOrEqual(firstRect.bottom - 1);
+
+  const commentPreview = chips[0]!.querySelector<HTMLElement>("[data-citation-chip-comment]");
+  expect(commentPreview?.textContent).toBe("first reply");
+  const quoteLabel = chips[0]!.querySelector<HTMLElement>('[data-slot="context-chip-label"]');
+  expect(quoteLabel?.textContent).toBe("hello");
+
+  // Canceling the second citation undoes the inserted newline and restores the trailing space.
+  const sourceAnchor = findAssistantCitationSourceAnchor(document, second);
+  if (!sourceAnchor) throw new Error("Second citation source did not resolve");
+  await act(async () =>
+    editorRef.current?.requestCitationComment({
+      previousValue: firstOnly,
+      value: bothPrompt,
+      citationStart: `${serializeAssistantCitation(first)}\n`.length,
+      sourceAnchor,
+      insertedSpaces: { before: false, after: true, beforeNewline: true, replacedBefore: " " },
+    }),
+  );
+  await expect.element(page.getByLabelText("Comment on selected text")).toBeVisible();
+  await page.getByRole("button", { name: "Cancel" }).click();
+
+  await expect.element(page.getByLabelText("Comment on selected text")).not.toBeInTheDocument();
+  expect(screen.container.querySelector("output")?.dataset.prompt).toBe(firstOnly);
+});

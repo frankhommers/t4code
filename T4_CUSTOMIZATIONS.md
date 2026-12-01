@@ -510,3 +510,18 @@ Each entry uses `<!-- t4-lock: <id> -->` and explicit path prefixes/files so `sc
   - Compact 1–2 column tables fit cleanly at 100% width with no extra toolbar clutter and keep their natural compact PNG export dimensions; wide/multi-column tables (`>= 3` columns or exceeding lane comfort width) expand to a balanced scrollable width, pin column 0 (`position: sticky`) on wide horizontal scroll, softly wrap inline `code`, and add a subtle header tint + row hover highlight.
   - Multi-column tables expose **Card view / Table view** switching (`MarkdownTableCards`, 2-column adaptive grid that pairs short fields and promotes dense or trailing odd fields to full width with lossless Markdown/CSV/HTML/Chat/PNG export) and a wide **Expand table** dialog (`max-w-[min(94vw,80rem)]`).
   - `Copy as PNG` on multi-column/wide tables reflows offscreen (`renderMarkdownTableExportPng`) to a comfortable standalone width (up to 1200px) with sticky disabled and alternating row tinting so exported PNGs never inherit narrow chat-lane cramping or scrolled sticky overlays.
+
+### 27. Composer Standalone-Line Citations with Inline Comment Preview
+
+<!-- t4-lock: composer-citation-rows -->
+
+- **Status**: `Locked`
+- **Surfaces**: Web, Desktop
+- **Protected Paths**:
+  - `apps/web/src/components/chat/AssistantCitationChip.tsx`
+  - `apps/web/src/components/ComposerPromptEditorTiptap.tsx`
+  - `apps/web/src/components/chat/ChatComposer.tsx`
+  - `apps/web/src/index.css`
+- **Non-Negotiable Invariants**:
+  - Inserting an assistant citation via `citeAssistantText` (`ensureLeadingNewline: true`) places each new citation on its own line (`\n`) whenever preceding non-empty content exists on the current line, and canceling a newly inserted citation (`removeOnCancel.beforeNewline` / `replacedBefore`) cleanly undoes the paragraph break and restores the previous trailing whitespace.
+  - Inside the composer (`AssistantCitationChip`), each citation stays a single cohesive atomic node (no heavy card border/box) rendered on its own visual line (including same-paragraph fallback via `.composer-tiptap` CSS without phantom trailing blank lines): blue quoted excerpt (`assistantCitationLabel` without duplicating the comment), normal foreground comment text flowing inline right beside it, and the edit (`PencilIcon`) button at the end.
