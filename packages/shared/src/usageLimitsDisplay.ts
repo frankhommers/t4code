@@ -276,25 +276,45 @@ export interface BalanceSplitSegment {
   readonly text: string;
   readonly value: number;
   readonly ratio: number;
+  readonly isGranted: boolean;
 }
 
-/** Extracts positive numeric amounts from a balance split to drive a proportional bar. */
+const GRANTED_BALANCE_LABEL_PATTERN = /\b(?:grant(?:ed)?|bonus|free|promo|gift|trial)\b|赠|送|礼/i;
+
+/**
+ * Extracts positive numeric amounts from a balance split to drive a proportional bar.
+ * Places paid/topped-up balances on the left and granted/bonus balances on the right,
+ * since granted credit is consumed first (draining right-to-left like quota bars).
+ */
 export function parseBalanceSplitSegments(
   split: UsageLimitSourceBalance["split"],
 ): readonly BalanceSplitSegment[] {
   if (!split || split.length < 2) return [];
-  const parsed = split.map((part) => {
+  const parsed = split.map((part, index) => {
     const match = part.text.replace(/,/g, "").match(/-?\d+(?:\.\d+)?/);
     const value = match ? Number(match[0]) : Number.NaN;
-    return { label: part.label, text: part.text, value };
+    return {
+      label: part.label,
+      text: part.text,
+      value,
+      isGranted: GRANTED_BALANCE_LABEL_PATTERN.test(part.label),
+      index,
+    };
   });
   if (parsed.some((part) => !Number.isFinite(part.value) || part.value < 0)) return [];
   const total = parsed.reduce((sum, part) => sum + part.value, 0);
   if (total <= 0) return [];
-  return parsed.map((part) => ({
-    ...part,
-    ratio: part.value / total,
-  }));
+  return parsed
+    .sort(
+      (left, right) => Number(left.isGranted) - Number(right.isGranted) || left.index - right.index,
+    )
+    .map(({ label, text, value, isGranted }) => ({
+      label,
+      text,
+      value,
+      ratio: value / total,
+      isGranted,
+    }));
 }
 
 export function hasUsageLimitsDisplayPreferences(

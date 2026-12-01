@@ -1,10 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { useIsFocused, useNavigation, type StaticScreenProps } from "@react-navigation/native";
-import {
-  EnvironmentId,
-  type ServerProviderUsageWindow,
-  type UsageLimitsCardDisplayPreference,
-} from "@t3tools/contracts";
+import { EnvironmentId, type ServerProviderUsageWindow } from "@t3tools/contracts";
 import { providerClients } from "@t3tools/client-runtime/provider-clients";
 import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
 import {
@@ -50,13 +46,12 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { ProviderIcon } from "../../components/ProviderIcon";
-import type { MessageResolver } from "../../i18n/messages";
 import { SettingsScreen } from "../settings/components/SettingsScreen";
 import { environmentPresentations } from "../../state/presentation";
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { UsageBrandIcon } from "./UsageBrandIcon";
-import { refillLabel, ResetCredits, resetLabels, useRefreshLimits } from "./UsageLimitsSection";
+import { ResetCredits, resetLabels, useRefreshLimits } from "./UsageLimitsSection";
 import { usageProviderKind, useProviderColors } from "./usageProviders";
 import { useSyncedUsageLimitsDisplay } from "./useSyncedUsageLimitsDisplay";
 
@@ -66,30 +61,12 @@ const PACE_LABEL = {
   under: msg("Under pace"),
 } as const;
 
-function emailInitials(email: string) {
-  const [local = "", domain = ""] = email.split("@");
-  return `${local[0] ?? ""}${domain[0] ?? ""}`.toUpperCase();
-}
-
-function accountName(
-  account: LimitAccount,
-  resolve: MessageResolver,
-  aliasByKey?: ReadonlyMap<string, string>,
-) {
-  const alias = aliasByKey?.get(account.key)?.trim();
-  if (alias) return alias;
-  if (account.displayName) return account.displayName;
-  if (!account.email) return providerClients.get(account.driver)?.label ?? account.driver;
-  return (
-    emailInitials(account.email) || resolve(msg("Account", { $context: "fallback account name" }))
-  );
-}
-
 function labelInitials(label: string) {
   const trimmed = label.trim();
   if (!trimmed) return "?";
   if (trimmed.includes("@")) {
-    return emailInitials(trimmed) || "?";
+    const [local = "", domain = ""] = trimmed.split("@");
+    return `${local[0] ?? ""}${domain[0] ?? ""}`.toUpperCase() || "?";
   }
   const ascii = trimmed.replace(/[^A-Za-z0-9]/g, "");
   if (ascii.length >= 2 && /^[\x00-\x7F\s._-]+$/.test(trimmed)) {
@@ -107,20 +84,6 @@ function accountHue(seed: string) {
 }
 
 // Same hashed hue as the web account chip, so an account keeps its color across clients.
-function AccountChip({ email }: { readonly email: string }) {
-  const hue = accountHue(email);
-  return (
-    <View
-      className="size-5 items-center justify-center rounded-full"
-      style={{ backgroundColor: `hsl(${hue}, 45%, 82%)` }}
-    >
-      <Text className="text-[9px] font-t3-bold" style={{ color: `hsl(${hue}, 45%, 28%)` }}>
-        {emailInitials(email)}
-      </Text>
-    </View>
-  );
-}
-
 function AccountBadge({ label, hueSeed }: { readonly label: string; readonly hueSeed: string }) {
   const hue = accountHue(hueSeed);
   return (
@@ -235,459 +198,6 @@ function AccountSegment({
   );
 }
 
-function PoolWindowCard({
-  pool,
-  color,
-  now,
-  environmentIds,
-  aliasByKey,
-  label,
-  description,
-  wide,
-}: {
-  readonly pool: LimitPoolWindow;
-  readonly color: string;
-  readonly now: number;
-  readonly environmentIds: readonly string[] | null;
-  readonly aliasByKey?: ReadonlyMap<string, string> | undefined;
-  readonly label?: string | null;
-  readonly description?: string;
-  readonly wide: boolean;
-}) {
-  const navigation = useNavigation();
-  const gt = useGT();
-  const m = useMessages();
-  const [barWidth, setBarWidth] = useState(0);
-  // Each segment needs room for its account, percent and reset to label itself.
-  const segmentWidth = barWidth / Math.max(pool.columns.length, 1);
-  const inlineLabels = wide && segmentWidth >= 96;
-  const inlineReset = wide && segmentWidth >= 150;
-  const inlineName = wide && segmentWidth >= 220;
-  const nextRefill = pool.resets.find((reset) => reset.at > now && reset.restoresPercent > 0);
-  const openAccount = (account: LimitAccount) =>
-    navigation.navigate("SettingsUsageAccount", {
-      accountKey: account.key,
-      windowId: pool.id,
-      windowKind: pool.kind,
-      environmentIds,
-    });
-  const activeColumns = pool.columns.filter(
-    (column): column is typeof column & { readonly window: NonNullable<typeof column.window> } =>
-      column.window !== null,
-  );
-  const singleAccount = activeColumns.length === 1 ? activeColumns[0] : undefined;
-  const defaultAccount = singleAccount?.account ?? activeColumns[0]?.account;
-  const singleReset = singleAccount ? resetLabels(singleAccount.window, now, m) : null;
-  const singleCredits = singleAccount?.account.limits.resetCredits?.availableCount ?? 0;
-
-  const summary = wide ? (
-    <>
-      <View className="gap-1">
-        <View className="gap-0.5">
-          {label !== null ? (
-            <Text className="text-sm font-t3-medium text-foreground">{label ?? pool.label}</Text>
-          ) : null}
-          <View className="flex-row items-baseline gap-1.5">
-            <Text className="text-sm leading-[38px] text-foreground-muted">
-              <T>
-                <Text className="text-3xl leading-[38px] font-t3-bold tabular-nums text-foreground">
-                  <Var>{pool.remainingPercent}</Var>%
-                </Text>{" "}
-                left
-              </T>
-            </Text>
-          </View>
-        </View>
-        {pool.pace ? (
-          <Text className="text-xs text-foreground-tertiary">{m(PACE_LABEL[pool.pace])}</Text>
-        ) : null}
-      </View>
-      {description ? <Text className="text-xs text-foreground-muted">{description}</Text> : null}
-      {nextRefill ? (
-        <Text className="text-xs tabular-nums text-foreground-muted">
-          {refillLabel(nextRefill.member.window, now, nextRefill.restoresPercent, m)}
-        </Text>
-      ) : null}
-    </>
-  ) : (
-    <View className="gap-0.5">
-      <View className="flex-row items-baseline justify-between gap-2">
-        <View className="min-w-0 flex-1 flex-row items-baseline gap-1.5">
-          {label !== null ? (
-            <Text numberOfLines={1} className="shrink text-xs font-t3-medium text-foreground-muted">
-              {label ?? pool.label}
-            </Text>
-          ) : null}
-          {pool.pace ? (
-            <Text numberOfLines={1} className="shrink-0 text-[11px] text-foreground-tertiary">
-              {m(PACE_LABEL[pool.pace])}
-            </Text>
-          ) : null}
-        </View>
-        <View className="shrink-0 flex-row items-baseline gap-2">
-          {singleReset?.compact ? (
-            <View className="flex-row items-center gap-0.5">
-              <SymbolView
-                name="arrow.clockwise"
-                size={10}
-                tintColorClassName="accent-foreground-muted"
-              />
-              <Text className="text-[11px] tabular-nums text-foreground-muted">
-                {singleReset.compact}
-              </Text>
-            </View>
-          ) : null}
-          {singleCredits > 0 ? (
-            <View className="flex-row items-center gap-0.5">
-              <SymbolView name="ticket" size={11} tintColorClassName="accent-icon" />
-              <Text className="text-[11px] font-t3-medium tabular-nums text-foreground">
-                {singleCredits}
-              </Text>
-            </View>
-          ) : null}
-          <Text className="text-base font-t3-bold tabular-nums text-foreground">
-            {pool.remainingPercent}%
-          </Text>
-        </View>
-      </View>
-      {description ? (
-        <Text numberOfLines={2} className="text-[11px] text-foreground-muted">
-          {description}
-        </Text>
-      ) : null}
-      {!singleAccount && nextRefill ? (
-        <Text numberOfLines={1} className="text-[11px] tabular-nums text-foreground-muted">
-          {refillLabel(nextRefill.member.window, now, nextRefill.restoresPercent, m)}
-        </Text>
-      ) : null}
-    </View>
-  );
-  const compactBarHeightClass = singleAccount ? "h-3.5" : "h-5";
-  const bar = (
-    <View
-      className="flex-row gap-1"
-      onLayout={(event) => setBarWidth(event.nativeEvent.layout.width)}
-    >
-      {pool.columns.map((member, index) => {
-        if (!member.window)
-          return (
-            <View
-              key={member.account.key}
-              className={wide ? "h-9 min-w-0 flex-1" : `${compactBarHeightClass} min-w-0 flex-1`}
-            />
-          );
-        const { account, window } = member;
-        const resolvedName = accountName(account, m, aliasByKey);
-        const hasCustomLabel = Boolean(aliasByKey?.get(account.key)?.trim() || account.displayName);
-        const timeLeft = paceRemainingPercent(window, now);
-        const credits = account.limits.resetCredits?.availableCount ?? 0;
-        const resetsIn = resetLabels(window, now, m)?.compact;
-        const segmentClassName = wide
-          ? "h-9 min-w-0 flex-1 rounded-md"
-          : `${compactBarHeightClass} min-w-0 flex-1 rounded-md`;
-        const segmentBody = (
-          <>
-            <PaceGap timeLeft={timeLeft}>
-              <View className="absolute inset-0 rounded-md bg-subtle" />
-              <View className="absolute inset-0 overflow-hidden rounded-md">
-                <AccountSegment
-                  remaining={remainingPercent(window)}
-                  color={normalizeProviderAccentColor(account.accentColor) ?? color}
-                  refillPercent={window.resetsAt ? member.refillPercent : 0}
-                />
-              </View>
-            </PaceGap>
-            {inlineLabels ? (
-              <View
-                pointerEvents="none"
-                className="absolute inset-0 flex-row items-center justify-between gap-2 overflow-hidden rounded-md px-2"
-              >
-                <View className="min-w-0 shrink flex-row items-center gap-1.5">
-                  {account.email ? <AccountChip email={account.email} /> : null}
-                  {account.email && !(hasCustomLabel && inlineName) ? null : (
-                    <Text
-                      numberOfLines={1}
-                      className="min-w-0 shrink text-xs font-t3-medium text-foreground"
-                    >
-                      {resolvedName}
-                    </Text>
-                  )}
-                  <Text className="text-sm font-t3-bold tabular-nums text-foreground">
-                    {remainingPercent(window)}%
-                  </Text>
-                </View>
-                {inlineReset && (resetsIn || credits) ? (
-                  <View className="shrink-0 flex-row items-center gap-1 rounded bg-grouped-card/85 px-1.5 py-0.5">
-                    {resetsIn ? (
-                      <>
-                        <SymbolView
-                          name="arrow.clockwise"
-                          size={11}
-                          tintColorClassName="accent-foreground-muted"
-                        />
-                        <Text className="text-xs tabular-nums text-foreground-muted">
-                          {resetsIn}
-                        </Text>
-                      </>
-                    ) : null}
-                    {credits ? (
-                      <>
-                        <SymbolView name="ticket" size={12} tintColorClassName="accent-icon" />
-                        <Text className="text-xs font-t3-medium tabular-nums text-foreground">
-                          {credits}
-                        </Text>
-                      </>
-                    ) : null}
-                  </View>
-                ) : null}
-              </View>
-            ) : singleAccount ? null : (
-              <View
-                pointerEvents="none"
-                className="absolute inset-0 items-center justify-center overflow-hidden rounded-md"
-              >
-                <Text
-                  numberOfLines={1}
-                  className="max-w-full shrink text-[11px] font-t3-medium tabular-nums text-foreground"
-                >
-                  {index + 1}
-                </Text>
-              </View>
-            )}
-          </>
-        );
-        if (singleAccount) {
-          return (
-            <View key={account.key} className={segmentClassName}>
-              {segmentBody}
-            </View>
-          );
-        }
-        return (
-          <Pressable
-            key={account.key}
-            accessibilityRole="button"
-            accessibilityLabel={
-              timeLeft === null
-                ? gt("Segment {index}, {account}, {remaining}% left", {
-                    index: index + 1,
-                    account: resolvedName,
-                    remaining: remainingPercent(window),
-                  })
-                : gt(
-                    "Segment {index}, {account}, {remaining}% left, {timeLeft}% of the window left",
-                    {
-                      index: index + 1,
-                      account: resolvedName,
-                      remaining: remainingPercent(window),
-                      timeLeft,
-                    },
-                  )
-            }
-            accessibilityHint={gt("Show account details")}
-            hitSlop={4}
-            onPress={() => openAccount(account)}
-            className={segmentClassName}
-          >
-            {segmentBody}
-          </Pressable>
-        );
-      })}
-    </View>
-  );
-  const legend = (
-    <View className={wide ? undefined : "gap-0.5 pt-0.5"}>
-      {pool.columns.map(({ account, window }, index) => {
-        if (!window) return null;
-        const resolvedName = accountName(account, m, aliasByKey);
-        const segmentColor = normalizeProviderAccentColor(account.accentColor) ?? color;
-        const credits = account.limits.resetCredits?.availableCount ?? 0;
-        const reset = resetLabels(window, now, m);
-        const resetsIn = reset?.full;
-        return (
-          <Pressable
-            key={account.key}
-            accessibilityRole="button"
-            accessibilityLabel={
-              resetsIn && credits
-                ? gt(
-                    "Segment {index}, {account}, {remaining}% left, {resetsIn}, {credits, plural, other {{credits} reset credits banked}}",
-                    {
-                      index: index + 1,
-                      account: resolvedName,
-                      remaining: remainingPercent(window),
-                      resetsIn,
-                      credits,
-                    },
-                  )
-                : resetsIn
-                  ? gt("Segment {index}, {account}, {remaining}% left, {resetsIn}", {
-                      index: index + 1,
-                      account: resolvedName,
-                      remaining: remainingPercent(window),
-                      resetsIn,
-                    })
-                  : credits
-                    ? gt(
-                        "Segment {index}, {account}, {remaining}% left, {credits, plural, other {{credits} reset credits banked}}",
-                        {
-                          index: index + 1,
-                          account: resolvedName,
-                          remaining: remainingPercent(window),
-                          credits,
-                        },
-                      )
-                    : gt("Segment {index}, {account}, {remaining}% left", {
-                        index: index + 1,
-                        account: resolvedName,
-                        remaining: remainingPercent(window),
-                      })
-            }
-            accessibilityHint={gt("Show account details")}
-            onPress={() => openAccount(account)}
-            className={
-              wide
-                ? "min-h-[44px] flex-row items-center gap-2 active:opacity-60"
-                : "min-h-[28px] flex-row items-center gap-1.5 py-0.5 active:opacity-60"
-            }
-          >
-            <View
-              className={
-                wide
-                  ? "relative size-5 items-center justify-center overflow-hidden rounded-md bg-subtle-strong"
-                  : "relative size-4 items-center justify-center overflow-hidden rounded bg-subtle-strong"
-              }
-            >
-              <View
-                pointerEvents="none"
-                className="absolute inset-0"
-                style={{ backgroundColor: segmentColor, opacity: 0.35 }}
-              />
-              <Text
-                className={
-                  wide
-                    ? "text-xs font-t3-medium tabular-nums text-foreground"
-                    : "text-[10px] font-t3-medium tabular-nums text-foreground"
-                }
-              >
-                {index + 1}
-              </Text>
-            </View>
-            <Text
-              numberOfLines={1}
-              className={
-                wide
-                  ? "min-w-0 flex-1 text-sm font-t3-medium text-foreground"
-                  : "min-w-0 flex-1 text-xs font-t3-medium text-foreground"
-              }
-            >
-              {resolvedName}
-            </Text>
-            <Text
-              className={
-                wide
-                  ? "text-sm font-t3-medium tabular-nums text-foreground"
-                  : "text-xs font-t3-semibold tabular-nums text-foreground"
-              }
-            >
-              {remainingPercent(window)}%
-            </Text>
-            <View className="flex-row items-center gap-1">
-              {resetsIn ? (
-                <>
-                  <SymbolView
-                    name="arrow.clockwise"
-                    size={wide ? 12 : 10}
-                    tintColorClassName="accent-foreground-muted"
-                  />
-                  <Text
-                    className={
-                      wide
-                        ? "text-xs tabular-nums text-foreground-muted"
-                        : "text-[11px] tabular-nums text-foreground-muted"
-                    }
-                  >
-                    {reset?.compact}
-                  </Text>
-                </>
-              ) : null}
-              {credits ? (
-                <>
-                  {resetsIn ? <Text className="text-xs text-foreground-tertiary">·</Text> : null}
-                  <SymbolView
-                    name="ticket"
-                    size={wide ? 13 : 11}
-                    tintColorClassName="accent-icon"
-                  />
-                  <Text
-                    className={
-                      wide
-                        ? "text-xs font-t3-medium tabular-nums text-foreground"
-                        : "text-[11px] font-t3-medium tabular-nums text-foreground"
-                    }
-                  >
-                    {credits}
-                  </Text>
-                </>
-              ) : null}
-            </View>
-          </Pressable>
-        );
-      })}
-    </View>
-  );
-  if (wide) {
-    const content = (
-      <>
-        <View className="w-44 gap-1">{summary}</View>
-        <View className="min-w-0 flex-1 gap-1">
-          {bar}
-          {inlineLabels ? null : legend}
-        </View>
-      </>
-    );
-    if (!defaultAccount) {
-      return (
-        <View className="flex-row items-center gap-6 rounded-[24px] border-continuous bg-grouped-card p-4">
-          {content}
-        </View>
-      );
-    }
-    return (
-      <Pressable
-        accessibilityRole="button"
-        accessibilityHint={gt("Show account details")}
-        onPress={() => openAccount(defaultAccount)}
-        className="flex-row items-center gap-6 rounded-[24px] border-continuous bg-grouped-card p-4 active:opacity-80"
-      >
-        {content}
-      </Pressable>
-    );
-  }
-  if (!defaultAccount) {
-    return (
-      <View className="gap-1.5">
-        {summary}
-        {bar}
-        {singleAccount ? null : legend}
-      </View>
-    );
-  }
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityHint={gt("Show account details")}
-      hitSlop={{ top: 4, bottom: 4, left: 14, right: 14 }}
-      onPress={() => openAccount(defaultAccount)}
-      className="gap-1.5 py-0.5 active:opacity-75"
-    >
-      {summary}
-      {bar}
-      {singleAccount ? null : legend}
-    </Pressable>
-  );
-}
-
 function MobileMetricRow({
   window,
   label,
@@ -791,88 +301,6 @@ function defaultNativeAccountLabel(account: LimitAccount, fallbackLabel: string)
   if (account.displayName?.trim()) return sanitizeUsageAccountLabel(account.displayName);
   if (account.email?.trim()) return account.email.trim();
   return fallbackLabel;
-}
-
-function buildFilteredNativePool(
-  pool: LimitPool,
-  cardPref: UsageLimitsCardDisplayPreference | undefined,
-  legacyHiddenSet: ReadonlySet<string>,
-  fallbackTitle: string,
-  now: number,
-): {
-  readonly pool: LimitPool | null;
-  readonly visibleAccountCount: number;
-  readonly aliasByKey: ReadonlyMap<string, string>;
-} {
-  const accountInputs = pool.accounts.map((account) => ({
-    key: account.key,
-    defaultLabel: defaultNativeAccountLabel(account, fallbackTitle),
-    account,
-  }));
-  const { visible: visibleAccounts } = resolveUsageCardAccounts(accountInputs, cardPref);
-  const aliasByKey = new Map<string, string>();
-  for (const entry of visibleAccounts) {
-    if (entry.alias) {
-      aliasByKey.set(entry.key, entry.alias);
-    }
-  }
-  if (visibleAccounts.length === 0) {
-    return { pool: null, visibleAccountCount: 0, aliasByKey };
-  }
-
-  const filteredAccounts = visibleAccounts
-    .map((entry) => {
-      const { account } = entry.account;
-      const accountPref = cardPref?.accounts?.[entry.key];
-      const filteredWindows = resolveVisibleAccountWindows(
-        account.limits.windows,
-        accountPref,
-        legacyHiddenSet,
-        String(pool.driver),
-      );
-      if (filteredWindows.length === 0) return null;
-      return filteredWindows.length === account.limits.windows.length
-        ? account
-        : { ...account, limits: { ...account.limits, windows: filteredWindows } };
-    })
-    .filter((account): account is LimitAccount => account !== null);
-
-  if (filteredAccounts.length === 0) {
-    return { pool: null, visibleAccountCount: visibleAccounts.length, aliasByKey };
-  }
-
-  const rebuilt = collectLimitPools(filteredAccounts, now)[0];
-  if (!rebuilt) {
-    return { pool: null, visibleAccountCount: visibleAccounts.length, aliasByKey };
-  }
-
-  if (!cardPref?.accountOrder || cardPref.accountOrder.length === 0) {
-    return { pool: rebuilt, visibleAccountCount: visibleAccounts.length, aliasByKey };
-  }
-
-  const rankByKey = new Map(visibleAccounts.map((entry, idx) => [entry.key, idx]));
-  const orderedAccounts = [...rebuilt.accounts].sort(
-    (left, right) =>
-      (rankByKey.get(left.key) ?? Number.MAX_SAFE_INTEGER) -
-      (rankByKey.get(right.key) ?? Number.MAX_SAFE_INTEGER),
-  );
-  const orderedWindows = rebuilt.windows.map((window) => ({
-    ...window,
-    columns: [...window.columns].sort(
-      (left, right) =>
-        (rankByKey.get(left.account.key) ?? Number.MAX_SAFE_INTEGER) -
-        (rankByKey.get(right.account.key) ?? Number.MAX_SAFE_INTEGER),
-    ),
-  }));
-  return {
-    pool: {
-      ...rebuilt,
-      accounts: orderedAccounts,
-      windows: orderedWindows,
-    },
-    visibleAccountCount: visibleAccounts.length,
-    aliasByKey,
-  };
 }
 
 export function UsageLimitsSection({
@@ -1007,12 +435,9 @@ export function UsageLimitsSection({
     readonly index: number;
     readonly customized: boolean;
     readonly antigravityToggle?: boolean | undefined;
-    readonly onPageBackground?: boolean | undefined;
-    readonly onTitlePress?: (() => void) | undefined;
-  }) => {
-    const buttonBg = opts.onPageBackground ? "bg-grouped-card" : "bg-subtle";
-    const titleContent = (
-      <>
+  }) => (
+    <View className="flex-row items-center justify-between gap-2">
+      <View className="min-w-0 flex-1 flex-row items-center gap-2">
         <UsageBrandIcon
           driver={opts.driver}
           label={opts.title}
@@ -1036,128 +461,103 @@ export function UsageLimitsSection({
             </Text>
           </View>
         ) : null}
-      </>
-    );
-
-    return (
-      <View
-        className={
-          opts.onPageBackground
-            ? "flex-row items-center justify-between gap-2 px-1"
-            : "flex-row items-center justify-between gap-2"
-        }
-      >
-        {opts.onTitlePress ? (
+      </View>
+      <View className="shrink-0 flex-row items-center gap-1">
+        {opts.subtitle ? (
+          <Text numberOfLines={1} className="mr-1 max-w-[104px] text-xs text-foreground-muted">
+            {opts.subtitle}
+          </Text>
+        ) : null}
+        {opts.antigravityToggle ? (
           <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={opts.title}
-            accessibilityHint={gt("Show account details")}
-            hitSlop={{ top: 10, bottom: 6, left: 14, right: 8 }}
-            onPress={opts.onTitlePress}
-            className="min-w-0 flex-1 flex-row items-center gap-2 active:opacity-70"
+            accessibilityRole="switch"
+            accessibilityState={{ checked: includeAntigravityThirdParty }}
+            accessibilityLabel={gt("Show Claude and GPT limits in Antigravity")}
+            hitSlop={4}
+            onPress={() =>
+              void saveLocalPreferences({
+                antigravityIncludeThirdPartyLimits: !includeAntigravityThirdParty,
+              })
+            }
+            className={`${
+              detailedWide ? "h-8 px-2.5" : "h-6 px-2"
+            } flex-row items-center rounded-full active:opacity-60 ${
+              includeAntigravityThirdParty ? "bg-subtle-strong" : "bg-subtle"
+            }`}
           >
-            {titleContent}
-          </Pressable>
-        ) : (
-          <View className="min-w-0 flex-1 flex-row items-center gap-2">{titleContent}</View>
-        )}
-        <View className="shrink-0 flex-row items-center gap-1.5">
-          {opts.subtitle ? (
-            <Text numberOfLines={1} className="mr-1 max-w-[104px] text-xs text-foreground-muted">
-              {opts.subtitle}
-            </Text>
-          ) : null}
-          {opts.antigravityToggle ? (
-            <Pressable
-              accessibilityRole="switch"
-              accessibilityState={{ checked: includeAntigravityThirdParty }}
-              accessibilityLabel={gt("Show Claude and GPT limits in Antigravity")}
-              hitSlop={4}
-              onPress={() =>
-                void saveLocalPreferences({
-                  antigravityIncludeThirdPartyLimits: !includeAntigravityThirdParty,
-                })
-              }
-              className={`${
-                detailedWide ? "h-8 px-2.5" : "h-6 px-2"
-              } flex-row items-center rounded-full active:opacity-60 ${
-                includeAntigravityThirdParty ? "bg-subtle-strong" : buttonBg
+            <Text
+              numberOfLines={1}
+              className={`${detailedWide ? "text-xs" : "text-[11px]"} font-t3-medium ${
+                includeAntigravityThirdParty ? "text-foreground" : "text-foreground-muted"
               }`}
             >
-              <Text
-                numberOfLines={1}
-                className={`${detailedWide ? "text-xs" : "text-[11px]"} font-t3-medium ${
-                  includeAntigravityThirdParty ? "text-foreground" : "text-foreground-muted"
-                }`}
-              >
-                {includeAntigravityThirdParty ? gt("All models") : gt("Gemini only")}
-              </Text>
-            </Pressable>
-          ) : null}
-          {visibleCards.length > 1 ? (
-            <View className="flex-row items-center gap-1">
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={gt("Move {label} up", { label: opts.title })}
-                disabled={opts.index === 0}
-                hitSlop={6}
-                onPress={() => handleMoveCard(opts.index, -1)}
-                className={`${
-                  detailedWide ? `size-8 ${buttonBg}` : `size-6 ${buttonBg}`
-                } items-center justify-center rounded-full active:opacity-60 disabled:opacity-35`}
-              >
-                <SymbolView
-                  name="arrow.up"
-                  size={detailedWide ? 13 : 11}
-                  tintColorClassName="accent-foreground-muted"
-                  type="monochrome"
-                  weight="semibold"
-                />
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={gt("Move {label} down", { label: opts.title })}
-                disabled={opts.index === visibleCards.length - 1}
-                hitSlop={6}
-                onPress={() => handleMoveCard(opts.index, 1)}
-                className={`${
-                  detailedWide ? `size-8 ${buttonBg}` : `size-6 ${buttonBg}`
-                } items-center justify-center rounded-full active:opacity-60 disabled:opacity-35`}
-              >
-                <SymbolView
-                  name="arrow.down"
-                  size={detailedWide ? 13 : 11}
-                  tintColorClassName="accent-foreground-muted"
-                  type="monochrome"
-                  weight="semibold"
-                />
-              </Pressable>
-            </View>
-          ) : null}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={gt("Manage {label}", { label: opts.title })}
-            hitSlop={6}
-            onPress={() => openCardDetail(opts.cardKey)}
-            className={`${
-              detailedWide ? `size-8 ${buttonBg}` : `size-6 ${buttonBg}`
-            } relative items-center justify-center rounded-full active:opacity-60`}
-          >
-            <SymbolView
-              name="ellipsis"
-              size={detailedWide ? 13 : 11}
-              tintColorClassName="accent-foreground-muted"
-              type="monochrome"
-              weight="semibold"
-            />
-            {opts.customized ? (
-              <View className="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-primary" />
-            ) : null}
+              {includeAntigravityThirdParty ? gt("All models") : gt("Gemini only")}
+            </Text>
           </Pressable>
-        </View>
+        ) : null}
+        {visibleCards.length > 1 ? (
+          <>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={gt("Move {label} up", { label: opts.title })}
+              disabled={opts.index === 0}
+              hitSlop={6}
+              onPress={() => handleMoveCard(opts.index, -1)}
+              className={`${
+                detailedWide ? "size-8 bg-subtle" : "size-6 bg-subtle"
+              } items-center justify-center rounded-full active:opacity-60 disabled:opacity-35`}
+            >
+              <SymbolView
+                name="arrow.up"
+                size={detailedWide ? 13 : 11}
+                tintColorClassName="accent-foreground-muted"
+                type="monochrome"
+                weight="semibold"
+              />
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={gt("Move {label} down", { label: opts.title })}
+              disabled={opts.index === visibleCards.length - 1}
+              hitSlop={6}
+              onPress={() => handleMoveCard(opts.index, 1)}
+              className={`${
+                detailedWide ? "size-8 bg-subtle" : "size-6 bg-subtle"
+              } items-center justify-center rounded-full active:opacity-60 disabled:opacity-35`}
+            >
+              <SymbolView
+                name="arrow.down"
+                size={detailedWide ? 13 : 11}
+                tintColorClassName="accent-foreground-muted"
+                type="monochrome"
+                weight="semibold"
+              />
+            </Pressable>
+          </>
+        ) : null}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={gt("Manage {label}", { label: opts.title })}
+          hitSlop={6}
+          onPress={() => openCardDetail(opts.cardKey)}
+          className={`${
+            detailedWide ? "size-8 bg-subtle" : "size-6 bg-subtle"
+          } relative items-center justify-center rounded-full active:opacity-60`}
+        >
+          <SymbolView
+            name="ellipsis"
+            size={detailedWide ? 13 : 11}
+            tintColorClassName="accent-foreground-muted"
+            type="monochrome"
+            weight="semibold"
+          />
+          {opts.customized ? (
+            <View className="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-primary" />
+          ) : null}
+        </Pressable>
       </View>
-    );
-  };
+    </View>
+  );
 
   const renderUnifiedCard = (card: UnifiedMobileCard, index: number) => {
     const cardPref = displayPreferences.cards?.[card.cardKey];
@@ -1170,132 +570,143 @@ export function UsageLimitsSection({
         pool.windows.some(isAntigravityThirdPartyWindow) &&
         pool.windows.some((window) => !isAntigravityThirdPartyWindow(window));
 
-      const {
-        pool: effectivePool,
-        visibleAccountCount,
-        aliasByKey,
-      } = buildFilteredNativePool(pool, cardPref, legacyHiddenSet, card.title, now);
-      const windows = effectivePool
-        ? displayLimitWindows(effectivePool, {
-            antigravityOwnModelsOnly: !includeAntigravityThirdParty,
-          })
-        : [];
-      const primaryWindow = windows.find((window) =>
-        window.columns.some((column) => column.window !== null),
-      );
-      const primaryAccount = primaryWindow?.columns.find(
-        (column) => column.window !== null,
-      )?.account;
-      const openPrimaryAccount =
-        primaryWindow && primaryAccount
-          ? () =>
-              navigation.navigate("SettingsUsageAccount", {
-                accountKey: primaryAccount.key,
-                windowId: primaryWindow.id,
-                windowKind: primaryWindow.kind,
-                environmentIds: environmentIdList,
-              })
-          : null;
-
-      const header = renderCardHeader({
-        cardKey: card.cardKey,
-        title: card.title,
-        driver: String(pool.driver),
-        index,
-        customized: Boolean(cardPref),
-        antigravityToggle: hasAntigravityThirdParty,
-        onPageBackground: detailedWide,
-        onTitlePress: detailedWide ? (openPrimaryAccount ?? undefined) : undefined,
-      });
-
-      const windowCards =
-        visibleAccountCount === 0 ? (
-          <Text className="py-1 text-xs text-foreground-muted">
-            <T>All accounts hidden. Tap to manage.</T>
-          </Text>
-        ) : windows.length === 0 ? (
-          <Text className="py-1 text-xs text-foreground-muted">
-            <T>All quota windows hidden.</T>
-          </Text>
-        ) : (
-          windows.map((window, windowIndex) => {
-            const details =
-              pool.driver === "cursor"
-                ? cursorUsageWindowDetails(window.id, effectivePool ?? pool, m)
-                : undefined;
-            return (
-              <Fragment key={`${window.kind}:${window.id}`}>
-                {!detailedWide && windowIndex > 0 ? (
-                  <View className="my-0.5 h-px bg-border-subtle/50" />
-                ) : null}
-                <PoolWindowCard
-                  pool={window}
-                  color={color}
-                  now={now}
-                  environmentIds={environmentIdList}
-                  aliasByKey={aliasByKey}
-                  label={details?.label}
-                  description={details?.description}
-                  wide={detailedWide}
-                />
-              </Fragment>
-            );
-          })
-        );
-
-      if (detailedWide) {
-        return (
-          <View key={card.cardKey} className="gap-3">
-            {header}
-            {visibleAccountCount === 0 || windows.length === 0 ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={card.title}
-                accessibilityHint={gt("Open card settings and account details")}
-                onPress={() => openCardDetail(card.cardKey)}
-                className="rounded-[24px] border-continuous bg-grouped-card p-4 active:opacity-80"
-              >
-                {windowCards}
-              </Pressable>
-            ) : (
-              windowCards
-            )}
-          </View>
-        );
-      }
-
-      const cardBody = (
-        <>
-          {header}
-          <View className={compactGrid ? "gap-2" : "gap-1.5"}>{windowCards}</View>
-        </>
-      );
-
-      if (!openPrimaryAccount) {
-        return (
-          <Pressable
-            key={card.cardKey}
-            accessibilityRole="button"
-            accessibilityLabel={card.title}
-            accessibilityHint={gt("Open card settings and account details")}
-            onPress={() => openCardDetail(card.cardKey)}
-            className={`${cardShellClassName} active:opacity-80`}
-          >
-            {cardBody}
-          </Pressable>
-        );
-      }
+      const accountInputs = pool.accounts.map((account) => ({
+        key: account.key,
+        defaultLabel: defaultNativeAccountLabel(account, card.title),
+        account,
+      }));
+      const { visible: visibleAccounts } = resolveUsageCardAccounts(accountInputs, cardPref);
+      const singleVisible = visibleAccounts.length === 1 ? visibleAccounts[0] : undefined;
+      const showAccountSubHeaders = visibleAccounts.length > 1;
+      const singleSubtitle =
+        singleVisible &&
+        (singleVisible.alias ||
+          (singleVisible.account.account.displayName &&
+            singleVisible.displayLabel.toLowerCase() !== card.title.toLowerCase()))
+          ? singleVisible.displayLabel
+          : undefined;
 
       return (
         <Pressable
           key={card.cardKey}
           accessibilityRole="button"
           accessibilityLabel={card.title}
-          accessibilityHint={gt("Show account details")}
-          onPress={openPrimaryAccount}
-          className={`${cardShellClassName} active:opacity-80`}
+          accessibilityHint={gt("Open card settings and account details")}
+          onPress={() => openCardDetail(card.cardKey)}
+          className={`${cardShellClassName} active:opacity-85`}
         >
-          {cardBody}
+          {renderCardHeader({
+            cardKey: card.cardKey,
+            title: card.title,
+            driver: String(pool.driver),
+            accountCount: visibleAccounts.length,
+            subtitle: singleSubtitle,
+            index,
+            customized: Boolean(cardPref),
+            antigravityToggle: hasAntigravityThirdParty,
+          })}
+          {visibleAccounts.length === 0 ? (
+            <Text className="py-1 text-xs text-foreground-muted">
+              <T>All accounts hidden. Tap to manage.</T>
+            </Text>
+          ) : (
+            <View className={compactGrid ? "gap-2.5" : "gap-2"}>
+              {visibleAccounts.map((entry, accountIndex) => {
+                const { account } = entry.account;
+                const accountPref = cardPref?.accounts?.[entry.key];
+                const sortedWindows = sortAccountUsageWindows(
+                  account.limits.windows,
+                  String(pool.driver),
+                  { antigravityOwnModelsOnly: !includeAntigravityThirdParty },
+                );
+                const windows = resolveVisibleAccountWindows(
+                  sortedWindows,
+                  accountPref,
+                  legacyHiddenSet,
+                  String(pool.driver),
+                );
+                const accent = normalizeProviderAccentColor(account.accentColor) ?? color;
+                const credits = account.limits.resetCredits?.availableCount ?? 0;
+
+                return (
+                  <Fragment key={entry.key}>
+                    {accountIndex > 0 ? <View className="my-0.5 h-px bg-border-subtle/50" /> : null}
+                    <View className="gap-1.5">
+                      {showAccountSubHeaders || credits > 0 ? (
+                        <View className="flex-row items-center justify-between gap-2">
+                          {showAccountSubHeaders ? (
+                            <View className="min-w-0 flex-1 flex-row items-center gap-1.5">
+                              <AccountBadge
+                                label={entry.displayLabel}
+                                hueSeed={account.email ?? account.key}
+                              />
+                              <Text
+                                numberOfLines={1}
+                                className="shrink text-xs font-t3-semibold text-foreground"
+                              >
+                                {entry.displayLabel}
+                              </Text>
+                              {account.plan ? (
+                                <View className="rounded bg-subtle px-1.5 py-0.5">
+                                  <Text className="text-[10px] text-foreground-muted">
+                                    {account.plan}
+                                  </Text>
+                                </View>
+                              ) : null}
+                            </View>
+                          ) : (
+                            <View className="min-w-0 flex-1 flex-row items-center gap-1.5">
+                              {account.plan ? (
+                                <View className="rounded bg-subtle px-1.5 py-0.5">
+                                  <Text className="text-[10px] text-foreground-muted">
+                                    {account.plan}
+                                  </Text>
+                                </View>
+                              ) : null}
+                            </View>
+                          )}
+                          {credits > 0 ? (
+                            <View className="flex-row items-center gap-0.5">
+                              <SymbolView
+                                name="ticket"
+                                size={11}
+                                tintColorClassName="accent-icon"
+                              />
+                              <Text className="text-[11px] font-t3-medium tabular-nums text-foreground">
+                                {credits}
+                              </Text>
+                            </View>
+                          ) : null}
+                        </View>
+                      ) : null}
+                      {windows.length === 0 ? (
+                        <Text className="text-[11px] text-foreground-muted">
+                          <T>All quota windows hidden.</T>
+                        </Text>
+                      ) : (
+                        windows.map((window) => {
+                          const details =
+                            pool.driver === "cursor"
+                              ? cursorUsageWindowDetails(window.id, pool, m)
+                              : undefined;
+                          return (
+                            <MobileMetricRow
+                              key={`${window.kind}:${window.id}`}
+                              window={window}
+                              label={details?.label ?? window.label}
+                              description={details?.description}
+                              color={accent}
+                              now={now}
+                            />
+                          );
+                        })
+                      )}
+                    </View>
+                  </Fragment>
+                );
+              })}
+            </View>
+          )}
         </Pressable>
       );
     }
@@ -1409,23 +820,27 @@ export function UsageLimitsSection({
         })}
         <Text className="text-xl font-t3-bold tabular-nums text-foreground">{entry.balance}</Text>
         {splitSegments.length >= 2 ? (
-          <View className="h-1.5 flex-row gap-0.5 overflow-hidden rounded-full bg-subtle">
+          <View className="h-3.5 flex-row gap-1">
             {splitSegments.map((segment, segIndex) => (
               <View
                 key={`${segment.label}:${segment.text}`}
-                className={
-                  segIndex === 0
-                    ? "h-full rounded-full bg-foreground/30"
-                    : "h-full rounded-full bg-foreground/75"
-                }
-                style={{ flex: Math.max(segment.ratio, 0.03) }}
+                className="h-full rounded-md"
+                style={{
+                  flex: Math.max(segment.ratio, 0.03),
+                  backgroundColor: colors.codex,
+                  opacity:
+                    segment.isGranted ||
+                    (segIndex > 0 && !splitSegments.some((item) => item.isGranted))
+                      ? 0.16
+                      : 0.35,
+                }}
               />
             ))}
           </View>
         ) : null}
         {entry.split && entry.split.length > 0 ? (
           <View className="gap-1 border-t border-border-subtle/50 pt-1.5">
-            {entry.split.map((part) => (
+            {(splitSegments.length >= 2 ? splitSegments : entry.split).map((part) => (
               <View key={`${part.label}:${part.text}`} className="flex-row justify-between gap-2">
                 <Text className="shrink text-xs text-foreground-muted">{part.label}</Text>
                 <Text className="text-xs font-t3-medium tabular-nums text-foreground">

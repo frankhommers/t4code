@@ -114,14 +114,18 @@ describe("account window sorting and per-account line filtering", () => {
 });
 
 describe("balance split parsing and synced preferences merge", () => {
-  it("parses numeric split amounts into proportional ratios", () => {
+  it("parses numeric split amounts into proportional ratios with topped-up left and granted right", () => {
     const segments = parseBalanceSplitSegments([
       { label: "Granted", text: "¥4.03" },
       { label: "Topped up", text: "¥37.75" },
     ]);
     expect(segments).toHaveLength(2);
+    expect(segments[0]!.label).toBe("Topped up");
+    expect(segments[0]!.isGranted).toBe(false);
+    expect(segments[0]!.ratio).toBeGreaterThan(0.85);
+    expect(segments[1]!.label).toBe("Granted");
+    expect(segments[1]!.isGranted).toBe(true);
     expect(segments[0]!.ratio + segments[1]!.ratio).toBeCloseTo(1, 5);
-    expect(segments[1]!.ratio).toBeGreaterThan(0.85);
   });
 
   it("merges patches cleanly and prunes empty card preferences", () => {

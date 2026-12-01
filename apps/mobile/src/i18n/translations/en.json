@@ -5428,13 +5428,6 @@
   "a3d040c4ef4fc6e9": "Ahead of pace",
   "b16fdf56b16d99c9": "On pace",
   "90f977e97ae8b6c6": "Under pace",
-  "897aceb6c7196649": "Account",
-  "811008ce95331531": "Segment {index}, {account}, {remaining}% left",
-  "bfb2d0ef476d295b": "Segment {index}, {account}, {remaining}% left, {timeLeft}% of the window left",
-  "e71c96e5114f7718": "Show account details",
-  "27cd137302298f71": "Segment {index}, {account}, {remaining}% left, {resetsIn}, {credits, plural, other {{credits} reset credits banked}}",
-  "288ade531cfcf90c": "Segment {index}, {account}, {remaining}% left, {resetsIn}",
-  "f78edbddd70ee41d": "Segment {index}, {account}, {remaining}% left, {credits, plural, other {{credits} reset credits banked}}",
   "800680fc1c6eecb7": "{count} accounts",
   "bece3f19146d8861": "Show Claude and GPT limits in Antigravity",
   "bb5251fd919e346b": "All models",
@@ -5446,14 +5439,23 @@
   "2012e1a08314180d": "Open card settings",
   "d2d071e45a2d6b89": "Select an environment to see limits.",
   "f411a8cef140a5ea": "No provider on the selected environments reports subscription limits.",
-  "1688227a50347889": "{count, plural, one {Show {count} notice} other {Show {count} notices}}",
-  "dd75825ece361fcd": "Dismiss notices",
   "b29a752dd8ee9aa7": "Account",
   "55a38e69338c54ee": "Hide account email",
   "0d3e9f1f27c0e780": "Reveal account email",
   "9217e0c91cee3cf8": "Signed in",
   "5f12a194d158f9b1": "Source",
   "1bd52e31eca7b295": "{count} available",
+  "544bea375db70c59": "All accounts hidden. Tap to manage.",
+  "ed69629d0016513f": "All quota windows hidden.",
+  "123a681496b1644a": "Hidden cards",
+  "6af5e3cf03861f55": [
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " could not refresh limits. Showing the last known values."
+  ],
   "65a7507ffde6d3f8": [
     {
       "t": "Text",
@@ -5469,17 +5471,6 @@
     },
     " ",
     "left"
-  ],
-  "544bea375db70c59": "All accounts hidden. Tap to manage.",
-  "ed69629d0016513f": "All quota windows hidden.",
-  "123a681496b1644a": "Hidden cards",
-  "6af5e3cf03861f55": [
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " could not refresh limits. Showing the last known values."
   ],
   "7e32a392a38c9183": "Resets",
   "640a2f40944a62a4": "Even pace",
@@ -6098,5 +6089,7 @@
   "ad208e3e32c85029": "Hide all",
   "3328503592789bed": "Zen",
   "856812e7e1fc445e": "Tool calls in chat",
-  "8d545d54c0a9e950": "Hide the commands, edits, and searches agents run. Hide successful keeps failures. Zen shows only final answers. Approvals, questions, and errors always show."
+  "8d545d54c0a9e950": "Hide the commands, edits, and searches agents run. Hide successful keeps failures. Zen shows only final answers. Approvals, questions, and errors always show.",
+  "1688227a50347889": "{count, plural, one {Show {count} notice} other {Show {count} notices}}",
+  "dd75825ece361fcd": "Dismiss notices"
 }

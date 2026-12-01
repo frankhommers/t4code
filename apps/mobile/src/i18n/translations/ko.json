@@ -5404,13 +5404,6 @@
   "a3d040c4ef4fc6e9": "예상보다 빠름",
   "b16fdf56b16d99c9": "예상대로",
   "90f977e97ae8b6c6": "예상보다 느림",
-  "897aceb6c7196649": "계정",
-  "811008ce95331531": "구간 {index}, {account}, {remaining}% 남음",
-  "bfb2d0ef476d295b": "구간 {index}, {account}, {remaining}% 남음, 기간 {timeLeft}% 남음",
-  "e71c96e5114f7718": "계정 세부 정보 표시",
-  "27cd137302298f71": "구간 {index}, {account}, {remaining}% 남음, {resetsIn}, {credits, plural, other {적립된 초기화 크레딧 {credits}개}}",
-  "288ade531cfcf90c": "구간 {index}, {account}, {remaining}% 남음, {resetsIn}",
-  "f78edbddd70ee41d": "구간 {index}, {account}, {remaining}% 남음, {credits, plural, other {적립된 초기화 크레딧 {credits}개}}",
   "800680fc1c6eecb7": "{count}개 계정",
   "bece3f19146d8861": "Show Claude and GPT limits in Antigravity",
   "bb5251fd919e346b": "All models",
@@ -5422,14 +5415,23 @@
   "2012e1a08314180d": "카드 설정 열기",
   "d2d071e45a2d6b89": "한도를 보려면 환경을 선택하세요.",
   "f411a8cef140a5ea": "선택한 환경에 구독 한도를 보고하는 제공자가 없습니다.",
-  "1688227a50347889": "{count, plural, other {알림 {count}개 보기}}",
-  "dd75825ece361fcd": "알림 닫기",
   "b29a752dd8ee9aa7": "계정",
   "55a38e69338c54ee": "계정 이메일 숨기기",
   "0d3e9f1f27c0e780": "계정 이메일 표시",
   "9217e0c91cee3cf8": "로그인됨",
   "5f12a194d158f9b1": "소스",
   "1bd52e31eca7b295": "{count} available",
+  "544bea375db70c59": "모든 계정이 숨겨졌습니다. 탭하여 관리하세요.",
+  "ed69629d0016513f": "All quota windows hidden.",
+  "123a681496b1644a": "숨겨진 카드",
+  "6af5e3cf03861f55": [
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    "에서 한도를 새로 고칠 수 없습니다. 마지막으로 확인된 값을 표시합니다."
+  ],
   "65a7507ffde6d3f8": [
     {
       "t": "Text",
@@ -5445,17 +5447,6 @@
     },
     " ",
     "남음"
-  ],
-  "544bea375db70c59": "모든 계정이 숨겨졌습니다. 탭하여 관리하세요.",
-  "ed69629d0016513f": "All quota windows hidden.",
-  "123a681496b1644a": "숨겨진 카드",
-  "6af5e3cf03861f55": [
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    "에서 한도를 새로 고칠 수 없습니다. 마지막으로 확인된 값을 표시합니다."
   ],
   "7e32a392a38c9183": "Resets",
   "640a2f40944a62a4": "Even pace",
@@ -6074,5 +6065,7 @@
   "ad208e3e32c85029": "모두 숨기기",
   "3328503592789bed": "Zen",
   "856812e7e1fc445e": "채팅의 도구 호출",
-  "8d545d54c0a9e950": "에이전트가 실행하는 명령, 편집, 검색을 숨깁니다. 성공한 항목 숨기기는 실패를 남겨 둡니다. Zen은 최종 답변만 표시합니다. 승인, 질문, 오류는 항상 표시됩니다."
+  "8d545d54c0a9e950": "에이전트가 실행하는 명령, 편집, 검색을 숨깁니다. 성공한 항목 숨기기는 실패를 남겨 둡니다. Zen은 최종 답변만 표시합니다. 승인, 질문, 오류는 항상 표시됩니다.",
+  "1688227a50347889": "{count, plural, other {알림 {count}개 보기}}",
+  "dd75825ece361fcd": "알림 닫기"
 }

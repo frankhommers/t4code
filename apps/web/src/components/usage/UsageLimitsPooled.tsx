@@ -473,41 +473,59 @@ function CompactPaceCurve({
 function MetricProgressBar({
   remaining,
   timeLeft,
+  refillPercent,
   fillColor,
-  tone,
+  standard,
 }: {
   readonly remaining: number;
   readonly timeLeft: number | null;
+  readonly refillPercent: number;
   readonly fillColor?: string | undefined;
-  readonly tone: "normal" | "warn" | "crit";
+  readonly standard: boolean;
 }) {
   const [trackRef, paceMark] = usePaceMark(timeLeft);
-  const toneClass =
-    tone === "crit" ? "bg-destructive" : tone === "warn" ? "bg-warning" : "bg-foreground/75";
+  const barColorValue = fillColor ?? "var(--foreground)";
 
   return (
     <div
       ref={trackRef}
-      className="relative h-1.5 w-full rounded-full bg-muted"
+      className={cn("relative w-full bg-muted", standard ? "h-5 rounded-md" : "h-2 rounded-full")}
       style={paceMark?.gappedTrack}
     >
-      <div className="absolute inset-0 overflow-hidden rounded-full">
+      <div
+        aria-hidden
+        className={cn("absolute inset-0 overflow-hidden", standard ? "rounded-md" : "rounded-full")}
+      >
         <div className="absolute inset-0" style={paceMark?.gap}>
           <div
-            className={cn("h-full rounded-full", !fillColor || tone !== "normal" ? toneClass : "")}
-            style={{
-              width: `${remaining}%`,
-              ...(fillColor && tone === "normal"
-                ? { backgroundColor: fillColor, opacity: 0.8 }
-                : {}),
-            }}
+            aria-hidden
+            className={cn(
+              "absolute inset-y-0 left-0",
+              standard ? "rounded-md opacity-35" : "rounded-full opacity-80",
+            )}
+            style={{ width: `${remaining}%`, backgroundColor: barColorValue }}
           />
+          {remaining < 100 && refillPercent > 0 ? (
+            <div
+              aria-hidden
+              className="absolute inset-y-0 right-0 opacity-25"
+              style={{
+                width: `${Math.min(100 - remaining, refillPercent)}%`,
+                // A bare 45° gradient repeats every 5√2px, so some stripes rasterize thinner; a whole-pixel tile doesn't.
+                backgroundImage: `repeating-linear-gradient(135deg, transparent 0 1px, ${barColorValue} 1px 2px, transparent 2px 50%)`,
+                backgroundSize: "7px 7px",
+              }}
+            />
+          ) : null}
         </div>
       </div>
       {paceMark ? (
         <span
           aria-hidden="true"
-          className="absolute -inset-y-0.5 w-0.5 -translate-x-1/2 rounded-full bg-foreground/80"
+          className={cn(
+            "absolute w-0.5 -translate-x-1/2 rounded-full bg-foreground",
+            standard ? "inset-y-0.5" : "-inset-y-0.5",
+          )}
           style={paceMark.tick}
         />
       ) : null}
@@ -646,11 +664,15 @@ function WindowMetricRowBody({
   const timeLeft = paceRemainingPercent(window, now);
   const pace = paceOf(window, now);
   const resetCompact = formatResetsIn(window, now, m, "in");
-  const tone: "normal" | "warn" | "crit" =
-    remaining <= 15 ? "crit" : remaining <= 30 ? "warn" : "normal";
 
   const bar = (
-    <MetricProgressBar remaining={remaining} timeLeft={timeLeft} fillColor={color} tone={tone} />
+    <MetricProgressBar
+      remaining={remaining}
+      timeLeft={timeLeft}
+      refillPercent={window.resetsAt ? window.usedPercent : 0}
+      fillColor={color}
+      standard={standard}
+    />
   );
 
   return (
@@ -659,7 +681,7 @@ function WindowMetricRowBody({
         <div className="flex min-w-0 items-baseline gap-1.5">
           <span className="truncate text-xs font-medium text-foreground/90">{label}</span>
           {pace === "ahead" ? (
-            <span className="shrink-0 text-2xs text-warning-foreground">{gt("Ahead of pace")}</span>
+            <span className="shrink-0 text-2xs text-muted-foreground">{gt("Ahead of pace")}</span>
           ) : standard && pace ? (
             <PaceIcon pace={pace} />
           ) : null}
@@ -668,18 +690,7 @@ function WindowMetricRowBody({
           {resetCompact ? (
             <span className="text-2xs text-muted-foreground">↻ {resetCompact}</span>
           ) : null}
-          <span
-            className={cn(
-              "text-xs font-semibold",
-              tone === "crit"
-                ? "text-destructive"
-                : tone === "warn"
-                  ? "text-warning-foreground"
-                  : "text-foreground",
-            )}
-          >
-            {remaining}%
-          </span>
+          <span className="text-xs font-semibold text-foreground">{remaining}%</span>
         </div>
       </div>
       {popover && payload ? (
@@ -695,7 +706,7 @@ function WindowMetricRowBody({
                 window: label,
                 remaining,
               })}
-              className="block w-full cursor-pointer rounded-full py-0.5 text-start outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+              className="block w-full cursor-pointer rounded-md text-start outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
             />
           }
         >
@@ -1177,22 +1188,33 @@ function UnifiedBalanceCard({
         </span>
       </div>
       {splitSegments.length >= 2 ? (
-        <div className="flex h-1.5 w-full gap-0.5 overflow-hidden rounded-full bg-muted">
-          {splitSegments.map((segment, index) => (
-            <div
-              key={`${segment.label}:${segment.text}`}
-              className={cn(
-                "h-full rounded-full",
-                index === 0 ? "bg-foreground/30" : "bg-foreground/75",
-              )}
-              style={{ flex: Math.max(segment.ratio, 0.03) }}
-            />
-          ))}
+        <div className={cn("flex w-full gap-1", viewMode === "standard" ? "h-5" : "h-2")}>
+          {splitSegments.map((segment, index) => {
+            const isSecondary =
+              segment.isGranted || (index > 0 && !splitSegments.some((item) => item.isGranted));
+            return (
+              <div
+                key={`${segment.label}:${segment.text}`}
+                className={cn(
+                  "h-full",
+                  viewMode === "standard" ? "rounded-md" : "rounded-full",
+                  viewMode === "standard"
+                    ? isSecondary
+                      ? "bg-foreground/15"
+                      : "bg-foreground/35"
+                    : isSecondary
+                      ? "bg-foreground/25"
+                      : "bg-foreground/75",
+                )}
+                style={{ flex: Math.max(segment.ratio, 0.03) }}
+              />
+            );
+          })}
         </div>
       ) : null}
       {entry.split && entry.split.length > 0 ? (
         <div className="flex flex-col gap-1 border-t border-border/40 pt-2">
-          {entry.split.map((part) => (
+          {(splitSegments.length >= 2 ? splitSegments : entry.split).map((part) => (
             <div
               key={`${part.label}:${part.text}`}
               className="flex items-center justify-between gap-2 text-xs text-muted-foreground"
