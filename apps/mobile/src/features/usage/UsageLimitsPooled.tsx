@@ -7,7 +7,8 @@ import {
   collectHttpQuotaSources,
   collectLimitAccounts,
   collectLimitPools,
-  collectUsageLimitBalances,
+  collectMergedMagpieQuotaGroups,
+  collectMergedUsageLimitBalances,
   displayLimitWindows,
   isAntigravityThirdPartyWindow,
   moveLimitPool,
@@ -18,6 +19,8 @@ import {
   resetCountdown,
   type LimitAccount,
   type LimitPoolWindow,
+  type MergedExtraQuotaGroup,
+  type MergedUsageLimitBalance,
 } from "@t3tools/shared/usageLimits";
 import { AsyncResult } from "effect/reactivity";
 import { collectLimitNotices, cursorUsageWindowDetails } from "@t3tools/shared/usageLimitsCopy";
@@ -702,8 +705,11 @@ export function UsageLimitsSection({
       hiddenUsageLimitWindows: hiddenWindowKeys.filter((entry) => !entry.startsWith(prefix)),
     });
   };
-  const quotaSources = collectHttpQuotaSources(selected);
-  const balanceSources = collectUsageLimitBalances(selected);
+  const httpQuotaSources = collectHttpQuotaSources(selected).filter(
+    (source) => source.kind === "http",
+  );
+  const magpieQuotaGroups = collectMergedMagpieQuotaGroups(selected);
+  const mergedBalances = collectMergedUsageLimitBalances(selected);
   const m = useMessages();
   const notices = collectLimitNotices(selected, m);
   const colors = useProviderColors();
@@ -975,13 +981,151 @@ export function UsageLimitsSection({
     );
   };
 
+  const renderExtraQuotaGroupCard = (group: MergedExtraQuotaGroup) => {
+    const singleAccount = group.accounts.length === 1 ? group.accounts[0] : undefined;
+    const cardClassName = compactGrid
+      ? "min-w-0 flex-1 gap-2.5 rounded-[20px] border-continuous bg-grouped-card px-4 py-3.5"
+      : detailedWide
+        ? "gap-3 rounded-[24px] border-continuous bg-grouped-card p-4"
+        : "gap-2 rounded-2xl border-continuous bg-grouped-card px-3.5 py-3";
+    return (
+      <View key={group.key} className={cardClassName}>
+        <View className="flex-row items-center justify-between gap-2">
+          <Text
+            numberOfLines={1}
+            className={
+              detailedWide
+                ? "shrink text-base font-t3-medium text-foreground"
+                : "shrink text-sm font-t3-semibold text-foreground"
+            }
+          >
+            {group.label}
+          </Text>
+          {singleAccount?.accountLabel ? (
+            <Text numberOfLines={1} className="shrink text-xs text-foreground-muted">
+              {singleAccount.accountLabel}
+            </Text>
+          ) : null}
+        </View>
+        <View className={compactGrid ? "gap-2.5" : "gap-2"}>
+          {group.accounts.map((account, accountIndex) => (
+            <Fragment key={account.key}>
+              {accountIndex > 0 ? <View className="my-0.5 h-px bg-border-subtle/50" /> : null}
+              <View className="gap-1.5">
+                {group.accounts.length > 1 && account.accountLabel ? (
+                  <Text numberOfLines={1} className="text-xs font-t3-medium text-foreground-muted">
+                    {account.accountLabel}
+                  </Text>
+                ) : null}
+                {account.windows.map((window) => {
+                  const remaining = remainingPercent(window);
+                  const reset = resetLabels(window, now, m);
+                  const barTone =
+                    remaining <= 10
+                      ? "bg-red-500"
+                      : remaining <= 30
+                        ? "bg-amber-500"
+                        : "bg-foreground/65";
+                  return (
+                    <View key={window.id} className="gap-1">
+                      <View className="flex-row items-baseline justify-between gap-2">
+                        <Text
+                          numberOfLines={1}
+                          className="min-w-0 flex-1 text-xs font-t3-medium text-foreground-muted"
+                        >
+                          {window.label}
+                        </Text>
+                        <View className="shrink-0 flex-row items-baseline gap-2">
+                          {reset?.compact ? (
+                            <View className="flex-row items-center gap-0.5">
+                              <SymbolView
+                                name="arrow.clockwise"
+                                size={10}
+                                tintColorClassName="accent-foreground-muted"
+                              />
+                              <Text className="text-[11px] tabular-nums text-foreground-muted">
+                                {reset.compact}
+                              </Text>
+                            </View>
+                          ) : null}
+                          <Text className="text-sm font-t3-bold tabular-nums text-foreground">
+                            {remaining}%
+                          </Text>
+                        </View>
+                      </View>
+                      <View className="h-2 flex-row overflow-hidden rounded-full bg-subtle">
+                        <View
+                          className={`h-full rounded-full ${barTone}`}
+                          style={{ flex: remaining }}
+                        />
+                        <View style={{ flex: 100 - remaining }} />
+                      </View>
+                    </View>
+                  );
+                })}
+              </View>
+            </Fragment>
+          ))}
+        </View>
+      </View>
+    );
+  };
+
+  const renderBalanceCard = ({ key, entry }: MergedUsageLimitBalance) => {
+    const cardClassName = compactGrid
+      ? "min-w-0 flex-1 gap-2 rounded-[20px] border-continuous bg-grouped-card px-4 py-3.5"
+      : detailedWide
+        ? "gap-2.5 rounded-[24px] border-continuous bg-grouped-card p-4"
+        : "gap-1.5 rounded-2xl border-continuous bg-grouped-card px-3.5 py-3";
+    return (
+      <View key={key} className={cardClassName}>
+        <View className="flex-row items-baseline justify-between gap-2">
+          <Text
+            numberOfLines={1}
+            className={
+              detailedWide
+                ? "shrink text-base font-t3-medium text-foreground"
+                : "shrink text-sm font-t3-semibold text-foreground"
+            }
+          >
+            {entry.label}
+          </Text>
+          <Text className="text-base font-t3-bold tabular-nums text-foreground">
+            {entry.balance}
+          </Text>
+        </View>
+        {entry.split && entry.split.length > 0 ? (
+          <View className="gap-1 border-t border-border-subtle/50 pt-1.5">
+            {entry.split.map((part) => (
+              <View key={`${part.label}:${part.text}`} className="flex-row justify-between gap-2">
+                <Text className="shrink text-xs text-foreground-muted">{part.label}</Text>
+                <Text className="text-xs tabular-nums text-foreground-muted">{part.text}</Text>
+              </View>
+            ))}
+          </View>
+        ) : null}
+      </View>
+    );
+  };
+
+  const extraCards = [
+    ...magpieQuotaGroups.map((group) => ({
+      key: `quota:${group.key}`,
+      render: () => renderExtraQuotaGroupCard(group),
+    })),
+    ...mergedBalances.map((balance) => ({
+      key: `balance:${balance.key}`,
+      render: () => renderBalanceCard(balance),
+    })),
+  ];
+
   return (
     <View className={detailedWide ? "gap-6" : compactGrid ? "gap-3.5" : "gap-3"}>
       {pools.length === 0 &&
       notices.length === 0 &&
       failedLabels.length === 0 &&
-      quotaSources.length === 0 &&
-      balanceSources.length === 0 ? (
+      httpQuotaSources.length === 0 &&
+      extraCards.length === 0 ? (
         <Text className="py-12 text-center text-base text-foreground-muted">
           {selected.size === 0
             ? gt("Select an environment to see limits.")
@@ -989,7 +1133,18 @@ export function UsageLimitsSection({
         </Text>
       ) : null}
       {compactGrid
-        ? chunkPairs(quotaSources).map((pair) => (
+        ? chunkPairs(pools.map((pool, index) => ({ pool, index }))).map((pair) => (
+            <View
+              key={pair.map((entry) => entry.pool.driver).join("|")}
+              className="flex-row items-stretch gap-3.5"
+            >
+              {pair.map(({ pool, index }) => renderPoolCard(pool, index))}
+              {pair.length === 1 ? <View className="flex-1" /> : null}
+            </View>
+          ))
+        : pools.map((pool, index) => renderPoolCard(pool, index))}
+      {compactGrid
+        ? chunkPairs(httpQuotaSources).map((pair) => (
             <View key={pair.map((entry) => entry.key).join("|")} className="flex-row gap-3.5">
               {pair.map((source) => (
                 <View
@@ -1023,7 +1178,7 @@ export function UsageLimitsSection({
               {pair.length === 1 ? <View className="flex-1" /> : null}
             </View>
           ))
-        : quotaSources.map((source) => (
+        : httpQuotaSources.map((source) => (
             <View
               key={source.key}
               className={
@@ -1060,105 +1215,19 @@ export function UsageLimitsSection({
               ))}
             </View>
           ))}
-      {balanceSources.length > 0
+      {extraCards.length > 0
         ? compactGrid
-          ? chunkPairs(
-              balanceSources.flatMap((source) =>
-                source.balances.map((entry) => ({
-                  key: `${source.key}:${entry.id}`,
-                  sourceLabel: source.label,
-                  entry,
-                })),
-              ),
-            ).map((pair) => (
-              <View key={pair.map((item) => item.key).join("|")} className="flex-row gap-3.5">
-                {pair.map(({ key, sourceLabel, entry }) => (
-                  <View
-                    key={key}
-                    className="min-w-0 flex-1 gap-2 rounded-[20px] border-continuous bg-grouped-card px-4 py-3.5"
-                  >
-                    <View className="flex-row items-center justify-between gap-2">
-                      <Text className="shrink text-sm font-t3-semibold text-foreground">
-                        {entry.label}
-                      </Text>
-                      <Text className="text-xs text-foreground-muted">{sourceLabel}</Text>
-                    </View>
-                    <View className="flex-row items-baseline justify-between gap-2">
-                      <Text className="text-xs text-foreground-muted">{gt("Balance")}</Text>
-                      <Text className="text-base font-t3-bold tabular-nums text-foreground">
-                        {entry.balance}
-                      </Text>
-                    </View>
-                    {entry.split?.map((part) => (
-                      <View
-                        key={`${part.label}:${part.text}`}
-                        className="flex-row justify-between gap-2"
-                      >
-                        <Text className="shrink text-xs text-foreground-muted">{part.label}</Text>
-                        <Text className="text-xs tabular-nums text-foreground-muted">
-                          {part.text}
-                        </Text>
-                      </View>
-                    ))}
-                  </View>
-                ))}
+          ? chunkPairs(extraCards).map((pair) => (
+              <View
+                key={pair.map((item) => item.key).join("|")}
+                className="flex-row items-stretch gap-3.5"
+              >
+                {pair.map((item) => item.render())}
                 {pair.length === 1 ? <View className="flex-1" /> : null}
               </View>
             ))
-          : balanceSources.flatMap((source) =>
-              source.balances.map((entry) => (
-                <View
-                  key={`${source.key}:${entry.id}`}
-                  className={
-                    detailedWide
-                      ? "gap-2.5 rounded-[24px] bg-grouped-card p-4"
-                      : "gap-1.5 rounded-2xl border-continuous bg-grouped-card px-3.5 py-3"
-                  }
-                >
-                  <View className="flex-row items-center justify-between gap-2">
-                    <Text
-                      className={
-                        detailedWide
-                          ? "shrink text-base font-t3-medium text-foreground"
-                          : "shrink text-sm font-t3-semibold text-foreground"
-                      }
-                    >
-                      {entry.label}
-                    </Text>
-                    <Text className="text-xs text-foreground-muted">{source.label}</Text>
-                  </View>
-                  <View className="flex-row items-baseline justify-between gap-2">
-                    <Text className="text-xs text-foreground-muted">{gt("Balance")}</Text>
-                    <Text className="text-base font-t3-bold tabular-nums text-foreground">
-                      {entry.balance}
-                    </Text>
-                  </View>
-                  {entry.split?.map((part) => (
-                    <View
-                      key={`${part.label}:${part.text}`}
-                      className="flex-row justify-between gap-2"
-                    >
-                      <Text className="shrink text-xs text-foreground-muted">{part.label}</Text>
-                      <Text className="text-xs tabular-nums text-foreground-muted">
-                        {part.text}
-                      </Text>
-                    </View>
-                  ))}
-                </View>
-              )),
-            )
+          : extraCards.map((item) => item.render())
         : null}
-      {compactGrid
-        ? chunkPairs(pools.map((pool, index) => ({ pool, index }))).map((pair) => (
-            <View
-              key={pair.map((entry) => entry.pool.driver).join("|")}
-              className="flex-row items-stretch gap-3.5"
-            >
-              {pair.map(({ pool, index }) => renderPoolCard(pool, index))}
-              {pair.length === 1 ? <View className="flex-1" /> : null}
-            </View>
-          ))
-        : pools.map((pool, index) => renderPoolCard(pool, index))}
       {notices.length > 0 || failedLabels.length > 0 ? (
         <View
           accessible

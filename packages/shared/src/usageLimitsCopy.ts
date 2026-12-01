@@ -1,8 +1,9 @@
-import type {
-  ProviderConsumeResetCreditInput,
-  ServerProviderResetCredits,
-  ServerProviderUsageLimits,
-  ServerProviderUsageWindow,
+import {
+  PROVIDER_DISPLAY_NAMES,
+  type ProviderConsumeResetCreditInput,
+  type ServerProviderResetCredits,
+  type ServerProviderUsageLimits,
+  type ServerProviderUsageWindow,
 } from "@t3tools/contracts";
 import { mFallback, msg } from "gt-i18n";
 import type { MFunctionType } from "gt-i18n/types";
@@ -15,7 +16,7 @@ import {
   providersWithLimits,
   type ResetCreditChoice,
   resetCountdown,
-  unshownFailedHubAccounts,
+  unshownFailedHubAccountEntries,
 } from "./usageLimits.ts";
 
 const MINUTE = 60_000;
@@ -88,7 +89,16 @@ export function collectLimitNotices(
     presentations.size > 1 ? `${environmentLabel} · ${subject}` : subject;
   const notices = new Set<string>();
   // A failed hub read needs no notice when another report already shows the account's row.
-  const failedAccounts = unshownFailedHubAccounts(presentations);
+  const failedAccounts = unshownFailedHubAccountEntries(presentations);
+  const groupedFailedAccounts = new Map<
+    string,
+    {
+      readonly providerName: string;
+      readonly accountName: string;
+      readonly notice: string;
+      readonly sources: Array<{ readonly environmentLabel: string; readonly sourceLabel: string }>;
+    }
+  >();
   for (const presentation of presentations.values()) {
     const environmentLabel = presentation.entry.target.label;
     for (const provider of providersWithLimits(presentation.serverConfig?.providers ?? [])) {
@@ -125,12 +135,43 @@ export function collectLimitNotices(
         );
       }
       for (const account of source.accounts) {
-        const name = failedAccounts.get(account);
-        if (name === undefined) continue;
+        const failed = failedAccounts.get(account);
+        if (failed === undefined) continue;
         const notice = limitsNotice(account.usageLimits, resolve);
-        notices.add(`${label(environmentLabel, source.label)} · ${name}: ${notice}`);
+        if (!notice) continue;
+        const providerName = PROVIDER_DISPLAY_NAMES[account.driver] ?? String(account.driver);
+        const groupKey = `${failed.rowKey}\0${notice}`;
+        const existing = groupedFailedAccounts.get(groupKey);
+        if (!existing) {
+          groupedFailedAccounts.set(groupKey, {
+            providerName,
+            accountName: failed.name,
+            notice,
+            sources: [{ environmentLabel, sourceLabel: source.label }],
+          });
+        } else if (
+          !existing.sources.some(
+            (entry) =>
+              entry.environmentLabel === environmentLabel && entry.sourceLabel === source.label,
+          )
+        ) {
+          existing.sources.push({ environmentLabel, sourceLabel: source.label });
+        }
       }
     }
+  }
+  for (const entry of groupedFailedAccounts.values()) {
+    const uniqueSources = [...new Set(entry.sources.map((item) => item.sourceLabel))];
+    const uniqueEnvironments = [...new Set(entry.sources.map((item) => item.environmentLabel))];
+    const where =
+      presentations.size === 1
+        ? uniqueSources.join(", ")
+        : uniqueSources.length === 1
+          ? `${uniqueSources[0]} · ${uniqueEnvironments.join(", ")}`
+          : entry.sources
+              .map((item) => `${item.environmentLabel} · ${item.sourceLabel}`)
+              .join(", ");
+    notices.add(`${entry.providerName} · ${entry.accountName} (${where}): ${entry.notice}`);
   }
   return [...notices];
 }

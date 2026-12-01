@@ -20,6 +20,8 @@ import {
   withUsageLimitsCommands,
   collectLimitAccounts,
   collectHttpQuotaSources,
+  collectMergedMagpieQuotaGroups,
+  collectMergedUsageLimitBalances,
   collectUsageLimitBalances,
   collectExternalUsageLinks,
   collectLimitPools,
@@ -2126,7 +2128,7 @@ describe("external usage settings", () => {
     });
     const desktop = { entry: { target: { label: "Desktop" } }, serverConfig: hub([failed]) };
     expect(collectLimitNotices(new Map([[EnvironmentId.make("a"), desktop]]))).toEqual([
-      "hub · tg@example.com: The provider refused the hub request (HTTP 429).",
+      "Claude · tg@example.com (hub): The provider refused the hub request (HTTP 429).",
     ]);
     expect(
       collectLimitNotices(
@@ -2168,8 +2170,73 @@ describe("external usage settings", () => {
         ]),
       ),
     ).toEqual([
-      "Desktop · hub · claude-tg@example.com: The provider refused the hub request (HTTP 429).",
+      "Claude · claude-tg@example.com (hub · Desktop): The provider refused the hub request (HTTP 429).",
     ]);
+  });
+
+  it("labels failed hub/Magpie accounts with their provider and deduplicates across environments", () => {
+    const checkedAt = "2026-12-01T12:00:00.000Z";
+    const expiredCodex: UsageLimitSourceAccount = {
+      id: "codex:hi@yizhe.me",
+      driver: ProviderDriverKind.make("codex"),
+      email: "hi@yizhe.me",
+      usageLimits: {
+        checkedAt,
+        windows: [],
+        unavailable: {
+          reason: "probeFailed",
+          message: "hi@yizhe.me's sign-in has expired — add the account again to use it",
+        },
+      },
+    };
+    const magpieConfig = {
+      providers: [],
+      usageLimitSources: [
+        {
+          id: UsageLimitSourceId.make("magpie-auto"),
+          kind: "magpie" as const,
+          label: "Magpie",
+          checkedAt,
+          accounts: [expiredCodex],
+        },
+      ],
+    };
+    const multiEnv = new Map([
+      [
+        EnvironmentId.make("work"),
+        { entry: { target: { label: "Work" } }, serverConfig: magpieConfig },
+      ],
+      [
+        EnvironmentId.make("home"),
+        { entry: { target: { label: "MBP16" } }, serverConfig: magpieConfig },
+      ],
+    ]);
+    expect(collectLimitNotices(multiEnv)).toEqual([
+      "Codex · hi@yizhe.me (Magpie · Work, MBP16): hi@yizhe.me's sign-in has expired — add the account again to use it",
+    ]);
+
+    // When a driver is pinned to native on an environment, Magpie failures for that driver are skipped.
+    const nativePinnedCodex = provider({
+      instanceId: ProviderInstanceId.make("codex"),
+      driver: ProviderDriverKind.make("codex"),
+      usageLimitSource: "native",
+    });
+    expect(
+      collectLimitNotices(
+        new Map([
+          [
+            EnvironmentId.make("work"),
+            {
+              entry: { target: { label: "Work" } },
+              serverConfig: {
+                providers: [nativePinnedCodex],
+                usageLimitSources: magpieConfig.usageLimitSources,
+              },
+            },
+          ],
+        ]),
+      ),
+    ).toEqual([]);
   });
 });
 
@@ -2569,5 +2636,102 @@ describe("cooldown fallback and origin restoration", () => {
     );
     expect(threadClaude?.limits.windows[0]?.usedPercent).toBe(8);
     expect(threadClaude?.limits.resetCredits).toBeUndefined();
+  });
+
+  it("deduplicates Magpie extra quota accounts and API balances across environments", () => {
+    const workMagpie = {
+      id: UsageLimitSourceId.make("magpie-auto"),
+      kind: "magpie" as const,
+      label: "Magpie",
+      checkedAt: "2026-12-01T12:00:00.000Z",
+      accounts: [],
+      quotaAccounts: [
+        {
+          id: "workbuddy:赵宜哲",
+          label: "WorkBuddy · 赵宜哲",
+          windows: [{ id: "credits", kind: "monthly" as const, label: "Credits", usedPercent: 10 }],
+        },
+      ],
+      balances: [
+        {
+          id: "deepseek:DeepSeek",
+          provider: "deepseek",
+          label: "DeepSeek",
+          balance: "¥41.79",
+          split: [{ label: "Granted", text: "¥4.03" }],
+          checkedAt: "2026-12-01T12:00:00.000Z",
+        },
+      ],
+    };
+    const homeMagpie = {
+      id: UsageLimitSourceId.make("magpie-auto"),
+      kind: "magpie" as const,
+      label: "Magpie",
+      checkedAt: "2026-12-01T12:05:00.000Z",
+      accounts: [],
+      quotaAccounts: [
+        {
+          id: "workbuddy:赵宜哲",
+          label: "WorkBuddy · 赵宜哲",
+          windows: [{ id: "credits", kind: "monthly" as const, label: "Credits", usedPercent: 8 }],
+        },
+        {
+          id: "workbuddy:LB.徐",
+          label: "WorkBuddy · LB.徐",
+          windows: [{ id: "credits", kind: "monthly" as const, label: "Credits", usedPercent: 0 }],
+        },
+        {
+          id: "workbuddy_ai:yizhev@gmail.com",
+          label: "WorkBuddy AI · yizhev@gmail.com",
+          windows: [{ id: "credits", kind: "monthly" as const, label: "Credits", usedPercent: 4 }],
+        },
+      ],
+      balances: [
+        {
+          id: "deepseek:DeepSeek",
+          provider: "deepseek",
+          label: "DeepSeek",
+          balance: "¥42.10",
+          split: [{ label: "Granted", text: "¥4.03" }],
+          checkedAt: "2026-12-01T12:05:00.000Z",
+        },
+      ],
+    };
+    const presentations = new Map([
+      [
+        EnvironmentId.make("work"),
+        {
+          entry: { target: { label: "Work" } },
+          serverConfig: { providers: [], usageLimitSources: [workMagpie] },
+        },
+      ],
+      [
+        EnvironmentId.make("home"),
+        {
+          entry: { target: { label: "MBP16" } },
+          serverConfig: { providers: [], usageLimitSources: [homeMagpie] },
+        },
+      ],
+    ]);
+
+    const groups = collectMergedMagpieQuotaGroups(presentations);
+    expect(groups).toHaveLength(2);
+    expect(groups[0]?.label).toBe("WorkBuddy");
+    expect(groups[0]?.accounts).toHaveLength(2);
+    expect(groups[0]?.accounts[0]).toMatchObject({
+      accountLabel: "赵宜哲",
+      environments: ["Work", "MBP16"],
+    });
+    expect(groups[0]?.accounts[0]?.windows[0]?.usedPercent).toBe(8);
+    expect(groups[0]?.accounts[1]?.accountLabel).toBe("LB.徐");
+    expect(groups[1]?.label).toBe("WorkBuddy AI");
+    expect(groups[1]?.accounts).toHaveLength(1);
+    expect(groups[1]?.accounts[0]?.accountLabel).toBe("yizhev@gmail.com");
+
+    const balances = collectMergedUsageLimitBalances(presentations);
+    expect(balances).toHaveLength(1);
+    expect(balances[0]?.entry.label).toBe("DeepSeek");
+    expect(balances[0]?.entry.balance).toBe("¥42.10");
+    expect(balances[0]?.environments).toEqual(["Work", "MBP16"]);
   });
 });

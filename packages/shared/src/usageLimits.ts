@@ -1,5 +1,6 @@
 import {
   type EnvironmentId,
+  type HttpQuotaAccount,
   type ModelSelection,
   type OrchestrationV2FallbackOrigin,
   type ServerSettings,
@@ -589,6 +590,211 @@ export function collectUsageLimitBalances(
   );
 }
 
+export interface MergedExtraQuotaAccount {
+  readonly key: string;
+  readonly id: string;
+  readonly label: string;
+  readonly accountLabel: string | null;
+  readonly windows: HttpQuotaAccount["windows"];
+  readonly checkedAt: string;
+  readonly environments: readonly string[];
+}
+
+export interface MergedExtraQuotaGroup {
+  readonly key: string;
+  readonly label: string;
+  readonly accounts: readonly MergedExtraQuotaAccount[];
+}
+
+function splitQuotaAccountLabel(label: string): {
+  readonly serviceName: string;
+  readonly accountLabel: string | null;
+} {
+  const separator = " · ";
+  const index = label.indexOf(separator);
+  if (index <= 0) {
+    return { serviceName: label.trim(), accountLabel: null };
+  }
+  const serviceName = label.slice(0, index).trim();
+  const accountLabel = label.slice(index + separator.length).trim() || null;
+  return { serviceName: serviceName || label.trim(), accountLabel };
+}
+
+/** Deduplicates Magpie extra quota accounts across environments by account identity and groups them by service. */
+export function collectMergedMagpieQuotaGroups(
+  presentations: LimitPresentations,
+): readonly MergedExtraQuotaGroup[] {
+  const accountsByKey = new Map<
+    string,
+    {
+      readonly key: string;
+      serviceName: string;
+      id: string;
+      label: string;
+      accountLabel: string | null;
+      windows: HttpQuotaAccount["windows"];
+      checkedAt: string;
+      checkedAtMs: number;
+      environments: string[];
+    }
+  >();
+
+  for (const [, presentation] of presentations) {
+    const envLabel = presentation.entry.target.label;
+    for (const source of presentation.serverConfig?.usageLimitSources ?? []) {
+      if (source.kind !== "magpie" || !source.quotaAccounts?.length) continue;
+      const checkedAtMs = Date.parse(source.checkedAt);
+      for (const account of source.quotaAccounts) {
+        const key = account.id.trim().toLowerCase();
+        const { serviceName, accountLabel } = splitQuotaAccountLabel(account.label);
+        const existing = accountsByKey.get(key);
+        if (!existing) {
+          accountsByKey.set(key, {
+            key,
+            serviceName,
+            id: account.id,
+            label: account.label,
+            accountLabel,
+            windows: account.windows,
+            checkedAt: source.checkedAt,
+            checkedAtMs,
+            environments: [envLabel],
+          });
+          continue;
+        }
+        if (!existing.environments.includes(envLabel)) {
+          existing.environments.push(envLabel);
+        }
+        const hasMoreWindows = existing.windows.length === 0 && account.windows.length > 0;
+        const fresher =
+          account.windows.length > 0 &&
+          Number.isFinite(checkedAtMs) &&
+          (!Number.isFinite(existing.checkedAtMs) || checkedAtMs > existing.checkedAtMs);
+        if (hasMoreWindows || fresher) {
+          existing.serviceName = serviceName;
+          existing.id = account.id;
+          existing.label = account.label;
+          existing.accountLabel = accountLabel;
+          existing.windows = account.windows;
+          existing.checkedAt = source.checkedAt;
+          existing.checkedAtMs = checkedAtMs;
+        }
+      }
+    }
+  }
+
+  const groups = new Map<
+    string,
+    {
+      readonly key: string;
+      readonly label: string;
+      readonly accounts: MergedExtraQuotaAccount[];
+    }
+  >();
+  for (const entry of accountsByKey.values()) {
+    const groupKey = entry.serviceName.toLowerCase();
+    const account: MergedExtraQuotaAccount = {
+      key: entry.key,
+      id: entry.id,
+      label: entry.label,
+      accountLabel: entry.accountLabel,
+      windows: entry.windows,
+      checkedAt: entry.checkedAt,
+      environments: entry.environments,
+    };
+    const group = groups.get(groupKey);
+    if (group) {
+      group.accounts.push(account);
+    } else {
+      groups.set(groupKey, {
+        key: groupKey,
+        label: entry.serviceName,
+        accounts: [account],
+      });
+    }
+  }
+  return [...groups.values()];
+}
+
+export interface MergedUsageLimitBalance {
+  readonly key: string;
+  readonly entry: UsageLimitSourceBalance;
+  readonly environments: readonly string[];
+}
+
+/** Deduplicates API credit balances across environments by balance identity, keeping the freshest reading. */
+export function collectMergedUsageLimitBalances(
+  presentations: LimitPresentations,
+): readonly MergedUsageLimitBalance[] {
+  const merged = new Map<
+    string,
+    {
+      readonly key: string;
+      entry: UsageLimitSourceBalance;
+      checkedAtMs: number;
+      environments: string[];
+    }
+  >();
+
+  for (const [, presentation] of presentations) {
+    const envLabel = presentation.entry.target.label;
+    for (const source of presentation.serverConfig?.usageLimitSources ?? []) {
+      if (!source.balances?.length) continue;
+      for (const entry of source.balances) {
+        const key =
+          entry.id.trim().toLowerCase() ||
+          `${entry.provider.trim().toLowerCase()}:${entry.label.trim().toLowerCase()}`;
+        const checkedAtMs = Date.parse(entry.checkedAt ?? source.checkedAt);
+        const existing = merged.get(key);
+        if (!existing) {
+          merged.set(key, {
+            key,
+            entry,
+            checkedAtMs,
+            environments: [envLabel],
+          });
+          continue;
+        }
+        if (!existing.environments.includes(envLabel)) {
+          existing.environments.push(envLabel);
+        }
+        if (
+          Number.isFinite(checkedAtMs) &&
+          (!Number.isFinite(existing.checkedAtMs) || checkedAtMs > existing.checkedAtMs)
+        ) {
+          existing.entry = entry;
+          existing.checkedAtMs = checkedAtMs;
+        }
+      }
+    }
+  }
+
+  return [...merged.values()].map(({ key, entry, environments }) => ({
+    key,
+    entry,
+    environments,
+  }));
+}
+
+function nativeOnlyDriversForEnvironment(
+  providers: readonly ServerProvider[],
+): Set<ServerProvider["driver"]> {
+  const enabledByDriver = new Map<ServerProvider["driver"], ServerProvider[]>();
+  for (const provider of providers) {
+    if (!provider.enabled) continue;
+    const list = enabledByDriver.get(provider.driver);
+    if (list) list.push(provider);
+    else enabledByDriver.set(provider.driver, [provider]);
+  }
+  const nativeOnly = new Set<ServerProvider["driver"]>();
+  for (const [driver, list] of enabledByDriver) {
+    if (list.length > 0 && list.every((provider) => provider.usageLimitSource === "native")) {
+      nativeOnly.add(driver);
+    }
+  }
+  return nativeOnly;
+}
+
 export function collectLimitAccounts(presentations: LimitPresentations): readonly LimitAccount[] {
   const accounts = new Map<string, LimitAccount>();
   const creditSources = new Map<string, LimitAccount>();
@@ -676,20 +882,7 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
   for (const [environmentId, presentation] of presentations) {
     const label = presentation.entry.target.label;
     const envProviders = presentation.serverConfig?.providers ?? [];
-    const enabledByDriver = new Map<ServerProvider["driver"], ServerProvider[]>();
-    for (const provider of envProviders) {
-      if (!provider.enabled) continue;
-      const list = enabledByDriver.get(provider.driver);
-      if (list) list.push(provider);
-      else enabledByDriver.set(provider.driver, [provider]);
-    }
-    const nativeOnly = new Set<ServerProvider["driver"]>();
-    for (const [driver, list] of enabledByDriver) {
-      if (list.length > 0 && list.every((provider) => provider.usageLimitSource === "native")) {
-        nativeOnly.add(driver);
-      }
-    }
-    nativeOnlyDriversByEnv.set(environmentId, nativeOnly);
+    nativeOnlyDriversByEnv.set(environmentId, nativeOnlyDriversForEnvironment(envProviders));
     const hasMagpieSource = (presentation.serverConfig?.usageLimitSources ?? []).some(
       (source) => source.kind === "magpie",
     );
@@ -756,33 +949,49 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
   return [...accounts.values()];
 }
 
-/** Hub accounts whose read failed and that no other report shows as a row, with their names. */
-export function unshownFailedHubAccounts(
+export interface UnshownFailedHubAccount {
+  readonly rowKey: string;
+  readonly name: string;
+}
+
+/** Hub accounts whose read failed and that no other report shows as a row, with identity keys and names. */
+export function unshownFailedHubAccountEntries(
   presentations: LimitPresentations,
-): ReadonlyMap<UsageLimitSourceAccount, string> {
+): ReadonlyMap<UsageLimitSourceAccount, UnshownFailedHubAccount> {
   const resolveKey = limitAccountKeyResolver(presentations);
   const shownRows = new Set<string>();
+  const nativeOnlyDriversByEnv = new Map<EnvironmentId, Set<ServerProvider["driver"]>>();
   for (const [environmentId, presentation] of presentations) {
-    for (const provider of providersWithLimits(presentation.serverConfig?.providers ?? [])) {
+    const envProviders = presentation.serverConfig?.providers ?? [];
+    const nativeOnly = nativeOnlyDriversForEnvironment(envProviders);
+    nativeOnlyDriversByEnv.set(environmentId, nativeOnly);
+    for (const provider of providersWithLimits(envProviders)) {
       if (provider.usageLimits && limitsNotice(provider.usageLimits) === null) {
         shownRows.add(nativeRowKey(resolveKey, environmentId, provider));
       }
     }
     for (const source of presentation.serverConfig?.usageLimitSources ?? []) {
       for (const account of source.accounts) {
+        if (source.kind === "magpie" && nativeOnly.has(account.driver)) continue;
         if (limitsNotice(account.usageLimits) === null) {
           shownRows.add(hubRowKey(resolveKey, environmentId, source, account));
         }
       }
     }
   }
-  const failed = new Map<UsageLimitSourceAccount, string>();
+  const failed = new Map<UsageLimitSourceAccount, UnshownFailedHubAccount>();
   for (const [environmentId, presentation] of presentations) {
+    const nativeOnly = nativeOnlyDriversByEnv.get(environmentId);
     for (const source of presentation.serverConfig?.usageLimitSources ?? []) {
       for (const account of source.accounts) {
+        if (source.kind === "magpie" && nativeOnly?.has(account.driver)) continue;
         if (account.usageLimits.unavailable?.reason !== "probeFailed") continue;
-        if (shownRows.has(hubRowKey(resolveKey, environmentId, source, account))) continue;
-        failed.set(account, account.email ?? hubAccountName(account));
+        const rowKey = hubRowKey(resolveKey, environmentId, source, account);
+        if (shownRows.has(rowKey)) continue;
+        failed.set(account, {
+          rowKey,
+          name: account.email ?? hubAccountName(account),
+        });
       }
     }
   }

@@ -4,7 +4,8 @@ import {
   collectHttpQuotaSources,
   collectLimitAccounts,
   collectLimitPools,
-  collectUsageLimitBalances,
+  collectMergedMagpieQuotaGroups,
+  collectMergedUsageLimitBalances,
   displayLimitWindows,
   type LimitAccount,
   type LimitPool,
@@ -1293,8 +1294,11 @@ export function UsageLimitsPooled({
     if (!onHiddenWindowKeysChange) return;
     onHiddenWindowKeysChange(clearHiddenLimitWindowsForDriver(hiddenWindowKeys, driver));
   };
-  const quotaSources = collectHttpQuotaSources(presentations);
-  const balanceSources = collectUsageLimitBalances(presentations);
+  const httpQuotaSources = collectHttpQuotaSources(presentations).filter(
+    (source) => source.kind === "http",
+  );
+  const magpieQuotaGroups = collectMergedMagpieQuotaGroups(presentations);
+  const mergedBalances = collectMergedUsageLimitBalances(presentations);
   const notices = collectLimitNotices(presentations, m);
   const externalLinks = collectExternalUsageLinks(presentations, m);
   return (
@@ -1302,8 +1306,9 @@ export function UsageLimitsPooled({
       {pools.length === 0 &&
       notices.length === 0 &&
       externalLinks.length === 0 &&
-      quotaSources.length === 0 &&
-      balanceSources.length === 0 ? (
+      httpQuotaSources.length === 0 &&
+      magpieQuotaGroups.length === 0 &&
+      mergedBalances.length === 0 ? (
         <p className="text-sm text-muted-foreground">
           <T>No provider on the selected environments reports subscription limits.</T>
         </p>
@@ -1382,34 +1387,32 @@ export function UsageLimitsPooled({
           ) : null
         }
       </Popover>
-      {quotaSources
-        .filter((source) => source.kind === "http")
-        .map((source) => (
-          <section key={source.key} className="space-y-3 rounded-xl border p-4">
-            <h2 className="text-sm font-medium">{source.label}</h2>
-            {source.quotaAccounts?.map((account) => (
-              <div key={account.id} className="space-y-1">
-                <h3 className="text-sm font-medium">{account.label}</h3>
-                {account.windows.map((window) => {
-                  const reset = formatResetsIn(window, now, m);
-                  return (
-                    <div
-                      key={window.id}
-                      className="flex justify-between gap-3 text-sm text-muted-foreground"
-                    >
-                      <span>{window.label}</span>
-                      <span>
-                        {gt("{remaining}% left", { remaining: remainingPercent(window) })}
-                        {reset ? ` · ${reset}` : ""}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            ))}
-          </section>
-        ))}
-      {quotaSources.some((source) => source.kind === "magpie") || balanceSources.length > 0 ? (
+      {httpQuotaSources.map((source) => (
+        <section key={source.key} className="space-y-3 rounded-xl border p-4">
+          <h2 className="text-sm font-medium">{source.label}</h2>
+          {source.quotaAccounts?.map((account) => (
+            <div key={account.id} className="space-y-1">
+              <h3 className="text-sm font-medium">{account.label}</h3>
+              {account.windows.map((window) => {
+                const reset = formatResetsIn(window, now, m);
+                return (
+                  <div
+                    key={window.id}
+                    className="flex justify-between gap-3 text-sm text-muted-foreground"
+                  >
+                    <span>{window.label}</span>
+                    <span>
+                      {gt("{remaining}% left", { remaining: remainingPercent(window) })}
+                      {reset ? ` · ${reset}` : ""}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          ))}
+        </section>
+      ))}
+      {magpieQuotaGroups.length > 0 || mergedBalances.length > 0 ? (
         <div
           className={cn(
             viewMode === "compact"
@@ -1417,82 +1420,94 @@ export function UsageLimitsPooled({
               : "flex flex-col gap-4",
           )}
         >
-          {quotaSources
-            .filter((source) => source.kind === "magpie")
-            .flatMap((source) =>
-              (source.quotaAccounts ?? []).map((account) => (
-                <section
-                  key={`${source.key}:${account.id}`}
-                  className="flex min-w-0 flex-col gap-2.5 rounded-xl border border-border/60 bg-card/40 p-3.5"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <h2 className="truncate text-sm font-medium text-foreground">
-                      {account.label}
-                    </h2>
-                    <span className="shrink-0 text-2xs text-muted-foreground">{source.label}</span>
-                  </div>
-                  <div className="flex flex-col gap-2">
-                    {account.windows.map((window) => {
-                      const remaining = remainingPercent(window);
-                      const reset = formatResetsIn(window, now, m);
-                      return (
-                        <div key={window.id} className="flex min-w-0 flex-col gap-1">
-                          <div className="flex items-baseline justify-between gap-2 text-xs">
-                            <span className="truncate text-muted-foreground">{window.label}</span>
-                            <span className="shrink-0 font-medium text-foreground tabular-nums">
-                              {gt("{remaining}% left", { remaining })}
-                              {reset ? ` · ${reset}` : ""}
-                            </span>
-                          </div>
-                          <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
-                            <div
-                              className="h-full rounded-full bg-foreground/70"
-                              style={{ width: `${remaining}%` }}
-                            />
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </section>
-              )),
-            )}
-          {balanceSources.flatMap((source) =>
-            source.balances.map((entry) => (
+          {magpieQuotaGroups.map((group) => {
+            const singleAccount = group.accounts.length === 1 ? group.accounts[0] : undefined;
+            return (
               <section
-                key={`${source.key}:${entry.id}`}
-                className="flex min-w-0 flex-col gap-2 rounded-xl border border-border/60 bg-card/40 p-3.5"
+                key={group.key}
+                className="flex min-w-0 flex-col gap-2.5 rounded-xl border border-border/60 bg-card/40 p-3.5"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <h2 className="truncate text-sm font-medium text-foreground">{entry.label}</h2>
-                  <span className="shrink-0 text-2xs text-muted-foreground">{source.label}</span>
+                  <h2 className="flex min-w-0 items-center gap-2 text-sm font-medium text-foreground">
+                    <span className="truncate">{group.label}</span>
+                    {group.accounts.length > 1 ? (
+                      <span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-3xs font-normal text-muted-foreground tabular-nums">
+                        {gt("{count} accounts", { count: group.accounts.length })}
+                      </span>
+                    ) : null}
+                  </h2>
+                  {singleAccount?.accountLabel ? (
+                    <span className="shrink-0 truncate text-2xs text-muted-foreground">
+                      {singleAccount.accountLabel}
+                    </span>
+                  ) : null}
                 </div>
-                <div className="flex items-baseline justify-between gap-2">
-                  <span className="text-xs text-muted-foreground">
-                    <T>Balance</T>
-                  </span>
-                  <span className="text-base font-semibold text-foreground tabular-nums">
-                    {entry.balance}
-                  </span>
-                </div>
-                {entry.split && entry.split.length > 0 ? (
-                  <div className="flex flex-col gap-1 border-t border-border/40 pt-2">
-                    {entry.split.map((part) => (
-                      <div
-                        key={`${part.label}:${part.text}`}
-                        className="flex items-center justify-between gap-2 text-xs text-muted-foreground"
-                      >
-                        <span className="truncate">{part.label}</span>
-                        <span className="shrink-0 tabular-nums text-foreground/80">
-                          {part.text}
-                        </span>
+                <div className="flex flex-col gap-2.5">
+                  {group.accounts.map((account, accountIndex) => (
+                    <Fragment key={account.key}>
+                      {accountIndex > 0 ? <div className="h-px bg-border/40" /> : null}
+                      <div className="flex flex-col gap-2">
+                        {group.accounts.length > 1 && account.accountLabel ? (
+                          <span className="truncate text-xs font-medium text-muted-foreground">
+                            {account.accountLabel}
+                          </span>
+                        ) : null}
+                        {account.windows.map((window) => {
+                          const remaining = remainingPercent(window);
+                          const reset = formatResetsIn(window, now, m);
+                          return (
+                            <div key={window.id} className="flex min-w-0 flex-col gap-1">
+                              <div className="flex items-baseline justify-between gap-2 text-xs">
+                                <span className="truncate text-muted-foreground">
+                                  {window.label}
+                                </span>
+                                <span className="shrink-0 font-medium text-foreground tabular-nums">
+                                  {gt("{remaining}% left", { remaining })}
+                                  {reset ? ` · ${reset}` : ""}
+                                </span>
+                              </div>
+                              <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                                <div
+                                  className="h-full rounded-full bg-foreground/70"
+                                  style={{ width: `${remaining}%` }}
+                                />
+                              </div>
+                            </div>
+                          );
+                        })}
                       </div>
-                    ))}
-                  </div>
-                ) : null}
+                    </Fragment>
+                  ))}
+                </div>
               </section>
-            )),
-          )}
+            );
+          })}
+          {mergedBalances.map(({ key, entry }) => (
+            <section
+              key={key}
+              className="flex min-w-0 flex-col gap-2 rounded-xl border border-border/60 bg-card/40 p-3.5"
+            >
+              <div className="flex items-baseline justify-between gap-2">
+                <h2 className="truncate text-sm font-medium text-foreground">{entry.label}</h2>
+                <span className="shrink-0 text-base font-semibold text-foreground tabular-nums">
+                  {entry.balance}
+                </span>
+              </div>
+              {entry.split && entry.split.length > 0 ? (
+                <div className="flex flex-col gap-1 border-t border-border/40 pt-2">
+                  {entry.split.map((part) => (
+                    <div
+                      key={`${part.label}:${part.text}`}
+                      className="flex items-center justify-between gap-2 text-xs text-muted-foreground"
+                    >
+                      <span className="truncate">{part.label}</span>
+                      <span className="shrink-0 tabular-nums text-foreground/80">{part.text}</span>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+            </section>
+          ))}
         </div>
       ) : null}
       {externalLinks.map((link) => (
