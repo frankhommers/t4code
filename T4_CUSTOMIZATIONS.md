@@ -525,3 +525,19 @@ Each entry uses `<!-- t4-lock: <id> -->` and explicit path prefixes/files so `sc
 - **Non-Negotiable Invariants**:
   - Inserting an assistant citation via `citeAssistantText` (`ensureLeadingNewline: true`) places each new citation on its own line (`\n`) whenever preceding non-empty content exists on the current line, and canceling a newly inserted citation (`removeOnCancel.beforeNewline` / `replacedBefore`) cleanly undoes the paragraph break and restores the previous trailing whitespace.
   - Inside the composer (`AssistantCitationChip`), each citation stays a single cohesive atomic node (no heavy card border/box) rendered on its own visual line (including same-paragraph fallback via `.composer-tiptap` CSS without phantom trailing blank lines): blue quoted excerpt (`assistantCitationLabel` without duplicating the comment), normal foreground comment text flowing inline right beside it, and the edit (`PencilIcon`) button at the end.
+
+### 28. Narrow-Viewport Compact Single-Line Pill Composer
+
+<!-- t4-lock: compact-pill-composer -->
+
+- **Status**: `Locked`
+- **Surfaces**: Web, Desktop (standalone/popout `< 640px` windows), Mobile Web
+- **Protected Paths**:
+  - `apps/web/src/components/chat/ChatComposer.tsx`
+  - `apps/web/src/components/chat/ComposerSurface.tsx`
+  - `apps/web/src/components/chat/ComposerControlsBar.tsx`
+  - `apps/web/src/components/chat/ProviderModelPicker.tsx`
+  - `apps/web/src/components/chat/useComposerMultilinePrompt.ts`
+- **Non-Negotiable Invariants**:
+  - On narrow viewports (`max-sm`, `< 640px`) when empty or single-line (no attachments, pending questions/approvals, voice dictation, or validation errors), the composer renders a `48px` full-capsule single-line pill (`data-chat-composer-pill="true"`, `rounded-full`) with the live `<ComposerPromptEditor>` mounted in place (zero focus jump, zero IME/cursor loss): left attach button (`📎`), middle single-line input, right provider icon-only trigger (`ProviderModelPicker` `iconOnly`, clicking still opens the full model picker) + circular send/stop button.
+  - Wrapping past one line, inserting a newline, or adding attachments/voice/questions smoothly lifts the composer in place into the 2-row `rounded-2xl` card revealing the full model name, thinking level, and mic button, using compact-slot width hysteresis in `useComposerMultilinePrompt` to prevent expand/collapse oscillation when widening, and collapsing back to the single-line pill when shortened or cleared.

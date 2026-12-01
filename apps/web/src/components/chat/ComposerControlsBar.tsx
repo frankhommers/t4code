@@ -65,6 +65,7 @@ export function ComposerControlsBar(props: {
   handleRuntimeModeChange: (mode: RuntimeMode) => void;
   composerControlsCollapsed: boolean;
   composerControlsHidden: boolean;
+  compactIconOnly?: boolean;
   restingHiddenBlockCount: number;
   iconOnlyBlockCount: number;
   showProviderUnavailable: boolean;
@@ -112,6 +113,7 @@ export function ComposerControlsBar(props: {
     handleRuntimeModeChange,
     composerControlsCollapsed,
     composerControlsHidden,
+    compactIconOnly = false,
     restingHiddenBlockCount: measuredHiddenBlockCount,
     iconOnlyBlockCount,
     showProviderUnavailable,
@@ -196,9 +198,10 @@ export function ComposerControlsBar(props: {
       environmentId={environmentId}
       workspaceCwd={props.workspaceCwd}
       compact={false}
+      iconOnly={compactIconOnly}
       isComposerOwned
       // The trigger grows away from this edge when its model or effort label changes.
-      popupAlign={composerControlsCollapsed ? "start" : "end"}
+      popupAlign={composerControlsCollapsed && !compactIconOnly ? "start" : "end"}
       disabled={providerCatalogPending || isSendBusy}
       multipleModelsEnabled={multipleModelsEnabled}
       multipleModelSelections={multipleModelSelections}
@@ -224,7 +227,11 @@ export function ComposerControlsBar(props: {
       triggerClassName={cn(
         "group/model-trigger",
         MODEL_TRIGGER_STATES,
-        composerControlsCollapsed ? "min-w-13 shrink text-xs!" : "min-w-13",
+        compactIconOnly
+          ? undefined
+          : composerControlsCollapsed
+            ? "min-w-13 shrink text-xs!"
+            : "min-w-13",
       )}
       triggerSuffix={effort.suffix}
       triggerDetail={effort.detail}
@@ -307,6 +314,8 @@ export function ComposerControlsBar(props: {
       <CircleAlertIcon className="size-4" />
       {providerSetupInstanceId ? gt("Open provider settings") : gt("No provider available")}
     </ComposerControl>
+  ) : compactIconOnly ? (
+    composerModelPicker
   ) : (
     <>
       {modelReset}

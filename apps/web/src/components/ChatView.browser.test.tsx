@@ -606,15 +606,20 @@ it("a file picked after the phone composer collapses still attaches", async () =
   );
   expect(input).not.toBeNull();
 
-  // Opening the native picker blurs the editor, which collapses the phone composer.
+  // Opening the native picker blurs the editor while keeping the compact pill mounted.
   (editor.element() as HTMLElement).blur();
-  await expect.element(page.getByRole("button", { name: "Attach files" })).not.toBeInTheDocument();
+  await expect.element(page.getByRole("button", { name: "Attach files" })).toBeVisible();
   const files = new DataTransfer();
   files.items.add(new File([PNG], "picked.png", { type: "image/png" }));
   input!.files = files.files;
   input!.dispatchEvent(new Event("change", { bubbles: true }));
 
   await expect.element(page.getByRole("img", { name: "picked.png" })).toBeVisible();
+  expect(
+    document
+      .querySelector('[data-chat-composer-surface="true"]')
+      ?.getAttribute("data-chat-composer-pill"),
+  ).toBe("false");
 });
 
 it("opens the thread actions menu for an older settled thread the shell leaves out", async () => {
