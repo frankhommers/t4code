@@ -510,4 +510,19 @@ describe("TaskBoardPage", () => {
     expect(getColumnOrder()).toEqual(["working", "active", "settled", "attention"]);
     window.localStorage.removeItem("t4code:task-board-column-order");
   });
+
+  it("renders the provider vendor icon alongside the model name on each card", async () => {
+    await using _screen = await render(
+      <SidebarProvider defaultOpen={false}>
+        <TaskBoardPage />
+      </SidebarProvider>,
+    );
+
+    const modelBadge = document.querySelector<HTMLElement>(
+      `[data-task-board-card="${envId}:t-working"] [data-task-board-card-model]`,
+    );
+    expect(modelBadge).not.toBeNull();
+    expect(modelBadge?.textContent).toContain("gpt-6.2-sol");
+    expect(modelBadge?.querySelector("svg")).not.toBeNull();
+  });
 });

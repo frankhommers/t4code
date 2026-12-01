@@ -26,7 +26,7 @@ import {
   formatActiveWaitBadge,
   summarizeThreadActiveWaits,
 } from "@t3tools/client-runtime/t4/active-waits";
-import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
+import { ProviderDriverKind, type EnvironmentId, type ScopedThreadRef } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { T, useGT, useMessages } from "gt-react";
 import {
@@ -65,11 +65,16 @@ import {
   useQuietThreadShell,
   useQuietThreadShells,
 } from "../../state/entities";
+import { shouldShowInstanceBadge } from "../../providerInstances";
 import { threadActiveWaitsAtom } from "../../state/activeWaits";
 import { useEnvironments } from "../../state/environments";
 import { registerCommands } from "../../shortcuts/dispatcher";
 import { buildThreadRouteParams } from "../../threadRoutes";
+import { ProviderInstanceIcon, providerTextColor } from "../chat/ProviderInstanceIcon";
+import { getTriggerDisplayModelName } from "../chat/providerIconUtils";
 import { ProjectFavicon } from "../ProjectFavicon";
+import { sidebarProviderEntriesAtom } from "../Sidebar";
+import type { SidebarProviderEntry } from "../sidebar/SidebarThreadRow";
 import { WorkspaceBreadcrumb, WorkspaceBreadcrumbItem } from "../WorkspaceBreadcrumb";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { Badge } from "../ui/badge";
@@ -249,6 +254,57 @@ function TaskBoardActiveWaitBadge({ scopedKey }: { readonly scopedKey: string })
   );
 }
 
+const EMPTY_PROVIDER_ENTRIES: ReadonlyMap<string, SidebarProviderEntry> = new Map();
+
+function TaskBoardCardModelBadge({
+  thread,
+  providerEntryByInstanceId,
+}: {
+  readonly thread: TaskBoardCardItem["thread"];
+  readonly providerEntryByInstanceId: ReadonlyMap<string, SidebarProviderEntry>;
+}) {
+  const modelSlug = thread.modelSelection?.model;
+  if (!modelSlug) return null;
+  const instanceId =
+    thread.runtime?.providerInstanceId ??
+    thread.modelSelection?.instanceId ??
+    thread.providerInstanceId;
+  const providerEntry = providerEntryByInstanceId.get(instanceId) ?? null;
+  const driverKind = providerEntry?.driverKind ?? ProviderDriverKind.make(instanceId);
+  const showInstanceBadge =
+    providerEntry !== null &&
+    shouldShowInstanceBadge(providerEntry, providerEntryByInstanceId.values());
+  const selectedModel = providerEntry?.models.find((model) => model.slug === modelSlug);
+  const modelLabel = selectedModel
+    ? getTriggerDisplayModelName(selectedModel, providerEntry?.driverKind)
+    : modelSlug;
+  const iconTone = providerTextColor(driverKind);
+  return (
+    <span
+      data-task-board-card-model=""
+      className="inline-flex max-w-36 min-w-0 items-center gap-1 text-3xs text-muted-foreground/85"
+    >
+      <span
+        className={cn("inline-flex shrink-0 items-center", iconTone.className)}
+        style={iconTone.style}
+      >
+        <ProviderInstanceIcon
+          driverKind={driverKind}
+          displayName={providerEntry?.displayName ?? driverKind}
+          accentColor={providerEntry?.accentColor}
+          acpRegistryAgentId={providerEntry?.acpRegistryAgentId}
+          acpRegistryIconUrl={providerEntry?.acpRegistryIconUrl}
+          showBadge={showInstanceBadge}
+          size="compact"
+          className="size-3.5"
+          iconClassName="size-3"
+        />
+      </span>
+      <span className="truncate">{modelLabel}</span>
+    </span>
+  );
+}
+
 export function TaskBoardPage() {
   const gt = useGT();
   const navigate = useNavigate();
@@ -256,6 +312,7 @@ export function TaskBoardPage() {
   const projects = useProjects();
   const delegatedUnderParent = useDelegatedUnderParent();
   const { environments: environmentPresentations } = useEnvironments();
+  const providerEntriesByEnvironment = useAtomValue(sidebarProviderEntriesAtom);
   const { pinThread, unpinThread, settleThread, unsettleThread } = useThreadActions();
   const { handleNewThread, defaultProjectRef } = useHandleNewThread();
 
@@ -739,11 +796,13 @@ export function TaskBoardPage() {
                           <span className="truncate">{item.thread.branch}</span>
                         </span>
                       ) : null}
-                      {item.thread.modelSelection?.model ? (
-                        <span className="max-w-28 truncate text-3xs text-muted-foreground/80">
-                          {item.thread.modelSelection.model}
-                        </span>
-                      ) : null}
+                      <TaskBoardCardModelBadge
+                        thread={item.thread}
+                        providerEntryByInstanceId={
+                          providerEntriesByEnvironment.get(item.thread.environmentId) ??
+                          EMPTY_PROVIDER_ENTRIES
+                        }
+                      />
                     </div>
                     <span className="shrink-0 tabular-nums">
                       {formatRelativeTime(item.thread.updatedAt)}
