@@ -12,7 +12,9 @@ import {
 } from "@t3tools/contracts";
 
 import { environmentCatalog } from "../connection/catalog";
+import { orderEnvironmentsByPreference } from "./environmentOrder";
 import { environmentPresentations } from "./presentation";
+import { environmentOrderAtom } from "./use-environment-order";
 
 export interface EnvironmentPresentation extends BaseEnvironmentPresentation {
   readonly environmentId: EnvironmentId;
@@ -38,9 +40,13 @@ export function useEnvironments() {
   const catalog = useAtomValue(environmentCatalog.catalogValueAtom);
   const networkStatus = useAtomValue(environmentCatalog.networkStatusValueAtom);
   const presentationById = useAtomValue(environmentPresentations.presentationsAtom);
+  const environmentOrder = useAtomValue(environmentOrderAtom);
 
-  const environments = [...presentationById.entries()].map(([environmentId, presentation]) =>
-    projectEnvironmentPresentation(environmentId, presentation),
+  const environments = orderEnvironmentsByPreference(
+    [...presentationById.entries()].map(([environmentId, presentation]) =>
+      projectEnvironmentPresentation(environmentId, presentation),
+    ),
+    environmentOrder,
   );
 
   return {

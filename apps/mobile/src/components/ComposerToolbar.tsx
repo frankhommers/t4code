@@ -51,7 +51,60 @@ export function ComposerInlineControl(props: {
   const reducedMotion = useReducedMotion();
   // Keep the picker anchored to its parent while the editor changes height.
   const animatesLabel = props.iconOnly !== undefined;
+  const isIconOnlyCircle = props.iconOnly === true && props.showChevron === false;
+  const circleSize = Math.round((props.size === "large" ? 44 : 30) * scale);
   const iconSize = props.size === "large" ? 20 : smallIconSize;
+  const iconNode = props.renderIcon ? (
+    <View
+      className="size-4 shrink-0 items-center justify-center"
+      style={{ width: iconSize, height: iconSize }}
+    >
+      {props.renderIcon(iconSize)}
+    </View>
+  ) : props.icon ? (
+    <SymbolView
+      name={props.icon}
+      size={iconSize}
+      tintColorClassName={
+        props.tone === "warning"
+          ? "accent-warning-foreground"
+          : props.emphasized || props.selected
+            ? "accent-icon"
+            : "accent-icon-muted"
+      }
+      type="monochrome"
+    />
+  ) : null;
+  if (isIconOnlyCircle) {
+    return (
+      <Animated.View style={{ maxWidth: props.maxWidth ?? 190 }}>
+        <Pressable
+          accessibilityLabel={props.accessibilityLabel ?? props.label}
+          accessibilityHint={props.accessibilityHint}
+          accessibilityRole={props.static ? undefined : "button"}
+          accessibilityState={
+            props.static ? undefined : { disabled: props.disabled, selected: props.selected }
+          }
+          className="size-[44px] shrink-0 items-center justify-center"
+          disabled={props.disabled || props.static}
+          onPress={props.onPress}
+          style={{ opacity: props.disabled ? 0.45 : 1 }}
+        >
+          {({ pressed }) => (
+            <View
+              style={{ width: circleSize, height: circleSize }}
+              className={cn(
+                "items-center justify-center rounded-full",
+                pressed && "bg-foreground/12",
+              )}
+            >
+              {iconNode}
+            </View>
+          )}
+        </Pressable>
+      </Animated.View>
+    );
+  }
   return (
     <Animated.View
       style={{
@@ -66,37 +119,12 @@ export function ComposerInlineControl(props: {
         accessibilityState={
           props.static ? undefined : { disabled: props.disabled, selected: props.selected }
         }
-        className={cn(
-          "h-[44px] flex-row items-center gap-2 rounded-xl active:bg-subtle",
-          props.iconOnly && props.showChevron === false
-            ? "min-w-[40px] justify-center px-2"
-            : "px-2",
-        )}
+        className="h-[44px] flex-row items-center gap-2 rounded-xl px-2 active:bg-subtle"
         disabled={props.disabled || props.static}
         onPress={props.onPress}
         style={{ opacity: props.disabled ? 0.45 : 1 }}
       >
-        {props.renderIcon ? (
-          <View
-            className="size-4 shrink-0 items-center justify-center"
-            style={{ width: iconSize, height: iconSize }}
-          >
-            {props.renderIcon(iconSize)}
-          </View>
-        ) : props.icon ? (
-          <SymbolView
-            name={props.icon}
-            size={iconSize}
-            tintColorClassName={
-              props.tone === "warning"
-                ? "accent-warning-foreground"
-                : props.emphasized || props.selected
-                  ? "accent-icon"
-                  : "accent-icon-muted"
-            }
-            type="monochrome"
-          />
-        ) : null}
+        {iconNode}
         {props.iconOnly ? null : (
           <Animated.View
             className="shrink"

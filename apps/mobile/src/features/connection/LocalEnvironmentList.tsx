@@ -1,13 +1,15 @@
-import { T } from "gt-react-native";
+import { T, useGT } from "gt-react-native";
 import type { EnvironmentId } from "@t3tools/contracts";
-import type { ComponentProps } from "react";
+import { useState, type ComponentProps } from "react";
 import { View } from "react-native";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
-import { ListDivider } from "../../components/ui/ListDivider";
+import { Button } from "../../components/ui/Button";
 import { MOBILE_SHAPE } from "../../lib/designTokens";
+import { SettingsSection } from "../settings/components/SettingsSection";
 import { ConnectionEnvironmentRow } from "./ConnectionEnvironmentRow";
+import { ReorderableEnvironmentRows } from "./ReorderableEnvironmentRows";
 
 type EnvironmentRowProps = ComponentProps<typeof ConnectionEnvironmentRow>;
 
@@ -15,6 +17,8 @@ export function LocalEnvironmentList({
   environments,
   expandedId,
   onToggle,
+  onReorder,
+  onDraggingChange,
   ...rowActions
 }: Pick<
   EnvironmentRowProps,
@@ -23,7 +27,18 @@ export function LocalEnvironmentList({
   readonly environments: ReadonlyArray<EnvironmentRowProps["environment"]>;
   readonly expandedId: EnvironmentId | null;
   readonly onToggle: (environmentId: EnvironmentId) => void;
+  readonly onReorder?: (
+    visibleIds: ReadonlyArray<EnvironmentId>,
+    fromIndex: number,
+    toIndex: number,
+  ) => void;
+  readonly onDraggingChange?: (dragging: boolean) => void;
 }) {
+  const gt = useGT();
+  const [editing, setEditing] = useState(false);
+  const canReorder = onReorder !== undefined && environments.length > 1;
+  const isEditing = editing && canReorder;
+
   if (environments.length === 0) {
     return (
       <View
@@ -51,22 +66,45 @@ export function LocalEnvironmentList({
   }
 
   return (
-    <View
-      collapsable={false}
-      className="overflow-hidden border-continuous bg-grouped-card"
-      style={{ borderRadius: MOBILE_SHAPE.group.ios }}
+    <SettingsSection
+      title={canReorder ? gt("Direct connections") : undefined}
+      trailing={
+        canReorder ? (
+          <Button
+            label={isEditing ? gt("Done") : gt("Edit")}
+            tone="text"
+            onPress={() => setEditing((value) => !value)}
+          />
+        ) : undefined
+      }
+      footer={
+        isEditing ? gt("Drag handles to reorder environments across lists and filters.") : undefined
+      }
     >
-      {environments.map((environment, index) => (
-        <View key={environment.environmentId} collapsable={false}>
-          {index > 0 ? <ListDivider inset="tile" /> : null}
+      <ReorderableEnvironmentRows
+        items={environments}
+        getKey={(environment) => environment.environmentId}
+        getLabel={(environment) => environment.environmentLabel}
+        editing={isEditing}
+        onDraggingChange={onDraggingChange}
+        onReorder={(fromIndex, toIndex) =>
+          onReorder?.(
+            environments.map((environment) => environment.environmentId),
+            fromIndex,
+            toIndex,
+          )
+        }
+        renderRow={(environment, controls) => (
           <ConnectionEnvironmentRow
             environment={environment}
             expanded={expandedId === environment.environmentId}
+            editing={controls.editing}
+            dragHandle={controls.dragHandle}
             onToggle={() => onToggle(environment.environmentId)}
             {...rowActions}
           />
-        </View>
-      ))}
-    </View>
+        )}
+      />
+    </SettingsSection>
   );
 }

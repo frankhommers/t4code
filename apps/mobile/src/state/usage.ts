@@ -16,9 +16,11 @@ import { useCallback, useMemo } from "react";
 
 import { keepMarked } from "../i18n/messages";
 import { appAtomRegistry } from "./atom-registry";
+import { orderEnvironmentsByPreference } from "./environmentOrder";
 import { environmentPresentations } from "./presentation";
 import { serverEnvironment } from "./server";
 import { environmentSession, readEnvironmentScope } from "./session";
+import { environmentOrderAtom } from "./use-environment-order";
 
 export interface EnvironmentUsageStatus {
   readonly environmentId: EnvironmentId;
@@ -79,21 +81,24 @@ const usageByWindowAtom = Atom.family((windowKey: string) =>
         summary,
       });
     }
-    return statuses;
+    return orderEnvironmentsByPreference(statuses, get(environmentOrderAtom));
   }).pipe(Atom.withLabel(`mobile-usage:window:${windowKey}`)),
 );
 
 /** Every environment usage can come from, without asking any of them for usage. */
 const usageEnvironmentsAtom = Atom.make((get): readonly EnvironmentUsageStatus[] =>
-  [...get(environmentPresentations.presentationsAtom)].map(([environmentId, presentation]) => ({
-    environmentId,
-    label: resolveEnvironmentLabel(presentation.serverConfig, presentation.entry.target.label),
-    isPending: true,
-    isConnected: presentation.connection.phase === "connected",
-    canReadDiagnostics: false,
-    error: null,
-    summary: null,
-  })),
+  orderEnvironmentsByPreference(
+    [...get(environmentPresentations.presentationsAtom)].map(([environmentId, presentation]) => ({
+      environmentId,
+      label: resolveEnvironmentLabel(presentation.serverConfig, presentation.entry.target.label),
+      isPending: true,
+      isConnected: presentation.connection.phase === "connected",
+      canReadDiagnostics: false,
+      error: null,
+      summary: null,
+    })),
+    get(environmentOrderAtom),
+  ),
 ).pipe(Atom.withLabel("mobile-usage:environments"));
 
 export interface UsageView {

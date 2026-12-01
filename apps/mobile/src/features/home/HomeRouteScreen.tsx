@@ -38,6 +38,7 @@ import { usePendingTaskListActions } from "./usePendingTaskListActions";
 import { useThreadListActions } from "./useThreadListActions";
 import { useWorkspaceTabs } from "../layout/workspace/WorkspaceTabsContext";
 import { openSettings } from "../settings/settings-navigation";
+import { environmentOrderAtom } from "../../state/use-environment-order";
 import { useSelectWorkspaceTab } from "../layout/workspace/useSelectWorkspaceTab";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 import { WorkspaceListEmptyDetail } from "../layout/workspace/WorkspaceListEmptyDetail";
@@ -114,10 +115,13 @@ export function HomeRouteScreen() {
   const { openPendingTask, confirmDeletePendingTask } =
     usePendingTaskListActions(selectThreadRoute);
   const { machineByEnvironmentId } = useAtomValue(threadListEnvironmentsAtom);
-  const environments = homeListFilterEnvironments(workspaceEnvironments).map((environment) => ({
-    ...environment,
-    machineKind: machineByEnvironmentId.get(environment.environmentId) ?? null,
-  }));
+  const environmentOrder = useAtomValue(environmentOrderAtom);
+  const environments = homeListFilterEnvironments(workspaceEnvironments, environmentOrder).map(
+    (environment) => ({
+      ...environment,
+      machineKind: machineByEnvironmentId.get(environment.environmentId) ?? null,
+    }),
+  );
   const availableEnvironmentIds = useMemo(
     () => new Set(environments.map((environment) => environment.environmentId)),
     [environments],

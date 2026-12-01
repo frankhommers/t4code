@@ -41,6 +41,7 @@ import {
 } from "../../state/use-pending-new-tasks";
 import { useQueuedThreadKeys } from "../../state/use-thread-outbox";
 import { useWorkspaceState } from "../../state/workspace";
+import { environmentOrderAtom } from "../../state/use-environment-order";
 import { useSavedRemoteConnections } from "../../state/use-remote-environment-registry";
 import { useThreadListV2, useThreadListV2SnoozePresets } from "./useThreadListV2";
 import { useSidebarRowThreadKey } from "./useSidebarRowThreadKey";
@@ -164,7 +165,8 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
   const { confirmDeletePendingTask } = usePendingTaskListActions((params) =>
     selectDetail({ name: "Thread", params }),
   );
-  const environments = homeListFilterEnvironments(workspaceEnvironments);
+  const environmentOrder = useAtomValue(environmentOrderAtom);
+  const environments = homeListFilterEnvironments(workspaceEnvironments, environmentOrder);
   const availableEnvironmentIds = new Set(
     environments.map((environment) => environment.environmentId),
   );

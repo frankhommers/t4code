@@ -15,7 +15,7 @@ import {
   resolveEnvironmentMachineKind,
 } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
-import { Fragment, useState } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { Pressable, type TextLayoutEvent, View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
@@ -34,6 +34,7 @@ import { hasCloudPublicConfig } from "../cloud/publicConfig";
 import { useConnectionDiagnosis } from "./ConnectionDiagnosisDetails";
 import { environmentStatusText } from "./environmentStatusText";
 import { type RelayEnvironmentView, useConnectionController } from "./useConnectionController";
+import { ReorderableEnvironmentRows } from "./ReorderableEnvironmentRows";
 import { SettingsSection } from "../settings/components/SettingsSection";
 
 interface CloudEnvironmentRowsProps {
@@ -41,6 +42,12 @@ interface CloudEnvironmentRowsProps {
   readonly onOpenEnvironment?: (environmentId: EnvironmentId) => void;
   readonly onSetEnvironmentEnabled: (environmentId: EnvironmentId, enabled: boolean) => void;
   readonly onRemoveEnvironment: (environmentId: EnvironmentId) => void;
+  readonly onReorderEnvironments?: (
+    visibleIds: ReadonlyArray<EnvironmentId>,
+    fromIndex: number,
+    toIndex: number,
+  ) => void;
+  readonly onDraggingChange?: (dragging: boolean) => void;
   readonly showcaseAvailableEnvironments?: ReadonlyArray<RelayEnvironmentView>;
   readonly showcaseSignedIn?: boolean;
   readonly showHeader?: boolean;
@@ -79,6 +86,10 @@ function CloudEnvironmentRowsContent(
     ? (props.showcaseAvailableEnvironments ?? controller.availableRelayEnvironments)
     : [];
   const [expandedErrorId, setExpandedErrorId] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+  const canReorder =
+    props.onReorderEnvironments !== undefined && props.connectedCloudEnvironments.length > 1;
+  const isEditing = editing && canReorder;
   const hasCloudRows =
     props.connectedCloudEnvironments.length > 0 || availableCloudEnvironments.length > 0;
 
@@ -107,13 +118,42 @@ function CloudEnvironmentRowsContent(
   return (
     <View collapsable={false} className="gap-3">
       {hasCloudRows ? (
-        <SettingsSection title={sectionTitle}>
-          {props.connectedCloudEnvironments.map((environment, index) => (
-            <Fragment key={environment.environmentId}>
-              {index > 0 ? <ListDivider inset="tile" /> : null}
+        <SettingsSection
+          title={sectionTitle}
+          trailing={
+            canReorder ? (
+              <Button
+                label={isEditing ? gt("Done") : gt("Edit")}
+                tone="text"
+                onPress={() => setEditing((value) => !value)}
+              />
+            ) : undefined
+          }
+          footer={
+            isEditing
+              ? gt("Drag handles to reorder environments across lists and filters.")
+              : undefined
+          }
+        >
+          <ReorderableEnvironmentRows
+            items={props.connectedCloudEnvironments}
+            getKey={(environment) => environment.environmentId}
+            getLabel={(environment) => environment.environmentLabel}
+            editing={isEditing}
+            onDraggingChange={props.onDraggingChange}
+            onReorder={(fromIndex, toIndex) =>
+              props.onReorderEnvironments?.(
+                props.connectedCloudEnvironments.map((environment) => environment.environmentId),
+                fromIndex,
+                toIndex,
+              )
+            }
+            renderRow={(environment, controls) => (
               <ConnectedCloudEnvironmentRow
                 environment={environment}
                 descriptor={discoveredDescriptors.get(environment.environmentId)}
+                editing={controls.editing}
+                dragHandle={controls.dragHandle}
                 onSetEnabled={(enabled) =>
                   props.onSetEnvironmentEnabled(environment.environmentId, enabled)
                 }
@@ -126,22 +166,26 @@ function CloudEnvironmentRowsContent(
                 errorExpanded={expandedErrorId === environment.environmentId}
                 onToggleError={() => handleToggleCloudError(environment.environmentId)}
               />
-            </Fragment>
-          ))}
-          {availableCloudEnvironments.map((environment, index) => (
-            <Fragment key={environment.environment.environmentId}>
-              {props.connectedCloudEnvironments.length > 0 || index > 0 ? (
-                <ListDivider inset="tile" />
-              ) : null}
-              <CloudEnvironmentRow
-                environment={environment}
-                showChevron={props.onOpenEnvironment !== undefined}
-                onConnect={() => handleConnectCloudEnvironment(environment)}
-                errorExpanded={expandedErrorId === environment.environment.environmentId}
-                onToggleError={() => handleToggleCloudError(environment.environment.environmentId)}
-              />
-            </Fragment>
-          ))}
+            )}
+          />
+          {!isEditing
+            ? availableCloudEnvironments.map((environment, index) => (
+                <Fragment key={environment.environment.environmentId}>
+                  {props.connectedCloudEnvironments.length > 0 || index > 0 ? (
+                    <ListDivider inset="tile" />
+                  ) : null}
+                  <CloudEnvironmentRow
+                    environment={environment}
+                    showChevron={props.onOpenEnvironment !== undefined}
+                    onConnect={() => handleConnectCloudEnvironment(environment)}
+                    errorExpanded={expandedErrorId === environment.environment.environmentId}
+                    onToggleError={() =>
+                      handleToggleCloudError(environment.environment.environmentId)
+                    }
+                  />
+                </Fragment>
+              ))
+            : null}
         </SettingsSection>
       ) : controller.relayDiscovery.isRefreshing ? (
         <SettingsSection title={sectionTitle}>
@@ -189,6 +233,8 @@ function CloudEnvironmentRowsContent(
 function ConnectedCloudEnvironmentRow(props: {
   readonly environment: ConnectedEnvironmentSummary;
   readonly descriptor: ExecutionEnvironmentDescriptor | undefined;
+  readonly editing?: boolean;
+  readonly dragHandle?: ReactNode;
   readonly errorExpanded: boolean;
   readonly onSetEnabled: (enabled: boolean) => void;
   readonly onRemove: () => void;
@@ -213,6 +259,8 @@ function ConnectedCloudEnvironmentRow(props: {
   return (
     <CloudEnvironmentRowShell
       opensDetails={props.onOpen !== undefined}
+      editing={props.editing}
+      dragHandle={props.dragHandle}
       onOpen={props.onOpen}
       onRemove={props.onRemove}
       connectionError={enabled || unsupported ? props.environment.connectionError : null}
@@ -287,6 +335,8 @@ function CloudEnvironmentRow(props: {
 function CloudEnvironmentRowShell(props: {
   readonly showChevron?: boolean;
   readonly opensDetails?: boolean;
+  readonly editing?: boolean;
+  readonly dragHandle?: ReactNode;
   readonly onOpen?: (() => void) | undefined;
   readonly onRemove?: (() => void) | undefined;
   readonly connectionError: string | null;
@@ -336,9 +386,10 @@ function CloudEnvironmentRowShell(props: {
     errorMeasurement?.text === measuredErrorText ? errorMeasurement.lineCount : 0;
   const errorCanExpand = props.connectionError !== null && errorLineCount > 1;
   const isErrorExpanded = errorCanExpand && props.errorExpanded;
-  const StatusContainer = errorCanExpand ? Pressable : View;
-  const ContentContainer = props.onOpen || props.onRemove ? Pressable : View;
-  const ChevronContainer = props.onOpen || props.onRemove ? Pressable : View;
+  const isEditing = props.editing === true;
+  const StatusContainer = !isEditing && errorCanExpand ? Pressable : View;
+  const ContentContainer = !isEditing && (props.onOpen || props.onRemove) ? Pressable : View;
+  const ChevronContainer = !isEditing && (props.onOpen || props.onRemove) ? Pressable : View;
   const onMeasuredErrorTextLayout = (event: TextLayoutEvent) => {
     if (!props.connectionError) {
       return;
@@ -359,15 +410,20 @@ function CloudEnvironmentRowShell(props: {
   return (
     <View
       collapsable={false}
-      className="min-h-[54px] flex-row items-center gap-3 bg-grouped-card px-4 py-2.5"
+      className={cn(
+        "min-h-[54px] flex-row items-center gap-3 bg-grouped-card py-2.5",
+        isEditing ? "pl-4 pr-1" : "px-4",
+      )}
     >
       <ContentContainer
         className="min-w-0 flex-1 flex-row items-center gap-3.5 active:opacity-70"
-        accessibilityHint={props.onRemove ? gt("Long press to remove from this device") : undefined}
-        accessibilityRole={props.onOpen ? "button" : undefined}
-        accessibilityLabel={rowActionLabel}
-        onPress={props.onOpen}
-        onLongPress={props.onRemove}
+        accessibilityHint={
+          !isEditing && props.onRemove ? gt("Long press to remove from this device") : undefined
+        }
+        accessibilityRole={!isEditing && props.onOpen ? "button" : undefined}
+        accessibilityLabel={isEditing ? undefined : rowActionLabel}
+        onPress={isEditing ? undefined : props.onOpen}
+        onLongPress={isEditing ? undefined : props.onRemove}
       >
         <SettingsIconTile tone="neutral" statusState={props.connectionState}>
           <EnvironmentMachineSymbol
@@ -427,36 +483,42 @@ function CloudEnvironmentRowShell(props: {
           </StatusContainer>
         </View>
       </ContentContainer>
-      <ThemedSwitch
-        accessibilityLabel={gt("Enable {environment}", { environment: props.label })}
-        style={{ alignSelf: "center" }}
-        disabled={props.disabled}
-        onValueChange={props.onValueChange}
-        value={props.value}
-      />
-      {props.opensDetails || props.showChevron ? (
-        <ChevronContainer
-          accessible={false}
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-          hitSlop={12}
-          onPress={props.onOpen}
-          onLongPress={props.onRemove}
-          style={{
-            opacity: props.opensDetails ? 1 : 0.4,
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
-          <SymbolView
-            name="chevron.right"
-            size={12}
-            tintColorClassName="accent-chevron"
-            type="monochrome"
-            weight="semibold"
+      {isEditing ? (
+        props.dragHandle
+      ) : (
+        <>
+          <ThemedSwitch
+            accessibilityLabel={gt("Enable {environment}", { environment: props.label })}
+            style={{ alignSelf: "center" }}
+            disabled={props.disabled}
+            onValueChange={props.onValueChange}
+            value={props.value}
           />
-        </ChevronContainer>
-      ) : null}
+          {props.opensDetails || props.showChevron ? (
+            <ChevronContainer
+              accessible={false}
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+              hitSlop={12}
+              onPress={props.onOpen}
+              onLongPress={props.onRemove}
+              style={{
+                opacity: props.opensDetails ? 1 : 0.4,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <SymbolView
+                name="chevron.right"
+                size={12}
+                tintColorClassName="accent-chevron"
+                type="monochrome"
+                weight="semibold"
+              />
+            </ChevronContainer>
+          ) : null}
+        </>
+      )}
     </View>
   );
 }

@@ -20,6 +20,7 @@ import {
   splitEnvironmentSections,
 } from "../connection/environmentSections";
 import { useUniwindTheme } from "../../lib/useUniwindTheme";
+import { useEnvironmentOrder } from "../../state/use-environment-order";
 import { useRemoteConnections } from "../../state/use-remote-environment-registry";
 import { relayEnvironmentDiscovery } from "../../state/relay";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -60,7 +61,9 @@ export function SettingsEnvironmentsRouteScreen() {
     "relay environment refresh",
   );
   const [viewMode, setViewMode] = useState<"list" | "map">("list");
+  const [isDraggingEnvironment, setIsDraggingEnvironment] = useState(false);
   const [isRefreshingCloud, setIsRefreshingCloud] = useState(false);
+  const { reorderEnvironments } = useEnvironmentOrder();
   const cloudRefreshPendingRef = useRef(false);
   async function refreshCloudEnvironments() {
     if (!relaySession || cloudRefreshPendingRef.current) return;
@@ -122,6 +125,7 @@ export function SettingsEnvironmentsRouteScreen() {
       <ScrollView
         maxWidth={viewMode === "map" ? null : undefined}
         alwaysBounceVertical
+        scrollEnabled={!isDraggingEnvironment}
         contentInsetAdjustmentBehavior="automatic"
         showsVerticalScrollIndicator={false}
         className="flex-1"
@@ -145,7 +149,10 @@ export function SettingsEnvironmentsRouteScreen() {
               { value: "map", label: gt("Connection map") },
             ]}
             selected={viewMode}
-            onSelect={setViewMode}
+            onSelect={(next) => {
+              setIsDraggingEnvironment(false);
+              setViewMode(next);
+            }}
             className="w-full max-w-sm self-center"
           />
         </View>
@@ -169,6 +176,8 @@ export function SettingsEnvironmentsRouteScreen() {
                 onRemove={onRemoveEnvironmentPress}
                 onSetEnabled={onSetEnvironmentEnabled}
                 onUpdate={handleUpdateEnvironment}
+                onReorder={reorderEnvironments}
+                onDraggingChange={setIsDraggingEnvironment}
               />
             ) : null}
 
@@ -178,6 +187,8 @@ export function SettingsEnvironmentsRouteScreen() {
               onOpenEnvironment={openEnvironment}
               onSetEnvironmentEnabled={onSetEnvironmentEnabled}
               onRemoveEnvironment={onRemoveEnvironmentPress}
+              onReorderEnvironments={reorderEnvironments}
+              onDraggingChange={setIsDraggingEnvironment}
               {...(SHOWCASE_ENABLED
                 ? {
                     showcaseAvailableEnvironments: SHOWCASE_AVAILABLE_CLOUD_ENVIRONMENTS,

@@ -151,6 +151,7 @@ const isScheduledTaskOrders = Schema.is(Schema.Record(Schema.String, ScheduledTa
 
 export interface Preferences {
   readonly scheduledTaskOrders?: Readonly<Record<string, typeof ScheduledTaskOrder.Type>>;
+  readonly environmentOrder?: readonly string[];
   readonly navigationTabOrder?: readonly string[];
   readonly hiddenNavigationTabs?: readonly string[];
   /** Whether pull requests or issues last held the tab bar slot they share. */
@@ -178,6 +179,7 @@ export interface Preferences {
   readonly connectOnboardingOptOutAccounts?: ReadonlyArray<string>;
   readonly collapsedProjectGroups?: readonly string[];
   readonly dismissedDatabaseStorageNotices?: readonly string[];
+  readonly dismissedMcpSignInNotices?: readonly string[];
   /** Per host, when the newest T3 Connect device this phone has announced first signed in. */
   readonly connectDevicesSeenThrough?: Readonly<Record<string, number>>;
   /** Hardware-keyboard Return behavior in the composer. */
@@ -268,6 +270,7 @@ const decodeUsageLimitsDisplayOption = Schema.decodeOption(UsageLimitsDisplayPre
 function sanitizePreferences(parsed: Preferences): Preferences {
   const preferences: {
     scheduledTaskOrders?: Preferences["scheduledTaskOrders"];
+    environmentOrder?: readonly string[];
     navigationTabOrder?: readonly string[];
     hiddenNavigationTabs?: readonly string[];
     sharedSlotTab?: "pullRequests" | "issues";
@@ -291,6 +294,7 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     connectOnboardingOptOutAccounts?: ReadonlyArray<string>;
     collapsedProjectGroups?: readonly string[];
     dismissedDatabaseStorageNotices?: readonly string[];
+    dismissedMcpSignInNotices?: readonly string[];
     connectDevicesSeenThrough?: Readonly<Record<string, number>>;
     composerEnterBehavior?: ComposerEnterBehavior;
     followUpBehavior?: FollowUpBehavior;
@@ -368,6 +372,17 @@ function sanitizePreferences(parsed: Preferences): Preferences {
   }
   if (isScheduledTaskOrders(parsed.scheduledTaskOrders)) {
     preferences.scheduledTaskOrders = parsed.scheduledTaskOrders;
+  }
+
+  if (Array.isArray(parsed.environmentOrder)) {
+    const seen = new Set<string>();
+    const ids: string[] = [];
+    for (const id of parsed.environmentOrder) {
+      if (typeof id !== "string" || id.length === 0 || seen.has(id)) continue;
+      seen.add(id);
+      ids.push(id);
+    }
+    preferences.environmentOrder = ids;
   }
 
   if (Array.isArray(parsed.hiddenNavigationTabs)) {
@@ -462,6 +477,16 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     preferences.dismissedDatabaseStorageNotices = parsed.dismissedDatabaseStorageNotices.filter(
       (value): value is string => typeof value === "string",
     );
+  }
+  if (Array.isArray(parsed.dismissedMcpSignInNotices)) {
+    const seen = new Set<string>();
+    const keys: string[] = [];
+    for (const value of parsed.dismissedMcpSignInNotices) {
+      if (typeof value !== "string" || value.length === 0 || seen.has(value)) continue;
+      seen.add(value);
+      keys.push(value);
+    }
+    preferences.dismissedMcpSignInNotices = keys.slice(-200);
   }
   if (
     typeof parsed.connectDevicesSeenThrough === "object" &&

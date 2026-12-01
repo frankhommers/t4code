@@ -305,10 +305,13 @@ Each entry uses `<!-- t4-lock: <id> -->` and explicit path prefixes/files so `sc
   - `apps/mobile/src/features/settings/SettingsEnvironmentsRouteScreen.tsx`
   - `apps/mobile/src/features/connection/EnvironmentRoutesSection.tsx`
   - `apps/mobile/src/features/connection/PullRequestRoutingSettings.tsx`
+  - `apps/mobile/src/features/connection/ReorderableEnvironmentRows.tsx`
   - `apps/mobile/src/features/connection/map/`
+  - `apps/mobile/src/state/environmentOrder.ts`
 - **Non-Negotiable Invariants**:
   - Environment Detail screen supports renaming any connected environment (including T4 Connect relay-managed hosts) and changing its machine icon via `serverEnvironment.updateSettings` (`environmentLabel` / `environmentIcon`), with renamed labels consistently surfaced across PR routing and all connection notices.
   - `Settings → Environments` exposes a native `List | Connection map` segmented control: iPhone renders a narrow vertical spine + right peer-link rail + bottom focused inspector; iPad renders a container-width-responsive horizontal topology map with auto-fit scaling (full-width canvas + compact horizontal inspector below in sheets `< 1040pt`, side-by-side split in fullscreen `>= 1040pt`) requiring zero default horizontal scrolling.
+  - `Settings → Environments` (`List`) supports drag-to-reorder via `Edit / Done` + `SettingsDragHandle` persisted in `mobilePreferences.environmentOrder`, automatically ordering environment lists and filter pickers across Sessions (`ThreadListFilters` / filter menu / sidebar), Archived Threads, Pull Requests, Usage, Settings scope, and `@` mentions.
 
 ### 16. Unified Agent CLI Version Status & Update Checks (Web / Desktop & Mobile)
 

@@ -34,6 +34,21 @@ it("offers only switched-on environments, sorted by label", () => {
   ]);
 });
 
+it("follows the user's saved environment order and falls back alphabetically for unlisted ones", () => {
+  expect(
+    homeListFilterEnvironments(
+      [
+        environment("env-work", "Work", true),
+        environment("env-us4", "US4", true),
+        environment("env-home", "Home", true),
+        environment("env-win11", "Win11", true),
+        environment("env-off", "Off", false),
+      ],
+      ["env-us4", "env-work"],
+    ).map((entry) => entry.environmentId),
+  ).toEqual(["env-us4", "env-work", "env-home", "env-win11"]);
+});
+
 it("includes sort order and group order menus when sort options are provided", () => {
   const sortOrders: string[] = [];
   const sectionOrders: readonly (readonly string[])[] = [];

@@ -4,7 +4,9 @@ import { Atom } from "effect/reactivity";
 import { environmentShell, environmentShellSummaryAtom } from "./shell";
 import { isEnvironmentShellPending, projectWorkspaceState } from "./workspaceModel";
 import { environmentCatalog } from "../connection/catalog";
+import { orderEnvironmentsByPreference } from "./environmentOrder";
 import { environmentPresentations } from "./presentation";
+import { environmentOrderAtom } from "./use-environment-order";
 import { createWorkspaceConnectionAtoms } from "./workspace-connection-atoms";
 
 export const workspaceConnections = createWorkspaceConnectionAtoms({
@@ -12,6 +14,13 @@ export const workspaceConnections = createWorkspaceConnectionAtoms({
   networkStatusValueAtom: environmentCatalog.networkStatusValueAtom,
   presentationAtom: environmentPresentations.presentationAtom,
 });
+
+const orderedWorkspaceEnvironmentsAtom = Atom.make((get) =>
+  orderEnvironmentsByPreference(
+    get(workspaceConnections.environmentsAtom),
+    get(environmentOrderAtom),
+  ),
+).pipe(Atom.withLabel("mobile:ordered-workspace-environments"));
 
 // A disconnected environment's retries also leave its shell synchronizing.
 const hasSyncingConnectedEnvironmentAtom = Atom.make((get) =>
@@ -24,7 +33,7 @@ const hasSyncingConnectedEnvironmentAtom = Atom.make((get) =>
 ).pipe(Atom.withLabel("mobile:has-syncing-connected-environment"));
 
 export function useWorkspaceEnvironments() {
-  return useAtomValue(workspaceConnections.environmentsAtom);
+  return useAtomValue(orderedWorkspaceEnvironmentsAtom);
 }
 
 export function useWorkspaceConnectionState() {

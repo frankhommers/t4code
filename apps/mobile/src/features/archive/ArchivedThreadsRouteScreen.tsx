@@ -1,9 +1,10 @@
+import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentId } from "@t3tools/contracts";
-import * as Arr from "effect/Array";
-import * as Order from "effect/Order";
 import { useFocusEffect } from "@react-navigation/native";
 import { useCallback, useMemo, useState } from "react";
 
+import { sortEnvironmentsWithPreferenceFallback } from "../../state/environmentOrder";
+import { environmentOrderAtom } from "../../state/use-environment-order";
 import { useSavedRemoteConnections } from "../../state/use-remote-environment-registry";
 import { useArchivedThreadListActions } from "../home/useThreadListActions";
 import {
@@ -18,21 +19,21 @@ import {
 
 export function ArchivedThreadsRouteScreen() {
   const { savedConnectionsById } = useSavedRemoteConnections();
+  const environmentOrder = useAtomValue(environmentOrderAtom);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedEnvironmentId, setSelectedEnvironmentId] = useState<EnvironmentId | null>(null);
   const [sortOrder, setSortOrder] = useState<ArchivedThreadSortOrder>("newest");
   const environments = useMemo<ReadonlyArray<ArchivedThreadsHeaderEnvironment>>(
     () =>
-      Arr.sort(
+      sortEnvironmentsWithPreferenceFallback(
         Object.values(savedConnectionsById).map((connection) => ({
           environmentId: connection.environmentId,
           label: connection.environmentLabel,
         })),
-        Order.mapInput(Order.String, (environment: ArchivedThreadsHeaderEnvironment) =>
-          environment.label.toLocaleLowerCase(),
-        ),
+        environmentOrder,
+        { caseInsensitive: true },
       ),
-    [savedConnectionsById],
+    [environmentOrder, savedConnectionsById],
   );
   const environmentIds = useMemo(
     () => environments.map((environment) => environment.environmentId),

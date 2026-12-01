@@ -9,7 +9,7 @@ import { type EnvironmentId, resolveEnvironmentMachineKind } from "@t3tools/cont
 import { useAtomValue } from "@effect/atom-react";
 import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Platform, Pressable, View } from "react-native";
 import Animated, { FadeIn, FadeOut, LinearTransition } from "react-native-reanimated";
 import { m as resolveMessage } from "../../i18n/messages";
@@ -57,6 +57,8 @@ export function ConnectionEnvironmentRow(props: {
   readonly environment: ConnectedEnvironmentSummary;
   readonly expanded: boolean;
   readonly opensDetails?: boolean;
+  readonly editing?: boolean;
+  readonly dragHandle?: ReactNode;
   readonly onToggle: () => void;
   readonly onReconnect: (environmentId: EnvironmentId) => void;
   readonly onRemove: (environmentId: EnvironmentId) => void;
@@ -119,14 +121,25 @@ export function ConnectionEnvironmentRow(props: {
           environment: props.environment.environmentLabel,
         });
 
+  const isEditing = props.editing === true;
+  const RowContent = isEditing ? View : Pressable;
+
   return (
-    <Animated.View layout={LinearTransition.duration(250)} className="bg-grouped-card">
-      <View className="min-h-[54px] flex-row items-center gap-3 px-4 py-2.5">
-        <Pressable
+    <Animated.View
+      layout={isEditing ? undefined : LinearTransition.duration(250)}
+      className="bg-grouped-card"
+    >
+      <View
+        className={cn(
+          "min-h-[54px] flex-row items-center gap-3 py-2.5",
+          isEditing ? "pl-4 pr-1" : "px-4",
+        )}
+      >
+        <RowContent
           className="min-w-0 flex-1 flex-row items-center gap-3.5 active:opacity-70"
-          accessibilityRole="button"
-          accessibilityLabel={toggleLabel}
-          onPress={props.onToggle}
+          accessibilityRole={isEditing ? undefined : "button"}
+          accessibilityLabel={isEditing ? undefined : toggleLabel}
+          onPress={isEditing ? undefined : props.onToggle}
         >
           <SettingsIconTile tone="neutral" statusState={effectiveStatusState}>
             <EnvironmentMachineSymbol
@@ -188,40 +201,46 @@ export function ConnectionEnvironmentRow(props: {
               </Text>
             ) : null}
           </View>
-        </Pressable>
+        </RowContent>
 
-        <ThemedSwitch
-          accessibilityLabel={gt("Enable {environment}", {
-            environment: props.environment.environmentLabel,
-          })}
-          style={{ alignSelf: "center" }}
-          disabled={unsupported && !canRetry}
-          onValueChange={(next) => props.onSetEnabled(props.environment.environmentId, next)}
-          value={enabled}
-        />
-        <Pressable
-          accessible={false}
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-          hitSlop={12}
-          onPress={props.onToggle}
-          style={{
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
-          <SymbolView
-            name={props.opensDetails ? "chevron.right" : "chevron.down"}
-            size={13}
-            tintColorClassName="accent-chevron"
-            type="monochrome"
-            weight="semibold"
-            style={{ transform: [{ rotate: props.expanded ? "180deg" : "0deg" }] }}
-          />
-        </Pressable>
+        {isEditing ? (
+          props.dragHandle
+        ) : (
+          <>
+            <ThemedSwitch
+              accessibilityLabel={gt("Enable {environment}", {
+                environment: props.environment.environmentLabel,
+              })}
+              style={{ alignSelf: "center" }}
+              disabled={unsupported && !canRetry}
+              onValueChange={(next) => props.onSetEnabled(props.environment.environmentId, next)}
+              value={enabled}
+            />
+            <Pressable
+              accessible={false}
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+              hitSlop={12}
+              onPress={props.onToggle}
+              style={{
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <SymbolView
+                name={props.opensDetails ? "chevron.right" : "chevron.down"}
+                size={13}
+                tintColorClassName="accent-chevron"
+                type="monochrome"
+                weight="semibold"
+                style={{ transform: [{ rotate: props.expanded ? "180deg" : "0deg" }] }}
+              />
+            </Pressable>
+          </>
+        )}
       </View>
 
-      {props.expanded ? (
+      {props.expanded && !isEditing ? (
         <Animated.View
           entering={FadeIn.duration(200)}
           exiting={FadeOut.duration(150)}

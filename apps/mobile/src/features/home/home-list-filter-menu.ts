@@ -1,11 +1,10 @@
 import type { EnvironmentId, EnvironmentMachineKind } from "@t3tools/contracts";
-import * as Arr from "effect/Array";
-import * as Order from "effect/Order";
 
 import { msg } from "gt-react-native";
 
 import type { AppBarMenuItem } from "../../components/ui/AppBar.types";
 import { m, type MessageResolver } from "../../i18n/messages";
+import { sortEnvironmentsWithPreferenceFallback } from "../../state/environmentOrder";
 import type { WorkspaceEnvironment } from "../../state/workspaceModel";
 import {
   THREAD_LIST_SECTION_PRESETS,
@@ -32,8 +31,11 @@ export interface HomeListFilterMenuEnvironment {
   readonly machineKind?: EnvironmentMachineKind | null;
 }
 
-export function homeListFilterEnvironments(environments: ReadonlyArray<WorkspaceEnvironment>) {
-  return Arr.sort(
+export function homeListFilterEnvironments(
+  environments: ReadonlyArray<WorkspaceEnvironment>,
+  environmentOrder?: readonly string[],
+) {
+  return sortEnvironmentsWithPreferenceFallback(
     environments
       .filter((environment) => environment.isEnabled)
       .map((environment) => ({
@@ -41,7 +43,7 @@ export function homeListFilterEnvironments(environments: ReadonlyArray<Workspace
         label: environment.environmentLabel,
         connectionState: environment.connectionState,
       })),
-    Order.mapInput(Order.String, (environment: { readonly label: string }) => environment.label),
+    environmentOrder,
   );
 }
 
