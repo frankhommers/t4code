@@ -396,6 +396,12 @@ function subscribeDynamicMapped<TTag extends EnvironmentSubscriptionRpcTag, A>(
                         : Effect.void,
                     ),
                     Stream.catchCause((cause) => {
+                      // Tearing down a session's RPC client (e.g. a failed opening route before
+                      // openingSession clears) ends active stream queues with an Interrupt cause.
+                      // Re-emitting it through switchMap would kill the outer durable subscription.
+                      if (Cause.hasInterruptsOnly(cause)) {
+                        return Stream.empty;
+                      }
                       const retryAfter = (base: Duration.Input, retries: number) =>
                         Stream.fromEffect(Effect.sleep(subscriptionRetryDelay(base, retries))).pipe(
                           Stream.drain,

@@ -67,12 +67,16 @@ const makeHarness = Effect.fn("TestEnvironmentRpc.makeHarness")(function* () {
   const activeSession = yield* SubscriptionRef.make<Option.Option<RpcSession.RpcSession>>(
     Option.none(),
   );
+  const openingSession = yield* SubscriptionRef.make<Option.Option<RpcSession.RpcSession>>(
+    Option.none(),
+  );
   const prepared = yield* SubscriptionRef.make<Option.Option<PreparedConnection>>(Option.none());
   const retryCount = yield* Ref.make(0);
   const supervisor = EnvironmentSupervisor.EnvironmentSupervisor.of({
     target: TARGET,
     state,
     session: activeSession,
+    openingSession,
     prepared,
     connect: Effect.void,
     disconnect: Effect.void,
@@ -80,6 +84,7 @@ const makeHarness = Effect.fn("TestEnvironmentRpc.makeHarness")(function* () {
   } satisfies EnvironmentSupervisor.EnvironmentSupervisor["Service"]);
   return {
     activeSession,
+    openingSession,
     retryCount,
     supervisor,
   };
@@ -549,6 +554,73 @@ describe("environment RPC", () => {
         yield* Fiber.interrupt(subscriptionFiber);
 
         expect(inputs).toBe(2);
+      }),
+  );
+
+  it.effect(
+    "keeps durable subscriptions alive when a closing opening session fails its stream queue with Interrupt",
+    () =>
+      Effect.gen(function* () {
+        const firstQueue = yield* Queue.unbounded<ServerLifecycleStreamEvent>();
+        const firstSubscribed = yield* Deferred.make<void>();
+        const secondSubscribed = yield* Deferred.make<void>();
+        const received = yield* Deferred.make<ServerLifecycleStreamEvent>();
+        const secondValue = { source: "second" } as unknown as ServerLifecycleStreamEvent;
+        let defectCount = 0;
+        let expectedFailureCount = 0;
+        const firstClient = {
+          [WS_METHODS.subscribeServerLifecycle]: () =>
+            Stream.fromEffect(Deferred.succeed(firstSubscribed, undefined)).pipe(
+              Stream.drain,
+              Stream.concat(Stream.fromQueue(firstQueue)),
+            ),
+        } as unknown as WsRpcProtocolClient;
+        const secondClient = {
+          [WS_METHODS.subscribeServerLifecycle]: () =>
+            Stream.fromEffect(Deferred.succeed(secondSubscribed, undefined)).pipe(
+              Stream.drain,
+              Stream.concat(Stream.make(secondValue)),
+              Stream.concat(Stream.never),
+            ),
+        } as unknown as WsRpcProtocolClient;
+        const { activeSession, openingSession, supervisor } = yield* makeHarness();
+
+        const subscriptionFiber = yield* subscribeDynamicWithSession(
+          WS_METHODS.subscribeServerLifecycle,
+          () => Effect.succeed({}),
+          {
+            includeOpeningSession: true,
+            onDefect: () =>
+              Effect.sync(() => {
+                defectCount += 1;
+              }),
+            onExpectedFailure: () =>
+              Effect.sync(() => {
+                expectedFailureCount += 1;
+              }),
+          },
+        ).pipe(
+          Stream.runForEach(([, value]) => Deferred.succeed(received, value).pipe(Effect.asVoid)),
+          Effect.provideService(EnvironmentSupervisor.EnvironmentSupervisor, supervisor),
+          Effect.forkChild,
+        );
+
+        yield* SubscriptionRef.set(openingSession, Option.some(session(firstClient)));
+        yield* Deferred.await(firstSubscribed);
+
+        // Mirrors RpcClient scope teardown closing active stream queues before openingSession clears.
+        yield* Queue.failCause(firstQueue, Cause.interrupt());
+        yield* TestClock.adjust("50 millis");
+        expect(subscriptionFiber.pollUnsafe()).toBeUndefined();
+
+        yield* SubscriptionRef.set(openingSession, Option.none());
+        yield* SubscriptionRef.set(activeSession, Option.some(session(secondClient)));
+        yield* Deferred.await(secondSubscribed);
+        expect(yield* Deferred.await(received)).toBe(secondValue);
+        expect(defectCount).toBe(0);
+        expect(expectedFailureCount).toBe(0);
+
+        yield* Fiber.interrupt(subscriptionFiber);
       }),
   );
 });

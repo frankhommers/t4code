@@ -557,6 +557,9 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
   const recordRoute = Effect.fn("EnvironmentSupervisor.recordRoute")(function* (
     outcome: ConnectionRouteOutcome,
   ) {
+    if (outcome.result === "failed") {
+      yield* SubscriptionRef.set(openingSession, Option.none());
+    }
     if (!(yield* Ref.get(intent)).desired) return;
     if (!(yield* currentRouteIds).has(outcome.routeId)) return;
     yield* updateRouteOutcomes((current) => new Map(current).set(outcome.routeId, outcome));
