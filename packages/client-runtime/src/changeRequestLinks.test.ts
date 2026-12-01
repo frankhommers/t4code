@@ -140,6 +140,52 @@ describe("resolveChangeRequestLinkTarget", () => {
     ).toBeNull();
   });
 
+  it("opens a thread's pull request under its own multi-repo folder project, which has no remote", () => {
+    const folder = {
+      id: ProjectId.make("folder"),
+      environmentId: local,
+      repositoryIdentity: null,
+      trackedFolders: [{ path: "/workspace/app" }],
+    };
+    expect(
+      resolveChangeRequestLinkTarget({
+        url,
+        projects: [folder],
+        configLoaded: loaded,
+        environmentId: local,
+        projectId: folder.id,
+        lendHostProject: true,
+      }),
+    ).toEqual({ project: folder, host: "github.com", repository: "acme/app", number: 7 });
+    const azureUrl = "https://dev.azure.com/acme/project/_git/app/pullrequest/9";
+    expect(
+      resolveChangeRequestLinkTarget({
+        url: azureUrl,
+        projects: [folder],
+        configLoaded: loaded,
+        environmentId: local,
+        projectId: folder.id,
+        lendHostProject: true,
+      }),
+    ).toMatchObject({ project: folder, number: 9 });
+    const emptyFolder = {
+      id: ProjectId.make("empty-folder"),
+      environmentId: local,
+      repositoryIdentity: null,
+      trackedFolders: [],
+    };
+    expect(
+      resolveChangeRequestLinkTarget({
+        url: azureUrl,
+        projects: [emptyFolder],
+        configLoaded: loaded,
+        environmentId: local,
+        projectId: emptyFolder.id,
+        lendHostProject: true,
+      }),
+    ).toBeNull();
+  });
+
   it("finds the checked-out repository in any environment that reads change requests", () => {
     expect(
       resolveChangeRequestLinkTarget({

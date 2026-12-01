@@ -458,8 +458,8 @@ function codeBlockSource(
     0,
     ...content
       .split("\n")
-      .filter((line) => isClosingFence(line, fence))
-      .map((line) => /^[`~]+/.exec(line)![0].length),
+      .filter((line) => isClosingFence(line.replace(/^ {1,3}/, ""), fence))
+      .map((line) => /^ {0,3}([`~]+)/.exec(line)![1]!.length),
   );
   if (longest > 0) {
     fence = fence[0]!.repeat(longest + 1);
@@ -1032,7 +1032,7 @@ export function buildTiptapContent(
     let close = "";
     while (cursor < sourceLines.length) {
       const candidate = sourceLines[cursor]!;
-      if (isClosingFence(candidate, opening.fence)) {
+      if (isClosingFence(candidate.replace(/^ {1,3}/, ""), opening.fence)) {
         close = `\n${candidate}`;
         break;
       }

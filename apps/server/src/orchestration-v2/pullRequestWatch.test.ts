@@ -291,7 +291,10 @@ describe("evaluatePullRequestWatch", () => {
         detail({ checks: [check("lint", "success"), check("gated", "failure")] }),
         noRemarks,
       ).changes,
-      [{ kind: "checks-failed", failed: [check("gated", "failure")] }],
+      [
+        { kind: "checks-failed", failed: [check("gated", "failure")] },
+        { kind: "checks-finished", passed: 1, failing: [check("gated", "failure")] },
+      ],
     );
   });
 
@@ -763,6 +766,31 @@ describe("evaluatePullRequestWatch", () => {
     },
   );
 
+  // regression: #46387 a failure first seen after every check finished never said CI was done
+  it.each([true, false])(
+    "says the checks finished when a failure is first seen with nothing running (required: %s)",
+    (required) => {
+      const gated = (name: string, status: PullRequestCheck["status"]) => ({
+        ...check(name, status),
+        required,
+      });
+      const macos = gated("macos", "failure");
+      const running = evaluatePullRequestWatch(
+        watch(),
+        detail({ checks: [gated("macos", "pending"), gated("windows", "pending")] }),
+        noRemarks,
+      );
+      assert.deepEqual(running.changes, []);
+
+      const done = detail({ checks: [macos, gated("windows", "success")] });
+      const finished = evaluatePullRequestWatch(running.next, done, noRemarks);
+      assert.deepEqual(finished.changes, [
+        { kind: "checks-failed", failed: [macos] },
+        { kind: "checks-finished", passed: 1, failing: [macos] },
+      ]);
+    },
+  );
+
   it("says the checks finished only once every check has, a maintainer's approval included", () => {
     const required = (name: string, status: PullRequestCheck["status"]) => ({
       ...check(name, status),
@@ -853,6 +881,7 @@ describe("evaluatePullRequestWatch", () => {
     const pushed = detail({ ...recovered, headSha: "bbbbbbbbbb" });
     assert.deepEqual(evaluatePullRequestWatch(rerun.next, pushed, noRemarks).changes, [
       { kind: "checks-failed", failed: [labels] },
+      { kind: "checks-finished", passed: 1, failing: [labels] },
     ]);
   });
 
@@ -1345,7 +1374,7 @@ describe("pullRequestWatchEndMessage", () => {
     });
     assert.equal(
       merged.text,
-      `Pull request #7 (${url}) was merged into main by juliusmarminge as 3b2f958, so T3 Code stopped watching it.`,
+      `Pull request #7 (${url}) was merged into main by juliusmarminge as 3b2f958, so T4 Code stopped watching it.`,
     );
     assert.deepEqual(merged.notification, {
       source: { kind: "monitor" },
@@ -1355,13 +1384,13 @@ describe("pullRequestWatchEndMessage", () => {
     // GitCafe reports a merge made on GitHub without who made it.
     assert.equal(
       end({ mergeCommitSha }).text,
-      `Pull request #7 (${url}) was merged into main as 3b2f958, so T3 Code stopped watching it.`,
+      `Pull request #7 (${url}) was merged into main as 3b2f958, so T4 Code stopped watching it.`,
     );
 
     const closed = end({ state: "closed" });
     assert.equal(
       closed.text,
-      `Pull request #7 (${url}) was closed without merging, so T3 Code stopped watching it. If it is reopened, call watch_pull_request to watch it again.`,
+      `Pull request #7 (${url}) was closed without merging, so T4 Code stopped watching it. If it is reopened, call watch_pull_request to watch it again.`,
     );
     assert.equal(closed.notification.summary, "#7: closed, stopped watching");
   });

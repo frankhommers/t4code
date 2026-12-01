@@ -7,6 +7,7 @@ import { splitBlockKeepMarks } from "@tiptap/pm/commands";
 import { describe, expect, it, onTestFinished } from "vite-plus/test";
 import { serializeComposerFileLink } from "@t3tools/shared/composerTrigger";
 
+import { markdownTree } from "./markdown/wordsHast";
 import {
   collapseExpandedComposerCursor,
   expandCollapsedComposerCursor,
@@ -830,6 +831,35 @@ describe("composer rich text document model", () => {
     expect(stored).toBe("````\ninitial\n```\nsecret\n````");
     expect(buildDocJson(stored, () => ({ label: "", description: null })).content).toHaveLength(1);
     expect(roundTrip(stored).value).toBe(stored);
+  });
+
+  it.each([
+    { fence: "```", body: "initial\n  ```\nsecret", outer: "````" },
+    { fence: "~~~", body: "initial\n   ~~~\nsecret", outer: "~~~~" },
+  ])("writes code holding an indented $fence closing fence inside a longer fence", (input) => {
+    const doc = ProseMirrorNode.fromJSON(schema, {
+      type: "doc",
+      content: [
+        {
+          type: "codeBlock",
+          attrs: { fence: input.fence, close: `\n${input.fence}` },
+          content: [{ type: "text", text: input.body }],
+        },
+      ],
+    });
+    const stored = serializeEditorDoc(doc).value;
+    expect(stored).toBe(`${input.outer}\n${input.body}\n${input.outer}`);
+    expect(markdownTree(stored).children.filter((node) => node.type === "element")).toHaveLength(1);
+  });
+
+  it("round-trips a code block closed by an indented CommonMark fence without swallowing following prose", () => {
+    const stored = "~~~js\nx\n  ~~~\noutside";
+    const doc = buildDoc(stored);
+    expect(doc.childCount).toBe(2);
+    expect(doc.child(0).type.name).toBe("codeBlock");
+    expect(doc.child(1).type.name).toBe("paragraph");
+    expect(doc.child(1).textContent).toBe("outside");
+    expect(serializeEditorDoc(doc).value).toBe(stored);
   });
 
   it("closes an unclosed fence that has a block after it", () => {
