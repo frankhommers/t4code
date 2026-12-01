@@ -41,6 +41,7 @@ import {
   setAgentNotificationPathname,
 } from "./features/agent-awareness/notificationNavigation";
 import { installLocalLiveActivitySync } from "./features/agent-awareness/localLiveActivitySync";
+import { installThreadPrefetch } from "./features/threads/threadPrefetch";
 import {
   installAppShortcuts,
   republishAppShortcuts,
@@ -225,6 +226,7 @@ const appServiceDisposers = [
   startIncomingShareInbox(),
   installAgentNotificationNavigation(linkToAppPath),
   installLocalLiveActivitySync(),
+  installThreadPrefetch(),
   installICloudBackupSync(),
   installAppShortcuts(linkToAppPath),
   installAppUpdateChecks(),
