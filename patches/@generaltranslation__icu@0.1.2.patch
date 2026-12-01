@@ -1,8 +1,18 @@
 diff --git a/dist/index.cjs b/dist/index.cjs
-index 1d257228877aeab6a04ee143c0aad5a209d3e6a5..e3bfa217cdbdddb24b186a787ab0b7163407a955 100644
+index 1d257228877aeab6a04ee143c0aad5a209d3e6a5..85f1484232501304470723ab445ab993f8237369 100644
 --- a/dist/index.cjs
 +++ b/dist/index.cjs
-@@ -837,6 +837,16 @@ function applyScale(value, scale) {
+@@ -751,6 +751,9 @@
+ 	full: LONG_TIME_STYLE
+ };
+ function formatMessage(message, locales = "en", variables = {}) {
++	if (typeof message === "string" && message.indexOf("{") === -1 && message.indexOf("}") === -1 && message.indexOf("'") === -1 && message.indexOf("<") === -1) {
++		return message;
++	}
+ 	const parts = formatElements(parse(message, { locale: resolveLocale(locales) }), {
+ 		message,
+ 		locales,
+@@ -837,6 +840,16 @@ function applyScale(value, scale) {
  	}
  	return Number(value) * scale;
  }
@@ -19,7 +29,7 @@ index 1d257228877aeab6a04ee143c0aad5a209d3e6a5..e3bfa217cdbdddb24b186a787ab0b716
  function getNumberFormat(context, options = {}) {
  	return getCachedFormatter(context.numberFormats ??= /* @__PURE__ */ new Map(), JSON.stringify(options), () => {
  		return new Intl.NumberFormat(context.locales, options);
-@@ -854,7 +864,7 @@ function getPluralRules(context, type) {
+@@ -854,7 +867,7 @@ function getPluralRules(context, type) {
  		error.originalMessage = context.message;
  		throw error;
  	}
@@ -28,7 +38,7 @@ index 1d257228877aeab6a04ee143c0aad5a209d3e6a5..e3bfa217cdbdddb24b186a787ab0b716
  		return new Intl.PluralRules(context.locales, { type });
  	});
  }
-@@ -881,9 +891,11 @@ function invalidSelection(name, value, options) {
+@@ -881,9 +894,11 @@ function invalidSelection(name, value, options) {
  }
  function resolveLocale(locales) {
  	if (typeof Intl.Locale === "undefined") return void 0;
@@ -42,10 +52,20 @@ index 1d257228877aeab6a04ee143c0aad5a209d3e6a5..e3bfa217cdbdddb24b186a787ab0b716
  //#endregion
  //#region src/printer.ts
 diff --git a/dist/index.mjs b/dist/index.mjs
-index a54f2235227290efe761215b30da542562b2e77f..3322b81b8ddadef4e55fdd15f641aea3e5ae30e9 100644
+index a54f2235227290efe761215b30da542562b2e77f..2926c52de47ee13d99c8e4d4e9ed88a7a25fc18f 100644
 --- a/dist/index.mjs
 +++ b/dist/index.mjs
-@@ -836,6 +836,16 @@ function applyScale(value, scale) {
+@@ -750,6 +750,9 @@
+ 	full: LONG_TIME_STYLE
+ };
+ function formatMessage(message, locales = "en", variables = {}) {
++	if (typeof message === "string" && message.indexOf("{") === -1 && message.indexOf("}") === -1 && message.indexOf("'") === -1 && message.indexOf("<") === -1) {
++		return message;
++	}
+ 	const parts = formatElements(parse(message, { locale: resolveLocale(locales) }), {
+ 		message,
+ 		locales,
+@@ -836,6 +839,16 @@ function applyScale(value, scale) {
  	}
  	return Number(value) * scale;
  }
@@ -62,7 +82,7 @@ index a54f2235227290efe761215b30da542562b2e77f..3322b81b8ddadef4e55fdd15f641aea3
  function getNumberFormat(context, options = {}) {
  	return getCachedFormatter(context.numberFormats ??= /* @__PURE__ */ new Map(), JSON.stringify(options), () => {
  		return new Intl.NumberFormat(context.locales, options);
-@@ -853,7 +863,7 @@ function getPluralRules(context, type) {
+@@ -853,7 +866,7 @@ function getPluralRules(context, type) {
  		error.originalMessage = context.message;
  		throw error;
  	}
@@ -71,7 +91,7 @@ index a54f2235227290efe761215b30da542562b2e77f..3322b81b8ddadef4e55fdd15f641aea3
  		return new Intl.PluralRules(context.locales, { type });
  	});
  }
-@@ -880,9 +890,11 @@ function invalidSelection(name, value, options) {
+@@ -880,9 +893,11 @@ function invalidSelection(name, value, options) {
  }
  function resolveLocale(locales) {
  	if (typeof Intl.Locale === "undefined") return void 0;

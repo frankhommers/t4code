@@ -301,13 +301,17 @@ function withReferencedContextFiles(
   };
 }
 
+type ComposerDraftContextHistoryFiles = Map<
+  string,
+  { attachment: FileBackedComposerAttachment; release: () => void }
+>;
+// A native cut leaves its file only in undo history; a paste must still find it there.
+const contextHistoryFiles = new Map<ComposerDraftContextHistoryFiles, EnvironmentId>();
+
 /** Retains file bytes while native text undo can restore their references. */
-export function createComposerDraftContextHistory() {
+export function createComposerDraftContextHistory(environmentId?: EnvironmentId) {
   const restoreContext = createComposerContextHistory();
-  const files = new Map<
-    string,
-    { attachment: FileBackedComposerAttachment; release: () => void }
-  >();
+  const files: ComposerDraftContextHistoryFiles = new Map();
   return {
     restore(text: string, draft: ComposerDraft) {
       for (const attachment of draft.attachments) {
@@ -326,6 +330,8 @@ export function createComposerDraftContextHistory() {
           });
         }
       }
+      if (files.size > 0 && environmentId !== undefined)
+        contextHistoryFiles.set(files, environmentId);
       const limit = Math.max(COMPOSER_CONTEXT_MAX_RECORDS, draft.attachments.length);
       while (files.size > limit) {
         const oldest = files.keys().next().value!;
@@ -352,6 +358,7 @@ export function createComposerDraftContextHistory() {
     dispose() {
       for (const file of files.values()) file.release();
       files.clear();
+      contextHistoryFiles.delete(files);
     },
   };
 }
@@ -969,10 +976,22 @@ export function findLocalComposerClipboardAttachment(
     const attachment = draft.attachments.find((entry) => entry.id === id);
     if (attachment) return attachment;
   }
-  return queuedMessages
+  const queued = queuedMessages
     .filter((message) => message.environmentId === environmentId)
     .flatMap((message) => message.attachments)
     .find((attachment) => attachment.id === id);
+  if (queued) return queued;
+  for (const [files, sourceEnvironmentId] of contextHistoryFiles) {
+    if (sourceEnvironmentId !== environmentId) continue;
+    for (const { attachment } of files.values()) {
+      if (
+        attachment.id === id ||
+        (attachment.uploadEnvironmentId === environmentId && attachment.uploadedAttachmentId === id)
+      )
+        return attachment;
+    }
+  }
+  return undefined;
 }
 
 function isComposerAttachmentFileReferenced(fileUri: string): boolean {

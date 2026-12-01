@@ -50,11 +50,14 @@ function makeHarness(environmentIds: ReadonlyArray<EnvironmentId> = [environment
       ]),
     ),
   });
+  const connectedEnvironmentIdsAtom = Atom.make(environmentIds);
   return {
+    connectedEnvironmentIdsAtom,
     registry: AtomRegistry.make(),
     snapshotAtom,
     catalogValueAtom,
     threads: createEnvironmentThreadShellAtoms({
+      connectedEnvironmentIdsAtom,
       catalogValueAtom,
       snapshotAtom,
       hiddenThreadTagsAtom: () => Atom.make(null),
@@ -63,6 +66,25 @@ function makeHarness(environmentIds: ReadonlyArray<EnvironmentId> = [environment
 }
 
 describe("v2 thread shell lists", () => {
+  it("drops an open thread's point reads once its environment is removed", () => {
+    const { registry, threads, catalogValueAtom } = makeHarness();
+    const ref = { environmentId, threadId: v2ThreadShell.id };
+    const reads = Atom.make((get) => ({
+      shell: get(threads.threadShellAtom(ref)),
+      quiet: get(threads.quietThreadShellAtom(ref)),
+      listed: get(threads.threadShellsAtom).some((thread) => thread.id === ref.threadId),
+    }));
+    const dispose = registry.mount(reads);
+    expect(registry.get(reads).quiet).not.toBeNull();
+
+    // The open thread screen keeps the snapshot subscribed after the catalog drops the entry.
+    registry.set(catalogValueAtom, { isReady: true, entries: new Map() });
+
+    expect(registry.get(reads)).toEqual({ shell: null, quiet: null, listed: false });
+    dispose();
+    registry.dispose();
+  });
+
   it("builds no child index while no child asks for input", () => {
     const { registry, threads, snapshotAtom } = makeHarness();
     let parentIdReads = 0;
@@ -381,14 +403,13 @@ describe("v2 thread shell lists", () => {
   });
 
   it("lists a task a linked environment runs for a listed thread under that thread", () => {
-    const { registry, threads, snapshotAtom, catalogValueAtom } = makeHarness([
-      environmentId,
-      remoteEnvironmentId,
-    ]);
+    const { registry, threads, snapshotAtom, catalogValueAtom, connectedEnvironmentIdsAtom } =
+      makeHarness([environmentId, remoteEnvironmentId]);
     const parent = v2ThreadShell;
     const task = {
       ...v2ThreadShell,
       id: ThreadId.make("remote-task"),
+      latestRunId: RunId.make("remote-run"),
       creationSource: "mcp" as const,
       status: "running" as const,
       activityRunStatus: "running" as const,
@@ -424,6 +445,11 @@ describe("v2 thread shell lists", () => {
         .get(threads.navigationThreadShellsAtom)
         .map((thread) => `${thread.environmentId}/${thread.id}`);
     expect(listed()).toEqual([`${environmentId}/${parent.id}`]);
+
+    expect(registry.get(threads.threadShellAtom(parentRef))?.remoteWorking).toBe(true);
+    registry.set(connectedEnvironmentIdsAtom, [environmentId]);
+    expect(registry.get(threads.threadShellAtom(parentRef))?.remoteWorking).toBe(false);
+    registry.set(connectedEnvironmentIdsAtom, [environmentId, remoteEnvironmentId]);
 
     // The helper the task started there asks for approval: the parent here hears of it.
     registry.set(snapshotAtom(remoteEnvironmentId), {
@@ -763,6 +789,69 @@ describe("v2 thread shell lists", () => {
       const afterComplete = harness.registry.get(navAtom);
       expect(afterComplete).not.toBe(first);
       expect(isThreadWorking(afterComplete[0]!)).toBe(false);
+    } finally {
+      dispose();
+      harness.registry.dispose();
+    }
+  });
+
+  it("propagates remoteWorking across multi-hop cross-environment delegation chains without looping on cycles", () => {
+    const thirdEnvironmentId = EnvironmentId.make("third-environment-v2");
+    const harness = makeHarness([environmentId, remoteEnvironmentId, thirdEnvironmentId]);
+    const threadA: OrchestrationV2ThreadShell = {
+      ...v2ThreadShell,
+      id: ThreadId.make("thread-a"),
+      activeRunId: null,
+      status: "completed",
+    };
+    const threadB: OrchestrationV2ThreadShell = {
+      ...v2ThreadShell,
+      id: ThreadId.make("thread-b"),
+      activeRunId: null,
+      status: "completed",
+      delegatedFrom: { environmentId, threadId: threadA.id, title: "A" },
+    };
+    const threadC: OrchestrationV2ThreadShell = {
+      ...v2ThreadShell,
+      id: ThreadId.make("thread-c"),
+      latestRunId: RunId.make("run-c"),
+      activeRunId: RunId.make("run-c"),
+      status: "running",
+      delegatedFrom: { environmentId: remoteEnvironmentId, threadId: threadB.id, title: "B" },
+    };
+    const setEnv = (envId: EnvironmentId, threads: ReadonlyArray<OrchestrationV2ThreadShell>) =>
+      harness.registry.set(harness.snapshotAtom(envId), {
+        ...v2ShellSnapshot,
+        threads,
+      });
+    setEnv(environmentId, [threadA]);
+    setEnv(remoteEnvironmentId, [threadB]);
+    setEnv(thirdEnvironmentId, [threadC]);
+
+    const navAtom = harness.threads.quietNavigationThreadShellsAtom;
+    const dispose = harness.registry.mount(navAtom);
+    try {
+      const visible = harness.registry.get(navAtom);
+      expect(visible.map((t) => t.id)).toEqual([threadA.id]);
+      expect(visible[0]?.remoteWorking).toBe(true);
+      expect(isThreadWorking(visible[0]!)).toBe(true);
+
+      // Completing the leaf task clears remoteWorking on the root ancestor.
+      setEnv(thirdEnvironmentId, [{ ...threadC, activeRunId: null, status: "completed" }]);
+      expect(harness.registry.get(navAtom)[0]?.remoteWorking).toBe(false);
+
+      // A delegation cycle terminates cleanly.
+      const cycleA: OrchestrationV2ThreadShell = {
+        ...threadA,
+        delegatedFrom: { environmentId: remoteEnvironmentId, threadId: threadB.id, title: "B" },
+      };
+      setEnv(environmentId, [cycleA]);
+      setEnv(thirdEnvironmentId, [threadC]);
+      expect(
+        harness.registry.get(
+          harness.threads.threadShellAtom({ environmentId, threadId: threadA.id }),
+        )?.remoteWorking,
+      ).toBe(true);
     } finally {
       dispose();
       harness.registry.dispose();

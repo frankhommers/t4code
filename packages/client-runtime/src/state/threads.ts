@@ -202,6 +202,7 @@ interface ThreadResumeSnapshot {
 interface ThreadResumeCache {
   snapshot: ThreadResumeSnapshot | undefined;
   owner: object | undefined;
+  seenRegistered?: boolean;
 }
 
 function matchesThreadSnapshot(
@@ -1262,16 +1263,72 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
   return state;
 });
 
+function clearResumeCache(resumeCache: ThreadResumeCache | undefined): void {
+  if (resumeCache === undefined) return;
+  resumeCache.snapshot = undefined;
+  resumeCache.owner = undefined;
+  resumeCache.seenRegistered = false;
+}
+
+// Following stops at removal but leaves the last value, so an open screen would keep the thread.
+const environmentRemovals = (environmentId: EnvironmentIdType, resumeCache?: ThreadResumeCache) =>
+  Stream.unwrap(
+    EnvironmentRegistry.EnvironmentRegistry.pipe(
+      Effect.map((registry) =>
+        SubscriptionRef.changes(registry.entries).pipe(
+          Stream.map((entries) => entries.has(environmentId)),
+          Stream.changes,
+          Stream.tap((registered) =>
+            Effect.sync(() => {
+              if (registered && resumeCache !== undefined) {
+                resumeCache.seenRegistered = true;
+              }
+            }),
+          ),
+          Stream.dropWhile((registered) => !registered),
+          Stream.filter((registered) => !registered),
+        ),
+      ),
+    ),
+  );
+
 function threadStateChanges(
   environmentId: EnvironmentIdType,
   threadId: ThreadIdType,
   resumeCache?: ThreadResumeCache,
 ) {
-  return followStreamInEnvironment(
-    environmentId,
-    Stream.unwrap(
-      makeEnvironmentThreadState(threadId, resumeCache).pipe(Effect.map(SubscriptionRef.changes)),
-    ),
+  return Stream.unwrap(
+    Effect.gen(function* () {
+      const registry = yield* EnvironmentRegistry.EnvironmentRegistry;
+      const entries = yield* SubscriptionRef.get(registry.entries);
+      const registeredNow = entries.has(environmentId);
+      let resetInitial = false;
+      if (resumeCache !== undefined) {
+        if (registeredNow) {
+          resumeCache.seenRegistered = true;
+        } else if (resumeCache.seenRegistered) {
+          clearResumeCache(resumeCache);
+          resetInitial = true;
+        }
+      }
+      const live = Stream.merge(
+        followStreamInEnvironment(
+          environmentId,
+          Stream.unwrap(
+            makeEnvironmentThreadState(threadId, resumeCache).pipe(
+              Effect.map(SubscriptionRef.changes),
+            ),
+          ),
+        ),
+        environmentRemovals(environmentId, resumeCache).pipe(
+          Stream.tap(() => Effect.sync(() => clearResumeCache(resumeCache))),
+          Stream.as(EMPTY_ENVIRONMENT_THREAD_STATE),
+        ),
+      );
+      return resetInitial
+        ? Stream.concat(Stream.succeed(EMPTY_ENVIRONMENT_THREAD_STATE), live)
+        : live;
+    }),
   );
 }
 
@@ -1284,17 +1341,56 @@ export function createEnvironmentThreadStateAtoms<R, E>(
     E
   >,
 ) {
+  const cachesByEnvironment = new Map<EnvironmentIdType, Set<ThreadResumeCache>>();
+  // Keeps cached snapshots for unmounted threads cleared when their environment is removed.
+  const removalWatcherFamily = Atom.family((environmentId: EnvironmentIdType) =>
+    runtime
+      .atom(
+        environmentRemovals(environmentId).pipe(
+          Stream.tap(() =>
+            Effect.sync(() => {
+              const caches = cachesByEnvironment.get(environmentId);
+              if (caches === undefined) return;
+              for (const cache of caches) {
+                clearResumeCache(cache);
+              }
+            }),
+          ),
+        ),
+      )
+      .pipe(
+        Atom.setIdleTTL(THREAD_SNAPSHOT_IDLE_TTL_MS),
+        Atom.withLabel(`environment-thread-removal:${environmentId}`),
+      ),
+  );
   // Cache definitions must outlive collectible live-atom definitions. The
   // registry retains these nodes without retaining environment or RPC scopes.
-  const resumeFamily = Atom.family((key: string) =>
-    Atom.make((): ThreadResumeCache => ({
-      snapshot: undefined,
-      owner: undefined,
-    })).pipe(
+  const resumeFamily = Atom.family((key: string) => {
+    const { environmentId } = parseThreadKey(key);
+    const removalWatcher = removalWatcherFamily(environmentId);
+    return Atom.make((get): ThreadResumeCache => {
+      get.mount(removalWatcher);
+      const cache: ThreadResumeCache = {
+        snapshot: undefined,
+        owner: undefined,
+        seenRegistered: false,
+      };
+      let caches = cachesByEnvironment.get(environmentId);
+      if (caches === undefined) {
+        caches = new Set();
+        cachesByEnvironment.set(environmentId, caches);
+      }
+      caches.add(cache);
+      get.addFinalizer(() => {
+        caches.delete(cache);
+        if (caches.size === 0) cachesByEnvironment.delete(environmentId);
+      });
+      return cache;
+    }).pipe(
       Atom.setIdleTTL(THREAD_SNAPSHOT_IDLE_TTL_MS),
       Atom.withLabel(`environment-thread-resume:${key}`),
-    ),
-  );
+    );
+  });
   const family = Atom.family((key: string) => {
     const { environmentId, threadId } = parseThreadKey(key);
     const resumeAtom = resumeFamily(key);

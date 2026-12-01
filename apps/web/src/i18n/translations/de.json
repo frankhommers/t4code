@@ -3391,10 +3391,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "auf dem Computer, der diese Seite geöffnet hat"
-      ]
+      "c": [" ", "auf dem Computer, der diese Seite geöffnet hat"]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3406,10 +3403,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "· wer es ausführt, erhält diesen Zugriff"
-      ]
+      "c": [" ", "· wer es ausführt, erhält diesen Zugriff"]
     }
   ],
   "c54cc9c75db9dc58": "Genehmige nur eine Anmeldung, die du gerade selbst gestartet hast.",
@@ -3580,6 +3574,7 @@
   "6b240ec60d6e7114": "Dieser Thread überschreitet das Größenlimit für Anhänge. Versuche einen kürzeren Thread.",
   "e8e73f3ce06abbce": "Prüfe, ob seine Umgebung verbunden und aktuell ist, und versuche es dann erneut.",
   "6b45252b76f5ca2e": "Thread kann nicht hinzugefügt werden",
+  "830b6f7255a7ca18": "Dieser Server unterstützt keine Dateianhänge.",
   "da13069e7a3a8ffd": "Eingabefeld vergrößern",
   "d3356b4524173b25": "Aktiviere einen Anbieter in den Einstellungen",
   "3d3f30f1a1c4fc52": "Frag einfach...",
@@ -5107,7 +5102,6 @@
   "52d1d17102318779": "Thread-Zustand konnte nicht zurückgesetzt werden.",
   "08160f331ed1531c": "Der Anbieter für {model} ist nicht verfügbar.",
   "59362fd6489ab5f9": "Anhang ''{name}'' konnte nicht hochgeladen werden.",
-  "830b6f7255a7ca18": "Dieser Server unterstützt keine Dateianhänge.",
   "4111d144e35b80bd": "Die zitierte Antwort konnte nicht geladen werden",
   "246274846dd07daa": "Lade frühere Runden und klicke dann erneut auf das Zitat. Dein gespeichertes Zitat bleibt unverändert.",
   "d9649e703b414b67": "Die zitierte Antwort ist nicht verfügbar",
@@ -5242,8 +5236,8 @@
   "06cdf54d45b0a187": "Hintergrundaufgabe fehlgeschlagen",
   "d769a69cec09af0b": "Thread konnte nicht gestartet werden",
   "4c13b543b99e5fac": "Entwurf öffnen",
-  "850da199488a3ccb": "Abgelegte Rechner können nicht in eine Antwort",
   "2f011c299e8b8542": "Stelle diesen Prompt wieder her, nachdem die Frage des Agenten beantwortet ist.",
+  "850da199488a3ccb": "Abgelegte Rechner können nicht in eine Antwort",
   "93e1adec217df51c": "Abgelegte Dateien gehören zu einer anderen Umgebung",
   "76397941c373a853": "Stelle diesen Prompt in der Umgebung wieder her, die seine Dateien erhalten hat.",
   "8c8ed1f4569eb83a": "Wiederhergestellter Prompt erscheint möglicherweise wieder in der Ablage",
@@ -6798,13 +6792,14 @@
   "6232b16804aa22c2": "Auf diesem Computer öffnen",
   "4bfd0547f8b625bf": "Browser-Tab kann nicht verschoben werden",
   "a3aa54c6c5bd04e0": "Ausgelagerte Vorschau kann nicht aktualisiert werden",
-  "7588b19c1e03be40": "Aufnahmepfad kann nicht kopiert werden",
+  "5fa1bf9356566f49": "Öffne den Chat, aus dem diese Aufnahme stammt, und versuche es erneut.",
+  "a271b4b0bc0bba8e": "Screenshot gespeichert",
   "f1307c250974b2ba": "Aufnahme gespeichert",
+  "0ab16faca23d31b4": "An Chat anhängen",
+  "796eb1e3dbd2359e": "Screenshot-Pfad kann nicht kopiert werden",
+  "7588b19c1e03be40": "Aufnahmepfad kann nicht kopiert werden",
   "7dfffc5a635f6c7f": "Aufnahme kann nicht gestoppt werden",
   "849af2fa824fea55": "Aufnahme kann nicht gestartet werden",
-  "a271b4b0bc0bba8e": "Screenshot gespeichert",
-  "796eb1e3dbd2359e": "Screenshot-Pfad kann nicht kopiert werden",
-  "ae32c462968b0f93": "Screenshot kann nicht kopiert werden",
   "d96a16d699f1a6df": "Screenshot kann nicht erstellt werden",
   "b18dda39d9585f3e": "Das ausgewählte Element konnte nicht erfasst werden",
   "cd312dae87fc794f": "Die Anmerkung wurde ohne Screenshot behalten.",

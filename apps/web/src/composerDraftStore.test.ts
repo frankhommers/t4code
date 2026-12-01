@@ -1433,6 +1433,7 @@ function modelReconciliationHarness(
     (pick): ReadonlySet<ThreadId> => new Set(pick ? [threadId] : []),
   );
   const shells = createEnvironmentThreadShellAtoms({
+    connectedEnvironmentIdsAtom: Atom.make([environmentId]),
     catalogValueAtom,
     snapshotAtom: () => visibleSnapshotAtom,
     hiddenThreadTagsAtom: () => Atom.make(null),

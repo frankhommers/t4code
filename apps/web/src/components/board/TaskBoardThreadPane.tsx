@@ -2,7 +2,7 @@ import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { T, useGT } from "gt-react";
 import { ArrowLeftIcon, Maximize2Icon, XIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 
 import { ComposerHandleContext } from "../../composerHandleContext";
 import { useQuietThreadProjection, useQuietThreadShell } from "../../state/entities";
@@ -17,6 +17,7 @@ import { useOpenThreadFamily } from "../ThreadRouteView";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { registerEmbeddedToastThreadRef } from "../ui/toastHelpers";
 
 export interface TaskBoardStatusBadge {
   readonly icon: ReactNode;
@@ -42,6 +43,8 @@ export function TaskBoardThreadPane({
   readonly onOpenFullView: () => void;
 }) {
   const gt = useGT();
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers the mounted board pane in the imperative toast registry until unmount so thread-scoped toasts stay visible on /board
+  useEffect(() => registerEmbeddedToastThreadRef(threadRef), [threadRef]);
   const shell = useQuietThreadShell(threadRef);
   const bootstrapComplete = isThreadRouteSnapshotAuthoritative(
     useEnvironmentShellStatus(threadRef.environmentId),

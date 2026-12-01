@@ -5,6 +5,7 @@ import { msg, useGT } from "gt-react";
 import {
   useEffect,
   useState,
+  useSyncExternalStore,
   type CSSProperties,
   type ComponentPropsWithoutRef,
   type KeyboardEvent,
@@ -35,6 +36,7 @@ import {
 } from "./toast.logic";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "./tooltip";
 import { useThreadRouteTarget } from "~/hooks/useThreadRouteTarget";
+import { getEmbeddedToastThreadRef, subscribeEmbeddedToastThreadRef } from "./toastHelpers";
 
 export type ThreadToastData = {
   threadRef?: ScopedThreadRef | null;
@@ -417,7 +419,7 @@ function ToastBodyContent({
         <div
           className={cn(
             "flex items-center gap-1.5",
-            stackedActionLayout ? "w-full justify-end" : "shrink-0",
+            stackedActionLayout ? "w-full flex-wrap justify-end" : "shrink-0",
           )}
         >
           {copyErrorText !== null ? <CopyErrorButton text={copyErrorText} /> : null}
@@ -471,6 +473,11 @@ function useActiveThreadRefFromRoute(): ScopedThreadRef | null {
   const activeDraftSession = useComposerDraftStore((store) =>
     routeTarget?.kind === "draft" ? store.getDraftSession(routeTarget.draftId) : null,
   );
+  const embeddedThreadRef = useSyncExternalStore(
+    subscribeEmbeddedToastThreadRef,
+    getEmbeddedToastThreadRef,
+    () => null,
+  );
 
   if (routeTarget?.kind === "server") {
     return routeTarget.threadRef;
@@ -481,7 +488,7 @@ function useActiveThreadRefFromRoute(): ScopedThreadRef | null {
       threadId: activeDraftSession.threadId,
     };
   }
-  return null;
+  return embeddedThreadRef;
 }
 
 function ThreadToastVisibleAutoDismiss({

@@ -14,6 +14,16 @@ const CHECKS_VALUES: Record<string, PullRequestListFilters["checks"]> = {
   failure: "failing",
   failing: "failing",
 };
+// GitHub's own PR search qualifiers the list cannot apply: dropped, not read as namespaced
+// labels, so a pasted GitHub query keeps its results. `label:team:x` still reaches such labels.
+const IGNORED_QUALIFIERS = new Set(
+  `archived assignee base closed commenter comments created head in interactions involves
+  language linked mentions merged milestone no org project reactions repo review-involves
+  review-requested reviewed-by sort state team team-review-requested
+  team-review-requested-user updated user user-review-requested`
+    .trim()
+    .split(/\s+/),
+);
 
 const QUERY_TOKEN = /(?:[^\s"]|"[^"]*")+/g;
 const MAX_QUALIFIER_VALUES = 10;
@@ -58,7 +68,8 @@ export function parsePullRequestQuery(raw: string): {
     const qualifier = /^(-?)([A-Za-z][A-Za-z0-9_-]*):(.*)$/.exec(token);
     const value = qualifier === null ? "" : qualifierValue(qualifier[3] ?? "");
     const negated = qualifier?.[1] === "-";
-    switch (value.length === 0 ? "" : (qualifier?.[2]?.toLowerCase() ?? "")) {
+    const qualifierKey = value.length === 0 ? "" : (qualifier?.[2]?.toLowerCase() ?? "");
+    switch (qualifierKey) {
       case "label": {
         const names = boundedNames(splitQualifierList(qualifier?.[3] ?? ""));
         if (names.length === 0) break;
@@ -94,20 +105,16 @@ export function parsePullRequestQuery(raw: string): {
         checks = state;
         continue;
       }
-      // GitHub's own search qualifiers, not labels: the list sets scope and order itself.
+      // GitHub's own scope qualifier; only is:draft maps to a filter.
       case "is":
         if (value.toLowerCase() === "draft") draft = negated ? "hide" : "only";
-        continue;
-      case "archived":
-      case "state":
-      case "repo":
-      case "org":
-      case "user":
-      case "sort":
         continue;
       case "":
         break;
       default:
+        if (IGNORED_QUALIFIERS.has(qualifierKey)) continue;
+        // GitHub also scopes PR searches with `type:pr`; keep other `type:*` tokens as labels.
+        if (!negated && qualifierKey === "type" && value.toLowerCase() === "pr") continue;
         if (!value.startsWith("/")) {
           const names = boundedNames(
             splitQualifierList(qualifier?.[3] ?? "").map((name) =>

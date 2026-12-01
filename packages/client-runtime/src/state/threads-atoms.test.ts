@@ -54,6 +54,7 @@ const SNAPSHOT: OrchestrationV2ThreadDetailSnapshot = { snapshotSequence: 7, pro
 const makeHarness = Effect.fn("TestThreadAtoms.makeHarness")(function* (options?: {
   readonly snapshot?: OrchestrationV2ThreadDetailSnapshot;
   readonly socketSnapshot?: false;
+  readonly gateByEntries?: true;
 }) {
   const subscriptions = yield* Queue.unbounded<{
     readonly afterSequence: number | undefined;
@@ -126,10 +127,11 @@ const makeHarness = Effect.fn("TestThreadAtoms.makeHarness")(function* (options?
     disconnect: Effect.void,
     retryNow: Effect.void,
   });
+  const entries = yield* SubscriptionRef.make<ReadonlyMap<EnvironmentId, ConnectionCatalogEntry>>(
+    new Map(),
+  );
   const environmentRegistry = EnvironmentRegistry.EnvironmentRegistry.of({
-    entries: yield* SubscriptionRef.make<ReadonlyMap<EnvironmentId, ConnectionCatalogEntry>>(
-      new Map(),
-    ),
+    entries,
     networkStatus: yield* SubscriptionRef.make<NetworkStatus>("online"),
     dismissedEnvironmentIds: yield* SubscriptionRef.make<ReadonlySet<EnvironmentId>>(new Set()),
     start: Effect.void,
@@ -149,8 +151,22 @@ const makeHarness = Effect.fn("TestThreadAtoms.makeHarness")(function* (options?
       Effect.provideService(effect, EnvironmentSupervisor.EnvironmentSupervisor, supervisor),
     runStream: (_environmentId, stream) =>
       Stream.provideService(stream, EnvironmentSupervisor.EnvironmentSupervisor, supervisor),
-    followStream: (_environmentId, stream) =>
-      Stream.provideService(stream, EnvironmentSupervisor.EnvironmentSupervisor, supervisor),
+    followStream: (envId, stream) =>
+      options?.gateByEntries
+        ? SubscriptionRef.changes(entries).pipe(
+            Stream.map((map) => map.has(envId)),
+            Stream.changes,
+            Stream.switchMap((present) =>
+              present
+                ? Stream.provideService(
+                    stream,
+                    EnvironmentSupervisor.EnvironmentSupervisor,
+                    supervisor,
+                  )
+                : Stream.empty,
+            ),
+          )
+        : Stream.provideService(stream, EnvironmentSupervisor.EnvironmentSupervisor, supervisor),
   });
   const historyController = yield* Effect.service(
     ThreadHistoryController.ThreadHistoryController,
@@ -235,6 +251,7 @@ const makeHarness = Effect.fn("TestThreadAtoms.makeHarness")(function* (options?
     subscriptions,
     olderLoads,
     replaceSession: SubscriptionRef.set(supervisor.session, Option.some({ ...session })),
+    entries: environmentRegistry.entries,
     loadEarlier: () => historyController.loadEarlier(TARGET.environmentId, THREAD_ID),
     counts: () => ({ httpLoads, diskLoads, opened, active }),
   };
@@ -294,6 +311,65 @@ describe("createEnvironmentThreadStateAtoms", () => {
       remount();
       yield* Deferred.await(next.closed);
     }),
+  );
+
+  it.effect("drops an open thread's detail once its environment is removed", () =>
+    Effect.gen(function* () {
+      const h = yield* makeHarness({ gateByEntries: true });
+      yield* SubscriptionRef.set(
+        h.entries,
+        new Map([[TARGET.environmentId, {} as ConnectionCatalogEntry]]),
+      );
+      const unmount = h.registry.mount(h.stateAtom);
+      const first = yield* Queue.take(h.subscriptions);
+      yield* Queue.offer(first.events, { kind: "synchronized" });
+      yield* observeState(h.registry, h.stateAtom, (state) => state.status === "live");
+
+      yield* SubscriptionRef.set(h.entries, new Map());
+
+      yield* observeState(h.registry, h.stateAtom, (state) => Option.isNone(state.data));
+      unmount();
+      yield* Deferred.await(first.closed);
+
+      // Remounting after removal must not resurrect the removed environment's cached snapshot.
+      const remount = h.registry.mount(h.stateAtom);
+      const afterRemount = h.registry.get(h.stateAtom);
+      expect(afterRemount.status).toBe("empty");
+      expect(Option.isNone(afterRemount.data)).toBe(true);
+      expect(h.counts().active).toBe(0);
+      remount();
+    }),
+  );
+
+  it.effect(
+    "clears a retained resume snapshot when its environment is removed while unmounted",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* makeHarness({ gateByEntries: true });
+        yield* SubscriptionRef.set(
+          h.entries,
+          new Map([[TARGET.environmentId, {} as ConnectionCatalogEntry]]),
+        );
+        const unmount = h.registry.mount(h.stateAtom);
+        const first = yield* Queue.take(h.subscriptions);
+        yield* Queue.offer(first.events, { kind: "synchronized" });
+        yield* observeState(h.registry, h.stateAtom, (state) => state.status === "live");
+        unmount();
+        yield* Deferred.await(first.closed);
+
+        yield* SubscriptionRef.set(h.entries, new Map());
+
+        const remount = h.registry.mount(h.stateAtom);
+        const afterRemount = yield* observeState(
+          h.registry,
+          h.stateAtom,
+          (state) => state.status === "empty" && Option.isNone(state.data),
+        );
+        expect(afterRemount.status).toBe("empty");
+        expect(Option.isNone(afterRemount.data)).toBe(true);
+        expect(h.counts().active).toBe(0);
+        remount();
+      }),
   );
 
   it.effect("reloads a re-imported thread deleted while its view stays open", () =>

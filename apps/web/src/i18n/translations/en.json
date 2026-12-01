@@ -3390,10 +3390,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "on the computer that opened this page"
-      ]
+      "c": [" ", "on the computer that opened this page"]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3405,10 +3402,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "· whoever runs it gets this access"
-      ]
+      "c": [" ", "· whoever runs it gets this access"]
     }
   ],
   "c54cc9c75db9dc58": "Only approve a sign-in you just started.",
@@ -3579,6 +3573,7 @@
   "6b240ec60d6e7114": "This thread exceeds the attachment size limit. Try a shorter thread.",
   "e8e73f3ce06abbce": "Check that its environment is connected and up to date, then try again.",
   "6b45252b76f5ca2e": "Unable to add thread",
+  "830b6f7255a7ca18": "This server does not support file attachments.",
   "da13069e7a3a8ffd": "Expand composer",
   "d3356b4524173b25": "Enable a provider in Settings",
   "3d3f30f1a1c4fc52": "Ask anything...",
@@ -5106,7 +5101,6 @@
   "52d1d17102318779": "Failed to revert thread state.",
   "08160f331ed1531c": "Provider for {model} is unavailable.",
   "59362fd6489ab5f9": "Attachment ''{name}'' failed to upload.",
-  "830b6f7255a7ca18": "This server does not support file attachments.",
   "4111d144e35b80bd": "Could not load the cited response",
   "246274846dd07daa": "Load earlier turns, then click the citation to try again. Your saved quote is unchanged.",
   "d9649e703b414b67": "The cited response is unavailable",
@@ -5241,8 +5235,8 @@
   "06cdf54d45b0a187": "Background task failed",
   "d769a69cec09af0b": "Could not start thread",
   "4c13b543b99e5fac": "Open draft",
-  "850da199488a3ccb": "Stashed machines can't go in an answer",
   "2f011c299e8b8542": "Restore this prompt after the agent's question is answered.",
+  "850da199488a3ccb": "Stashed machines can't go in an answer",
   "93e1adec217df51c": "Stashed files belong to another environment",
   "76397941c373a853": "Restore this prompt in the environment that received its files.",
   "8c8ed1f4569eb83a": "Restored prompt may reappear in the stash",
@@ -6802,13 +6796,14 @@
   "6232b16804aa22c2": "Open on this computer",
   "4bfd0547f8b625bf": "Unable to move the browser tab",
   "a3aa54c6c5bd04e0": "Unable to update popped-out preview",
-  "7588b19c1e03be40": "Unable to copy recording path",
+  "5fa1bf9356566f49": "Open the chat this capture came from and try again.",
+  "a271b4b0bc0bba8e": "Screenshot saved",
   "f1307c250974b2ba": "Recording saved",
+  "0ab16faca23d31b4": "Attach to chat",
+  "796eb1e3dbd2359e": "Unable to copy screenshot path",
+  "7588b19c1e03be40": "Unable to copy recording path",
   "7dfffc5a635f6c7f": "Unable to stop recording",
   "849af2fa824fea55": "Unable to start recording",
-  "a271b4b0bc0bba8e": "Screenshot saved",
-  "796eb1e3dbd2359e": "Unable to copy screenshot path",
-  "ae32c462968b0f93": "Unable to copy screenshot",
   "d96a16d699f1a6df": "Unable to capture screenshot",
   "b18dda39d9585f3e": "Could not capture the picked element",
   "cd312dae87fc794f": "The annotation was kept without the screenshot.",
