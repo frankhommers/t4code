@@ -189,9 +189,9 @@ describe("collectLocalActiveLiveActivitySnapshot", () => {
     ]);
 
     const snapshot = collectLocalActiveLiveActivitySnapshot(NOW_MS);
-    expect(snapshot.rows.map((row) => [row.threadId, row.phase])).toEqual([
-      ["unread-done", "completed"],
-      ["running-thread", "running"],
+    expect(snapshot.rows.map((row) => [row.threadId, row.phase, row.deepLink])).toEqual([
+      ["unread-done", "completed", "/threads/env-1/unread-done"],
+      ["running-thread", "running", "/threads/env-1/running-thread"],
     ]);
     expect(snapshot.totalActiveCount).toBe(1);
     expect(snapshot.totalDisplayCount).toBe(2);

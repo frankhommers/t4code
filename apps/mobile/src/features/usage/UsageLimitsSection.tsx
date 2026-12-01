@@ -374,6 +374,7 @@ export function ResetCredits(props: {
 }
 
 const IDLE_ATOM = Atom.make(undefined);
+const EMPTY_FAILED_IDS_ATOM = Atom.make<readonly EnvironmentId[]>([]);
 
 export function useRefreshLimits(
   selectedEnvironmentIds: ReadonlySet<EnvironmentId> | null = null,
@@ -391,10 +392,19 @@ export function useRefreshLimits(
   const connectedIds = selected
     .filter(([, presentation]) => presentation.connection.phase === "connected")
     .map(([environmentId]) => environmentId);
-  const connectedKey = environmentIdsKey(connectedIds);
-  useAtomMount(active && connectedKey !== "" ? limitsAutoRefreshSetAtom(connectedKey) : IDLE_ATOM);
+  const readyIds = selected
+    .filter(
+      ([, presentation]) =>
+        presentation.connection.phase === "connected" && presentation.serverConfig !== null,
+    )
+    .map(([environmentId]) => environmentId);
+  const readyKey = environmentIdsKey(readyIds);
+  useAtomMount(active && readyKey !== "" ? limitsAutoRefreshSetAtom(readyKey) : IDLE_ATOM);
+  const selectedKey = environmentIdsKey(selected.map(([id]) => id));
   const failedIds = new Set(
-    useAtomValue(limitsRefreshFailuresAtom(environmentIdsKey(selected.map(([id]) => id)))),
+    useAtomValue(
+      active && selectedKey !== "" ? limitsRefreshFailuresAtom(selectedKey) : EMPTY_FAILED_IDS_ATOM,
+    ),
   );
   const failedLabels = selected
     .filter(([environmentId]) => failedIds.has(environmentId))

@@ -101,8 +101,11 @@ export function AgentActivityWidget(
   // scheme as a link prefix, so dev and preview builds route this too.
   const linkRow = rows[0];
   const deepLink =
-    linkRow && linkRow.deepLink.startsWith("/") && !linkRow.deepLink.startsWith("//")
-      ? `t3code://${linkRow.deepLink.slice(1)}`
+    linkRow &&
+    linkRow.deepLink.length > 1 &&
+    linkRow.deepLink.startsWith("/") &&
+    !linkRow.deepLink.startsWith("//")
+      ? `t4code://${linkRow.deepLink.slice(1)}`
       : null;
 
   const background = accessory ? "clear" : isLightScheme ? "#ffffff" : "#1c1c1e";

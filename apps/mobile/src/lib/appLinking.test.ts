@@ -12,14 +12,22 @@ import {
 } from "./appLinking";
 
 describe("shouldHandleAppLink", () => {
-  it.each(["t3code://", "t3code:///", "t3code-dev://", "t3code-preview://"])(
-    "ignores scheme-only URL %s",
-    (url) => {
-      expect(shouldHandleAppLink(url, true)).toBe(false);
-    },
-  );
+  it.each([
+    "t4code://",
+    "t4code:///",
+    "t4code-dev://",
+    "t4code-preview://",
+    "t3code://",
+    "t3code:///",
+    "t3code-dev://",
+    "t3code-preview://",
+  ])("ignores scheme-only URL %s", (url) => {
+    expect(shouldHandleAppLink(url, true)).toBe(false);
+  });
 
   it.each([
+    "t4code://threads/env-1/thread-1",
+    "t4code-dev://threads/env-1/thread-1",
     "t3code://threads/env-1/thread-1",
     "t3code-dev://threads/env-1/thread-1/files/packages/expo-development-client.ts",
     "t3code://pair?pairingUrl=x",

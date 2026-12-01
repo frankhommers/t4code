@@ -177,7 +177,10 @@ function AgentActivity(
   // Widget taps target the containing app, so its production scheme is safe in every build.
   const deepLinkRow = heroRow ?? row0;
   const deepLink =
-    deepLinkRow && deepLinkRow.deepLink.startsWith("/") && !deepLinkRow.deepLink.startsWith("//")
+    deepLinkRow &&
+    deepLinkRow.deepLink.length > 1 &&
+    deepLinkRow.deepLink.startsWith("/") &&
+    !deepLinkRow.deepLink.startsWith("//")
       ? `t4code://${deepLinkRow.deepLink.slice(1)}`
       : null;
   const linkModifiers = deepLink ? [widgetURL(deepLink)] : [];

@@ -104,14 +104,14 @@ describe("AgentActivity", () => {
             threadTitle: "Running Task",
             phase: "running",
             status: "Working",
-            deepLink: "/env-1/running-1",
+            deepLink: "/threads/env-1/running-1",
           }),
           row({
             threadId: "done-1",
             threadTitle: "Finished Task",
             phase: "completed",
             status: "Done",
-            deepLink: "/env-1/done-1",
+            deepLink: "/threads/env-1/done-1",
           }),
         ],
       },
@@ -123,11 +123,26 @@ describe("AgentActivity", () => {
     const expandedBottom = JSON.stringify(layout.expandedBottom);
 
     expect(compactTrailing).toContain('"children":"Done"');
-    expect(compactTrailing).toContain("t4code://env-1/done-1");
+    expect(compactTrailing).toContain("t4code://threads/env-1/done-1");
     expect(expandedLeading).toContain('"children":"Done"');
     expect(expandedBottom.indexOf("Finished Task")).toBeLessThan(
       expandedBottom.indexOf("Running Task"),
     );
+  });
+
+  it("omits widgetURL when the hero row only has a bare root placeholder deepLink", () => {
+    const layout = render(
+      {
+        title: "T4 Code",
+        subtitle: "",
+        activeCount: 1,
+        updatedAt: "2026-01-01T00:00:00.000Z",
+        activities: [row({ threadId: "", phase: "starting", status: "Connecting", deepLink: "/" })],
+      },
+      darkEnv,
+    );
+
+    expect(JSON.stringify(layout)).not.toContain("t4code://");
   });
 
   it("shows the working indicator when only running tasks exist", () => {

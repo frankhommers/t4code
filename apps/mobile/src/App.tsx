@@ -149,6 +149,8 @@ const appLinking = {
   prefixes: [
     Linking.createURL("/"),
     "t4code://",
+    "t4code-dev://",
+    "t4code-preview://",
     "t3code://",
     "t3code-dev://",
     "t3code-preview://",

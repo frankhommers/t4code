@@ -154,7 +154,7 @@ export function collectLocalActiveLiveActivitySnapshot(nowMs = Date.now()): {
         phase: active.phase,
         status: active.status,
         updatedAt,
-        deepLink: `/${encodeURIComponent(thread.environmentId)}/${encodeURIComponent(thread.id)}`,
+        deepLink: `/threads/${encodeURIComponent(thread.environmentId)}/${encodeURIComponent(thread.id)}`,
       },
     });
   }
@@ -206,6 +206,7 @@ function activitySignature(
       row.threadTitle,
       row.phase,
       row.status,
+      row.deepLink,
     ]),
   });
 }
