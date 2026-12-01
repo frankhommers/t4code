@@ -43,6 +43,7 @@ export type ConnectionDriverProgress =
   | {
       readonly stage: Exclude<ConnectionAttemptStage, "preparing">;
       readonly prepared: PreparedConnection;
+      readonly session?: RpcSession.RpcSession;
     };
 
 export interface RouteConnection {
@@ -103,22 +104,6 @@ export const connectOverRoutes = Effect.fn("ConnectionDriver.connectOverRoutes")
     address: connectionRouteAddress(route),
   });
   const attemptScope = yield* Scope.Scope;
-  // The checks live in the attempt's scope, so a route that answers after
-  // another one connected still reports its outcome. Each check is bounded.
-  const checks =
-    routes.length === 1
-      ? []
-      : yield* Effect.forEach(routes, (route) =>
-          checkRoute(route).pipe(
-            Effect.tap((check) =>
-              check === "unchecked"
-                ? Effect.void
-                : reportRoute({ ...describe(route), result: check }),
-            ),
-            Effect.forkIn(attemptScope),
-          ),
-        );
-  const headStart = yield* Effect.forkChild(Effect.sleep(ROUTE_CHECK_HEAD_START_MS));
   let transient: ConnectionAttemptError | undefined;
   let blocked: ConnectionAttemptError | undefined;
   const refusedRouteIds: Array<string> = [];
@@ -144,16 +129,29 @@ export const connectOverRoutes = Effect.fn("ConnectionDriver.connectOverRoutes")
     );
     return result;
   });
+  if (routes.length === 1) {
+    const result = yield* attempt(routes[0]!);
+    if (result._tag === "Failure") return yield* result.failure;
+    return { ...result.success, refusedRouteIds };
+  }
+  // The checks live in the attempt's scope, so a route that answers after
+  // another one connected still reports its outcome. Each check is bounded.
+  const checks = yield* Effect.forEach(routes, (route) =>
+    checkRoute(route).pipe(
+      Effect.tap((check) =>
+        check === "unchecked" ? Effect.void : reportRoute({ ...describe(route), result: check }),
+      ),
+      Effect.forkIn(attemptScope),
+    ),
+  );
+  const headStart = yield* Effect.forkChild(Effect.sleep(ROUTE_CHECK_HEAD_START_MS));
   const silent: Array<{ readonly route: ConnectionRoute; readonly index: number }> = [];
   for (const [index, route] of routes.entries()) {
     if (unusedWithTailnetSignIn(entry, route)) continue;
-    const check =
-      checks.length === 0
-        ? "unchecked"
-        : yield* Effect.raceFirst(
-            Fiber.join(checks[index]!),
-            Fiber.join(headStart).pipe(Effect.as<RouteCheck>("silent")),
-          );
+    const check = yield* Effect.raceFirst(
+      Fiber.join(checks[index]!),
+      Fiber.join(headStart).pipe(Effect.as<RouteCheck>("silent")),
+    );
     if (check === "silent") {
       silent.push({ route, index });
       continue;
@@ -312,7 +310,7 @@ export const make = Effect.gen(function* () {
         const prepared = yield* resolver.prepare(routeEntryWithSiblings(entry, route));
         yield* reportProgress({ stage: "opening", prepared });
         const session = yield* sessions.connect(prepared);
-        yield* reportProgress({ stage: "synchronizing", prepared });
+        yield* reportProgress({ stage: "synchronizing", prepared, session });
         yield* session.ready;
         // The server closes a socket when its session expires, unless the same key renewed it.
         if (prepared.httpAuthorization?._tag === "Dpop") {
