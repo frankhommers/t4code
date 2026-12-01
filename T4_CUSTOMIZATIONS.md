@@ -350,6 +350,7 @@ Each entry uses `<!-- t4-lock: <id> -->` and explicit path prefixes/files so `sc
   - Per-device `mentionMenu` preferences (`threads`, `machines`, `files` in `always | search-only | off`; `models` in `all | favorites | search-only | off`, ordered monotonically left-to-right) with Desktop/Web defaults (`threads: "always"`, `machines: "always"`, `models: "favorites"`, `files: "off"`) and Mobile defaults (`threads: "always"`, `machines: "always"`, `models: "search-only"`, `files: "off"`).
   - Bare `@` immediately renders categorized sections (`Recent threads`, `Machines`, `Favorite models` / `Models`, `Files`) skipping empty categories; typing a query searches the full model catalog (unless `off`) with favorited models ranked first and marked with a star; disabling `files` (or `search-only` on bare `@`) skips workspace file search RPCs entirely.
   - On Mobile, thread rows use a two-line layout while machine and model rows stay compact single-line (left icon + label, right metadata + optional favorite star).
+  - `@` thread mentions (`matchComposerThreadItems`) always rank current-machine threads ahead of linked remote machines (for both bare `@` and searched queries within real title matches) and sort matches by most recent activity (`updated_at`) rather than letting historical `opens` frequency or `USE_BOOST_LIMIT` ties bury newer threads.
 
 ### 19. Standalone Thread Popout Window, Codex-Style Context Menus & Usage Filter Refinements (Desktop / Web)
 

@@ -16,6 +16,12 @@ import type { MFunctionType } from "gt-i18n/types";
 
 const COMPOSER_THREAD_RESULT_LIMIT = 8;
 
+// Mirrors paletteSearch's match tiers so title/word-start matches stay ahead of
+// branch/typo/mid-word hits while current-machine and recency order real matches.
+function threadMatchClass(quality: number): number {
+  return quality >= 1.5 ? 3 : quality >= 0.7 ? 2 : quality >= 0.4 ? 1 : 0;
+}
+
 export function fileMentionQuery(mode: MentionCategoryMode, query: string | null) {
   return mode === "off" || (mode === "search-only" && !query?.trim()) ? null : query;
 }
@@ -70,21 +76,37 @@ export function matchComposerThreadItems(
       shell.archivedAt === null &&
       (isListedThreadLineage(shell.lineage) || isOwnSideChat(shell)),
   );
+  const isCurrentEnvironment = (shell: ComposerThreadCandidate) =>
+    shell.environmentId === input.environmentId;
   const matched =
     query.length === 0
       ? [...candidates]
           .sort(
             (left, right) =>
+              Number(isCurrentEnvironment(right)) - Number(isCurrentEnvironment(left)) ||
               getThreadSortTimestamp(right, "updated_at") -
-              getThreadSortTimestamp(left, "updated_at"),
+                getThreadSortTimestamp(left, "updated_at"),
           )
           .slice(0, COMPOSER_THREAD_RESULT_LIMIT)
-      : rankSearchItems(candidates, (shell, options) =>
-          scoreThreadSearch(query, threadSearchSubject(shell, null), input.now, {
-            ...options,
-            picks: false,
-          }),
-        )
+      : [
+          ...rankSearchItems(candidates, (shell, options) =>
+            scoreThreadSearch(query, threadSearchSubject(shell, null), input.now, {
+              ...options,
+              picks: false,
+            }),
+          ),
+        ]
+          .sort(
+            (left, right) =>
+              Math.min(threadMatchClass(right.match.quality), 2) -
+                Math.min(threadMatchClass(left.match.quality), 2) ||
+              Number(isCurrentEnvironment(right.item)) - Number(isCurrentEnvironment(left.item)) ||
+              threadMatchClass(right.match.quality) - threadMatchClass(left.match.quality) ||
+              Number(right.match.wholeWords) - Number(left.match.wholeWords) ||
+              getThreadSortTimestamp(right.item, "updated_at") -
+                getThreadSortTimestamp(left.item, "updated_at") ||
+              right.match.score - left.match.score,
+          )
           .slice(0, COMPOSER_THREAD_RESULT_LIMIT)
           .map(({ item }) => item);
 

@@ -258,3 +258,89 @@ it("lists recent active threads on bare @ when mode is always, and hides all whe
   });
   expect(disabled).toEqual([]);
 });
+
+it("prefers current-machine threads over linked machines and sorts matches newest first", () => {
+  const home = EnvironmentId.make("env-home");
+  const now = Date.parse("2026-10-23T12:00:00.000Z");
+
+  const crossMachine = matchComposerThreadItems({
+    shells: [
+      shell("home-thread", "t4code | 开发新功能", {
+        environmentId: home,
+        updatedAt: "2026-10-23T11:00:00.000Z",
+        latestUserMessageAt: "2026-10-23T11:00:00.000Z",
+        opens: { openedAt: now - 60_000, score: 50, picks: [] },
+      }),
+      shell("work-thread", "T4 Code | 开发新功能", {
+        environmentId,
+        updatedAt: "2026-10-23T10:00:00.000Z",
+        latestUserMessageAt: "2026-10-23T10:00:00.000Z",
+        opens: { openedAt: now - 60_000, score: 2, picks: [] },
+      }),
+    ],
+    environmentId,
+    linkedEnvironments: new Map([[home, "Home"]]),
+    excludeThreadId: null,
+    query: "开发新",
+    now,
+  });
+  expect(crossMachine.map((item) => item.thread)).toEqual([
+    { environmentId, threadId: "work-thread" },
+    { environmentId: home, threadId: "home-thread" },
+  ]);
+
+  const bareCrossMachine = matchComposerThreadItems({
+    shells: [
+      shell("home-newer", "Home newer", {
+        environmentId: home,
+        updatedAt: "2026-10-23T11:30:00.000Z",
+        latestUserMessageAt: "2026-10-23T11:30:00.000Z",
+      }),
+      shell("work-older", "Work older", {
+        environmentId,
+        updatedAt: "2026-10-23T09:00:00.000Z",
+        latestUserMessageAt: "2026-10-23T09:00:00.000Z",
+      }),
+      shell("work-newer", "Work newer", {
+        environmentId,
+        updatedAt: "2026-10-23T10:00:00.000Z",
+        latestUserMessageAt: "2026-10-23T10:00:00.000Z",
+      }),
+    ],
+    environmentId,
+    linkedEnvironments: new Map([[home, "Home"]]),
+    excludeThreadId: null,
+    query: "",
+    now,
+    mode: "always",
+  });
+  expect(bareCrossMachine.map((item) => item.thread.threadId)).toEqual([
+    "work-newer",
+    "work-older",
+    "home-newer",
+  ]);
+
+  const sameMachineRecency = matchComposerThreadItems({
+    shells: [
+      shell("older-frequent", "T4Code | 筛选移植上游高价值改进", {
+        updatedAt: "2026-10-22T08:00:00.000Z",
+        latestUserMessageAt: "2026-10-22T08:00:00.000Z",
+        opens: { openedAt: now - 30_000, score: 40, picks: [] },
+      }),
+      shell("newer-active", "T3 Code | 上游贡献小助手", {
+        updatedAt: "2026-10-23T11:50:00.000Z",
+        latestUserMessageAt: "2026-10-23T11:50:00.000Z",
+        opens: { openedAt: now - 30_000, score: 1, picks: [] },
+      }),
+    ],
+    environmentId,
+    linkedEnvironments: new Map(),
+    excludeThreadId: null,
+    query: "上游",
+    now,
+  });
+  expect(sameMachineRecency.map((item) => item.thread.threadId)).toEqual([
+    "newer-active",
+    "older-frequent",
+  ]);
+});
