@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { useLocale, useMessages } from "gt-react-native";
 import * as Linking from "expo-linking";
+import { resolveSyncedUsageLimitsDisplay } from "@t3tools/shared/usageLimitsDisplay";
 import { useEffect, useEffectEvent } from "react";
 import { Platform } from "react-native";
 import { useAppearancePreferences } from "../features/settings/appearance/AppearancePreferencesProvider";
@@ -22,16 +23,22 @@ function makeSnapshotAtom(resolve: MessageResolver) {
   return Atom.make((get) => {
     const preferencesResult = get(mobilePreferencesAtom);
     const preferences = AsyncResult.isSuccess(preferencesResult) ? preferencesResult.value : {};
+    const presentations = get(environmentPresentations.presentationsWithProvidersAtom);
+    const displayPreferences = resolveSyncedUsageLimitsDisplay(
+      presentations,
+      preferences.usageLimitsDisplay,
+    );
     return buildSubscriptionUsageSnapshot(
-      get(environmentPresentations.presentationsWithProvidersAtom),
+      presentations,
       Linking.createURL("settings/usage", { queryParams: { tab: "limits" } }),
       Platform.OS === "android" ? Infinity : 6,
       resolve,
       {
-        providerOrder: preferences.usageLimitsProviderOrder,
+        providerOrder: displayPreferences.cardOrder ?? preferences.usageLimitsProviderOrder,
         // Home screen widgets always show Antigravity's own Gemini quota (never 3P GPT/Claude buckets).
         antigravityOwnModelsOnly: true,
         hiddenWindowKeys: preferences.hiddenUsageLimitWindows,
+        displayPreferences,
       },
     );
   }).pipe(Atom.withEquality((a, b) => JSON.stringify(a) === JSON.stringify(b)));

@@ -66,8 +66,8 @@ describe("UsageLimitsPooled ChatGPT usage card", () => {
   });
 });
 
-describe("UsageLimitsPooled next refill", () => {
-  it("skips elapsed resets while waiting for refreshed account data", async () => {
+describe("UsageLimitsPooled account-first grouping", () => {
+  it("groups multi-account limits by account and shows active reset countdowns", async () => {
     function account(instanceId: string, usedPercent: number, resetsAt: string): ServerProvider {
       return {
         ...managedChatGpt(instanceId, instanceId),
@@ -94,13 +94,61 @@ describe("UsageLimitsPooled next refill", () => {
     await using screen = await render(
       <UsageLimitsPooled presentations={presentations} now={Date.parse("2026-10-25T17:30:00Z")} />,
     );
-    await expect.element(screen.getByText("↻ +30%", { exact: true })).toBeVisible();
-    await expect.element(screen.getByText("↻ +30% in 30m")).toBeVisible();
+    await expect.element(screen.getByText("Work", { exact: true })).toBeVisible();
+    await expect.element(screen.getByText("Personal", { exact: true })).toBeVisible();
+    await expect.element(screen.getByText("80%", { exact: true })).toBeVisible();
+    await expect.element(screen.getByText("40%", { exact: true })).toBeVisible();
+    await expect.element(screen.getByText("↻ in 30m")).toBeVisible();
 
     await screen.rerender(
       <UsageLimitsPooled presentations={presentations} now={Date.parse("2026-10-25T18:00:00Z")} />,
     );
-    await expect.element(screen.getByText(/^↻ \+\d+%$/)).not.toBeInTheDocument();
+    await expect.element(screen.getByText("↻ in 30m")).not.toBeInTheDocument();
+  });
+
+  it("orders 5h before weekly and lets users manage accounts and individual lines in detail dialog", async () => {
+    const ef: ServerProvider = {
+      ...managedChatGpt("ef", "EF"),
+      usageLimits: {
+        checkedAt,
+        windows: [{ id: "weekly", label: "Weekly", kind: "weekly", usedPercent: 86 }],
+      },
+    };
+    const hy: ServerProvider = {
+      ...managedChatGpt("hy", "HY"),
+      usageLimits: {
+        checkedAt,
+        windows: [
+          { id: "weekly", label: "Weekly", kind: "weekly", usedPercent: 6 },
+          { id: "session", label: "5h", kind: "session", usedPercent: 0 },
+        ],
+      },
+    };
+    const presentations = new Map([
+      [
+        EnvironmentId.make("desk"),
+        {
+          entry: { target: { label: "Desk" } },
+          serverConfig: { providers: [hy, ef] },
+        },
+      ],
+    ]);
+
+    await using screen = await render(
+      <UsageLimitsPooled
+        presentations={presentations}
+        now={Date.parse(checkedAt)}
+        viewMode="compact"
+      />,
+    );
+
+    const fiveHourRect = screen.getByText("5h", { exact: true }).element().getBoundingClientRect();
+    const hyWeeklyRect = screen.getByText("94%", { exact: true }).element().getBoundingClientRect();
+    expect(hyWeeklyRect.top).toBeGreaterThan(fiveHourRect.top);
+
+    await screen.getByRole("button", { name: "Manage Codex" }).click();
+    await expect.element(screen.getByText("Shown accounts")).toBeVisible();
+    await expect.element(screen.getByText("Visible quota lines").first()).toBeVisible();
   });
 });
 

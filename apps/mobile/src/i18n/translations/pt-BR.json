@@ -1458,6 +1458,7 @@
   "f22dee89cd629081": "iCloud Backup",
   "6aa1c88c4fa5be28": "Diagnóstico",
   "edaebeea1915f9c1": "Conta",
+  "81d266cf08671b8b": "Configurações do cartão",
   "fb29e435b1219373": "Licenças de código aberto",
   "7619e08c8ce584af": "Aviso de licença",
   "9d2fc1003e82feb1": "Uso",
@@ -5390,24 +5391,41 @@
   "a6f6f92c132e0412": "Uma nova versão foi baixada e será instalada automaticamente na próxima vez que você sair do app. Instalar agora?",
   "b0d022fe9d78def7": "Depois",
   "9d3fd34ff062c44b": "Instalar agora",
+  "3c09b42d99135786": "Observação da conta para {name}",
+  "a0595175abd21469": "Todos ({count})",
+  "5353edeb89ec5779": "Top {count}",
+  "8101bb8e3c7427bf": "Mover {name} para cima",
+  "bdedd5c7764a77a0": "Mover {name} para baixo",
+  "67dad1c337e181f0": "Observação",
+  "03ad69440da599b7": "Este cartão de cota não está mais sendo reportado nos ambientes selecionados.",
+  "6cb00b16457d4fe7": "Reordene contas, defina observações ou escolha as linhas de cota visíveis.",
+  "3c27f7d329f54f26": "Saldo atual",
+  "5a1a21dfd4395e38": [
+    "Fontes: ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "9864256b209a5554": "Contas exibidas",
+  "bf29677df33956f7": "Mostrar limites do Claude e GPT",
+  "35ac4baa87e2b647": "Linhas de cota visíveis",
+  "5ab1862146bfea4d": "Mostrar cartão",
+  "829b25b4c9a467dd": "Ocultar cartão",
+  "3831e254f13d33ea": "Redefinir padrões",
   "a3d040c4ef4fc6e9": "Acima do ritmo",
   "b16fdf56b16d99c9": "No ritmo",
   "90f977e97ae8b6c6": "Abaixo do ritmo",
-  "897aceb6c7196649": "Conta",
-  "811008ce95331531": "Segmento {index}, {account}, {remaining}% restante",
-  "bfb2d0ef476d295b": "Segmento {index}, {account}, {remaining}% restante, {timeLeft}% da janela restante",
-  "e71c96e5114f7718": "Mostrar detalhes da conta",
-  "27cd137302298f71": "Segmento {index}, {account}, {remaining}% restante, {resetsIn}, {credits, plural, one {{credits} crédito de redefinição guardado} other {{credits} créditos de redefinição guardados}}",
-  "288ade531cfcf90c": "Segmento {index}, {account}, {remaining}% restante, {resetsIn}",
-  "f78edbddd70ee41d": "Segmento {index}, {account}, {remaining}% restante, {credits, plural, one {{credits} crédito de redefinição guardado} other {{credits} créditos de redefinição guardados}}",
-  "69f04c2e4734ad8e": "Show all",
+  "800680fc1c6eecb7": "{count} contas",
   "bece3f19146d8861": "Show Claude and GPT limits in Antigravity",
   "bb5251fd919e346b": "All models",
   "cbb66364f04ac84a": "Gemini only",
   "90505e3bfadccee0": "Move {label} up",
   "33234f46946de376": "Move {label} down",
-  "58a47f5aca56a53b": "Shown windows",
-  "aaf076e546e9f6a4": "More options for {label}",
+  "18fcb557f90e28cb": "Gerenciar {label}",
+  "dbe5bff0f0ca5ff8": "Abrir configurações do cartão e detalhes da conta",
+  "2012e1a08314180d": "Abrir configurações do cartão",
   "d2d071e45a2d6b89": "Selecione um ambiente para ver os limites.",
   "f411a8cef140a5ea": "Nenhum provedor nos ambientes selecionados informa limites de assinatura.",
   "b29a752dd8ee9aa7": "Conta",
@@ -5416,6 +5434,17 @@
   "9217e0c91cee3cf8": "Conectado",
   "5f12a194d158f9b1": "Origem",
   "1bd52e31eca7b295": "{count} available",
+  "544bea375db70c59": "Todas as contas ocultas. Toque para gerenciar.",
+  "ed69629d0016513f": "All quota windows hidden.",
+  "123a681496b1644a": "Cartões ocultos",
+  "6af5e3cf03861f55": [
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " não conseguiu atualizar os limites. Mostrando os últimos valores conhecidos."
+  ],
   "65a7507ffde6d3f8": [
     {
       "t": "Text",
@@ -5431,16 +5460,6 @@
     },
     " ",
     "restante"
-  ],
-  "ed69629d0016513f": "All quota windows hidden.",
-  "6bc7d41e095831d3": "Show all",
-  "6af5e3cf03861f55": [
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " não conseguiu atualizar os limites. Mostrando os últimos valores conhecidos."
   ],
   "7e32a392a38c9183": "Resets",
   "640a2f40944a62a4": "Even pace",
@@ -6059,5 +6078,7 @@
   "ad208e3e32c85029": "Ocultar todas",
   "3328503592789bed": "Zen",
   "856812e7e1fc445e": "Chamadas de ferramentas no chat",
-  "8d545d54c0a9e950": "Oculta os comandos, edições e pesquisas que os agentes executam. \"Ocultar bem-sucedidas\" mantém as falhas. Zen mostra só as respostas finais. Aprovações, perguntas e erros sempre aparecem."
+  "8d545d54c0a9e950": "Oculta os comandos, edições e pesquisas que os agentes executam. \"Ocultar bem-sucedidas\" mantém as falhas. Zen mostra só as respostas finais. Aprovações, perguntas e erros sempre aparecem.",
+  "1688227a50347889": "{count, plural, one {Mostrar {count} aviso} other {Mostrar {count} avisos}}",
+  "dd75825ece361fcd": "Dispensar avisos"
 }

@@ -1,7 +1,9 @@
 import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
+import type { UsageLimitsDisplayPreferences } from "@t3tools/contracts";
 import {
   collectLimitAccounts,
   collectLimitPools,
+  collectMergedMagpieQuotaGroups,
   displayLimitWindows,
   orderLimitPools,
   paceRemainingPercent,
@@ -10,6 +12,14 @@ import {
   type LimitPoolWindow,
   type LimitPresentations,
 } from "@t3tools/shared/usageLimits";
+import {
+  magpieUsageLimitCardKey,
+  orderUsageLimitCards,
+  resolveUsageCardAccounts,
+  resolveVisibleAccountWindows,
+  sanitizeUsageAccountLabel,
+  sortAccountUsageWindows,
+} from "@t3tools/shared/usageLimitsDisplay";
 import { msg } from "gt-react-native";
 
 import { m, type MessageResolver } from "../i18n/messages";
@@ -94,6 +104,7 @@ export interface SubscriptionUsageSnapshotOptions {
   readonly providerOrder?: readonly string[];
   readonly antigravityOwnModelsOnly?: boolean;
   readonly hiddenWindowKeys?: readonly string[];
+  readonly displayPreferences?: UsageLimitsDisplayPreferences | undefined;
 }
 
 // Core subscription providers prioritized in the widget when the user has not customized order.
@@ -464,21 +475,127 @@ export function buildSubscriptionUsageSnapshot(
         .map((provider) => String(provider.driver)),
     ),
   );
+  const effectiveOrder = options.displayPreferences?.cardOrder ?? options.providerOrder;
+  const rawAccounts = collectLimitAccounts(presentations);
+  const filteredAccounts = rawAccounts.filter((account) => {
+    const cardPref = options.displayPreferences?.cards?.[String(account.driver)];
+    if (!cardPref) return true;
+    if (cardPref.hidden === true) return false;
+    return cardPref.accounts?.[account.key]?.hidden !== true;
+  });
+  const scopedAccounts = (() => {
+    const byDriver = new Map<string, LimitAccount[]>();
+    for (const account of filteredAccounts) {
+      const driverKey = String(account.driver);
+      const list = byDriver.get(driverKey);
+      if (list) list.push(account);
+      else byDriver.set(driverKey, [account]);
+    }
+    const result: LimitAccount[] = [];
+    for (const [driverKey, driverAccounts] of byDriver) {
+      const cardPref = options.displayPreferences?.cards?.[driverKey];
+      const resolved = resolveUsageCardAccounts(
+        driverAccounts.map((account) => ({
+          key: account.key,
+          defaultLabel: account.displayName ?? account.email ?? account.key,
+          account,
+        })),
+        cardPref,
+      );
+      for (const entry of resolved.visible) {
+        const accountPref = cardPref?.accounts?.[entry.key];
+        const visibleWindows = resolveVisibleAccountWindows(
+          entry.account.account.limits.windows,
+          accountPref,
+        );
+        result.push({
+          ...entry.account.account,
+          displayName: entry.displayLabel,
+          limits: {
+            ...entry.account.account.limits,
+            windows: visibleWindows,
+          },
+        });
+      }
+    }
+    return result;
+  })();
+
   const props = subscriptionUsageProps(
-    collectLimitAccounts(presentations),
+    scopedAccounts,
     0,
     configuredDrivers,
     maxWindowsPerProvider,
     resolve,
-    options,
+    {
+      ...options,
+      providerOrder: effectiveOrder,
+    },
   );
+  const magpieGroups = collectMergedMagpieQuotaGroups(presentations);
+  const magpieProviders: SubscriptionUsageSnapshot["providers"] = magpieGroups
+    .filter(
+      (group) =>
+        options.displayPreferences?.cards?.[magpieUsageLimitCardKey(group.key)]?.hidden !== true,
+    )
+    .map((group) => {
+      const cardKey = magpieUsageLimitCardKey(group.key);
+      const cardPref = options.displayPreferences?.cards?.[cardKey];
+      const resolvedAccounts = resolveUsageCardAccounts(
+        group.accounts.map((account) => ({
+          key: account.key,
+          defaultLabel: sanitizeUsageAccountLabel(account.accountLabel ?? account.label),
+          account,
+        })),
+        cardPref,
+      );
+      const primary = resolvedAccounts.visible[0];
+      const windows = primary
+        ? resolveVisibleAccountWindows(
+            sortAccountUsageWindows(primary.account.account.windows),
+            cardPref?.accounts?.[primary.key],
+          )
+            .slice(0, maxWindowsPerProvider)
+            .map((window) => {
+              const resetsAt = window.resetsAt ? Date.parse(window.resetsAt) : Number.NaN;
+              const hasReset = Number.isFinite(resetsAt);
+              return {
+                id: window.id,
+                kind: window.kind,
+                label: window.label,
+                remaining: remainingPercent(window),
+                reset: "",
+                ...(hasReset ? { resetsAt, expiresAt: resetsAt } : {}),
+              };
+            })
+        : [];
+      return {
+        driver: cardKey,
+        name: group.label,
+        colors: { light: "#52525b", dark: "#a1a1aa" },
+        detail: primary?.displayLabel ?? resolve(msg("Subscription remaining")),
+        expiresAt: Math.max(0, ...windows.map((window) => window.expiresAt ?? 0)),
+        totalWindows: windows.length,
+        windows,
+      };
+    });
+
+  const combinedProviders = orderUsageLimitCards(
+    [
+      ...props.providers.map((provider) => ({ cardKey: provider.driver, provider })),
+      ...magpieProviders.map((provider) => ({ cardKey: provider.driver, provider })),
+    ],
+    effectiveOrder,
+  ).map((entry) => entry.provider);
+
   return {
     ...props,
+    providers: combinedProviders,
     url,
     // The Android widget counts hidden rows across providers, a note row included.
     text: subscriptionUsageText(
       resolve,
-      props.providers.reduce((sum, provider) => sum + Math.max(1, provider.totalWindows), 0),
+      combinedProviders.reduce((sum, provider) => sum + Math.max(1, provider.totalWindows), 0),
     ),
   };
 }

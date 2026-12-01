@@ -1,4 +1,4 @@
-import { UsageProviderKind } from "@t3tools/contracts";
+import { UsageLimitsDisplayPreferences, UsageProviderKind } from "@t3tools/contracts";
 import { USAGE_WINDOW_IDS, type UsageWindowId } from "@t3tools/shared/usageFormat";
 import * as Schema from "effect/Schema";
 import { useSyncExternalStore } from "react";
@@ -12,6 +12,8 @@ const HiddenProvidersSchema = Schema.optional(Schema.Array(UsageProviderKind));
 const LimitsProviderOrderSchema = Schema.optional(Schema.Array(Schema.String));
 const LimitsViewModeSchema = Schema.optional(Schema.Literals(["standard", "compact"]));
 const HiddenLimitWindowsSchema = Schema.optional(Schema.Array(Schema.String));
+const DismissedLimitNoticesSchema = Schema.optional(Schema.Array(Schema.String));
+const UsageLimitsDisplaySchema = Schema.optional(UsageLimitsDisplayPreferences);
 
 const UsagePagePreferencesSchema = Schema.Struct({
   metric: UsageMetricSchema,
@@ -20,6 +22,8 @@ const UsagePagePreferencesSchema = Schema.Struct({
   limitsProviderOrder: LimitsProviderOrderSchema,
   limitsViewMode: LimitsViewModeSchema,
   hiddenLimitWindows: HiddenLimitWindowsSchema,
+  dismissedLimitNotices: DismissedLimitNoticesSchema,
+  usageLimitsDisplay: UsageLimitsDisplaySchema,
 });
 export type UsagePagePreferences = typeof UsagePagePreferencesSchema.Type;
 export type UsageLimitsViewMode = "standard" | "compact";
@@ -31,6 +35,8 @@ const LegacyUsagePagePreferencesSchema = Schema.Struct({
   limitsProviderOrder: LimitsProviderOrderSchema,
   limitsViewMode: LimitsViewModeSchema,
   hiddenLimitWindows: HiddenLimitWindowsSchema,
+  dismissedLimitNotices: DismissedLimitNoticesSchema,
+  usageLimitsDisplay: UsageLimitsDisplaySchema,
 });
 
 const StoredUsagePagePreferencesSchema = Schema.Union([
@@ -63,6 +69,9 @@ export function readUsagePagePreferences(): UsagePagePreferences {
       ...(stored.hiddenLimitWindows === undefined
         ? {}
         : { hiddenLimitWindows: stored.hiddenLimitWindows }),
+      ...(stored.dismissedLimitNotices === undefined
+        ? {}
+        : { dismissedLimitNotices: stored.dismissedLimitNotices }),
     };
   } catch (error) {
     console.error("Could not read Usage page preferences.", error);

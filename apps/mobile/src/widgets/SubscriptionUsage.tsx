@@ -34,7 +34,8 @@ import { createWidget, type WidgetEnvironment } from "expo-widgets";
 import type { SubscriptionUsageSnapshot as SubscriptionUsageProps } from "./subscriptionUsageSnapshot";
 
 type UsageConfiguration = {
-  provider?: "all" | "codex" | "claudeAgent" | "antigravity" | "cursor" | "grok";
+  providers?: readonly string[];
+  provider?: string;
   period?: "auto" | "weekly" | "session" | "both";
 };
 
@@ -147,13 +148,31 @@ export function SubscriptionUsage(
     },
   ];
 
+  const rawSelectedProviders = widgetEnvironment.configuration?.providers;
+  const selectedProviders = Array.isArray(rawSelectedProviders)
+    ? rawSelectedProviders.filter(
+        (id): id is string => typeof id === "string" && id.length > 0 && id !== "all",
+      )
+    : [];
   const selectedProviderFilter = widgetEnvironment.configuration?.provider ?? "all";
   const period = widgetEnvironment.configuration?.period ?? "auto";
 
   const filteredProviders =
-    selectedProviderFilter === "all"
-      ? rawProviders
-      : rawProviders.filter((p) => p.driver === selectedProviderFilter);
+    selectedProviders.length > 0
+      ? (() => {
+          const seen: Record<string, boolean> = {};
+          const ordered: typeof rawProviders = [];
+          for (const id of selectedProviders) {
+            if (seen[id]) continue;
+            seen[id] = true;
+            const match = rawProviders.find((p) => p.driver === id);
+            if (match) ordered.push(match);
+          }
+          return ordered;
+        })()
+      : selectedProviderFilter === "all"
+        ? rawProviders
+        : rawProviders.filter((p) => p.driver === selectedProviderFilter);
 
   const maxProviders = accessory ? 2 : small || medium ? 4 : family === "systemExtraLarge" ? 6 : 4;
   const visibleProviders = filteredProviders.slice(0, maxProviders);

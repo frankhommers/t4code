@@ -23,6 +23,7 @@ import {
   DEFAULT_MOBILE_MENTION_MENU_SETTINGS,
   MentionMenuSettings,
   ToolCallVisibility,
+  UsageLimitsDisplayPreferences,
 } from "@t3tools/contracts/settings";
 import type { AndroidNavigationStyle } from "../lib/androidNavigationStyle";
 import type { ComposerEnterBehavior } from "../lib/composerEnterBehavior";
@@ -211,10 +212,12 @@ export interface Preferences {
   readonly issueSavedViews?: ReadonlyArray<IssueSavedView>;
   readonly usageLimitsProviderOrder?: readonly string[];
   readonly usageLimitsViewMode?: "compact" | "standard";
+  readonly usageLimitsDisplay?: UsageLimitsDisplayPreferences;
   readonly modelPickerLastTab?: string;
   readonly threadListGroupingMode?: ThreadListGroupingMode;
   readonly collapsedProjectGroupKeys?: readonly string[];
   readonly hiddenUsageLimitWindows?: readonly string[];
+  readonly dismissedUsageLimitNotices?: readonly string[];
   readonly antigravityIncludeThirdPartyLimits?: boolean;
   readonly mentionMenu?: MentionMenuSettings;
 }
@@ -260,6 +263,7 @@ export class MobilePreferencesStore extends Context.Service<
 
 const isToolCallVisibility = Schema.is(ToolCallVisibility);
 const isPullRequestMergeMethod = Schema.is(PullRequestMergeMethod);
+const decodeUsageLimitsDisplayOption = Schema.decodeOption(UsageLimitsDisplayPreferences);
 
 function sanitizePreferences(parsed: Preferences): Preferences {
   const preferences: {
@@ -314,10 +318,12 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     issueSavedViews?: ReadonlyArray<IssueSavedView>;
     usageLimitsProviderOrder?: readonly string[];
     usageLimitsViewMode?: "compact" | "standard";
+    usageLimitsDisplay?: UsageLimitsDisplayPreferences;
     modelPickerLastTab?: string;
     threadListGroupingMode?: ThreadListGroupingMode;
     collapsedProjectGroupKeys?: readonly string[];
     hiddenUsageLimitWindows?: readonly string[];
+    dismissedUsageLimitNotices?: readonly string[];
     mentionMenu?: MentionMenuSettings;
     antigravityIncludeThirdPartyLimits?: boolean;
   } = {};
@@ -329,6 +335,12 @@ function sanitizePreferences(parsed: Preferences): Preferences {
   }
   if (parsed.usageLimitsViewMode === "compact" || parsed.usageLimitsViewMode === "standard") {
     preferences.usageLimitsViewMode = parsed.usageLimitsViewMode;
+  }
+  if (parsed.usageLimitsDisplay !== undefined) {
+    const decoded = decodeUsageLimitsDisplayOption(parsed.usageLimitsDisplay);
+    if (Option.isSome(decoded)) {
+      preferences.usageLimitsDisplay = decoded.value;
+    }
   }
   if (typeof parsed.modelPickerLastTab === "string" && parsed.modelPickerLastTab.length > 0) {
     preferences.modelPickerLastTab = parsed.modelPickerLastTab;
@@ -343,6 +355,11 @@ function sanitizePreferences(parsed: Preferences): Preferences {
   }
   if (Array.isArray(parsed.hiddenUsageLimitWindows)) {
     preferences.hiddenUsageLimitWindows = parsed.hiddenUsageLimitWindows.filter(
+      (key): key is string => typeof key === "string",
+    );
+  }
+  if (Array.isArray(parsed.dismissedUsageLimitNotices)) {
+    preferences.dismissedUsageLimitNotices = parsed.dismissedUsageLimitNotices.filter(
       (key): key is string => typeof key === "string",
     );
   }

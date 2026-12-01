@@ -331,4 +331,45 @@ describe("SubscriptionUsage iOS widget", () => {
     expect(serialized).toContain('{"$modifier":"opacity","value":0.28}');
     expect(serialized).toContain('{"$modifier":"foregroundStyle","value":"#339cff"}');
   });
+
+  it("renders selected providers in exact user-selected order for independent multi-widget configurations", () => {
+    const cursorProvider: SubscriptionUsageSnapshot["providers"][number] = {
+      driver: "cursor",
+      name: "Cursor",
+      detail: "Subscription remaining",
+      expiresAt: now + 60 * 60_000,
+      totalWindows: 1,
+      windows: [{ id: "auto", kind: "monthly", label: "Auto", remaining: 64, reset: "" }],
+    };
+    const snapshot = makeSnapshot([...coreProviders, cursorProvider]);
+
+    const widgetA = JSON.stringify(
+      SubscriptionUsage(snapshot, {
+        widgetFamily: "systemMedium",
+        colorScheme: "light",
+        widgetRenderingMode: "fullColor",
+        isLuminanceReduced: false,
+        date: new Date(now),
+        configuration: { providers: ["cursor", "antigravity", "codex"] },
+      }),
+    );
+    expect(widgetA.indexOf('"Cursor"')).toBeGreaterThan(-1);
+    expect(widgetA.indexOf('"Antigravity"')).toBeGreaterThan(widgetA.indexOf('"Cursor"'));
+    expect(widgetA.indexOf('"Codex"')).toBeGreaterThan(widgetA.indexOf('"Antigravity"'));
+    expect(widgetA).not.toContain('"Claude"');
+
+    const widgetB = JSON.stringify(
+      SubscriptionUsage(snapshot, {
+        widgetFamily: "systemMedium",
+        colorScheme: "light",
+        widgetRenderingMode: "fullColor",
+        isLuminanceReduced: false,
+        date: new Date(now),
+        configuration: { providers: ["claudeAgent", "cursor"] },
+      }),
+    );
+    expect(widgetB.indexOf('"Claude"')).toBeGreaterThan(-1);
+    expect(widgetB.indexOf('"Cursor"')).toBeGreaterThan(widgetB.indexOf('"Claude"'));
+    expect(widgetB).not.toContain('"Codex"');
+  });
 });

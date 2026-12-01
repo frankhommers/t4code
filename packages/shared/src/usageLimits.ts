@@ -393,16 +393,30 @@ export function providersWithLimits(
   );
 }
 
-export type LimitPresentations = ReadonlyMap<
-  EnvironmentId,
-  {
-    readonly entry: { readonly target: { readonly label: string } };
-    readonly serverConfig: {
-      readonly providers: readonly ServerProvider[];
-      readonly usageLimitSources?: UsageLimitSourceSnapshots | undefined;
-    } | null;
-  }
->;
+export type LimitPresentation = {
+  readonly label?: string | undefined;
+  readonly entry: { readonly target: { readonly label: string } };
+  readonly serverConfig: {
+    readonly providers: readonly ServerProvider[];
+    readonly usageLimitSources?: UsageLimitSourceSnapshots | undefined;
+    readonly settings?:
+      | {
+          readonly environmentLabel?: string | null | undefined;
+          readonly usageLimitsDisplay?: ServerSettings["usageLimitsDisplay"] | undefined;
+        }
+      | undefined;
+  } | null;
+};
+
+export type LimitPresentations = ReadonlyMap<EnvironmentId, LimitPresentation>;
+
+export function resolveLimitPresentationLabel(presentation: LimitPresentation): string {
+  const custom = presentation.serverConfig?.settings?.environmentLabel?.trim();
+  if (custom) return custom;
+  const resolved = presentation.label?.trim();
+  if (resolved) return resolved;
+  return presentation.entry.target.label;
+}
 
 export function collectExternalUsageLinks(
   presentations: LimitPresentations,
@@ -423,7 +437,7 @@ export function collectExternalUsageLinks(
       if (external && provider.auth.status === "authenticated") {
         const account = accountLabel(
           provider.displayName ?? provider.instanceId,
-          presentation.entry.target.label,
+          resolveLimitPresentationLabel(presentation),
         );
         links.set(external.url, {
           ...external,
@@ -552,7 +566,7 @@ export function collectHttpQuotaSources(presentations: Parameters<typeof collect
               key: `${environmentId}:${source.id}`,
               label:
                 presentations.size > 1
-                  ? `${presentation.entry.target.label} · ${source.label}`
+                  ? `${resolveLimitPresentationLabel(presentation)} · ${source.label}`
                   : source.label,
             },
           ]
@@ -580,7 +594,7 @@ export function collectUsageLimitBalances(
               sourceId: source.id,
               label:
                 presentations.size > 1
-                  ? `${presentation.entry.target.label} · ${source.label}`
+                  ? `${resolveLimitPresentationLabel(presentation)} · ${source.label}`
                   : source.label,
               balances: source.balances,
             },
@@ -640,13 +654,15 @@ export function collectMergedMagpieQuotaGroups(
   >();
 
   for (const [, presentation] of presentations) {
-    const envLabel = presentation.entry.target.label;
+    const envLabel = resolveLimitPresentationLabel(presentation);
     for (const source of presentation.serverConfig?.usageLimitSources ?? []) {
       if (source.kind !== "magpie" || !source.quotaAccounts?.length) continue;
       const checkedAtMs = Date.parse(source.checkedAt);
       for (const account of source.quotaAccounts) {
-        const key = account.id.trim().toLowerCase();
         const { serviceName, accountLabel } = splitQuotaAccountLabel(account.label);
+        const key = accountLabel
+          ? `${serviceName.toLowerCase()}:${accountLabel.toLowerCase()}`
+          : account.id.trim().toLowerCase();
         const existing = accountsByKey.get(key);
         if (!existing) {
           accountsByKey.set(key, {
@@ -737,13 +753,16 @@ export function collectMergedUsageLimitBalances(
   >();
 
   for (const [, presentation] of presentations) {
-    const envLabel = presentation.entry.target.label;
+    const envLabel = resolveLimitPresentationLabel(presentation);
     for (const source of presentation.serverConfig?.usageLimitSources ?? []) {
       if (!source.balances?.length) continue;
       for (const entry of source.balances) {
+        const providerKey = entry.provider.trim().toLowerCase();
+        const labelKey = entry.label.trim().toLowerCase();
         const key =
-          entry.id.trim().toLowerCase() ||
-          `${entry.provider.trim().toLowerCase()}:${entry.label.trim().toLowerCase()}`;
+          providerKey && labelKey
+            ? `${providerKey}:${labelKey}`
+            : entry.id.trim().toLowerCase() || `${providerKey}:${labelKey}`;
         const checkedAtMs = Date.parse(entry.checkedAt ?? source.checkedAt);
         const existing = merged.get(key);
         if (!existing) {
@@ -880,7 +899,7 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
   const resolveKey = limitAccountKeyResolver(presentations);
   const nativeOnlyDriversByEnv = new Map<EnvironmentId, Set<ServerProvider["driver"]>>();
   for (const [environmentId, presentation] of presentations) {
-    const label = presentation.entry.target.label;
+    const label = resolveLimitPresentationLabel(presentation);
     const envProviders = presentation.serverConfig?.providers ?? [];
     nativeOnlyDriversByEnv.set(environmentId, nativeOnlyDriversForEnvironment(envProviders));
     const hasMagpieSource = (presentation.serverConfig?.usageLimitSources ?? []).some(
@@ -908,7 +927,7 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
     const nativeOnly = nativeOnlyDriversByEnv.get(environmentId);
     for (const source of presentation.serverConfig?.usageLimitSources ?? []) {
       const sourceLabel = labelEnvironment
-        ? `${presentation.entry.target.label} · ${source.label}`
+        ? `${resolveLimitPresentationLabel(presentation)} · ${source.label}`
         : source.label;
       for (const account of source.accounts) {
         if (source.kind === "magpie" && nativeOnly?.has(account.driver)) continue;

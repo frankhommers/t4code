@@ -1458,6 +1458,7 @@
   "f22dee89cd629081": "iCloud Backup",
   "6aa1c88c4fa5be28": "Diagnostics",
   "edaebeea1915f9c1": "Compte",
+  "81d266cf08671b8b": "Paramètres de la carte",
   "fb29e435b1219373": "Licences open source",
   "7619e08c8ce584af": "Mention de licence",
   "9d2fc1003e82feb1": "Utilisation",
@@ -5390,24 +5391,41 @@
   "a6f6f92c132e0412": "Une nouvelle version a été téléchargée et s’installera automatiquement la prochaine fois que vous quitterez l’app. L’installer maintenant ?",
   "b0d022fe9d78def7": "Plus tard",
   "9d3fd34ff062c44b": "Installer maintenant",
+  "3c09b42d99135786": "Remarque du compte pour {name}",
+  "a0595175abd21469": "Tous ({count})",
+  "5353edeb89ec5779": "Top {count}",
+  "8101bb8e3c7427bf": "Monter {name}",
+  "bdedd5c7764a77a0": "Descendre {name}",
+  "67dad1c337e181f0": "Remarque",
+  "03ad69440da599b7": "Cette carte de quota n'est plus signalée dans les environnements sélectionnés.",
+  "6cb00b16457d4fe7": "Réorganisez les comptes, définissez des remarques ou choisissez les lignes de quota visibles.",
+  "3c27f7d329f54f26": "Solde actuel",
+  "5a1a21dfd4395e38": [
+    "Sources : ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "9864256b209a5554": "Comptes affichés",
+  "bf29677df33956f7": "Afficher les limites Claude et GPT",
+  "35ac4baa87e2b647": "Lignes de quota visibles",
+  "5ab1862146bfea4d": "Afficher la carte",
+  "829b25b4c9a467dd": "Masquer la carte",
+  "3831e254f13d33ea": "Réinitialiser",
   "a3d040c4ef4fc6e9": "En avance sur le rythme",
   "b16fdf56b16d99c9": "Dans le rythme",
   "90f977e97ae8b6c6": "En dessous du rythme",
-  "897aceb6c7196649": "Compte",
-  "811008ce95331531": "Segment {index}, {account}, {remaining} % restant",
-  "bfb2d0ef476d295b": "Segment {index}, {account}, {remaining} % restant, {timeLeft} % de la fenêtre restant",
-  "e71c96e5114f7718": "Afficher les détails du compte",
-  "27cd137302298f71": "Segment {index}, {account}, {remaining} % restant, {resetsIn}, {credits, plural, one {{credits} crédit de réinitialisation en réserve} other {{credits} crédits de réinitialisation en réserve}}",
-  "288ade531cfcf90c": "Segment {index}, {account}, {remaining} % restant, {resetsIn}",
-  "f78edbddd70ee41d": "Segment {index}, {account}, {remaining} % restant, {credits, plural, one {{credits} crédit de réinitialisation en réserve} other {{credits} crédits de réinitialisation en réserve}}",
-  "69f04c2e4734ad8e": "Show all",
+  "800680fc1c6eecb7": "{count} comptes",
   "bece3f19146d8861": "Show Claude and GPT limits in Antigravity",
   "bb5251fd919e346b": "All models",
   "cbb66364f04ac84a": "Gemini only",
   "90505e3bfadccee0": "Move {label} up",
   "33234f46946de376": "Move {label} down",
-  "58a47f5aca56a53b": "Shown windows",
-  "aaf076e546e9f6a4": "More options for {label}",
+  "18fcb557f90e28cb": "Gérer {label}",
+  "dbe5bff0f0ca5ff8": "Ouvrir les paramètres de la carte et les détails du compte",
+  "2012e1a08314180d": "Ouvrir les paramètres de la carte",
   "d2d071e45a2d6b89": "Sélectionnez un environnement pour voir les limites.",
   "f411a8cef140a5ea": "Aucun fournisseur des environnements sélectionnés ne signale de limites d’abonnement.",
   "b29a752dd8ee9aa7": "Compte",
@@ -5416,6 +5434,17 @@
   "9217e0c91cee3cf8": "Connecté",
   "5f12a194d158f9b1": "Source",
   "1bd52e31eca7b295": "{count} available",
+  "544bea375db70c59": "Tous les comptes sont masqués. Touchez pour gérer.",
+  "ed69629d0016513f": "All quota windows hidden.",
+  "123a681496b1644a": "Cartes masquées",
+  "6af5e3cf03861f55": [
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " n’a pas pu actualiser les limites. Affichage des dernières valeurs connues."
+  ],
   "65a7507ffde6d3f8": [
     {
       "t": "Text",
@@ -5431,16 +5460,6 @@
     },
     " ",
     "restants"
-  ],
-  "ed69629d0016513f": "All quota windows hidden.",
-  "6bc7d41e095831d3": "Show all",
-  "6af5e3cf03861f55": [
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " n’a pas pu actualiser les limites. Affichage des dernières valeurs connues."
   ],
   "7e32a392a38c9183": "Resets",
   "640a2f40944a62a4": "Even pace",
@@ -6059,5 +6078,7 @@
   "ad208e3e32c85029": "Tout masquer",
   "3328503592789bed": "Zen",
   "856812e7e1fc445e": "Appels d’outils dans la discussion",
-  "8d545d54c0a9e950": "Masque les commandes, modifications et recherches lancées par les agents. Masquer les réussis garde les échecs. Zen n’affiche que les réponses finales. Les approbations, questions et erreurs s’affichent toujours."
+  "8d545d54c0a9e950": "Masque les commandes, modifications et recherches lancées par les agents. Masquer les réussis garde les échecs. Zen n’affiche que les réponses finales. Les approbations, questions et erreurs s’affichent toujours.",
+  "1688227a50347889": "{count, plural, one {Afficher {count} avis} other {Afficher {count} avis}}",
+  "dd75825ece361fcd": "Masquer les avis"
 }

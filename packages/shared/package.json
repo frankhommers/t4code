@@ -447,6 +447,14 @@
       "types": "./src/usageLimits.ts",
       "import": "./src/usageLimits.ts"
     },
+    "./usageLimitsDisplay": {
+      "types": "./src/usageLimitsDisplay.ts",
+      "import": "./src/usageLimitsDisplay.ts"
+    },
+    "./providerBrandIcons": {
+      "types": "./src/providerBrandIcons.ts",
+      "import": "./src/providerBrandIcons.ts"
+    },
     "./desktopAppControl": {
       "types": "./src/desktopAppControl.ts",
       "import": "./src/desktopAppControl.ts"

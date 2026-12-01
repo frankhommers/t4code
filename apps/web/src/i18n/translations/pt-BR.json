@@ -4118,6 +4118,7 @@
   "9a4cc1d1df413b99": "{program} recusado",
   "f2661cb679537d7c": "{program} interrompido",
   "a265d829e76c30fb": "Executou {program}",
+  "b82e7048f8e39cdb": "Execução interrompida",
   "3b8635b46a63c2f0": "Você parou após {duration}",
   "abebe26bc3e613e8": "Você parou esta resposta",
   "cf180966ebd1c307": "Trabalhou por {duration}",
@@ -4991,7 +4992,6 @@
   "0a8897c71ea5e0ee": "Falhou",
   "ae0ea7eeafa9d787": "Parou",
   "f605c2d286bf62e8": "Atualizou",
-  "b82e7048f8e39cdb": "Execução interrompida",
   "761afeb881bd5ac8": "Fork da conversa",
   "a02a5c40dfd8c806": "Fork da conversa",
   "717498f2abb43bfe": "Abrir a conversa de origem",
@@ -12998,6 +12998,27 @@
   "c6cf1b06e0433ca3": "Progresso da configuração",
   "e0167c02ca493094": "{step}, etapa {number}, {summary}",
   "6389dee75a7cb536": "{step}, etapa {number}",
+  "3c09b42d99135786": "Observação da conta para {name}",
+  "a0595175abd21469": "Todos ({count})",
+  "5353edeb89ec5779": "Top {count}",
+  "aecba76fd1f9fc10": "Mostrar {name}",
+  "67dad1c337e181f0": "Observação",
+  "f621f463b0c497fe": "Reordene contas, defina observações, escolha linhas de cota visíveis ou oculte este cartão. As alterações sincronizam entre dispositivos.",
+  "3c27f7d329f54f26": "Saldo atual",
+  "9864256b209a5554": "Contas exibidas",
+  "d427cda445d66201": "Limitado",
+  "35ac4baa87e2b647": "Linhas de cota visíveis",
+  "5a1a21dfd4395e38": [
+    "Fontes: ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "5ab1862146bfea4d": "Mostrar cartão",
+  "829b25b4c9a467dd": "Ocultar cartão",
+  "3831e254f13d33ea": "Redefinir padrões",
   "5434b97f68b55d8f": "Acima do ritmo: consumindo mais rápido do que a janela passa",
   "4e518c48e00f45a9": "No ritmo da janela",
   "53e1b6487b5ddd6a": "Abaixo do ritmo: sobra margem para o resto da janela",
@@ -13018,56 +13039,45 @@
   "59e6cdf357f52c19": "A linha mostra onde estaria um consumo uniforme.",
   "82f94ffdb2c10992": "Usar um crédito de redefinição?",
   "2ddc8e12899a5f25": "Usar crédito",
-  "7205c8b341454591": "Conta {initials}",
   "67ca0906f5c6c1ca": "Plano",
   "69246abb2f659af2": "Via",
-  "96ac6f028d358793": "Restante",
-  "0d2c1db7fa27153e": "Redefine",
+  "2108b938d989cf54": "Cota",
   "e164fc7ee32dd6a4": "Ritmo uniforme",
-  "f017b7b86d1968e8": "{timeLeft}% restante até agora",
-  "07fdf12ac5b965fa": "Restaura",
-  "0bd938825ffcf992": "+{percent}% do total",
-  "09c0e00d7fb55402": "Usando crédito de redefinição…",
-  "4df3ff1be768a7ab": "{name}: {remaining}% restante",
-  "7aaaff1c6484f25c": "Segmento",
-  "8bcab2ef61de6518": "Limite de $0",
-  "7653f82f2b41391f": "More options for {label} ({count} hidden)",
-  "aaf076e546e9f6a4": "More options for {label}",
-  "76cd4777b542e772": "Depletes ~{time}",
-  "41acadbc115d2682": "On track to reset",
+  "68898f43ebc1cce8": "Redefinição",
+  "ff6009a23e0289df": "Acaba em {duration}",
+  "1d186275c9275aa2": "Dura até a redefinição",
+  "844dc680570fd294": "Redefinindo",
   "7c0bb3391c5e5b3d": "{label} pace",
   "7237fe4fa2a8cf09": "Pace curve",
-  "800680fc1c6eecb7": "{count} accounts",
+  "09c0e00d7fb55402": "Usando crédito de redefinição…",
+  "5f5ac8787cd1bde4": "{account}, {window}, {remaining}% restantes",
+  "800680fc1c6eecb7": "{count} contas",
   "90505e3bfadccee0": "Move {label} up",
   "33234f46946de376": "Move {label} down",
+  "18fcb557f90e28cb": "Gerenciar {label}",
+  "03848d18df6e844a": "{count} créditos de redefinição",
   "a16b48709357a5a7": "Gerenciar uso",
-  "a3d14314edcf0e25": "Shown windows",
-  "8eb72ac764bc510c": "Show all",
-  "ed69629d0016513f": "All quota windows hidden.",
-  "a00e74aaa421c524": "restante",
-  "0e34c3076c08feb2": [
+  "20104eeab8ec8450": [
     {
-      "t": "span",
       "i": 1,
-      "c": [
-        "↻ +",
-        {
-          "i": 2,
-          "k": "_gt_value_2",
-          "v": "v"
-        },
-        "%"
-      ]
-    },
-    " ",
-    "em ",
-    {
-      "i": 3,
-      "k": "_gt_value_3",
+      "k": "_gt_value_1",
       "v": "v"
-    }
+    },
+    "% restantes"
   ],
+  "6d70526c3db8f1ce": [
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    "% restantes"
+  ],
+  "d4b3e642e97cf473": "Todas as contas ocultas.",
+  "9f90d63bcad3e2a7": "Gerenciar",
+  "ed69629d0016513f": "All quota windows hidden.",
   "8bd6f07136317c8f": "Nenhum provedor nos ambientes selecionados informa limites de assinatura.",
+  "0cf65f7be9a857ef": "Cartões ocultos:",
   "87f5d0c61b335f38": "Veja o uso no ChatGPT com sua conta conectada.",
   "5b4c71b36b979e80": "Custo",
   "fce17caaa0d1a45b": "Sem preço",
@@ -13796,5 +13806,7 @@
   "8cd580f0e5bd5c8e": "Group by day",
   "f77f2efe3ef7b2d3": "Group by status",
   "25e5450dd59f93df": "All",
-  "7a4041f8a9b415ed": "No todos or memory notes recorded in this month."
+  "7a4041f8a9b415ed": "No todos or memory notes recorded in this month.",
+  "1688227a50347889": "{count, plural, one {Mostrar {count} aviso} other {Mostrar {count} avisos}}",
+  "dd75825ece361fcd": "Dispensar avisos"
 }

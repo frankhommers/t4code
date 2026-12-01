@@ -4118,6 +4118,7 @@
   "9a4cc1d1df413b99": "{program} refusé",
   "f2661cb679537d7c": "{program} arrêté",
   "a265d829e76c30fb": "{program} exécuté",
+  "b82e7048f8e39cdb": "Exécution interrompue",
   "3b8635b46a63c2f0": "Vous avez arrêté après {duration}",
   "abebe26bc3e613e8": "Vous avez arrêté cette réponse",
   "cf180966ebd1c307": "A travaillé pendant {duration}",
@@ -4992,7 +4993,6 @@
   "0a8897c71ea5e0ee": "Échec",
   "ae0ea7eeafa9d787": "Arrêtée",
   "f605c2d286bf62e8": "Mise à jour",
-  "b82e7048f8e39cdb": "Exécution interrompue",
   "761afeb881bd5ac8": "Fork d’une conversation",
   "a02a5c40dfd8c806": "Fork de conversation",
   "717498f2abb43bfe": "Ouvrir la conversation source",
@@ -12998,6 +12998,27 @@
   "c6cf1b06e0433ca3": "Progression de la configuration",
   "e0167c02ca493094": "{step}, étape {number}, {summary}",
   "6389dee75a7cb536": "{step}, étape {number}",
+  "3c09b42d99135786": "Remarque du compte pour {name}",
+  "a0595175abd21469": "Tous ({count})",
+  "5353edeb89ec5779": "Top {count}",
+  "aecba76fd1f9fc10": "Afficher {name}",
+  "67dad1c337e181f0": "Remarque",
+  "f621f463b0c497fe": "Réorganisez les comptes, définissez des remarques, choisissez les lignes de quota visibles ou masquez cette carte. Les modifications se synchronisent entre appareils.",
+  "3c27f7d329f54f26": "Solde actuel",
+  "9864256b209a5554": "Comptes affichés",
+  "d427cda445d66201": "Limité",
+  "35ac4baa87e2b647": "Lignes de quota visibles",
+  "5a1a21dfd4395e38": [
+    "Sources : ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "5ab1862146bfea4d": "Afficher la carte",
+  "829b25b4c9a467dd": "Masquer la carte",
+  "3831e254f13d33ea": "Réinitialiser",
   "5434b97f68b55d8f": "En avance : consommation plus rapide que l’écoulement de la fenêtre",
   "4e518c48e00f45a9": "Au rythme de la fenêtre",
   "53e1b6487b5ddd6a": "En dessous du rythme : de la marge pour le reste de la fenêtre",
@@ -13018,56 +13039,45 @@
   "59e6cdf357f52c19": "La ligne indique où en serait une consommation régulière.",
   "82f94ffdb2c10992": "Utiliser un crédit de réinitialisation ?",
   "2ddc8e12899a5f25": "Utiliser le crédit",
-  "7205c8b341454591": "Compte {initials}",
   "67ca0906f5c6c1ca": "Forfait",
   "69246abb2f659af2": "Via",
-  "96ac6f028d358793": "Restant",
-  "0d2c1db7fa27153e": "Réinitialisation",
+  "2108b938d989cf54": "Quota",
   "e164fc7ee32dd6a4": "Rythme régulier",
-  "f017b7b86d1968e8": "{timeLeft} % restant à ce stade",
-  "07fdf12ac5b965fa": "Restaure",
-  "0bd938825ffcf992": "+{percent} % du quota",
-  "09c0e00d7fb55402": "Utilisation du crédit de réinitialisation…",
-  "4df3ff1be768a7ab": "{name} : {remaining} % restant",
-  "7aaaff1c6484f25c": "Segment",
-  "8bcab2ef61de6518": "Plafond de 0 $",
-  "7653f82f2b41391f": "More options for {label} ({count} hidden)",
-  "aaf076e546e9f6a4": "More options for {label}",
-  "76cd4777b542e772": "Depletes ~{time}",
-  "41acadbc115d2682": "On track to reset",
+  "68898f43ebc1cce8": "Réinitialisation",
+  "ff6009a23e0289df": "Épuisé dans {duration}",
+  "1d186275c9275aa2": "Tient jusqu'à la réinitialisation",
+  "844dc680570fd294": "Réinitialisation",
   "7c0bb3391c5e5b3d": "{label} pace",
   "7237fe4fa2a8cf09": "Pace curve",
-  "800680fc1c6eecb7": "{count} accounts",
+  "09c0e00d7fb55402": "Utilisation du crédit de réinitialisation…",
+  "5f5ac8787cd1bde4": "{account}, {window}, {remaining} % restants",
+  "800680fc1c6eecb7": "{count} comptes",
   "90505e3bfadccee0": "Move {label} up",
   "33234f46946de376": "Move {label} down",
+  "18fcb557f90e28cb": "Gérer {label}",
+  "03848d18df6e844a": "{count} crédits de réinitialisation",
   "a16b48709357a5a7": "Gérer l’utilisation",
-  "a3d14314edcf0e25": "Shown windows",
-  "8eb72ac764bc510c": "Show all",
-  "ed69629d0016513f": "All quota windows hidden.",
-  "a00e74aaa421c524": "restant",
-  "0e34c3076c08feb2": [
+  "20104eeab8ec8450": [
     {
-      "t": "span",
       "i": 1,
-      "c": [
-        "↻ +",
-        {
-          "i": 2,
-          "k": "_gt_value_2",
-          "v": "v"
-        },
-        "%"
-      ]
-    },
-    " ",
-    "dans ",
-    {
-      "i": 3,
-      "k": "_gt_value_3",
+      "k": "_gt_value_1",
       "v": "v"
-    }
+    },
+    " % restants"
   ],
+  "6d70526c3db8f1ce": [
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " % restants"
+  ],
+  "d4b3e642e97cf473": "Tous les comptes sont masqués.",
+  "9f90d63bcad3e2a7": "Gérer",
+  "ed69629d0016513f": "All quota windows hidden.",
   "8bd6f07136317c8f": "Aucun fournisseur des environnements sélectionnés ne signale de limites d’abonnement.",
+  "0cf65f7be9a857ef": "Cartes masquées :",
   "87f5d0c61b335f38": "Consultez l’utilisation dans ChatGPT avec votre compte connecté.",
   "5b4c71b36b979e80": "Coût",
   "fce17caaa0d1a45b": "Sans prix",
@@ -13796,5 +13806,7 @@
   "8cd580f0e5bd5c8e": "Group by day",
   "f77f2efe3ef7b2d3": "Group by status",
   "25e5450dd59f93df": "All",
-  "7a4041f8a9b415ed": "No todos or memory notes recorded in this month."
+  "7a4041f8a9b415ed": "No todos or memory notes recorded in this month.",
+  "1688227a50347889": "{count, plural, one {Afficher {count} avis} other {Afficher {count} avis}}",
+  "dd75825ece361fcd": "Masquer les avis"
 }

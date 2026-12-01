@@ -129,9 +129,10 @@ Each entry uses `<!-- t4-lock: <id> -->` and explicit path prefixes/files so `sc
   - `apps/mobile/src/widgets/SubscriptionUsage.tsx`
   - `apps/mobile/src/widgets/subscriptionUsageSnapshot.ts`
   - `apps/mobile/plugins/withWidgetLogoAsset.cjs`
+  - `apps/mobile/plugins/withWidgetMultiProviderIntent.cjs`
 - **Non-Negotiable Invariants**:
   - Custom mobile chat list sort/grouping options (`Group by status`, collapsible `Group by project` folders with per-project quick `+` button and persisted collapse state, and `No grouping`), collapsible headers for every status group (`Completed`, `Working`, `Other`, `Snoozed`, `Settled`) with persisted state, toggleable PR tab, permanently centered iOS bottom tab dock (`WorkspaceTabDock.ios.tsx` / `T3SidebarTabBarView.swift`) with **no dynamic compose circle on the bottom bar**, and top-right Chats header (`WorkspaceToolbar.tsx`) placing **Search (`magnifyingglass`) to the left of New Session (`square.and.pencil`, pinned in the far top-right corner)**.
-  - Nowdex-style multi-provider pace-aware iOS widgets with Claude reset countdown, Antigravity own Gemini weekly quota lock, `100%` non-truncation layout (`521aa66f91`), and inline-slot uniform `2pt` same-color vertical pace marker with soft translucent same-color deficit segments when burning ahead of pace.
+  - Nowdex-style multi-provider pace-aware iOS widgets with Claude reset countdown, Antigravity own Gemini weekly quota lock, `100%` non-truncation layout (`521aa66f91`), inline-slot uniform `2pt` same-color vertical pace marker with soft translucent same-color deficit segments when burning ahead of pace, and iOS 17+ native multi-select ordered `SubscriptionUsageProviderEntity` configuration (default empty = `All (in app order)`, preserving user selection/reorder order + Magpie extra providers from App Group so multiple independent Medium widgets can show distinct provider sets).
 
 ### 6. Compact 2-Column Usage Limits, Pace Curve, Provider Order & Apple HIG T4 Tray
 
@@ -141,14 +142,24 @@ Each entry uses `<!-- t4-lock: <id> -->` and explicit path prefixes/files so `sc
 - **Surfaces**: Web, Desktop, Mobile
 - **Protected Paths**:
   - `apps/web/src/components/usage/UsageLimitsPooled.tsx`
+  - `apps/web/src/components/usage/UsageLimitCardDetailDialog.tsx`
+  - `apps/web/src/components/usage/UsageBrandIcon.tsx`
+  - `apps/web/src/components/usage/useSyncedUsageLimitsDisplay.ts`
   - `apps/web/src/components/usage/usageLimitHistory.ts`
   - `apps/web/src/components/usage/usagePagePreferences.ts`
   - `apps/web/src/components/settings/ProviderSettingsPanel.tsx`
   - `apps/web/src/components/settings/providerInstanceOrder.logic.ts`
   - `apps/mobile/src/features/usage/UsageLimitsPooled.tsx`
+  - `apps/mobile/src/features/usage/UsageLimitCardDetailScreen.tsx`
+  - `apps/mobile/src/features/usage/UsageBrandIcon.tsx`
+  - `apps/mobile/src/features/usage/useSyncedUsageLimitsDisplay.ts`
+  - `packages/shared/src/usageLimitsDisplay.ts`
+  - `packages/shared/src/providerBrandIcons.ts`
   - `apps/desktop/src/window/DesktopTray.ts`
 - **Non-Negotiable Invariants**:
-  - Compact 2-column Usage Limits grid with pace curve on Web/Desktop (stacking each provider's quota windows one full-width row per line inside its card), iPadOS 2-column Compact / Standard view switcher (`usageLimitsViewMode`, defaulting to Compact in both portrait & landscape, intentionally omitting the pace curve on iOS), per-provider window visibility menu, provider drag-reordering in Settings & Usage Limits, close-to-tray background agent continuity, and Apple HIG T4 monochrome tray icon.
+  - Unified Account-First Usage Limits grid combining native provider pools, Magpie extra quota groups, and balance cards into a single orderable grid across Web/Desktop (2-column Compact with pace curve + Standard) and Mobile (iPhone single-column + iPadOS 2-column Compact / Standard), with zero-network bundled LobeHub brand icons (`providerBrandIcons.ts`), strict shortest-period-first (`5h / session → weekly → monthly → other`) window ordering, custom device alias (`environmentLabel`) resolution, cross-machine Magpie account/balance deduplication, and `sanitizeUsageAccountLabel` cleanup.
+  - Clicking any card or its `⋯` button opens the Card Detail & Account Management dialog/screen (`UsageLimitCardDetailDialog` / `UsageLimitCardDetailScreen`) supporting card hide/restore, visible account count cap (`maxVisibleAccounts`), per-account `↑`/`↓` reordering, per-account visibility toggle, custom account remarks/aliases, and per-account individual quota-line toggles — synced across devices via `ServerSettings.usageLimitsDisplay` (with local fallback).
+  - Provider drag-reordering in Settings & Usage Limits, close-to-tray background agent continuity, and Apple HIG T4 monochrome tray icon.
 
 ### 7. Configurable Agent Message Sender Note (`agentMessageSenderNote`)
 

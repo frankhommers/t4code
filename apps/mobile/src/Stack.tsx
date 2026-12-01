@@ -140,6 +140,7 @@ import {
 } from "./features/settings/SettingsOpenSourceLicensesRouteScreen";
 import { SettingsProjectGroupingRouteScreen } from "./features/settings/SettingsProjectGroupingRouteScreen";
 import { SettingsProjectOverviewRouteScreen } from "./features/settings/SettingsProjectOverviewRouteScreen";
+import { UsageLimitCardDetailScreen } from "./features/usage/UsageLimitCardDetailScreen";
 import { UsageLimitAccountScreen } from "./features/usage/UsageLimitsPooled";
 import { UsageRouteScreen } from "./features/usage/UsageRouteScreen";
 import { WorkflowRunRouteScreen } from "./features/workflows/WorkflowRunRouteScreen";
@@ -206,6 +207,7 @@ const ROUTE_TITLES: Readonly<Record<string, string>> = {
   SettingsICloudBackup: msg("iCloud Backup"),
   SettingsDiagnostics: msg("Diagnostics"),
   SettingsUsageAccount: msg("Account"),
+  SettingsUsageCard: msg("Card settings"),
   SettingsOpenSourceLicenses: msg("Open source licenses"),
   SettingsOpenSourceLicense: msg("License notice"),
   SettingsUsage: msg("Usage"),
@@ -423,6 +425,10 @@ const SETTINGS_SCREENS = {
   // A linking path would round-trip them as URL query strings and preserve stale values.
   SettingsUsageAccount: createNativeStackScreen({
     screen: UsageLimitAccountScreen,
+    options: settingsPage(),
+  }),
+  SettingsUsageCard: createNativeStackScreen({
+    screen: UsageLimitCardDetailScreen,
     options: settingsPage(),
   }),
   SettingsOpenSourceLicenses: createNativeStackScreen({

@@ -4110,6 +4110,7 @@
   "9a4cc1d1df413b99": "{program} 거부됨",
   "f2661cb679537d7c": "{program} 중지됨",
   "a265d829e76c30fb": "{program} 실행함",
+  "b82e7048f8e39cdb": "실행 중단됨",
   "3b8635b46a63c2f0": "{duration} 후 중지함",
   "abebe26bc3e613e8": "이 응답을 중지함",
   "cf180966ebd1c307": "{duration} 동안 작업함",
@@ -4978,7 +4979,6 @@
   "0a8897c71ea5e0ee": "실패",
   "ae0ea7eeafa9d787": "중지됨",
   "f605c2d286bf62e8": "업데이트됨",
-  "b82e7048f8e39cdb": "실행 중단됨",
   "761afeb881bd5ac8": "대화에서 포크됨",
   "a02a5c40dfd8c806": "대화 포크",
   "717498f2abb43bfe": "원본 대화 열기",
@@ -12945,6 +12945,27 @@
   "c6cf1b06e0433ca3": "설정 진행률",
   "e0167c02ca493094": "{step}, {number}단계, {summary}",
   "6389dee75a7cb536": "{step}, {number}단계",
+  "3c09b42d99135786": "{name} 계정 메모",
+  "a0595175abd21469": "전체 ({count})",
+  "5353edeb89ec5779": "상위 {count}개",
+  "aecba76fd1f9fc10": "{name} 표시",
+  "67dad1c337e181f0": "메모",
+  "f621f463b0c497fe": "계정 순서 변경, 메모 설정, 표시할 할당량 항목 선택 또는 카드 숨기기를 할 수 있습니다. 변경 사항은 기기 간 동기화됩니다.",
+  "3c27f7d329f54f26": "현재 잔액",
+  "9864256b209a5554": "표시 계정 수",
+  "d427cda445d66201": "표시 제한",
+  "35ac4baa87e2b647": "표시할 할당량 항목",
+  "5a1a21dfd4395e38": [
+    "소스: ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "5ab1862146bfea4d": "카드 표시",
+  "829b25b4c9a467dd": "카드 숨기기",
+  "3831e254f13d33ea": "기본값으로 재설정",
   "5434b97f68b55d8f": "속도 초과: 기간이 지나는 것보다 빠르게 사용 중",
   "4e518c48e00f45a9": "기간에 맞는 속도",
   "53e1b6487b5ddd6a": "속도 여유: 남은 기간 동안 여유가 있음",
@@ -12965,56 +12986,45 @@
   "59e6cdf357f52c19": "선은 균등하게 사용했을 때의 위치입니다.",
   "82f94ffdb2c10992": "초기화 크레딧을 사용할까요?",
   "2ddc8e12899a5f25": "크레딧 사용",
-  "7205c8b341454591": "계정 {initials}",
   "67ca0906f5c6c1ca": "요금제",
   "69246abb2f659af2": "경유",
-  "96ac6f028d358793": "남음",
-  "0d2c1db7fa27153e": "초기화",
+  "2108b938d989cf54": "할당량",
   "e164fc7ee32dd6a4": "균등 속도",
-  "f017b7b86d1968e8": "지금까지 {timeLeft}% 남음",
-  "07fdf12ac5b965fa": "복원",
-  "0bd938825ffcf992": "풀의 +{percent}%",
-  "09c0e00d7fb55402": "초기화 크레딧 사용 중…",
-  "4df3ff1be768a7ab": "{name}: {remaining}% 남음",
-  "7aaaff1c6484f25c": "구간",
-  "8bcab2ef61de6518": "$0 한도",
-  "7653f82f2b41391f": "More options for {label} ({count} hidden)",
-  "aaf076e546e9f6a4": "More options for {label}",
-  "76cd4777b542e772": "Depletes ~{time}",
-  "41acadbc115d2682": "On track to reset",
+  "68898f43ebc1cce8": "초기화",
+  "ff6009a23e0289df": "{duration} 후 소진 예상",
+  "1d186275c9275aa2": "초기화까지 유지",
+  "844dc680570fd294": "초기화 중",
   "7c0bb3391c5e5b3d": "{label} pace",
   "7237fe4fa2a8cf09": "Pace curve",
-  "800680fc1c6eecb7": "{count} accounts",
+  "09c0e00d7fb55402": "초기화 크레딧 사용 중…",
+  "5f5ac8787cd1bde4": "{account}, {window}, {remaining}% 남음",
+  "800680fc1c6eecb7": "{count}개 계정",
   "90505e3bfadccee0": "Move {label} up",
   "33234f46946de376": "Move {label} down",
+  "18fcb557f90e28cb": "{label} 관리",
+  "03848d18df6e844a": "초기화 크레딧 {count}개",
   "a16b48709357a5a7": "사용량 관리",
-  "a3d14314edcf0e25": "Shown windows",
-  "8eb72ac764bc510c": "Show all",
-  "ed69629d0016513f": "All quota windows hidden.",
-  "a00e74aaa421c524": "남음",
-  "0e34c3076c08feb2": [
+  "20104eeab8ec8450": [
     {
-      "t": "span",
       "i": 1,
-      "c": [
-        "↻ +",
-        {
-          "i": 2,
-          "k": "_gt_value_2",
-          "v": "v"
-        },
-        "%"
-      ]
-    },
-    " ",
-    {
-      "i": 3,
-      "k": "_gt_value_3",
+      "k": "_gt_value_1",
       "v": "v"
     },
-    " 후"
+    "% 남음"
   ],
+  "6d70526c3db8f1ce": [
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    "% 남음"
+  ],
+  "d4b3e642e97cf473": "모든 계정이 숨겨졌습니다.",
+  "9f90d63bcad3e2a7": "관리",
+  "ed69629d0016513f": "All quota windows hidden.",
   "8bd6f07136317c8f": "선택한 환경에 구독 한도를 보고하는 제공자가 없습니다.",
+  "0cf65f7be9a857ef": "숨겨진 카드:",
   "87f5d0c61b335f38": "연결된 계정으로 ChatGPT에서 사용량을 확인하세요.",
   "5b4c71b36b979e80": "비용",
   "fce17caaa0d1a45b": "가격 없음",
@@ -13730,5 +13740,7 @@
   "8cd580f0e5bd5c8e": "Group by day",
   "f77f2efe3ef7b2d3": "Group by status",
   "25e5450dd59f93df": "All",
-  "7a4041f8a9b415ed": "No todos or memory notes recorded in this month."
+  "7a4041f8a9b415ed": "No todos or memory notes recorded in this month.",
+  "1688227a50347889": "{count, plural, other {알림 {count}개 보기}}",
+  "dd75825ece361fcd": "알림 닫기"
 }

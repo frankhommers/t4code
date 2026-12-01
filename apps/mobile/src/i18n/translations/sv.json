@@ -1458,6 +1458,7 @@
   "f22dee89cd629081": "iCloud Backup",
   "6aa1c88c4fa5be28": "Diagnostik",
   "edaebeea1915f9c1": "Konto",
+  "81d266cf08671b8b": "Kortinställningar",
   "fb29e435b1219373": "Licenser för öppen källkod",
   "7619e08c8ce584af": "Licensmeddelande",
   "9d2fc1003e82feb1": "Användning",
@@ -5396,24 +5397,41 @@
   "a6f6f92c132e0412": "En ny version har laddats ned och installeras automatiskt nästa gång du lämnar appen. Vill du installera den nu i stället?",
   "b0d022fe9d78def7": "Senare",
   "9d3fd34ff062c44b": "Installera nu",
+  "3c09b42d99135786": "Kontoanteckning för {name}",
+  "a0595175abd21469": "Alla ({count})",
+  "5353edeb89ec5779": "Topp {count}",
+  "8101bb8e3c7427bf": "Flytta {name} uppåt",
+  "bdedd5c7764a77a0": "Flytta {name} nedåt",
+  "67dad1c337e181f0": "Anteckning",
+  "03ad69440da599b7": "Det här kvotkortet rapporteras inte längre från de valda miljöerna.",
+  "6cb00b16457d4fe7": "Ändra ordning på konton, ange anteckningar eller välj synliga kvotrader.",
+  "3c27f7d329f54f26": "Aktuellt saldo",
+  "5a1a21dfd4395e38": [
+    "Källor: ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "9864256b209a5554": "Visade konton",
+  "bf29677df33956f7": "Visa Claude- och GPT-gränser",
+  "35ac4baa87e2b647": "Synliga kvotrader",
+  "5ab1862146bfea4d": "Visa kort",
+  "829b25b4c9a467dd": "Dölj kort",
+  "3831e254f13d33ea": "Återställ standard",
   "a3d040c4ef4fc6e9": "Före takten",
   "b16fdf56b16d99c9": "I takt",
   "90f977e97ae8b6c6": "Under takten",
-  "897aceb6c7196649": "Konto",
-  "811008ce95331531": "Segment {index}, {account}, {remaining} % kvar",
-  "bfb2d0ef476d295b": "Segment {index}, {account}, {remaining} % kvar, {timeLeft} % av fönstret kvar",
-  "e71c96e5114f7718": "Visa kontodetaljer",
-  "27cd137302298f71": "Segment {index}, {account}, {remaining} % kvar, {resetsIn}, {credits, plural, one {{credits} återställningskredit sparad} other {{credits} återställningskrediter sparade}}",
-  "288ade531cfcf90c": "Segment {index}, {account}, {remaining} % kvar, {resetsIn}",
-  "f78edbddd70ee41d": "Segment {index}, {account}, {remaining} % kvar, {credits, plural, one {{credits} återställningskredit sparad} other {{credits} återställningskrediter sparade}}",
-  "69f04c2e4734ad8e": "Show all",
+  "800680fc1c6eecb7": "{count} konton",
   "bece3f19146d8861": "Show Claude and GPT limits in Antigravity",
   "bb5251fd919e346b": "All models",
   "cbb66364f04ac84a": "Gemini only",
   "90505e3bfadccee0": "Move {label} up",
   "33234f46946de376": "Move {label} down",
-  "58a47f5aca56a53b": "Shown windows",
-  "aaf076e546e9f6a4": "More options for {label}",
+  "18fcb557f90e28cb": "Hantera {label}",
+  "dbe5bff0f0ca5ff8": "Öppna kortinställningar och kontodetaljer",
+  "2012e1a08314180d": "Öppna kortinställningar",
   "d2d071e45a2d6b89": "Välj en miljö för att se gränser.",
   "f411a8cef140a5ea": "Ingen leverantör i de valda miljöerna rapporterar abonnemangsgränser.",
   "b29a752dd8ee9aa7": "Konto",
@@ -5422,6 +5440,17 @@
   "9217e0c91cee3cf8": "Inloggad",
   "5f12a194d158f9b1": "Källa",
   "1bd52e31eca7b295": "{count} available",
+  "544bea375db70c59": "Alla konton är dolda. Tryck för att hantera.",
+  "ed69629d0016513f": "All quota windows hidden.",
+  "123a681496b1644a": "Dolda kort",
+  "6af5e3cf03861f55": [
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " kunde inte uppdatera gränserna. Visar de senast kända värdena."
+  ],
   "65a7507ffde6d3f8": [
     {
       "t": "Text",
@@ -5437,16 +5466,6 @@
     },
     " ",
     "kvar"
-  ],
-  "ed69629d0016513f": "All quota windows hidden.",
-  "6bc7d41e095831d3": "Show all",
-  "6af5e3cf03861f55": [
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " kunde inte uppdatera gränserna. Visar de senast kända värdena."
   ],
   "7e32a392a38c9183": "Resets",
   "640a2f40944a62a4": "Even pace",
@@ -6065,5 +6084,7 @@
   "ad208e3e32c85029": "Dölj alla",
   "3328503592789bed": "Zen",
   "856812e7e1fc445e": "Verktygsanrop i chatten",
-  "8d545d54c0a9e950": "Dölj kommandon, redigeringar och sökningar som agenter kör. Dölj lyckade behåller misslyckanden. Zen visar bara slutliga svar. Godkännanden, frågor och fel visas alltid."
+  "8d545d54c0a9e950": "Dölj kommandon, redigeringar och sökningar som agenter kör. Dölj lyckade behåller misslyckanden. Zen visar bara slutliga svar. Godkännanden, frågor och fel visas alltid.",
+  "1688227a50347889": "{count, plural, one {Visa {count} meddelande} other {Visa {count} meddelanden}}",
+  "dd75825ece361fcd": "Stäng meddelanden"
 }

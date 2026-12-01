@@ -1587,6 +1587,43 @@ export const CloudSpeechCredentials = Schema.Struct({
   custom: CloudSpeechCredential,
 });
 
+export const UsageLimitsAccountDisplayPreference = Schema.Struct({
+  hidden: Schema.optionalKey(Schema.Boolean),
+  alias: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(80))),
+  hiddenMetrics: Schema.optionalKey(
+    Schema.Array(TrimmedNonEmptyString).check(Schema.isMaxLength(32)),
+  ),
+});
+export type UsageLimitsAccountDisplayPreference = typeof UsageLimitsAccountDisplayPreference.Type;
+
+export const UsageLimitsCardDisplayPreference = Schema.Struct({
+  hidden: Schema.optionalKey(Schema.Boolean),
+  maxVisibleAccounts: Schema.optionalKey(
+    Schema.NullOr(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 20 }))),
+  ),
+  accountOrder: Schema.optionalKey(
+    Schema.Array(TrimmedNonEmptyString).check(Schema.isMaxLength(40)),
+  ),
+  accounts: Schema.optionalKey(
+    Schema.Record(TrimmedNonEmptyString, UsageLimitsAccountDisplayPreference),
+  ),
+});
+export type UsageLimitsCardDisplayPreference = typeof UsageLimitsCardDisplayPreference.Type;
+
+export const UsageLimitsDisplayPreferences = Schema.Struct({
+  cardOrder: Schema.optionalKey(Schema.Array(TrimmedNonEmptyString).check(Schema.isMaxLength(80))),
+  cards: Schema.optionalKey(Schema.Record(TrimmedNonEmptyString, UsageLimitsCardDisplayPreference)),
+});
+export type UsageLimitsDisplayPreferences = typeof UsageLimitsDisplayPreferences.Type;
+
+export const UsageLimitsDisplayPreferencesPatch = Schema.Struct({
+  cardOrder: Schema.optionalKey(Schema.Array(TrimmedNonEmptyString).check(Schema.isMaxLength(80))),
+  cards: Schema.optionalKey(
+    Schema.Record(TrimmedNonEmptyString, Schema.NullOr(UsageLimitsCardDisplayPreference)),
+  ),
+});
+export type UsageLimitsDisplayPreferencesPatch = typeof UsageLimitsDisplayPreferencesPatch.Type;
+
 export const ServerSettings = Schema.Struct({
   // Null means unmigrated; empty is authoritative and must not resurrect cleared preferences.
   favorites: Schema.NullOr(ModelFavorites).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
@@ -1849,6 +1886,11 @@ export const ServerSettings = Schema.Struct({
   ),
 
   usageModelAliases: Schema.Record(TrimmedNonEmptyString, TrimmedNonEmptyString).pipe(
+    Schema.withDecodingDefault(Effect.succeed({})),
+  ),
+
+  /** Cross-device Usage Limits card order, visibility, account aliases/order, and per-account metric filters. */
+  usageLimitsDisplay: UsageLimitsDisplayPreferences.pipe(
     Schema.withDecodingDefault(Effect.succeed({})),
   ),
 
@@ -2260,6 +2302,8 @@ export const ServerSettingsPatch = Schema.Struct({
   usageModelAliases: Schema.optionalKey(
     Schema.Record(TrimmedNonEmptyString, Schema.NullOr(TrimmedNonEmptyString)),
   ),
+
+  usageLimitsDisplay: Schema.optionalKey(UsageLimitsDisplayPreferencesPatch),
 });
 export type ServerSettingsPatch = typeof ServerSettingsPatch.Type;
 

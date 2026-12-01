@@ -4119,6 +4119,7 @@
   "9a4cc1d1df413b99": "Declined {program}",
   "f2661cb679537d7c": "Stopped {program}",
   "a265d829e76c30fb": "Ran {program}",
+  "b82e7048f8e39cdb": "Run interrupted",
   "3b8635b46a63c2f0": "You stopped after {duration}",
   "abebe26bc3e613e8": "You stopped this response",
   "cf180966ebd1c307": "Worked for {duration}",
@@ -4993,7 +4994,6 @@
   "0a8897c71ea5e0ee": "Failed",
   "ae0ea7eeafa9d787": "Stopped",
   "f605c2d286bf62e8": "Updated",
-  "b82e7048f8e39cdb": "Run interrupted",
   "761afeb881bd5ac8": "Forked from conversation",
   "a02a5c40dfd8c806": "Conversation fork",
   "717498f2abb43bfe": "Open source conversation",
@@ -13009,6 +13009,27 @@
   "c6cf1b06e0433ca3": "Setup progress",
   "e0167c02ca493094": "{step}, step {number}, {summary}",
   "6389dee75a7cb536": "{step}, step {number}",
+  "3c09b42d99135786": "Account remark for {name}",
+  "a0595175abd21469": "All ({count})",
+  "5353edeb89ec5779": "Top {count}",
+  "aecba76fd1f9fc10": "Show {name}",
+  "67dad1c337e181f0": "Remark",
+  "f621f463b0c497fe": "Reorder accounts, set remarks, choose visible quota lines, or hide this card. Changes sync across devices.",
+  "3c27f7d329f54f26": "Current balance",
+  "9864256b209a5554": "Shown accounts",
+  "d427cda445d66201": "Capped",
+  "35ac4baa87e2b647": "Visible quota lines",
+  "5a1a21dfd4395e38": [
+    "Sources: ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "5ab1862146bfea4d": "Show card",
+  "829b25b4c9a467dd": "Hide card",
+  "3831e254f13d33ea": "Reset defaults",
   "5434b97f68b55d8f": "Ahead of pace: spending faster than the window elapses",
   "4e518c48e00f45a9": "On pace with the window",
   "53e1b6487b5ddd6a": "Under pace: headroom left for the rest of the window",
@@ -13029,56 +13050,45 @@
   "59e6cdf357f52c19": "The line is where even spending would be.",
   "82f94ffdb2c10992": "Use a reset credit?",
   "2ddc8e12899a5f25": "Use credit",
-  "7205c8b341454591": "Account {initials}",
   "67ca0906f5c6c1ca": "Plan",
   "69246abb2f659af2": "Via",
-  "96ac6f028d358793": "Left",
-  "0d2c1db7fa27153e": "Resets",
+  "2108b938d989cf54": "Quota",
   "e164fc7ee32dd6a4": "Even pace",
-  "f017b7b86d1968e8": "{timeLeft}% left by now",
-  "07fdf12ac5b965fa": "Restores",
-  "0bd938825ffcf992": "+{percent}% of pool",
-  "09c0e00d7fb55402": "Using reset credit…",
-  "4df3ff1be768a7ab": "{name}: {remaining}% left",
-  "7aaaff1c6484f25c": "Segment",
-  "8bcab2ef61de6518": "$0 cap",
-  "7653f82f2b41391f": "More options for {label} ({count} hidden)",
-  "aaf076e546e9f6a4": "More options for {label}",
-  "76cd4777b542e772": "Depletes ~{time}",
-  "41acadbc115d2682": "On track to reset",
+  "68898f43ebc1cce8": "Resets",
+  "ff6009a23e0289df": "Runs out in {duration}",
+  "1d186275c9275aa2": "Lasts to reset",
+  "844dc680570fd294": "Resetting",
   "7c0bb3391c5e5b3d": "{label} pace",
   "7237fe4fa2a8cf09": "Pace curve",
+  "09c0e00d7fb55402": "Using reset credit…",
+  "5f5ac8787cd1bde4": "{account}, {window}, {remaining}% left",
   "800680fc1c6eecb7": "{count} accounts",
   "90505e3bfadccee0": "Move {label} up",
   "33234f46946de376": "Move {label} down",
+  "18fcb557f90e28cb": "Manage {label}",
+  "03848d18df6e844a": "{count} reset credits",
   "a16b48709357a5a7": "Manage usage",
-  "a3d14314edcf0e25": "Shown windows",
-  "8eb72ac764bc510c": "Show all",
-  "ed69629d0016513f": "All quota windows hidden.",
-  "a00e74aaa421c524": "left",
-  "0e34c3076c08feb2": [
+  "20104eeab8ec8450": [
     {
-      "t": "span",
       "i": 1,
-      "c": [
-        "↻ +",
-        {
-          "i": 2,
-          "k": "_gt_value_2",
-          "v": "v"
-        },
-        "%"
-      ]
-    },
-    " ",
-    "in ",
-    {
-      "i": 3,
-      "k": "_gt_value_3",
+      "k": "_gt_value_1",
       "v": "v"
-    }
+    },
+    "% left"
   ],
+  "6d70526c3db8f1ce": [
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    "% left"
+  ],
+  "d4b3e642e97cf473": "All accounts hidden.",
+  "9f90d63bcad3e2a7": "Manage",
+  "ed69629d0016513f": "All quota windows hidden.",
   "8bd6f07136317c8f": "No provider on the selected environments reports subscription limits.",
+  "0cf65f7be9a857ef": "Hidden cards:",
   "87f5d0c61b335f38": "View usage in ChatGPT with your connected account.",
   "5b4c71b36b979e80": "Cost",
   "fce17caaa0d1a45b": "Unpriced",
@@ -13806,5 +13816,7 @@
   "8cd580f0e5bd5c8e": "Group by day",
   "f77f2efe3ef7b2d3": "Group by status",
   "25e5450dd59f93df": "All",
-  "7a4041f8a9b415ed": "No todos or memory notes recorded in this month."
+  "7a4041f8a9b415ed": "No todos or memory notes recorded in this month.",
+  "1688227a50347889": "{count, plural, one {Show {count} notice} other {Show {count} notices}}",
+  "dd75825ece361fcd": "Dismiss notices"
 }

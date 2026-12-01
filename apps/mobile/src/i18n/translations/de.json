@@ -1458,6 +1458,7 @@
   "f22dee89cd629081": "iCloud Backup",
   "6aa1c88c4fa5be28": "Diagnose",
   "edaebeea1915f9c1": "Konto",
+  "81d266cf08671b8b": "Karteneinstellungen",
   "fb29e435b1219373": "Open-Source-Lizenzen",
   "7619e08c8ce584af": "Lizenzhinweis",
   "9d2fc1003e82feb1": "Nutzung",
@@ -5396,24 +5397,41 @@
   "a6f6f92c132e0412": "Eine neue Version wurde heruntergeladen und wird automatisch installiert, wenn du die App das nächste Mal verlässt. Stattdessen jetzt installieren?",
   "b0d022fe9d78def7": "Später",
   "9d3fd34ff062c44b": "Jetzt installieren",
+  "3c09b42d99135786": "Kontonotiz für {name}",
+  "a0595175abd21469": "Alle ({count})",
+  "5353edeb89ec5779": "Top {count}",
+  "8101bb8e3c7427bf": "{name} nach oben",
+  "bdedd5c7764a77a0": "{name} nach unten",
+  "67dad1c337e181f0": "Notiz",
+  "03ad69440da599b7": "Diese Kontingentkarte wird in den ausgewählten Umgebungen nicht mehr gemeldet.",
+  "6cb00b16457d4fe7": "Konten sortieren, Notizen festlegen oder sichtbare Kontingentzeilen wählen.",
+  "3c27f7d329f54f26": "Aktuelles Guthaben",
+  "5a1a21dfd4395e38": [
+    "Quellen: ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "9864256b209a5554": "Angezeigte Konten",
+  "bf29677df33956f7": "Claude- & GPT-Limits anzeigen",
+  "35ac4baa87e2b647": "Sichtbare Kontingentzeilen",
+  "5ab1862146bfea4d": "Karte einblenden",
+  "829b25b4c9a467dd": "Karte ausblenden",
+  "3831e254f13d33ea": "Zurücksetzen",
   "a3d040c4ef4fc6e9": "Über dem Tempo",
   "b16fdf56b16d99c9": "Im Tempo",
   "90f977e97ae8b6c6": "Unter dem Tempo",
-  "897aceb6c7196649": "Konto",
-  "811008ce95331531": "Segment {index}, {account}, {remaining} % übrig",
-  "bfb2d0ef476d295b": "Segment {index}, {account}, {remaining} % übrig, {timeLeft} % des Zeitfensters übrig",
-  "e71c96e5114f7718": "Kontodetails anzeigen",
-  "27cd137302298f71": "Segment {index}, {account}, {remaining} % übrig, {resetsIn}, {credits, plural, one {{credits} Reset-Guthaben angespart} other {{credits} Reset-Guthaben angespart}}",
-  "288ade531cfcf90c": "Segment {index}, {account}, {remaining} % übrig, {resetsIn}",
-  "f78edbddd70ee41d": "Segment {index}, {account}, {remaining} % übrig, {credits, plural, one {{credits} Reset-Guthaben angespart} other {{credits} Reset-Guthaben angespart}}",
-  "69f04c2e4734ad8e": "Show all",
+  "800680fc1c6eecb7": "{count} Konten",
   "bece3f19146d8861": "Show Claude and GPT limits in Antigravity",
   "bb5251fd919e346b": "All models",
   "cbb66364f04ac84a": "Gemini only",
   "90505e3bfadccee0": "Move {label} up",
   "33234f46946de376": "Move {label} down",
-  "58a47f5aca56a53b": "Shown windows",
-  "aaf076e546e9f6a4": "More options for {label}",
+  "18fcb557f90e28cb": "{label} verwalten",
+  "dbe5bff0f0ca5ff8": "Karteneinstellungen und Kontodetails öffnen",
+  "2012e1a08314180d": "Karteneinstellungen öffnen",
   "d2d071e45a2d6b89": "Wähle eine Umgebung, um Limits zu sehen.",
   "f411a8cef140a5ea": "Kein Anbieter in den ausgewählten Umgebungen meldet Abo-Limits.",
   "b29a752dd8ee9aa7": "Konto",
@@ -5422,6 +5440,17 @@
   "9217e0c91cee3cf8": "Angemeldet",
   "5f12a194d158f9b1": "Quelle",
   "1bd52e31eca7b295": "{count} available",
+  "544bea375db70c59": "Alle Konten ausgeblendet. Zum Verwalten tippen.",
+  "ed69629d0016513f": "All quota windows hidden.",
+  "123a681496b1644a": "Ausgeblendete Karten",
+  "6af5e3cf03861f55": [
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " konnte die Limits nicht aktualisieren. Die zuletzt bekannten Werte werden angezeigt."
+  ],
   "65a7507ffde6d3f8": [
     "noch",
     " ",
@@ -5437,16 +5466,6 @@
         " %"
       ]
     }
-  ],
-  "ed69629d0016513f": "All quota windows hidden.",
-  "6bc7d41e095831d3": "Show all",
-  "6af5e3cf03861f55": [
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " konnte die Limits nicht aktualisieren. Die zuletzt bekannten Werte werden angezeigt."
   ],
   "7e32a392a38c9183": "Resets",
   "640a2f40944a62a4": "Even pace",
@@ -6065,5 +6084,7 @@
   "ad208e3e32c85029": "Alle ausblenden",
   "3328503592789bed": "Zen",
   "856812e7e1fc445e": "Tool-Aufrufe im Chat",
-  "8d545d54c0a9e950": "Die Befehle, Bearbeitungen und Suchen ausblenden, die Agenten ausführen. „Erfolgreiche ausblenden“ behält Fehler. „Zen“ zeigt nur endgültige Antworten. Genehmigungen, Fragen und Fehler werden immer angezeigt."
+  "8d545d54c0a9e950": "Die Befehle, Bearbeitungen und Suchen ausblenden, die Agenten ausführen. „Erfolgreiche ausblenden“ behält Fehler. „Zen“ zeigt nur endgültige Antworten. Genehmigungen, Fragen und Fehler werden immer angezeigt.",
+  "1688227a50347889": "{count, plural, one {{count} Hinweis anzeigen} other {{count} Hinweise anzeigen}}",
+  "dd75825ece361fcd": "Hinweise schließen"
 }
