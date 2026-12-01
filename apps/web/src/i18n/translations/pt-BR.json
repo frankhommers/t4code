@@ -3390,7 +3390,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "no computador que abriu esta página"]
+      "c": [
+        " ",
+        "no computador que abriu esta página"
+      ]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3402,7 +3405,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "· quem executar recebe este acesso"]
+      "c": [
+        " ",
+        "· quem executar recebe este acesso"
+      ]
     }
   ],
   "c54cc9c75db9dc58": "Aprove apenas um login que você acabou de iniciar.",
@@ -13808,5 +13814,9 @@
   "25e5450dd59f93df": "All",
   "7a4041f8a9b415ed": "No todos or memory notes recorded in this month.",
   "1688227a50347889": "{count, plural, one {Mostrar {count} aviso} other {Mostrar {count} avisos}}",
-  "dd75825ece361fcd": "Dispensar avisos"
+  "dd75825ece361fcd": "Dispensar avisos",
+  "9e4dc7e089c394cd": "Tabela",
+  "aee0506124f32397": "Visualização em cartões",
+  "d5a7f51c4b7807b6": "Visualização em tabela",
+  "f0086e30b2a1e0c4": "Expandir tabela"
 }

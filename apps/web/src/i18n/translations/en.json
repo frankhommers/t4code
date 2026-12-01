@@ -3390,7 +3390,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "on the computer that opened this page"]
+      "c": [
+        " ",
+        "on the computer that opened this page"
+      ]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3402,7 +3405,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "· whoever runs it gets this access"]
+      "c": [
+        " ",
+        "· whoever runs it gets this access"
+      ]
     }
   ],
   "c54cc9c75db9dc58": "Only approve a sign-in you just started.",
@@ -13818,5 +13824,9 @@
   "25e5450dd59f93df": "All",
   "7a4041f8a9b415ed": "No todos or memory notes recorded in this month.",
   "1688227a50347889": "{count, plural, one {Show {count} notice} other {Show {count} notices}}",
-  "dd75825ece361fcd": "Dismiss notices"
+  "dd75825ece361fcd": "Dismiss notices",
+  "9e4dc7e089c394cd": "Table",
+  "aee0506124f32397": "Card view",
+  "d5a7f51c4b7807b6": "Table view",
+  "f0086e30b2a1e0c4": "Expand table"
 }

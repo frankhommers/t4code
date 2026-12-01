@@ -491,3 +491,21 @@ Each entry uses `<!-- t4-lock: <id> -->` and explicit path prefixes/files so `sc
   - Two-phase update flow: checks only the current release track (`cliReleaseChannelOf(currentVersion)`), stages via `ServerSelfUpdate.update({ stageOnly: true })` (SHA256 + preflight), and applies only after a continuous idle quiet window with zero active runs/tools/subagents, zero pending user-blocking requests (approvals, questions, link/secret requests), and (when `deferWhileTerminalsActive` is true) zero running terminal subprocesses. In `"auto"` mode, a 6-hour busy grace fallback applies only when `continueThreadsAfterServerUpdate` is enabled and neither blocking user requests nor active terminal subprocesses are present.
   - Rollback circuit-breaker persists failed `ServerSelfUpdateOutcome.targetVersion` in `runtime/auto-update-state.json` so a rolled-back version is never automatically retried until a strictly newer release is published.
   - Configurable live (zero-restart via `settings.json` watcher) from Web/Mobile Settings (`ServerSettings.serverAutoUpdate`), `t3 service auto-update [--mode|--interval|--idle-delay|--terminals|--reset]`, and environment overrides (`T3CODE_SERVER_AUTO_UPDATE_*`), while honoring `ManagedPolicy` update restrictions and mirrors.
+
+### 26. Smart CJK Markdown Table Layout, Auto-Wide PNG Export, Expand Modal & Dimension Card View
+
+<!-- t4-lock: smart-markdown-tables -->
+
+- **Status**: `Locked`
+- **Surfaces**: Web, Desktop, i18n
+- **Protected Paths**:
+  - `apps/web/src/components/chat/markdownTableLayout.ts`
+  - `apps/web/src/components/chat/MarkdownTableCards.tsx`
+  - `apps/web/src/components/chat/MarkdownTable.tsx`
+  - `apps/web/src/components/chat/tablePng.ts`
+  - `apps/web/src/index.css`
+- **Non-Negotiable Invariants**:
+  - Pure render-time table analysis (`analyzeMarkdownTable`) computes East Asian visual widths (`CJK = 2`, `Latin = 1`) and allocates `<colgroup>` widths using P75 + square-root density weights with CJK-safe minimum floors (`table-layout: fixed` for non-math smart tables) so short Chinese label columns never shatter into 2-character vertical strips.
+  - Compact 1–2 column tables fit cleanly at 100% width with no extra toolbar clutter and keep their natural compact PNG export dimensions; wide/multi-column tables (`>= 3` columns or exceeding lane comfort width) expand to a balanced scrollable width, pin column 0 (`position: sticky`) on wide horizontal scroll, softly wrap inline `code`, and add a subtle header tint + row hover highlight.
+  - Multi-column tables expose **Card view / Table view** switching (`MarkdownTableCards`, 2-column adaptive grid that pairs short fields and promotes dense or trailing odd fields to full width with lossless Markdown/CSV/HTML/Chat/PNG export) and a wide **Expand table** dialog (`max-w-[min(94vw,80rem)]`).
+  - `Copy as PNG` on multi-column/wide tables reflows offscreen (`renderMarkdownTableExportPng`) to a comfortable standalone width (up to 1200px) with sticky disabled and alternating row tinting so exported PNGs never inherit narrow chat-lane cramping or scrolled sticky overlays.

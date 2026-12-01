@@ -244,4 +244,90 @@ describe("copying a table as PNG", () => {
       write.mockRestore();
     }
   });
+
+  it("reflows multi-column CJK tables to a wide PNG, toggles Card view with lossless copy, and opens the expanded dialog", async () => {
+    await using screen = await render(
+      <div className="chat-markdown" style={{ width: "680px" }}>
+        <MarkdownTable>
+          <thead>
+            <tr>
+              <th>维度</th>
+              <th>原版 T3 Code</th>
+              <th>Orca</th>
+              <th>我们的 T4 Code</th>
+              <th>结论</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>派发前防丢</td>
+              <td>有 Outbox</td>
+              <td>相对弱（偏重派发后隔离）</td>
+              <td>
+                <strong>极强</strong>：<code>T4Sqlite</code> 原子{" "}
+                <code>reserve-before-dispatch</code> + <code>t4_thread_task_wakes</code> 冻结载荷
+                Outbox + 冷启动恢复
+              </td>
+              <td>我们更稳</td>
+            </tr>
+            <tr>
+              <td>防死循环 &amp; 人类刹车</td>
+              <td>无跨会话深度保护</td>
+              <td>
+                <code>depth</code> + <code>stoppedThroughSequence</code>
+              </td>
+              <td>
+                <strong>极强</strong>：<code>t4_thread_causal_budget</code>（跨跳追踪{" "}
+                <code>MAX_CHAIN_DEPTH = 5</code> + 活跃依赖环检测）
+              </td>
+              <td>可控感与轻量化上我们甚至更干净</td>
+            </tr>
+          </tbody>
+        </MarkdownTable>
+      </div>,
+      { router: false },
+    );
+
+    // Column 0 keeps CJK-safe width and never collapses to a 2-char strip.
+    const firstHeader = screen.container.querySelector("thead th")!.getBoundingClientRect();
+    expect(firstHeader.width).toBeGreaterThanOrEqual(110);
+
+    // Multi-column PNG export reflows wider than the narrow 680px chat lane.
+    const items: ClipboardItem[] = [];
+    const write = vi.spyOn(navigator.clipboard, "write").mockImplementation(async (data) => {
+      items.push(...data);
+      await Promise.all(data.flatMap((item) => item.types.map((type) => item.getType(type))));
+    });
+    const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+
+    try {
+      await userEvent.click(screen.getByRole("button", { name: "Copy table" }));
+      await userEvent.click(page.getByRole("menuitem", { name: "Copy as PNG" }));
+      await expect.element(screen.getByRole("button", { name: "Copied" })).toBeInTheDocument();
+
+      const png = await items[0]!.getType("image/png");
+      const bitmap = await createImageBitmap(png);
+      expect(bitmap.width / devicePixelRatio).toBeGreaterThan(800);
+
+      // Toggle into Card view and verify Markdown copy still serializes a full GFM table.
+      await userEvent.click(screen.getByRole("button", { name: "Card view" }));
+      expect(screen.container.querySelector("[data-table-card-root]")).not.toBeNull();
+      expect(screen.container.querySelector("table")).toBeNull();
+
+      await userEvent.click(screen.getByRole("button", { name: "Copy table" }));
+      await userEvent.click(page.getByRole("menuitem", { name: "Copy as Markdown" }));
+      const copiedMarkdown = writeText.mock.calls.at(-1)?.[0] ?? "";
+      expect(copiedMarkdown).toContain("| 维度 | 原版 T3 Code | Orca | 我们的 T4 Code | 结论 |");
+      expect(copiedMarkdown).toContain("派发前防丢");
+      expect(copiedMarkdown).toContain("`T4Sqlite`");
+
+      // Expand into the wide reading dialog.
+      await userEvent.click(screen.getByRole("button", { name: "Expand table" }));
+      await expect.element(page.getByRole("dialog")).toBeInTheDocument();
+      await expect.element(page.getByRole("heading", { name: "Table" })).toBeInTheDocument();
+    } finally {
+      write.mockRestore();
+      writeText.mockRestore();
+    }
+  });
 });

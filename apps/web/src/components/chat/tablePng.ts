@@ -178,13 +178,17 @@ function paintOps(
   }
 }
 
-/** Copies a rendered `<table>` (and the backdrop behind it) into a PNG. */
-export async function renderTablePng(table: HTMLTableElement): Promise<Blob> {
-  // A detached table measures 0 x 0 and would copy an empty image over the clipboard.
-  if (!table.isConnected) throw new Error("The table left the page before it was drawn.");
-  const bounds = table.getBoundingClientRect();
-  const width = bounds.width + MARGIN * 2;
-  const height = bounds.height + MARGIN * 2;
+/** Copies a rendered DOM subtree (and the backdrop behind it) into a PNG. */
+export async function renderElementPng(
+  root: HTMLElement,
+  options?: { readonly margin?: number },
+): Promise<Blob> {
+  // A detached element measures 0 x 0 and would copy an empty image over the clipboard.
+  if (!root.isConnected) throw new Error("The table left the page before it was drawn.");
+  const margin = options?.margin ?? MARGIN;
+  const bounds = root.getBoundingClientRect();
+  const width = bounds.width + margin * 2;
+  const height = bounds.height + margin * 2;
   const scale = Math.min(
     Math.max(window.devicePixelRatio || 1, 1),
     MAX_SCALE,
@@ -201,8 +205,8 @@ export async function renderTablePng(table: HTMLTableElement): Promise<Blob> {
   if (!surface) throw new Error("A canvas is unavailable for the table image.");
   const { canvas, context } = surface;
 
-  const originX = bounds.left - MARGIN;
-  const originY = bounds.top - MARGIN;
+  const originX = bounds.left - margin;
+  const originY = bounds.top - margin;
   const toBox = (rect: DOMRect): Box => ({
     x: rect.left - originX,
     y: rect.top - originY,
@@ -578,16 +582,16 @@ export async function renderTablePng(table: HTMLTableElement): Promise<Blob> {
     }
   };
 
-  // The backdrop: the nearest opaque background behind the table and every layer above it.
+  // The backdrop: the nearest opaque background behind the element and every layer above it.
   const backdrops: string[] = [];
-  for (let element = table.parentElement; element; element = element.parentElement) {
+  for (let element = root.parentElement; element; element = element.parentElement) {
     const color = getComputedStyle(element).backgroundColor;
     if (isTransparent(color)) continue;
     backdrops.push(color);
     if (isOpaque(color)) break;
   }
 
-  visitElement(table, null);
+  visitElement(root, null);
   try {
     const images = await Promise.all(
       contentOps.map((op) => (op.kind === "image" ? op.image : null)),
@@ -610,5 +614,56 @@ export async function renderTablePng(table: HTMLTableElement): Promise<Blob> {
     return blob;
   } finally {
     for (const url of objectUrls) URL.revokeObjectURL(url);
+  }
+}
+
+/** Copies a rendered `<table>` (and the backdrop behind it) into a PNG. */
+export function renderTablePng(table: HTMLTableElement): Promise<Blob> {
+  return renderElementPng(table, { margin: MARGIN });
+}
+
+/**
+ * Reflows a Markdown table (or its card view) offscreen at a comfortable standalone width so
+ * PNG exports from narrow chat lanes stay balanced and never capture scrolled sticky overlays.
+ */
+export async function renderMarkdownTableExportPng(
+  container: HTMLElement,
+  target: HTMLElement,
+  options?: {
+    readonly exportWidthPx?: number | undefined;
+    readonly margin?: number | undefined;
+  },
+): Promise<Blob> {
+  if (!container.isConnected || !target.isConnected) {
+    throw new Error("The table left the page before it was drawn.");
+  }
+
+  const host = container.ownerDocument.createElement("div");
+  host.setAttribute("data-table-export", "true");
+  host.setAttribute("aria-hidden", "true");
+  const targetWidth =
+    options?.exportWidthPx ?? Math.max(Math.ceil(target.getBoundingClientRect().width), 640);
+  host.style.cssText = [
+    "position: fixed",
+    "top: 0",
+    "left: -12000px",
+    `width: ${targetWidth}px`,
+    "max-width: none",
+    "pointer-events: none",
+    "z-index: -1",
+  ].join(";");
+
+  const clone = target.cloneNode(true) as HTMLElement;
+  if (clone instanceof HTMLTableElement) {
+    clone.style.width = "100%";
+    clone.style.minWidth = `${targetWidth}px`;
+  }
+  host.append(clone);
+  container.append(host);
+
+  try {
+    return await renderElementPng(clone, { margin: options?.margin ?? 24 });
+  } finally {
+    host.remove();
   }
 }

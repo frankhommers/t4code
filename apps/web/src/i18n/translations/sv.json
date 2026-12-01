@@ -3390,7 +3390,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "på datorn som öppnade den här sidan"]
+      "c": [
+        " ",
+        "på datorn som öppnade den här sidan"
+      ]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3402,7 +3405,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "· den som kör den får den här åtkomsten"]
+      "c": [
+        " ",
+        "· den som kör den får den här åtkomsten"
+      ]
     }
   ],
   "c54cc9c75db9dc58": "Godkänn bara en inloggning som du själv precis har startat.",
@@ -13815,5 +13821,9 @@
   "25e5450dd59f93df": "All",
   "7a4041f8a9b415ed": "No todos or memory notes recorded in this month.",
   "1688227a50347889": "{count, plural, one {Visa {count} meddelande} other {Visa {count} meddelanden}}",
-  "dd75825ece361fcd": "Stäng meddelanden"
+  "dd75825ece361fcd": "Stäng meddelanden",
+  "9e4dc7e089c394cd": "Tabell",
+  "aee0506124f32397": "Kortvy",
+  "d5a7f51c4b7807b6": "Tabellvy",
+  "f0086e30b2a1e0c4": "Expandera tabell"
 }

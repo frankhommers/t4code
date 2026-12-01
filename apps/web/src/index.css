@@ -2283,52 +2283,132 @@ code {
   }
 }
 
-/* Diagnostics-style tables: row separators only, and a scroll-fade container
-   for horizontal overflow. Cells wrap and the table fits its lane. The root
-   chat-markdown wrapping rules (overflow-wrap: anywhere) would let columns
-   shrink to single characters, so restore word-boundary wrapping: the min
-   column width is the longest word, and only wider content scrolls. */
+/* Diagnostics-style tables: row separators, soft header tint, smart column widths,
+   and a scroll-fade container for wide overflow. Smart-layout tables use fixed
+   proportional columns with CJK-safe minimum widths so short label columns never
+   collapse to 2-character vertical strips. */
 .chat-markdown table {
   width: 100%;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
   overflow-wrap: normal;
   word-break: normal;
   /* One step under 15px prose. */
   font-size: 0.875rem;
+  line-height: 1.55;
 }
 
-/* Top-aligned so wrapped rows share a first line, and the outer columns sit
-   flush with the surrounding prose. */
+.chat-markdown table[data-smart-layout="true"]:not(:has([data-markdown-math])) {
+  table-layout: fixed;
+}
+
+/* Top-aligned so wrapped rows share a first line. */
 .chat-markdown th,
 .chat-markdown td {
-  padding: 0.45rem 0.75rem;
+  padding: 0.5rem 0.75rem;
   text-wrap: pretty;
   text-align: start;
   vertical-align: top;
 }
 
-.chat-markdown :is(th, td):first-child {
+.chat-markdown table:not([data-smart-layout="true"]) :is(th, td):first-child {
   padding-inline-start: 0;
 }
 
-.chat-markdown :is(th, td):last-child {
+.chat-markdown table:not([data-smart-layout="true"]) :is(th, td):last-child {
   padding-inline-end: 0;
 }
 
 .chat-markdown thead th {
-  border-bottom: 1px solid color-mix(in srgb, var(--contrast-border) 60%, transparent);
+  background: color-mix(in srgb, var(--contrast-foreground) 4%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--contrast-border) 70%, transparent);
   padding-block: 0.55rem;
   font-weight: 600;
 }
 
-.chat-markdown tbody td {
-  border-bottom: 1px solid color-mix(in srgb, var(--contrast-border) 60%, transparent);
+.chat-markdown table[data-smart-layout="true"] thead th:first-child {
+  border-start-start-radius: 0.375rem;
 }
 
-/* Caps a long path, URL, or chip at 24rem; text past the cap wraps. */
+.chat-markdown table[data-smart-layout="true"] thead th:last-child {
+  border-start-end-radius: 0.375rem;
+}
+
+.chat-markdown tbody td {
+  border-bottom: 1px solid color-mix(in srgb, var(--contrast-border) 55%, transparent);
+}
+
+.chat-markdown tbody tr:hover td {
+  background: color-mix(in srgb, var(--contrast-foreground) 2.5%, transparent);
+}
+
+/* Caps a long path, URL, or chip at 24rem on auto-laid-out tables; smart-layout tables
+   already own their exact column proportions via <colgroup>. */
 .chat-markdown :is(th, td) {
   max-width: 24rem;
   overflow-wrap: break-word;
+}
+
+.chat-markdown table[data-smart-layout="true"] :is(th, td) {
+  max-width: none;
+}
+
+/* Prevent long snake_case or path tokens in cells from shoving adjacent CJK prose. */
+.chat-markdown :is(th, td) :not(pre) > code {
+  overflow-wrap: anywhere;
+  font-size: 0.82em;
+  padding: 0.08em 0.3em;
+}
+
+/* Pin the first column on wide horizontally scrolling tables so row labels stay visible. */
+.chat-markdown.user-message-markdown {
+  --table-sticky-bg: var(--message-surface);
+}
+
+.chat-markdown table[data-sticky-first-col="true"] :is(th, td):first-child {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+  background: var(--table-sticky-bg, var(--background));
+  box-shadow: inset -1px 0 0 color-mix(in srgb, var(--contrast-border) 50%, transparent);
+}
+
+.chat-markdown table[data-sticky-first-col="true"] thead th:first-child {
+  z-index: 2;
+  background: color-mix(in srgb, var(--contrast-foreground) 4%, var(--table-sticky-bg, var(--background)));
+}
+
+.chat-markdown table[data-sticky-first-col="true"] tbody tr:hover td:first-child {
+  background: color-mix(in srgb, var(--contrast-foreground) 2.5%, var(--table-sticky-bg, var(--background)));
+}
+
+/* Expanded dialog keeps the header visible during vertical scroll. */
+.chat-markdown table[data-expanded-table="true"] thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: color-mix(in srgb, var(--contrast-foreground) 4%, var(--popover));
+}
+
+/* Standalone PNG export: disable sticky overlays and give cells clean publication spacing. */
+.chat-markdown [data-table-export="true"] table[data-sticky-first-col="true"] :is(th, td):first-child {
+  position: static;
+  box-shadow: none;
+  background: transparent;
+}
+
+.chat-markdown [data-table-export="true"] table :is(th, td) {
+  padding: 0.6rem 0.85rem;
+}
+
+.chat-markdown [data-table-export="true"] table thead th,
+.chat-markdown [data-table-export="true"] table[data-sticky-first-col="true"] thead th:first-child {
+  background: color-mix(in srgb, var(--contrast-foreground) 5%, transparent);
+}
+
+.chat-markdown [data-table-export="true"] table tbody tr:nth-child(even) td,
+.chat-markdown [data-table-export="true"] table[data-sticky-first-col="true"] tbody tr:nth-child(even) td:first-child {
+  background: color-mix(in srgb, var(--contrast-foreground) 2%, transparent);
 }
 
 .chat-markdown [data-markdown-math] {
