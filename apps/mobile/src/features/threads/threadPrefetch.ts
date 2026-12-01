@@ -12,11 +12,13 @@ import {
   effectiveSnoozed,
   hasUnseenRunFailure,
 } from "@t3tools/client-runtime/state/thread-settled";
-import { AsyncResult } from "effect/reactivity";
+import { enabledEnvironmentIds } from "@t3tools/client-runtime/state/connections";
+import { Atom, AsyncResult } from "effect/reactivity";
 import * as Option from "effect/Option";
 import * as Network from "expo-network";
 import { AppState } from "react-native";
 
+import { environmentCatalog } from "../../connection/catalog";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { appAtomRegistry } from "../../state/atom-registry";
 import {
@@ -29,6 +31,9 @@ import { environmentThreadShells, environmentThreads } from "../../state/threads
 import { threadHasUnseenCompletion } from "./threadListV2";
 
 const PREFETCH_SETTLE_DELAY_MS = 1_200;
+// Running threads push shell updates faster than the settle delay; without a cap the
+// trailing debounce would never fire while anything streams.
+const PREFETCH_MAX_WAIT_MS = 5_000;
 const PREFETCH_CONCURRENCY = 2;
 const SINGLE_PREFETCH_TIMEOUT_MS = 8_000;
 const PREFETCH_WARM_TTL_MS = 4 * 60_000;
@@ -131,6 +136,7 @@ export function selectThreadsToPrefetch(input: {
   readonly isEnvironmentLive: (environmentId: EnvironmentId) => boolean;
   readonly isPendingCreation?: (thread: EnvironmentThreadShell) => boolean;
   readonly history: ReadonlyMap<string, PrefetchHistoryEntry>;
+  readonly inFlightKeys?: ReadonlySet<string>;
   readonly nowMs: number;
   readonly budget: number;
 }): ReadonlyArray<PrefetchCandidate> {
@@ -146,6 +152,7 @@ export function selectThreadsToPrefetch(input: {
     if (!classification) continue;
 
     const key = scopedThreadKey(thread.environmentId, thread.id);
+    if (input.inFlightKeys?.has(key)) continue;
     const fingerprint = threadPrefetchFingerprint(thread);
     const previous = input.history.get(key);
     if (previous !== undefined) {
@@ -179,6 +186,24 @@ export function selectThreadsToPrefetch(input: {
   return ranked.slice(0, input.budget);
 }
 
+/** Entries past every throttle window no longer gate anything, so they are dropped. */
+export function prunePrefetchHistory(history: Map<string, PrefetchHistoryEntry>, nowMs: number) {
+  for (const [key, entry] of history) {
+    if (nowMs - entry.prefetchedAtMs >= PREFETCH_WARM_TTL_MS) history.delete(key);
+  }
+}
+
+// Shell pushes do not change the thread list when an environment only flips to live
+// (reconnect with no deltas), so the live set is watched on its own.
+const liveEnvironmentsKeyAtom = Atom.make((get) => {
+  const catalog = get(environmentCatalog.catalogValueAtom);
+  const live: string[] = [];
+  for (const environmentId of enabledEnvironmentIds(catalog)) {
+    if (get(environmentShell.statusAtom(environmentId)) === "live") live.push(environmentId);
+  }
+  return live.sort().join(",");
+}).pipe(Atom.withLabel("mobile-thread-prefetch-live-environments"));
+
 async function resolvePrefetchBudget(): Promise<number> {
   try {
     const state = await Network.getNetworkStateAsync();
@@ -202,12 +227,15 @@ async function resolvePrefetchBudget(): Promise<number> {
 export function installThreadPrefetch(): () => void {
   let disposed = false;
   let settleTimer: ReturnType<typeof setTimeout> | null = null;
+  let firstScheduledAtMs: number | null = null;
   let runGeneration = 0;
   const history = new Map<string, PrefetchHistoryEntry>();
+  const inFlightKeys = new Set<string>();
   const activeCleanups = new Set<() => void>();
 
   const cancelActive = () => {
     runGeneration += 1;
+    firstScheduledAtMs = null;
     if (settleTimer !== null) {
       clearTimeout(settleTimer);
       settleTimer = null;
@@ -225,14 +253,18 @@ export function installThreadPrefetch(): () => void {
         return;
       }
       const atom = environmentThreads.stateAtom(candidate.environmentId, candidate.threadId);
+      inFlightKeys.add(candidate.key);
       let finished = false;
       let timeout: ReturnType<typeof setTimeout> | null = null;
       let unsubscribe: (() => void) | null = null;
       let release: (() => void) | null = null;
 
+      // Failures and timeouts are recorded too, so a thread that cannot load is not retried on
+      // every shell push; a cancel (background, offline, dispose) is not an attempt.
       const finish = (recordHistory: boolean) => {
         if (finished) return;
         finished = true;
+        inFlightKeys.delete(candidate.key);
         if (timeout !== null) {
           clearTimeout(timeout);
           timeout = null;
@@ -259,17 +291,17 @@ export function installThreadPrefetch(): () => void {
         if (!AsyncResult.isSuccess(result)) return;
         const value = result.value;
         if (value.status === "live" || value.status === "deleted" || Option.isSome(value.error)) {
-          finish(value.status === "live");
+          finish(true);
         }
       };
 
       try {
         release = appAtomRegistry.mount(atom);
         unsubscribe = appAtomRegistry.subscribe(atom, inspect);
-        timeout = setTimeout(() => finish(false), SINGLE_PREFETCH_TIMEOUT_MS);
+        timeout = setTimeout(() => finish(true), SINGLE_PREFETCH_TIMEOUT_MS);
         inspect();
       } catch {
-        finish(false);
+        finish(true);
       }
     });
 
@@ -287,6 +319,8 @@ export function installThreadPrefetch(): () => void {
       return;
     }
 
+    const nowMs = Date.now();
+    prunePrefetchHistory(history, nowMs);
     const threads = appAtomRegistry.get(environmentThreadShells.threadShellsAtom);
     const queuedByKey = appAtomRegistry.get(threadOutboxManager.queuedMessagesByThreadKeyAtom);
     const outcomes = appAtomRegistry.get(pendingThreadCreationOutcomesAtom);
@@ -312,7 +346,8 @@ export function installThreadPrefetch(): () => void {
           outcomes,
         }).detailRef === null,
       history,
-      nowMs: Date.now(),
+      inFlightKeys,
+      nowMs,
       budget,
     });
 
@@ -336,16 +371,31 @@ export function installThreadPrefetch(): () => void {
 
   const schedule = () => {
     if (disposed || AppState.currentState !== "active") return;
+    const nowMs = Date.now();
+    firstScheduledAtMs ??= nowMs;
     if (settleTimer !== null) clearTimeout(settleTimer);
+    const delayMs = Math.max(
+      0,
+      Math.min(PREFETCH_SETTLE_DELAY_MS, firstScheduledAtMs + PREFETCH_MAX_WAIT_MS - nowMs),
+    );
     settleTimer = setTimeout(() => {
       settleTimer = null;
+      firstScheduledAtMs = null;
       if (disposed || AppState.currentState !== "active") return;
       const generation = ++runGeneration;
       void runPrefetchPass(generation);
-    }, PREFETCH_SETTLE_DELAY_MS);
+    }, delayMs);
   };
 
   const unsubShells = appAtomRegistry.subscribe(environmentThreadShells.threadShellsAtom, schedule);
+  const unsubLiveEnvironments = appAtomRegistry.subscribe(liveEnvironmentsKeyAtom, schedule);
+  const networkSubscription = Network.addNetworkStateListener((state) => {
+    if (state.isConnected === false) {
+      cancelActive();
+    } else {
+      schedule();
+    }
+  });
   const appStateSubscription = AppState.addEventListener("change", (nextState) => {
     if (nextState === "active") {
       schedule();
@@ -365,6 +415,8 @@ export function installThreadPrefetch(): () => void {
     cancelActive();
     history.clear();
     unsubShells();
+    unsubLiveEnvironments();
+    networkSubscription.remove();
     appStateSubscription.remove();
     memorySubscription.remove();
   };

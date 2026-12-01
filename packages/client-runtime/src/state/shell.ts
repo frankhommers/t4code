@@ -294,6 +294,12 @@ export const makeEnvironmentShellState = Effect.fn("EnvironmentShellState.make")
   yield* runCachePersistence(persistence, persist).pipe(Effect.forkScoped);
 
   const setDisconnected = Ref.set(awaitingCompletion, false).pipe(
+    // A closed session must not stay reachable from here until the next one synchronizes.
+    Effect.andThen(
+      Effect.sync(() => {
+        synchronizedSession = null;
+      }),
+    ),
     Effect.andThen(
       SubscriptionRef.update(state, (current) => ({
         ...current,
