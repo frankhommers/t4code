@@ -55,6 +55,12 @@ import { primaryServerSettingsAtom, serverEnvironment } from "~/state/server";
 import { useEnvironments, usePrimaryEnvironment } from "~/state/environments";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { useTheme } from "./useTheme";
+import { useLocalStorage } from "./useLocalStorage";
+import {
+  ProviderInstanceOrder,
+  providerInstanceOrderStorageKey,
+  resolveEffectiveProviderInstanceOrder,
+} from "~/components/settings/providerInstanceOrder.logic";
 import { msg } from "gt-react";
 import { m } from "~/i18n/messages";
 import {
@@ -546,6 +552,28 @@ export function useEnvironmentModelPreferences(environmentId: EnvironmentId | nu
   );
   const legacy = useClientSettings(selectLegacyModelPreferences);
   return resolveModelPreferences(settings ?? DEFAULT_SERVER_SETTINGS, legacy);
+}
+
+const EMPTY_PROVIDER_INSTANCE_ORDER: readonly ProviderInstanceId[] = [];
+const NO_ENVIRONMENT_PROVIDER_ORDER_KEY = "t3code:provider-instance-order:__none__";
+
+export function useEnvironmentProviderInstanceOrder(
+  environmentId: EnvironmentId | null,
+): readonly ProviderInstanceId[] {
+  const serverSettings = useAtomValue(
+    environmentId ? serverEnvironment.settingsValueAtom(environmentId) : noEnvironmentSettingsAtom,
+  );
+  const [localOrder] = useLocalStorage(
+    environmentId
+      ? providerInstanceOrderStorageKey(environmentId)
+      : NO_ENVIRONMENT_PROVIDER_ORDER_KEY,
+    EMPTY_PROVIDER_INSTANCE_ORDER,
+    ProviderInstanceOrder,
+  );
+  if (environmentId === null) {
+    return EMPTY_PROVIDER_INSTANCE_ORDER;
+  }
+  return resolveEffectiveProviderInstanceOrder(serverSettings?.providerInstanceOrder, localOrder);
 }
 
 export function useEnvironmentSettings<T = UnifiedSettings>(

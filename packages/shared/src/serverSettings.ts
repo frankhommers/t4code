@@ -412,6 +412,7 @@ export function applyServerSettingsPatch(
     usagePriceOverrides: usagePriceOverridesPatch,
     usageModelAliases: usageModelAliasesPatch,
     usageLimitsDisplay: usageLimitsDisplayPatch,
+    providerInstanceOrder: providerInstanceOrderPatch,
     // Entry replacement: deepMerge would keep keys the client meant to clear.
     projectSettingsOverrides: projectSettingsOverridesPatch,
     projectAgentBrowserAccessOverrides: _legacyBrowserAccess,
@@ -664,6 +665,9 @@ export function applyServerSettingsPatch(
               : {}),
           },
         }
+      : {}),
+    ...(providerInstanceOrderPatch !== undefined
+      ? { providerInstanceOrder: providerInstanceOrderPatch }
       : {}),
     ...(patch.sourceControlWriterModelSelection !== undefined
       ? { sourceControlWriterModelSelection: patch.sourceControlWriterModelSelection }

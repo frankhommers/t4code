@@ -921,4 +921,71 @@ describe("synchronized mobile model visibility", () => {
       });
     });
   });
+
+  it("orders provider groups by settings.providerInstanceOrder", () => {
+    const config = {
+      settings: {
+        ...DEFAULT_SERVER_SETTINGS,
+        providerInstances: {
+          ...DEFAULT_SERVER_SETTINGS.providerInstances,
+          [ProviderInstanceId.make("antigravity")]: {
+            driver: ProviderDriverKind.make("antigravity"),
+            enabled: true,
+          },
+        },
+        providerInstanceOrder: [
+          ProviderInstanceId.make("claudeAgent"),
+          ProviderInstanceId.make("antigravity"),
+          ProviderInstanceId.make("codex"),
+        ],
+      },
+      providers: [
+        {
+          instanceId: "codex",
+          driver: "codex",
+          displayName: "Codex",
+          enabled: true,
+          installed: true,
+          auth: { status: "authenticated" },
+          models: [
+            { slug: "gpt-6.2-astra", name: "GPT-6.2 Astra", isCustom: false, capabilities: null },
+          ],
+        },
+        {
+          instanceId: "claudeAgent",
+          driver: "claudeAgent",
+          displayName: "Claude",
+          enabled: true,
+          installed: true,
+          auth: { status: "authenticated" },
+          models: [
+            {
+              slug: "claude-opus-5-5",
+              name: "Claude Opus 5.5",
+              isCustom: false,
+              capabilities: null,
+            },
+          ],
+        },
+        {
+          instanceId: "antigravity",
+          driver: "antigravity",
+          displayName: "Antigravity",
+          enabled: true,
+          installed: true,
+          auth: { status: "authenticated" },
+          models: [
+            { slug: "gemini-4-neon", name: "Gemini 4 Neon", isCustom: false, capabilities: null },
+          ],
+        },
+      ],
+    } as unknown as ServerConfig;
+
+    const groups = groupByProvider(buildModelOptions(config, null, undefined, null));
+    expect(groups.map((group) => group.providerKey)).toEqual([
+      "claudeAgent",
+      "antigravity",
+      "codex",
+    ]);
+  });
 });

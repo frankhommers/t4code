@@ -385,7 +385,24 @@ export function buildModelOptions(
     };
   };
 
-  for (const provider of config?.providers ?? []) {
+  const savedProviderOrder = config?.settings?.providerInstanceOrder ?? [];
+  const providerOrderIndex = new Map(
+    savedProviderOrder.map((instanceId, index) => [instanceId, index] as const),
+  );
+  const orderedProviders =
+    providerOrderIndex.size > 0
+      ? [...(config?.providers ?? [])]
+          .map((provider, index) => ({ provider, index }))
+          .sort(
+            (left, right) =>
+              (providerOrderIndex.get(left.provider.instanceId) ?? providerOrderIndex.size) -
+                (providerOrderIndex.get(right.provider.instanceId) ?? providerOrderIndex.size) ||
+              left.index - right.index,
+          )
+          .map(({ provider }) => provider)
+      : (config?.providers ?? []);
+
+  for (const provider of orderedProviders) {
     if (
       !matchesLockedProvider(provider) ||
       isDriverDisallowed(config, provider.driver) ||

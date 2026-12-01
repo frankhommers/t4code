@@ -1894,6 +1894,11 @@ export const ServerSettings = Schema.Struct({
     Schema.withDecodingDefault(Effect.succeed({})),
   ),
 
+  /** Cross-device user-defined ordering of agent provider instances in Settings and Model Pickers. */
+  providerInstanceOrder: Schema.Array(ProviderInstanceId).pipe(
+    Schema.withDecodingDefault(Effect.succeed([])),
+  ),
+
   /** Sent by the Usage tab with each summary request to this environment; edit in settings.json. Invalid values are ignored. */
   usageModelFilter: ForwardCompatibleOptional(UsageModelFilter),
 });
@@ -2304,6 +2309,8 @@ export const ServerSettingsPatch = Schema.Struct({
   ),
 
   usageLimitsDisplay: Schema.optionalKey(UsageLimitsDisplayPreferencesPatch),
+
+  providerInstanceOrder: Schema.optionalKey(Schema.Array(ProviderInstanceId)),
 });
 export type ServerSettingsPatch = typeof ServerSettingsPatch.Type;
 

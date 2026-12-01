@@ -1,5 +1,6 @@
 import {
   DEFAULT_CLIENT_SETTINGS,
+  EnvironmentId,
   ProviderDriverKind,
   ProviderInstanceId,
   type ModelSelection,
@@ -483,4 +484,85 @@ it("fits short model lists tightly and caps long lists at 314px with a bottom sc
       expect(list!.dataset.scrollBottom).toBe("true");
     });
   }
+});
+
+it("orders provider tabs according to the user's saved provider order in Settings", async () => {
+  const envId = EnvironmentId.make("env-order-test");
+  window.localStorage.clear();
+  window.localStorage.setItem(
+    `t3code:provider-instance-order:${envId}`,
+    JSON.stringify(["claudeAgent", "antigravity", "codex"]),
+  );
+  const codexId = ProviderInstanceId.make("codex");
+  const claudeId = ProviderInstanceId.make("claudeAgent");
+  const antigravityId = ProviderInstanceId.make("antigravity");
+  const entries = deriveProviderInstanceEntries([
+    {
+      instanceId: codexId,
+      driver: ProviderDriverKind.make("codex"),
+      enabled: true,
+      installed: true,
+      version: null,
+      status: "ready",
+      auth: { status: "authenticated" },
+      checkedAt: "2026-01-01T00:00:00.000Z",
+      models: [],
+      slashCommands: [],
+      skills: [],
+    },
+    {
+      instanceId: claudeId,
+      driver: ProviderDriverKind.make("claudeAgent"),
+      enabled: true,
+      installed: true,
+      version: null,
+      status: "ready",
+      auth: { status: "authenticated" },
+      checkedAt: "2026-01-01T00:00:00.000Z",
+      models: [],
+      slashCommands: [],
+      skills: [],
+    },
+    {
+      instanceId: antigravityId,
+      driver: ProviderDriverKind.make("antigravity"),
+      enabled: true,
+      installed: true,
+      version: null,
+      status: "ready",
+      auth: { status: "authenticated" },
+      checkedAt: "2026-01-01T00:00:00.000Z",
+      models: [],
+      slashCommands: [],
+      skills: [],
+    },
+  ]);
+
+  await using screen = await render(
+    <ProviderModelPicker
+      environmentId={envId}
+      activeInstanceId={codexId}
+      model="gpt-6.2-astra"
+      lockedProvider={null}
+      instanceEntries={entries}
+      modelOptionsByInstance={
+        new Map([
+          [codexId, [{ slug: "gpt-6.2-astra", name: "GPT-6.2 Astra" }]],
+          [claudeId, [{ slug: "claude-opus-5-5", name: "Claude Opus 5.5" }]],
+          [antigravityId, [{ slug: "gemini-4-neon", name: "Gemini 4 Neon" }]],
+        ])
+      }
+      triggerAriaLabel="Choose model"
+      onInstanceModelChange={() => {}}
+    />,
+  );
+
+  await screen.getByRole("button", { name: "Choose model" }).click();
+  await expect.element(page.getByRole("option", { name: /GPT-6.2 Astra/ })).toBeVisible();
+
+  const tabIds = [...document.querySelectorAll<HTMLElement>("[data-model-picker-provider]")].map(
+    (element) => element.dataset.modelPickerProvider,
+  );
+  expect(tabIds).toEqual(["favorites", "claudeAgent", "antigravity", "codex"]);
+  window.localStorage.clear();
 });

@@ -15,6 +15,8 @@ import {
   moveProviderInstance,
   orderProviderInstances,
   ProviderInstanceOrder,
+  providerInstanceOrderStorageKey,
+  resolveEffectiveProviderInstanceOrder,
 } from "./providerInstanceOrder.logic";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { RefreshIcon } from "~/components/ui/refresh-icon";
@@ -896,22 +898,30 @@ export function EnvironmentProviderSettings({
   }
 
   const [savedOrder, setSavedOrder] = useLocalStorage(
-    `t3code:provider-instance-order:${environmentId}`,
+    providerInstanceOrderStorageKey(environmentId),
     [],
     ProviderInstanceOrder,
+  );
+  const effectiveOrder = resolveEffectiveProviderInstanceOrder(
+    settings.providerInstanceOrder,
+    savedOrder,
   );
   const rows = orderProviderInstances(
     unorderedRows.map((row) => ({
       ...row,
       enabled: resolveProviderInstanceEnabled(row.explicitInstance ?? { driver: row.driver }),
     })),
-    savedOrder,
+    effectiveOrder,
   );
   const reorderable = !readOnly && rows.length > 1;
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
   const moveRow = (from: ProviderInstanceId, to: ProviderInstanceId) => {
     const next = moveProviderInstance(rows, from, to);
-    if (next !== undefined) setSavedOrder(next);
+    if (next === undefined) return;
+    setSavedOrder(next);
+    if (canWriteSettings) {
+      updateSettings({ providerInstanceOrder: next });
+    }
   };
   const [draggingEnabled, setDraggingEnabled] = useState<boolean>();
   const onDragEnd = ({ active, over }: DragEndEvent) => {

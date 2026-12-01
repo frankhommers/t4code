@@ -57,8 +57,10 @@ import {
 } from "../../keybindings";
 import {
   useEnvironmentModelPreferences,
+  useEnvironmentProviderInstanceOrder,
   useToggleEnvironmentModelFavorite,
 } from "~/hooks/useSettings";
+import { orderProviderInstances } from "../settings/providerInstanceOrder.logic";
 import { announce } from "~/lib/announce";
 import { cn } from "~/lib/utils";
 import { TooltipProvider } from "../ui/tooltip";
@@ -430,6 +432,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
   useLayoutEffect(() => registerModelPickerContent(), []);
   const highlightedModelKeyRef = useRef<string | null>(null);
   const { favorites } = useEnvironmentModelPreferences(props.environmentId);
+  const savedProviderOrder = useEnvironmentProviderInstanceOrder(props.environmentId);
   const activeEntry = props.instanceEntries.find(
     (entry) => entry.instanceId === props.activeInstanceId,
   );
@@ -688,7 +691,10 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     return disabled;
   })();
   const sidebarInstanceEntries = (() => {
-    const enabledEntries = instanceEntries.filter(isProviderInstancePickerVisible);
+    const enabledEntries = orderProviderInstances(
+      instanceEntries.filter(isProviderInstancePickerVisible),
+      savedProviderOrder,
+    );
     if (!isLocked) {
       return enabledEntries;
     }
@@ -704,7 +710,10 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     return [...available, ...disabled];
   })();
   const showSidebar = !showSearchBar && sidebarInstanceEntries.length > 0;
-  const instanceOrder = instanceEntries.map((entry) => entry.instanceId);
+  const instanceOrder =
+    sidebarInstanceEntries.length > 0
+      ? sidebarInstanceEntries.map((entry) => entry.instanceId)
+      : instanceEntries.map((entry) => entry.instanceId);
 
   const filteredModels = (() => {
     let result = flatModels;

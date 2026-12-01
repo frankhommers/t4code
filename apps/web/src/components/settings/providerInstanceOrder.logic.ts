@@ -1,7 +1,18 @@
-import { ProviderInstanceId } from "@t3tools/contracts";
+import { type EnvironmentId, ProviderInstanceId } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 
 export const ProviderInstanceOrder = Schema.Array(ProviderInstanceId);
+
+export function providerInstanceOrderStorageKey(environmentId: EnvironmentId): string {
+  return `t3code:provider-instance-order:${environmentId}`;
+}
+
+export function resolveEffectiveProviderInstanceOrder(
+  serverOrder: readonly ProviderInstanceId[] | undefined,
+  localOrder: readonly ProviderInstanceId[],
+): readonly ProviderInstanceId[] {
+  return serverOrder && serverOrder.length > 0 ? serverOrder : localOrder;
+}
 
 interface OrderableInstance {
   readonly instanceId: ProviderInstanceId;
