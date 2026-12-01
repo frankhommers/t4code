@@ -5,7 +5,10 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 
 import {
+  buildExportOptionsPlist,
+  extractDeliveryUuid,
   formatDuration,
+  nextBuildNumber,
   PackagingError,
   runLogged,
   summarizeBuildFailure,
@@ -15,6 +18,36 @@ it("formatDuration formats sub-minute and multi-minute durations", () => {
   assert.strictEqual(formatDuration(0), "0.0s");
   assert.strictEqual(formatDuration(11_500), "11.5s");
   assert.strictEqual(formatDuration(110_000), "1m50s");
+});
+
+it("nextBuildNumber stays monotonic against today's YYYYMMDD01 floor", () => {
+  const day = new Date(2026, 11, 1); // 2026-12-01 local
+  assert.strictEqual(nextBuildNumber("2026113005", day), "2026120101");
+  assert.strictEqual(nextBuildNumber("2026120101", day), "2026120102");
+  assert.strictEqual(nextBuildNumber("2026120114", day), "2026120115");
+  assert.strictEqual(nextBuildNumber("invalid", day), "2026120101");
+});
+
+it("extractDeliveryUuid parses altool upload output", () => {
+  const sample = [
+    "UPLOAD SUCCEEDED with no errors",
+    "Delivery UUID: ef80a346-8d23-4e88-8720-48e2d0399708",
+  ].join("\n");
+  assert.strictEqual(extractDeliveryUuid(sample), "ef80a346-8d23-4e88-8720-48e2d0399708");
+  assert.strictEqual(extractDeliveryUuid("no uuid here"), undefined);
+});
+
+it("buildExportOptionsPlist switches between ad-hoc and app-store-connect signing", () => {
+  const appStore = buildExportOptionsPlist("app-store");
+  assert.isTrue(appStore.includes("<string>app-store-connect</string>"));
+  assert.isTrue(appStore.includes("<string>T4Code AppStore Main</string>"));
+  assert.isTrue(appStore.includes("<string>T4Code AppStore Widgets</string>"));
+  assert.isTrue(appStore.includes("<string>T4Code AppStore Sharing</string>"));
+  assert.isTrue(appStore.includes("<key>uploadSymbols</key>"));
+
+  const adHoc = buildExportOptionsPlist("ad-hoc");
+  assert.isTrue(adHoc.includes("<string>release-testing</string>"));
+  assert.isFalse(adHoc.includes("T4Code AppStore Main"));
 });
 
 it("summarizeBuildFailure extracts key error lines plus bounded tail", () => {

@@ -23,6 +23,13 @@ const relay = "https://relay.appstoreprice.com";
 const clerk = "clerk.appstoreprice.com";
 const team = "PRYY9PKKUP";
 const bundleId = "com.frameflowtech.t4code";
+const APP_STORE_PROVISIONING_PROFILES = {
+  [bundleId]: "T4Code AppStore Main",
+  [`${bundleId}.widgets`]: "T4Code AppStore Widgets",
+  [`${bundleId}.sharing`]: "T4Code AppStore Sharing",
+} as const;
+const BUILD_NUMBER_PATTERN = /^\d+$/u;
+const DELIVERY_UUID_PATTERN = /Delivery UUID:\s*([0-9a-f-]+)/iu;
 
 const DEFAULT_FAILURE_TAIL_LINES = 100;
 const DEFAULT_FAILURE_MAX_CHARS = 14_000;
@@ -51,6 +58,41 @@ export const formatDuration = (ms: number): string => {
   const rem = Math.round(seconds % 60);
   return `${mins}m${rem}s`;
 };
+
+export function nextBuildNumber(current: string, now: Date = new Date()): string {
+  const yyyy = String(now.getFullYear());
+  const mm = String(now.getMonth() + 1).padStart(2, "0");
+  const dd = String(now.getDate()).padStart(2, "0");
+  const todayFirst = BigInt(`${yyyy}${mm}${dd}01`);
+  const trimmed = current.trim();
+  const parsedCurrent = BUILD_NUMBER_PATTERN.test(trimmed) ? BigInt(trimmed) : 0n;
+  return (parsedCurrent >= todayFirst ? parsedCurrent + 1n : todayFirst).toString();
+}
+
+export function extractDeliveryUuid(logContent: string): string | undefined {
+  return DELIVERY_UUID_PATTERN.exec(logContent)?.[1];
+}
+
+export function buildExportOptionsPlist(mode: "ad-hoc" | "app-store"): string {
+  if (mode === "app-store") {
+    return Plist.build({
+      method: "app-store-connect",
+      signingStyle: "manual",
+      teamID: team,
+      signingCertificate: "Apple Distribution",
+      provisioningProfiles: APP_STORE_PROVISIONING_PROFILES,
+      uploadSymbols: true,
+      compileBitcode: false,
+      manageAppVersionAndBuildNumber: false,
+    });
+  }
+  return Plist.build({
+    method: "release-testing",
+    signingStyle: "automatic",
+    teamID: team,
+    manageAppVersionAndBuildNumber: false,
+  });
+}
 
 const clipLine = (line: string): string =>
   line.length > MAX_LINE_CHARS
@@ -220,7 +262,7 @@ const validateExpoConfig = Effect.fn("ios-package.validateExpoConfig")(function*
 
 const Profile = Schema.Struct({
   TeamIdentifier: Schema.Array(Schema.String),
-  ProvisionedDevices: Schema.Array(Schema.String),
+  ProvisionedDevices: Schema.optional(Schema.Array(Schema.String)),
   ExpirationDate: Schema.Date,
   Entitlements: Schema.Struct({ "get-task-allow": Schema.optional(Schema.Boolean) }),
 });
@@ -240,9 +282,13 @@ const decodeEntitlements = Schema.decodeUnknownEffect(Entitlements);
 const decodeAppInfo = Schema.decodeUnknownEffect(AppInfoPlist);
 const decodeFamilies = Schema.decodeEffect(Schema.fromJsonString(Schema.Array(Schema.Number)));
 
+type VerifyIpaOptions =
+  | { readonly mode: "ad-hoc"; readonly devices: readonly string[] }
+  | { readonly mode: "app-store"; readonly expectedBuildNumber: string };
+
 export const verifyIpa = Effect.fn("ios-package.verifyIpa")(function* (
   ipa: string,
-  devices: readonly string[],
+  options: VerifyIpaOptions,
 ) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -256,9 +302,13 @@ export const verifyIpa = Effect.fn("ios-package.verifyIpa")(function* (
   const plugins = path.join(app, "PlugIns");
   const extensions = (yield* fs.readDirectory(plugins)).filter((n) => n.endsWith(".appex"));
   const expected = new Set([bundleId, bundleId + ".sharing", bundleId + ".widgets"]);
+  const seenBuildNumbers = new Set<string>();
   for (const target of [app, ...extensions.map((n) => path.join(plugins, n))]) {
     const info = path.join(target, "Info.plist");
     const id = (yield* capture("plutil", ["-extract", "CFBundleIdentifier", "raw", info])).out;
+    const targetBuild = (yield* capture("plutil", ["-extract", "CFBundleVersion", "raw", info]))
+      .out;
+    seenBuildNumbers.add(targetBuild);
     const cert = (yield* capture("codesign", ["-dv", "--verbose=4", target])).err;
     const ent = yield* decodeEntitlements(
       Plist.parse((yield* capture("codesign", ["-d", "--entitlements", ":-", target])).out),
@@ -273,6 +323,10 @@ export const verifyIpa = Effect.fn("ios-package.verifyIpa")(function* (
         ])).out,
       ),
     );
+    const devicesOk =
+      options.mode === "app-store"
+        ? profile.ProvisionedDevices === undefined
+        : options.devices.every((device) => profile.ProvisionedDevices?.includes(device) ?? false);
     yield* ensure(
       expected.delete(id) &&
         (target !== app || id === bundleId) &&
@@ -282,8 +336,8 @@ export const verifyIpa = Effect.fn("ios-package.verifyIpa")(function* (
         !ent["get-task-allow"] &&
         !profile.Entitlements["get-task-allow"] &&
         profile.ExpirationDate.getTime() > (yield* Clock.currentTimeMillis) &&
-        devices.every((device) => profile.ProvisionedDevices.includes(device)),
-      `${id} 的签名、有效期或设备名单有误`,
+        devicesOk,
+      `${id} 的签名、有效期或描述文件类型有误`,
     );
     if (target === app) {
       const domains = ent["com.apple.developer.associated-domains"] ?? [];
@@ -300,6 +354,12 @@ export const verifyIpa = Effect.fn("ios-package.verifyIpa")(function* (
     }
   }
   yield* ensure(expected.size === 0, "IPA 缺少预期的扩展");
+  if (options.mode === "app-store") {
+    yield* ensure(
+      seenBuildNumbers.size === 1 && seenBuildNumbers.has(options.expectedBuildNumber),
+      `主 App 与扩展的 CFBundleVersion 不一致（期望 ${options.expectedBuildNumber}，实际 ${[...seenBuildNumbers].join(", ")}）`,
+    );
+  }
   return app;
 });
 
@@ -410,6 +470,63 @@ const resolveIosOtaBin = Effect.fn("ios-package.iosOtaBin")(function* (home: str
   });
 });
 
+const bumpIosBuildNumber = Effect.fn("ios-package.bumpBuildNumber")(function* (
+  iosDir: string,
+  requested: Option.Option<string>,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const plists = [
+    path.join(iosDir, "T4Code/Info.plist"),
+    path.join(iosDir, "ExpoWidgetsTarget/Info.plist"),
+    path.join(iosDir, "expo-sharing-extension/Info.plist"),
+  ];
+  const current = (yield* capture("/usr/libexec/PlistBuddy", [
+    "-c",
+    "Print :CFBundleVersion",
+    plists[0]!,
+  ])).out;
+  const targetBuild = Option.match(requested, {
+    onNone: () => nextBuildNumber(current),
+    onSome: (value) => value.trim(),
+  });
+  yield* ensure(
+    BUILD_NUMBER_PATTERN.test(targetBuild),
+    `无效的 --build-number '${targetBuild}'，必须为纯数字（例如 2026120115）。`,
+  );
+  for (const plistPath of plists) {
+    yield* capture("/usr/libexec/PlistBuddy", [
+      "-c",
+      `Set :CFBundleVersion ${targetBuild}`,
+      plistPath,
+    ]);
+  }
+  const pbxprojPath = path.join(iosDir, "T4Code.xcodeproj/project.pbxproj");
+  const pbxproj = yield* fs.readFileString(pbxprojPath);
+  const updated = pbxproj.replace(
+    /CURRENT_PROJECT_VERSION = \d+;/gu,
+    `CURRENT_PROJECT_VERSION = ${targetBuild};`,
+  );
+  if (updated !== pbxproj) {
+    yield* fs.writeFileString(pbxprojPath, updated);
+  }
+  return targetBuild;
+});
+
+const resolveTestFlightCredentials = Effect.fn("ios-package.testflightCredentials")(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const keyId = (process.env.APPLE_API_KEY_ID ?? process.env.NOTARY_KEY_ID ?? "").trim();
+  const issuerId = (process.env.APPLE_API_ISSUER ?? process.env.NOTARY_ISSUER_ID ?? "").trim();
+  const keyPath = (process.env.APPLE_API_KEY ?? "").trim();
+  const missing: string[] = [];
+  if (!keyId) missing.push("APPLE_API_KEY_ID (或 NOTARY_KEY_ID)");
+  if (!issuerId) missing.push("APPLE_API_ISSUER (或 NOTARY_ISSUER_ID)");
+  if (!keyPath) missing.push("APPLE_API_KEY (.p8 私钥路径)");
+  yield* ensure(missing.length === 0, `缺少 TestFlight 上传环境变量：${missing.join("、")}。`);
+  yield* ensure(yield* fs.exists(keyPath), `找不到 TestFlight API 私钥文件：${keyPath}`);
+  return { keyId, issuerId, keyPath };
+});
+
 const command = Command.make(
   "t4-ios-package",
   {
@@ -418,22 +535,40 @@ const command = Command.make(
       Flag.withDescription("打包校验后通过 ios-ota 发布到私有无线分发页"),
       Flag.withDefault(false),
     ),
+    testflight: Flag.Boolean("testflight").pipe(
+      Flag.withDescription(
+        "增量构建并导出 App Store IPA 后上传至 TestFlight（完成后清理临时产物）",
+      ),
+      Flag.withDefault(false),
+    ),
+    buildNumber: Flag.String("build-number").pipe(
+      Flag.withDescription(
+        "可选指定 CFBundleVersion（默认在 --testflight 下自动按 YYYYMMDDNN 递增）",
+      ),
+      Flag.optional,
+    ),
   },
-  Effect.fn("ios-package.package")(function* ({ install, ota }) {
+  Effect.fn("ios-package.package")(function* ({ install, ota, testflight, buildNumber }) {
     const totalStart = yield* Clock.currentTimeMillis;
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const home = yield* Config.String("HOME");
+    yield* ensure(
+      !(testflight && (ota || Option.isSome(install))),
+      "--testflight 与 --ota / --install 互斥（App Store IPA 不能直接用于 Ad Hoc 安装或 OTA）。",
+    );
+    const tfCreds = testflight ? yield* resolveTestFlightCredentials() : undefined;
     const root = yield* mainCheckout(yield* path.fromFileUrl(new URL("..", import.meta.url)));
     const mobile = path.join(root, "apps/mobile");
     const local = loadRepoEnv({ repoRoot: mobile });
-    const iphone = local.T4_IOS_IPHONE_UDID;
-    const ipad = local.T4_IOS_IPAD_UDID;
-    if (!iphone || !ipad || iphone === ipad)
+    const iphone = local.T4_IOS_IPHONE_UDID ?? "";
+    const ipad = local.T4_IOS_IPAD_UDID ?? "";
+    if (!testflight && (!iphone || !ipad || iphone === ipad)) {
       return yield* new PackagingError({
         message:
           "请在 main 的 apps/mobile/.env.local 配置 T4_IOS_IPHONE_UDID 和 T4_IOS_IPAD_UDID。",
       });
+    }
     const cache = path.join(home, "Library/Developer/Xcode/DerivedData/T4Code-ios-packaging");
     const tmpDir = path.join(cache, "tmp");
     yield* fs.makeDirectory(tmpDir, { recursive: true });
@@ -448,6 +583,8 @@ const command = Command.make(
       env: {
         NODE_ENV: "production",
         APP_VARIANT: "production",
+        T3CODE_MOBILE_UPDATES_ENABLED: "0",
+        T3CODE_IOS_TEAM_ID: team,
         DEVELOPER_DIR: yield* developerDir(),
         TMPDIR: tmpDir,
       },
@@ -460,13 +597,14 @@ const command = Command.make(
     )).out;
     yield* validateExpoConfig(config);
     yield* Console.log(
-      `打包来源：${root} · main ${revision}\nRelay：${relay} · Clerk：${clerk}\n构建缓存：${cache}`,
+      `打包来源：${root} · main ${revision} · 模式：${testflight ? "TestFlight (App Store)" : "Ad Hoc"}\nRelay：${relay} · Clerk：${clerk}\n构建缓存：${cache}`,
     );
 
     const prebuildLog = path.join(cache, "expo-prebuild.log");
     const podLog = path.join(cache, "pod-install.log");
     const buildLog = path.join(cache, "xcodebuild-build.log");
     const exportLog = path.join(cache, "xcodebuild-export.log");
+    const uploadLog = path.join(cache, "altool-upload.log");
 
     const iosDir = path.join(mobile, "ios");
     if (!(yield* fs.exists(path.join(iosDir, "T4Code.xcworkspace")))) {
@@ -488,6 +626,16 @@ const command = Command.make(
       });
     }
 
+    const activeBuildNumber =
+      testflight || Option.isSome(buildNumber)
+        ? yield* bumpIosBuildNumber(iosDir, buildNumber)
+        : undefined;
+    if (activeBuildNumber) {
+      yield* Console.log(
+        `已同步 3 个 Target 的 CFBundleVersion / CURRENT_PROJECT_VERSION = ${activeBuildNumber}`,
+      );
+    }
+
     const derivedData = path.join(cache, "DerivedData");
     const productsDir = path.join(derivedData, "Build/Products/Release-iphoneos");
     const archive = path.join(cache, "T4Code.xcarchive");
@@ -495,25 +643,17 @@ const command = Command.make(
     const archiveOptions = path.join(tmp, "export.plist");
     yield* fs.writeFileString(
       archiveOptions,
-      Plist.build({
-        method: "release-testing",
-        signingStyle: "automatic",
-        teamID: team,
-        manageAppVersionAndBuildNumber: false,
-      }),
+      buildExportOptionsPlist(testflight ? "app-store" : "ad-hoc"),
     );
 
     // `xcodebuild archive` wipes ArchiveIntermediates on every run, invalidating all 100+ Pods.
     // `xcodebuild build` preserves Products/Release-iphoneos for true incremental builds, then
-    // we clone T4Code.app into a standard .xcarchive for official `-exportArchive` re-signing.
+    // we clone T4Code.app + dSYMs into a standard .xcarchive for official `-exportArchive` re-signing.
     const buildArgs = [
-      "-n",
-      "5",
-      "xcodebuild",
       "-quiet",
       "-showBuildTimingSummary",
       "-jobs",
-      "8",
+      "10",
       "-workspace",
       "ios/T4Code.xcworkspace",
       "-scheme",
@@ -530,27 +670,33 @@ const command = Command.make(
       "build",
     ];
     // Retry once if a transient ExpoModulesMacros 5s scan timeout interrupts the final phase.
-    yield* runLogged("xcodebuild build (Release)", "nice", buildArgs, buildLog, options).pipe(
+    const buildStart = yield* Clock.currentTimeMillis;
+    yield* runLogged("xcodebuild build (Release)", "xcodebuild", buildArgs, buildLog, options).pipe(
       Effect.catchTags({
         PackagingError: () =>
           Console.log("检测到构建中途失败，复用已有缓存自动重试一次…").pipe(
             Effect.andThen(
-              runLogged("xcodebuild build (Release · 重试)", "nice", buildArgs, buildLog, options),
+              runLogged(
+                "xcodebuild build (Release · 重试)",
+                "xcodebuild",
+                buildArgs,
+                buildLog,
+                options,
+              ),
             ),
           ),
       }),
     );
+    const buildElapsedMs = (yield* Clock.currentTimeMillis) - buildStart;
 
     const exported = path.join(tmp, "export");
+    const exportStart = yield* Clock.currentTimeMillis;
     yield* Effect.gen(function* () {
       yield* assembleArchiveFromBuild(productsDir, archive);
       yield* runLogged(
-        "xcodebuild -exportArchive (Ad Hoc)",
-        "nice",
+        testflight ? "xcodebuild -exportArchive (App Store)" : "xcodebuild -exportArchive (Ad Hoc)",
+        "xcodebuild",
         [
-          "-n",
-          "10",
-          "xcodebuild",
           "-quiet",
           "-exportArchive",
           "-archivePath",
@@ -567,10 +713,65 @@ const command = Command.make(
     }).pipe(
       Effect.ensuring(fs.remove(archive, { recursive: true, force: true }).pipe(Effect.ignore)),
     );
+    const exportElapsedMs = (yield* Clock.currentTimeMillis) - exportStart;
 
     yield* ensure((yield* mainRevision(root)) === revision, "打包期间 main 有更新，请重新运行。");
     const ipa = path.join(exported, "T4Code.ipa");
-    const app = yield* verifyIpa(ipa, [iphone, ipad]);
+    const verifyStart = yield* Clock.currentTimeMillis;
+    const app = yield* verifyIpa(
+      ipa,
+      testflight
+        ? { mode: "app-store", expectedBuildNumber: activeBuildNumber! }
+        : { mode: "ad-hoc", devices: [iphone, ipad] },
+    );
+    const verifyElapsedMs = (yield* Clock.currentTimeMillis) - verifyStart;
+
+    if (testflight && tfCreds) {
+      const stat = yield* fs.stat(ipa);
+      const sizeMb = (Number(stat.size) / (1024 * 1024)).toFixed(1);
+      const privateKeysDir = path.join(tmp, "private_keys");
+      yield* fs.makeDirectory(privateKeysDir, { recursive: true });
+      yield* fs.copyFile(tfCreds.keyPath, path.join(privateKeysDir, `AuthKey_${tfCreds.keyId}.p8`));
+      const uploadResult = yield* runLogged(
+        "xcrun altool --upload-app (TestFlight)",
+        "xcrun",
+        [
+          "altool",
+          "--upload-app",
+          "--type",
+          "ios",
+          "--file",
+          ipa,
+          "--apiKey",
+          tfCreds.keyId,
+          "--apiIssuer",
+          tfCreds.issuerId,
+          "--output-format",
+          "normal",
+        ],
+        uploadLog,
+        {
+          ...options,
+          env: {
+            ...options.env,
+            API_PRIVATE_KEYS_DIR: privateKeysDir,
+          },
+        },
+      );
+      const uploadContent = yield* fs
+        .readFileString(uploadLog)
+        .pipe(Effect.orElseSucceed(() => ""));
+      const deliveryUuid = extractDeliveryUuid(uploadContent) ?? "(未在日志中解析到 UUID)";
+      const totalMs = (yield* Clock.currentTimeMillis) - totalStart;
+      yield* Console.log(
+        `✓ TestFlight 上传成功：build ${activeBuildNumber}（${sizeMb} MB）\n` +
+          `  Delivery UUID：${deliveryUuid}\n` +
+          `  分阶段耗时：build ${formatDuration(buildElapsedMs)} · export ${formatDuration(exportElapsedMs)} · verify ${formatDuration(verifyElapsedMs)} · upload ${formatDuration(uploadResult.elapsedMs)} · 总计 ${formatDuration(totalMs)}\n` +
+          `  临时 IPA / archive 已自动清理，共享热缓存保留：${derivedData}`,
+      );
+      return;
+    }
+
     const downloads = path.join(home, "Downloads");
     const output = path.join(downloads, `T4Code-${revision}-self-hosted.ipa`);
     const stage = yield* fs.makeTempDirectoryScoped({ directory: downloads, prefix: ".t4-ios-" });
@@ -587,7 +788,9 @@ const command = Command.make(
     const sizeMb = (Number(stat.size) / (1024 * 1024)).toFixed(1);
     const totalMs = (yield* Clock.currentTimeMillis) - totalStart;
     yield* Console.log(
-      `✓ 校验通过：${output}（${sizeMb} MB，总耗时 ${formatDuration(totalMs)}）\n  构建日志：${buildLog}\n  导出日志：${exportLog}`,
+      `✓ 校验通过：${output}（${sizeMb} MB，总耗时 ${formatDuration(totalMs)}）\n` +
+        `  分阶段耗时：build ${formatDuration(buildElapsedMs)} · export ${formatDuration(exportElapsedMs)} · verify ${formatDuration(verifyElapsedMs)}\n` +
+        `  构建日志：${buildLog}\n  导出日志：${exportLog}`,
     );
     if (ota) {
       const otaBin = yield* resolveIosOtaBin(home);
