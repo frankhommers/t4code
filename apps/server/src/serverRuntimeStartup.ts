@@ -9,6 +9,7 @@ import {
   type Project,
   ProjectId,
   ProviderInstanceId,
+  type ServerSelfUpdateOutcome,
   ThreadId,
 } from "@t3tools/contracts";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
@@ -82,6 +83,7 @@ export class ServerRuntimeStartup extends Context.Service<
   {
     readonly awaitCommandReady: Effect.Effect<void, ServerRuntimeStartupError>;
     readonly markHttpListening: Effect.Effect<void>;
+    readonly getUpdateOutcome: Effect.Effect<ServerSelfUpdateOutcome | undefined>;
     readonly enqueueCommand: <A, E>(
       effect: Effect.Effect<A, E>,
     ) => Effect.Effect<A, E | ServerRuntimeStartupError>;
@@ -468,6 +470,7 @@ const make = Effect.fn("serverRuntimeStartup.make")(function* (options?: Startup
 
   const commandGate = yield* makeCommandGate;
   const httpListening = yield* Deferred.make<void>();
+  const lastUpdateOutcomeRef = yield* Ref.make<ServerSelfUpdateOutcome | undefined>(undefined);
   const effectWorkerFiber = yield* Ref.make<Fiber.Fiber<void, never> | null>(null);
 
   yield* Effect.addFinalizer(() =>
@@ -680,6 +683,7 @@ const make = Effect.fn("serverRuntimeStartup.make")(function* (options?: Startup
     yield* runStartupPhase("auxiliary-roots.parked", options?.awaitAuxiliaryParked ?? Effect.void);
 
     const updateOutcome = yield* launcher.prepareTrial({ baseDir: serverConfig.baseDir });
+    yield* Ref.set(lastUpdateOutcomeRef, updateOutcome);
 
     yield* Effect.logDebug("startup phase: publishing welcome event", {
       environmentId: environment.environmentId,
@@ -754,6 +758,7 @@ const make = Effect.fn("serverRuntimeStartup.make")(function* (options?: Startup
   return {
     awaitCommandReady: commandGate.awaitCommandReady,
     markHttpListening: Deferred.succeed(httpListening, undefined),
+    getUpdateOutcome: Ref.get(lastUpdateOutcomeRef),
     enqueueCommand: commandGate.enqueueCommand,
   } satisfies ServerRuntimeStartup["Service"];
 });

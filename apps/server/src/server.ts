@@ -224,6 +224,8 @@ import {
 } from "./cloud/managedTunnelStartup.ts";
 import * as CloudCliTokenManager from "./cloud/CliTokenManager.ts";
 import * as CloudCliState from "./cloud/CliState.ts";
+import * as NpmRelease from "./cloud/npmRelease.ts";
+import * as ServerAutoUpdater from "./cloud/ServerAutoUpdater.ts";
 import * as ServerSelfUpdate from "./cloud/selfUpdate.ts";
 import * as DesktopAppUpdate from "./desktopUpdate/DesktopAppUpdate.ts";
 import * as ServiceLauncherClient from "./cloud/serviceLauncherClient.ts";
@@ -996,6 +998,8 @@ const layerCommandReadiness = HttpRouter.middleware(
   { global: true },
 );
 
+const layerServerSelfUpdate = ServerSelfUpdate.layer.pipe(Layer.provide(layerDesktopAppUpdate));
+
 const layerMakeRoutes = Layer.mergeAll(
   Layer.mergeAll(
     HttpApiBuilder.layer(EnvironmentHttpApi).pipe(
@@ -1094,7 +1098,7 @@ const layerMakeRoutes = Layer.mergeAll(
         Layer.provideMerge(layerTailscaleHost),
       ),
     ),
-    Layer.provide(ServerSelfUpdate.layer.pipe(Layer.provide(layerDesktopAppUpdate))),
+    Layer.provide(layerServerSelfUpdate),
     Layer.provide(ProviderMaintenanceRunner.layer),
     Layer.provide(layerCommandReadiness),
   )
@@ -1415,6 +1419,11 @@ const layerMakeServer = Layer.unwrap(
       layerRuntimeState.pipe(Layer.provide(layerLauncher)),
       layerTailscaleServe,
       layerCloudDesiredLinkReconcile,
+      ServerAutoUpdater.layer.pipe(
+        Layer.provide(layerServerSelfUpdate),
+        Layer.provide(NpmRelease.layer),
+        Layer.provide(layerLauncher),
+      ),
       HeapSnapshot.layer,
     );
 

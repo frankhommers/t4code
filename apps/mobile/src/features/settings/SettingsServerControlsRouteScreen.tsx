@@ -7,6 +7,7 @@ import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScroll
 import { AppText as Text } from "../../components/ui/AppText";
 import {
   type ResponseStreamingMode,
+  type ServerAutoUpdateMode,
   type ServerSettings,
   type ServerSettingsPatch,
   type ThreadEnvMode,
@@ -143,6 +144,42 @@ const STREAMING_CHOICES: ReadonlyArray<{
   },
 ];
 
+const SERVER_AUTO_UPDATE_MODE_CHOICES: ReadonlyArray<{
+  readonly mode: ServerAutoUpdateMode;
+  readonly label: string;
+  readonly description: string;
+}> = [
+  {
+    mode: "idle",
+    label: msg("When idle"),
+    description: msg("Stage updates in the background and restart only while the server is idle."),
+  },
+  {
+    mode: "auto",
+    label: msg("Auto (idle, then continue)"),
+    description: msg(
+      "Prefer an idle window; if busy for hours and restart continuation is enabled, apply and resume.",
+    ),
+  },
+  {
+    mode: "off",
+    label: msg("Manual only"),
+    description: msg("Disable automatic updates on headless background services."),
+  },
+];
+
+const SERVER_AUTO_UPDATE_INTERVAL_CHOICES: ReadonlyArray<{
+  readonly minutes: number;
+  readonly label: string;
+}> = [
+  { minutes: 15, label: msg("Every 15 minutes") },
+  { minutes: 30, label: msg("Every 30 minutes") },
+  { minutes: 60, label: msg("Every hour") },
+  { minutes: 120, label: msg("Every 2 hours") },
+  { minutes: 360, label: msg("Every 6 hours") },
+  { minutes: 1440, label: msg("Daily") },
+];
+
 // Only servers with thread auto-settlement store these, so other targets get the rest of a patch.
 const AUTO_SETTLE_SETTING_KEYS: ReadonlySet<string> = new Set([
   "sidebarAutoSettleOnMerge",
@@ -238,6 +275,31 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
         reference.settings.agentMessageSenderNote.customPrefix,
     )
       ? reference.settings.agentMessageSenderNote.customPrefix
+      : null;
+  const serverAutoUpdateMode: ServerAutoUpdateMode | null =
+    reference !== null &&
+    displayTargets.every(
+      (entry) => entry.settings.serverAutoUpdate.mode === reference.settings.serverAutoUpdate.mode,
+    )
+      ? reference.settings.serverAutoUpdate.mode
+      : null;
+  const serverAutoUpdateIntervalMinutes: number | null =
+    reference !== null &&
+    displayTargets.every(
+      (entry) =>
+        entry.settings.serverAutoUpdate.checkIntervalMinutes ===
+        reference.settings.serverAutoUpdate.checkIntervalMinutes,
+    )
+      ? reference.settings.serverAutoUpdate.checkIntervalMinutes
+      : null;
+  const serverAutoUpdateDeferTerminals: boolean | null =
+    reference !== null &&
+    displayTargets.every(
+      (entry) =>
+        entry.settings.serverAutoUpdate.deferWhileTerminalsActive ===
+        reference.settings.serverAutoUpdate.deferWhileTerminalsActive,
+    )
+      ? reference.settings.serverAutoUpdate.deferWhileTerminalsActive
       : null;
   const writeSettings = useSettingsWriter();
   const write = (patch: ServerSettingsPatch) => {
@@ -630,6 +692,73 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                     />
                   </View>
                 </SettingsSection>
+                <SettingsSection
+                  title={gt("Background server auto-update")}
+                  footer={managedSubtitle(
+                    "serverAutoUpdate",
+                    projectSelected
+                      ? gt("Environment-wide setting. Select All projects to change it.")
+                      : gt(
+                          "Applies to headless background services (`t3 service`). Desktop apps use desktop auto-update settings.",
+                        ),
+                  )}
+                  trailing={
+                    pendingWrites === 0 && serverAutoUpdateMode === null ? (
+                      <MixedValuesLabel projectSelected={projectSelected} />
+                    ) : null
+                  }
+                >
+                  {SERVER_AUTO_UPDATE_MODE_CHOICES.map((choice, index) => (
+                    <SettingsChoiceRow
+                      key={choice.mode}
+                      label={m(choice.label)}
+                      description={m(choice.description)}
+                      selected={serverAutoUpdateMode === choice.mode}
+                      separated={index > 0}
+                      disabled={disabledFor("serverAutoUpdate")}
+                      onPress={() => write({ serverAutoUpdate: { mode: choice.mode } })}
+                    />
+                  ))}
+                  {serverAutoUpdateMode !== "off" ? (
+                    <View className="border-t border-border-subtle">
+                      <SettingsSwitchRow
+                        icon="terminal"
+                        label={gt("Wait for active terminals")}
+                        subtitle={gt(
+                          "Postpone automatic server restarts while a terminal is running a command.",
+                        )}
+                        value={serverAutoUpdateDeferTerminals}
+                        disabled={disabledFor("serverAutoUpdate")}
+                        onValueChange={(value) =>
+                          write({ serverAutoUpdate: { deferWhileTerminalsActive: value } })
+                        }
+                      />
+                    </View>
+                  ) : null}
+                </SettingsSection>
+                {serverAutoUpdateMode !== "off" ? (
+                  <SettingsSection
+                    title={gt("Server update check frequency")}
+                    trailing={
+                      pendingWrites === 0 && serverAutoUpdateIntervalMinutes === null ? (
+                        <MixedValuesLabel projectSelected={projectSelected} />
+                      ) : null
+                    }
+                  >
+                    {SERVER_AUTO_UPDATE_INTERVAL_CHOICES.map((choice, index) => (
+                      <SettingsChoiceRow
+                        key={choice.minutes}
+                        label={m(choice.label)}
+                        selected={serverAutoUpdateIntervalMinutes === choice.minutes}
+                        separated={index > 0}
+                        disabled={disabledFor("serverAutoUpdate")}
+                        onPress={() =>
+                          write({ serverAutoUpdate: { checkIntervalMinutes: choice.minutes } })
+                        }
+                      />
+                    ))}
+                  </SettingsSection>
+                ) : null}
               </>
             ) : null}
           </>

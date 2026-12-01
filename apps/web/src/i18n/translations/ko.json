@@ -3389,7 +3389,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "(이 페이지를 연 컴퓨터)"]
+      "c": [
+        " ",
+        "(이 페이지를 연 컴퓨터)"
+      ]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3401,7 +3404,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "· 실행하는 사람이 이 액세스 권한을 얻습니다"]
+      "c": [
+        " ",
+        "· 실행하는 사람이 이 액세스 권한을 얻습니다"
+      ]
     }
   ],
   "c54cc9c75db9dc58": "방금 시작한 로그인만 승인하세요.",
@@ -10593,6 +10599,12 @@
   "cf0f7fc3df26fa75": "상태 및 메시지",
   "3bf40445a706e4c9": "모두",
   "840497a2b41e60a3": "안 함",
+  "81ba205b9c7af177": "When idle",
+  "37ec90b0329f2a07": "Auto (idle, then continue)",
+  "7df918e9c245cac3": "Every 15 min",
+  "cfe5a4e03ac5e543": "Every 30 min",
+  "043a8bd02aa24fab": "Every hour",
+  "077ca0a8bb1aea28": "Daily",
   "91f76d566351a1ed": "업데이트를 확인할 수 없습니다",
   "51afa46ca07c002e": "업데이트 확인에 실패했습니다.",
   "9cedd1912bb1ce88": "업데이트를 설치할 수 없습니다",
@@ -10658,6 +10670,7 @@
   "3426d304db392999": "응답 스트리밍",
   "d166a1c83e0fdfd7": "제공자 업데이트 확인",
   "cfaa3b1d638ad6df": "다시 시작 후 스레드 계속",
+  "c5c080fb3fc12fc9": "Background server auto-update",
   "ae3a141bcd5f923a": "백그라운드 활동",
   "d24e3cd7bcf08490": "에이전트 작업 중 절전 방지",
   "4aa5b903c1dfaa34": "새 스레드 모드",
@@ -10793,6 +10806,13 @@
   "4cae745392800cef": "선택한 환경에서 업데이트, 충돌, 머신 재시작 후 중단된 스레드를 자동으로 재개합니다.",
   "cba23f294948120b": "선택한 모든 연결된 환경이 재시작 후 계속을 지원해야 합니다.",
   "6febe9cf5aaf097b": "다시 시작 후 스레드 계속 기본값으로 재설정",
+  "7d0ca6ef91297674": "Automatically stage and apply updates on headless background services (`t3 service`). Desktop apps continue to use desktop auto-update settings.",
+  "a9ca3865c31fe1de": "Reset background server auto-update to default",
+  "1dd865f6f68a5ea1": "Background server auto-update mode",
+  "2e7857dde8578175": "Server update check frequency",
+  "32f36b059ed73dc0": "{minutes}분마다",
+  "a1b85a81ed2a9a4e": "Wait for active terminals",
+  "fad493ba5d2558ad": "Postpone automatic background server restarts while any terminal session is running a command.",
   "8d8e7e07dbcf1f8d": "에이전트가 작업하는 동안 컴퓨터가 절전 모드로 전환되지 않게 하고, 작업이 끝나면 절전을 허용합니다. 노트북 덮개를 닫으면 여전히 절전 모드로 전환됩니다.",
   "b5c1ee7965c5561d": "에이전트 작업 중 절전 방지 기본값으로 재설정",
   "8f0f33564b6f67d3": "이 환경의 프로세스, 리소스 사용량, 로그를 검사합니다.",
@@ -12397,7 +12417,6 @@
   "3c953869704d16b0": "업데이트 가능: 최신 제공자 버전을 설치하세요.",
   "d1800696738e0855": "웹후크 수신 시",
   "ded467fac40e823e": "한 번, {time}",
-  "32f36b059ed73dc0": "{minutes}분마다",
   "b1eb053919fcb482": "{seconds}초마다",
   "d6d2c794518c8906": "매일 {time}",
   "29d245e6c8e8b5d7": "매일 {time} {zone}",
@@ -12576,6 +12595,7 @@
   "e5e7f5e1fb1f2e4c": "서브에이전트 사이드 채팅 연결된 스레드 클릭 오른쪽 패널 사이드 패널 메인 보기 커맨드 ctrl 가운데 클릭",
   "5b8b854de7ee6f4d": "설치된 CLI 버전 최신 사용 가능 Codex Claude Cursor Grok fx Kiro OpenCode",
   "64f12530d55d2ad1": "재개 실행 중 활성 중단된 작업 다시 시작 재부팅 머신 충돌 데스크톱 업데이트 자동",
+  "8695bce0a8f997a6": "headless linux service auto update idle interval frequency terminal boot-service",
   "214a98497c4ed05d": "caffeinate 절전 방지 깨어 있기 전원 노트북 덮개 inhibit",
   "00469926c7027e2d": "균형 성능 배터리 절약 고급 git 가져오기 제공자 상태 새로 고침 호스트 전원 모니터 유휴 정책",
   "54e33e572cc71746": "기본 작업 영역 모드 초안 로컬 워크트리",

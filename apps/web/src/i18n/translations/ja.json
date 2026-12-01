@@ -3388,7 +3388,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "(このページを開いたコンピューター上)"]
+      "c": [
+        " ",
+        "(このページを開いたコンピューター上)"
+      ]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3400,7 +3403,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "· 実行した人にこのアクセス権が付与されます"]
+      "c": [
+        " ",
+        "· 実行した人にこのアクセス権が付与されます"
+      ]
     }
   ],
   "c54cc9c75db9dc58": "自分で開始したばかりのサインインだけを承認してください。",
@@ -10591,6 +10597,12 @@
   "cf0f7fc3df26fa75": "ステータスとメッセージ",
   "3bf40445a706e4c9": "すべて",
   "840497a2b41e60a3": "しない",
+  "81ba205b9c7af177": "When idle",
+  "37ec90b0329f2a07": "Auto (idle, then continue)",
+  "7df918e9c245cac3": "Every 15 min",
+  "cfe5a4e03ac5e543": "Every 30 min",
+  "043a8bd02aa24fab": "Every hour",
+  "077ca0a8bb1aea28": "Daily",
   "91f76d566351a1ed": "更新を確認できませんでした",
   "51afa46ca07c002e": "更新の確認に失敗しました。",
   "9cedd1912bb1ce88": "更新をインストールできませんでした",
@@ -10656,6 +10668,7 @@
   "3426d304db392999": "応答のストリーミング",
   "d166a1c83e0fdfd7": "プロバイダーの更新チェック",
   "cfaa3b1d638ad6df": "再起動後にスレッドを続行",
+  "c5c080fb3fc12fc9": "Background server auto-update",
   "ae3a141bcd5f923a": "バックグラウンドアクティビティ",
   "d24e3cd7bcf08490": "エージェントの作業中はスリープしない",
   "4aa5b903c1dfaa34": "新しいスレッドのモード",
@@ -10791,6 +10804,13 @@
   "4cae745392800cef": "選択した環境で、更新、クラッシュ、マシンの再起動後に中断されたスレッドを自動的に再開します。",
   "cba23f294948120b": "選択した接続済みの環境はすべて、再起動後の続行に対応している必要があります。",
   "6febe9cf5aaf097b": "「再起動後にスレッドを続行」をデフォルトにリセット",
+  "7d0ca6ef91297674": "Automatically stage and apply updates on headless background services (`t3 service`). Desktop apps continue to use desktop auto-update settings.",
+  "a9ca3865c31fe1de": "Reset background server auto-update to default",
+  "1dd865f6f68a5ea1": "Background server auto-update mode",
+  "2e7857dde8578175": "Server update check frequency",
+  "32f36b059ed73dc0": "{minutes} 分ごと",
+  "a1b85a81ed2a9a4e": "Wait for active terminals",
+  "fad493ba5d2558ad": "Postpone automatic background server restarts while any terminal session is running a command.",
   "8d8e7e07dbcf1f8d": "エージェントの作業中はコンピューターがスリープしないようにし、作業が終わったらスリープできるようにします。ノートパソコンの蓋を閉じた場合はスリープします。",
   "b5c1ee7965c5561d": "「エージェントの作業中はスリープしない」をデフォルトにリセット",
   "8f0f33564b6f67d3": "この環境のプロセス、リソース使用量、ログを確認します。",
@@ -12401,7 +12421,6 @@
   "3c953869704d16b0": "更新があります: プロバイダーの最新バージョンをインストールしてください。",
   "d1800696738e0855": "Webhook 受信時",
   "ded467fac40e823e": "1 回、{time}",
-  "32f36b059ed73dc0": "{minutes} 分ごと",
   "b1eb053919fcb482": "{seconds} 秒ごと",
   "d6d2c794518c8906": "毎日 {time}",
   "29d245e6c8e8b5d7": "毎日 {time} {zone}",
@@ -12580,6 +12599,7 @@
   "e5e7f5e1fb1f2e4c": "サブエージェント サイドチャット リンクされたスレッド クリック 右パネル サイドパネル メインビュー コマンド ctrl 中クリック",
   "5b8b854de7ee6f4d": "インストール済み CLI バージョン 新しい 利用可能 Codex Claude Cursor Grok fx Kiro OpenCode update",
   "64f12530d55d2ad1": "再開 実行中 アクティブ 中断 作業 再起動 マシン クラッシュ デスクトップ 更新 自動 resume",
+  "8695bce0a8f997a6": "headless linux service auto update idle interval frequency terminal boot-service",
   "214a98497c4ed05d": "caffeinate スリープ 防止 スリープしない 電源 ノートパソコン 蓋 inhibit sleep",
   "00469926c7027e2d": "バランス パフォーマンス バッテリー節約 詳細 Git フェッチ プロバイダー ヘルス 更新 ホスト 電源 モニター アイドル ポリシー battery",
   "54e33e572cc71746": "デフォルト ワークスペース モード 下書き ローカル ワークツリー workspace",

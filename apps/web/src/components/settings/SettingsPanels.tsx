@@ -24,6 +24,7 @@ import {
   MAX_SIDEBAR_AUTO_SETTLE_AFTER_DAYS,
   MIN_SIDEBAR_AUTO_SETTLE_AFTER_DAYS,
   type ResponseStreamingMode,
+  type ServerAutoUpdateMode,
   type QuitConfirmationMode,
   SidebarProjectSortOrder,
   ScreenReaderAnnouncements,
@@ -860,6 +861,9 @@ export function useSettingsRestore(onRestored?: () => void) {
     DEFAULT_UNIFIED_SETTINGS.continueThreadsAfterServerUpdate
       ? [gt("Continue threads after restarts")]
       : []),
+    ...(!Equal.equals(settings.serverAutoUpdate, DEFAULT_UNIFIED_SETTINGS.serverAutoUpdate)
+      ? [gt("Background server auto-update")]
+      : []),
     ...(isBackgroundActivityDirty ? [gt("Background activity")] : []),
     ...(settings.keepAwakeWhileAgentsWork !== DEFAULT_UNIFIED_SETTINGS.keepAwakeWhileAgentsWork
       ? [gt("Keep awake while agents work")]
@@ -1007,6 +1011,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       responseStreamingMode: DEFAULT_UNIFIED_SETTINGS.responseStreamingMode,
       enableProviderUpdateChecks: DEFAULT_UNIFIED_SETTINGS.enableProviderUpdateChecks,
       continueThreadsAfterServerUpdate: DEFAULT_UNIFIED_SETTINGS.continueThreadsAfterServerUpdate,
+      serverAutoUpdate: DEFAULT_UNIFIED_SETTINGS.serverAutoUpdate,
       backgroundActivity: DEFAULT_UNIFIED_SETTINGS.backgroundActivity,
       keepAwakeWhileAgentsWork: DEFAULT_UNIFIED_SETTINGS.keepAwakeWhileAgentsWork,
       backgroundActivityProfile: DEFAULT_UNIFIED_SETTINGS.backgroundActivityProfile,
@@ -2993,15 +2998,43 @@ export function ThreadsSettingsPanel() {
   );
 }
 
+const SERVER_AUTO_UPDATE_MODE_LABELS: Record<ServerAutoUpdateMode, string> = {
+  idle: msg("When idle"),
+  auto: msg("Auto (idle, then continue)"),
+  off: msg("Manual only"),
+};
+
+const SERVER_AUTO_UPDATE_INTERVAL_OPTIONS: ReadonlyArray<{
+  readonly minutes: number;
+  readonly label: string;
+}> = [
+  { minutes: 15, label: msg("Every 15 min") },
+  { minutes: 30, label: msg("Every 30 min") },
+  { minutes: 60, label: msg("Every hour") },
+  { minutes: 120, label: msg("Every 2 hours") },
+  { minutes: 360, label: msg("Every 6 hours") },
+  { minutes: 1440, label: msg("Daily") },
+];
+
 export function MaintenanceSettingsPanel() {
   const setting = useSearchableSetting();
   const gt = useGT();
+  const messages = useMessages();
   const settings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
   const { scope, environment, connectedEnvironments } = useSettingsScope();
   const environmentId = environment?.environmentId ?? null;
   const isEnvironmentScope = scope.environmentIds.length === 1 && environmentId !== null;
   const hasServerTargets = connectedEnvironments.length > 0;
+  const serverAutoUpdate = settings.serverAutoUpdate;
+  const isServerAutoUpdateDirty = !Equal.equals(
+    serverAutoUpdate,
+    DEFAULT_UNIFIED_SETTINGS.serverAutoUpdate,
+  );
+  const intervalValue = String(serverAutoUpdate.checkIntervalMinutes);
+  const hasPresetInterval = SERVER_AUTO_UPDATE_INTERVAL_OPTIONS.some(
+    (option) => option.minutes === serverAutoUpdate.checkIntervalMinutes,
+  );
 
   return (
     <SettingsPageContainer>
@@ -3076,6 +3109,129 @@ export function MaintenanceSettingsPanel() {
             />
           }
         />
+        <SettingsRow
+          {...setting("server-auto-update")}
+          serverScoped
+          settingKeys={["serverAutoUpdate"]}
+          description={gt(
+            "Automatically stage and apply updates on headless background services (`t3 service`). Desktop apps continue to use desktop auto-update settings.",
+          )}
+          resetAction={
+            hasServerTargets && isServerAutoUpdateDirty ? (
+              <SettingResetButton
+                ariaLabel={gt("Reset background server auto-update to default")}
+                onClick={() =>
+                  updateSettings({
+                    serverAutoUpdate: DEFAULT_UNIFIED_SETTINGS.serverAutoUpdate,
+                  })
+                }
+              />
+            ) : null
+          }
+          control={
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <Select
+                value={serverAutoUpdate.mode}
+                disabled={!hasServerTargets}
+                onValueChange={(value) => {
+                  if (value === "off" || value === "idle" || value === "auto") {
+                    updateSettings({ serverAutoUpdate: { mode: value } });
+                  }
+                }}
+              >
+                <SelectTrigger
+                  size="sm"
+                  className="w-48"
+                  aria-label={gt("Background server auto-update mode")}
+                >
+                  <SelectValue>
+                    {(value: ServerAutoUpdateMode | null) =>
+                      value === null ? gt("Mixed") : messages(SERVER_AUTO_UPDATE_MODE_LABELS[value])
+                    }
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectPopup align="end">
+                  <SelectItem hideIndicator value="idle">
+                    {messages(SERVER_AUTO_UPDATE_MODE_LABELS.idle)}
+                  </SelectItem>
+                  <SelectItem hideIndicator value="auto">
+                    {messages(SERVER_AUTO_UPDATE_MODE_LABELS.auto)}
+                  </SelectItem>
+                  <SelectItem hideIndicator value="off">
+                    {messages(SERVER_AUTO_UPDATE_MODE_LABELS.off)}
+                  </SelectItem>
+                </SelectPopup>
+              </Select>
+              {serverAutoUpdate.mode !== "off" ? (
+                <Select
+                  value={intervalValue}
+                  disabled={!hasServerTargets}
+                  onValueChange={(value) => {
+                    if (value === null) return;
+                    const parsed = Number.parseInt(value, 10);
+                    if (Number.isSafeInteger(parsed) && parsed >= 5 && parsed <= 1440) {
+                      updateSettings({ serverAutoUpdate: { checkIntervalMinutes: parsed } });
+                    }
+                  }}
+                >
+                  <SelectTrigger
+                    size="sm"
+                    className="w-36"
+                    aria-label={gt("Server update check frequency")}
+                  >
+                    <SelectValue>
+                      {(value: string | null) => {
+                        if (value === null) return gt("Mixed");
+                        const preset = SERVER_AUTO_UPDATE_INTERVAL_OPTIONS.find(
+                          (option) => String(option.minutes) === value,
+                        );
+                        return preset
+                          ? messages(preset.label)
+                          : gt("Every {minutes} min", { minutes: value });
+                      }}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectPopup align="end">
+                    {!hasPresetInterval ? (
+                      <SelectItem hideIndicator value={intervalValue}>
+                        {gt("Every {minutes} min", { minutes: intervalValue })}
+                      </SelectItem>
+                    ) : null}
+                    {SERVER_AUTO_UPDATE_INTERVAL_OPTIONS.map((option) => (
+                      <SelectItem hideIndicator key={option.minutes} value={String(option.minutes)}>
+                        {messages(option.label)}
+                      </SelectItem>
+                    ))}
+                  </SelectPopup>
+                </Select>
+              ) : null}
+            </div>
+          }
+        />
+        {serverAutoUpdate.mode !== "off" ? (
+          <SettingsRow
+            id="server-auto-update-terminals"
+            title={gt("Wait for active terminals")}
+            serverScoped
+            settingKeys={["serverAutoUpdate"]}
+            description={gt(
+              "Postpone automatic background server restarts while any terminal session is running a command.",
+            )}
+            control={
+              <ScopedSwitch
+                settingKeys={["serverAutoUpdate"]}
+                checked={serverAutoUpdate.deferWhileTerminalsActive}
+                disabled={!hasServerTargets}
+                onCheckedChange={(checked) =>
+                  updateSettings({
+                    serverAutoUpdate: { deferWhileTerminalsActive: Boolean(checked) },
+                  })
+                }
+                aria-label={gt("Wait for active terminals")}
+              />
+            }
+          />
+        ) : null}
       </SettingsSection>
 
       <SettingsSection id="background" title={gt("Background activity")}>

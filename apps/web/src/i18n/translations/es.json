@@ -3390,7 +3390,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "en el ordenador que abrió esta página"]
+      "c": [
+        " ",
+        "en el ordenador que abrió esta página"
+      ]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3402,7 +3405,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "· quien lo ejecute obtiene este acceso"]
+      "c": [
+        " ",
+        "· quien lo ejecute obtiene este acceso"
+      ]
     }
   ],
   "c54cc9c75db9dc58": "Aprueba solo un inicio de sesión que acabes de iniciar.",
@@ -10636,6 +10642,12 @@
   "cf0f7fc3df26fa75": "Estado y mensajes",
   "3bf40445a706e4c9": "Todo",
   "840497a2b41e60a3": "Nunca",
+  "81ba205b9c7af177": "When idle",
+  "37ec90b0329f2a07": "Auto (idle, then continue)",
+  "7df918e9c245cac3": "Every 15 min",
+  "cfe5a4e03ac5e543": "Every 30 min",
+  "043a8bd02aa24fab": "Every hour",
+  "077ca0a8bb1aea28": "Daily",
   "91f76d566351a1ed": "No se pudo confirmar la actualización",
   "51afa46ca07c002e": "Falló la confirmación de la actualización.",
   "9cedd1912bb1ce88": "No se pudo instalar la actualización",
@@ -10701,6 +10713,7 @@
   "3426d304db392999": "Streaming de respuestas",
   "d166a1c83e0fdfd7": "Comprobación de actualizaciones de proveedores",
   "cfaa3b1d638ad6df": "Continuar los hilos tras los reinicios",
+  "c5c080fb3fc12fc9": "Background server auto-update",
   "ae3a141bcd5f923a": "Actividad en segundo plano",
   "d24e3cd7bcf08490": "Mantener activo mientras trabajan los agentes",
   "4aa5b903c1dfaa34": "Modo de los hilos nuevos",
@@ -10836,6 +10849,13 @@
   "4cae745392800cef": "Reanuda automáticamente los hilos interrumpidos tras una actualización, un fallo o un reinicio de la máquina en los entornos seleccionados.",
   "cba23f294948120b": "Todos los entornos conectados seleccionados deben admitir la continuación tras reinicios.",
   "6febe9cf5aaf097b": "Restablecer continuar hilos tras reiniciar al valor predeterminado",
+  "7d0ca6ef91297674": "Automatically stage and apply updates on headless background services (`t3 service`). Desktop apps continue to use desktop auto-update settings.",
+  "a9ca3865c31fe1de": "Reset background server auto-update to default",
+  "1dd865f6f68a5ea1": "Background server auto-update mode",
+  "2e7857dde8578175": "Server update check frequency",
+  "32f36b059ed73dc0": "Cada {minutes} min",
+  "a1b85a81ed2a9a4e": "Wait for active terminals",
+  "fad493ba5d2558ad": "Postpone automatic background server restarts while any terminal session is running a command.",
   "8d8e7e07dbcf1f8d": "Evita que el equipo entre en reposo mientras los agentes trabajan y deja que lo haga cuando terminen. Cerrar la tapa de un portátil lo pone en reposo igualmente.",
   "b5c1ee7965c5561d": "Restablecer mantener activo mientras los agentes trabajan al valor predeterminado",
   "8f0f33564b6f67d3": "Inspecciona los procesos, el uso de recursos y los registros de este entorno.",
@@ -12445,7 +12465,6 @@
   "3c953869704d16b0": "Actualización disponible: instala la última versión del proveedor.",
   "d1800696738e0855": "Al recibir un webhook",
   "ded467fac40e823e": "Una vez, {time}",
-  "32f36b059ed73dc0": "Cada {minutes} min",
   "b1eb053919fcb482": "Cada {seconds} s",
   "d6d2c794518c8906": "Cada día a las {time}",
   "29d245e6c8e8b5d7": "Cada día a las {time} {zone}",
@@ -12624,6 +12643,7 @@
   "e5e7f5e1fb1f2e4c": "subagente chat lateral hilo vinculado clic panel derecho panel lateral vista principal comando ctrl clic central",
   "5b8b854de7ee6f4d": "instalado cli versiones más recientes disponibles codex claude cursor grok fx kiro opencode",
   "64f12530d55d2ad1": "reanudar en ejecución activo interrumpido trabajo reiniciar máquina fallo actualización de escritorio automáticamente",
+  "8695bce0a8f997a6": "headless linux service auto update idle interval frequency terminal boot-service",
   "214a98497c4ed05d": "caffeinate reposo evitar mantener activo energía portátil tapa inhibir",
   "00469926c7027e2d": "equilibrado rendimiento ahorro de batería avanzado git fetch proveedor estado actualizar host energía monitor inactivo política",
   "54e33e572cc71746": "espacio de trabajo predeterminado modo borrador local worktree",

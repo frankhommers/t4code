@@ -1289,6 +1289,62 @@ export type BackgroundActivitySettings = typeof BackgroundActivitySettings.Type;
 export const ResponseStreamingMode = Schema.Literals(["turn", "paragraph"]);
 export type ResponseStreamingMode = typeof ResponseStreamingMode.Type;
 
+export const ServerAutoUpdateMode = Schema.Literals(["off", "idle", "auto"]);
+export type ServerAutoUpdateMode = typeof ServerAutoUpdateMode.Type;
+
+export const DEFAULT_SERVER_AUTO_UPDATE_MODE: ServerAutoUpdateMode = "idle";
+export const MIN_SERVER_AUTO_UPDATE_INTERVAL_MINUTES = 5;
+export const MAX_SERVER_AUTO_UPDATE_INTERVAL_MINUTES = 1440;
+export const DEFAULT_SERVER_AUTO_UPDATE_INTERVAL_MINUTES = 60;
+export const MIN_SERVER_AUTO_UPDATE_IDLE_MINUTES = 1;
+export const MAX_SERVER_AUTO_UPDATE_IDLE_MINUTES = 240;
+export const DEFAULT_SERVER_AUTO_UPDATE_IDLE_MINUTES = 5;
+export const DEFAULT_SERVER_AUTO_UPDATE_DEFER_TERMINALS = true;
+
+export const ServerAutoUpdateIntervalMinutes = Schema.Int.check(
+  Schema.isBetween({
+    minimum: MIN_SERVER_AUTO_UPDATE_INTERVAL_MINUTES,
+    maximum: MAX_SERVER_AUTO_UPDATE_INTERVAL_MINUTES,
+  }),
+);
+export const ServerAutoUpdateIdleMinutes = Schema.Int.check(
+  Schema.isBetween({
+    minimum: MIN_SERVER_AUTO_UPDATE_IDLE_MINUTES,
+    maximum: MAX_SERVER_AUTO_UPDATE_IDLE_MINUTES,
+  }),
+);
+
+export const DEFAULT_SERVER_AUTO_UPDATE_SETTINGS = {
+  mode: DEFAULT_SERVER_AUTO_UPDATE_MODE,
+  checkIntervalMinutes: DEFAULT_SERVER_AUTO_UPDATE_INTERVAL_MINUTES,
+  idleDelayMinutes: DEFAULT_SERVER_AUTO_UPDATE_IDLE_MINUTES,
+  deferWhileTerminalsActive: DEFAULT_SERVER_AUTO_UPDATE_DEFER_TERMINALS,
+} as const;
+
+export const ServerAutoUpdateSettings = Schema.Struct({
+  mode: ServerAutoUpdateMode.pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed(DEFAULT_SERVER_AUTO_UPDATE_MODE)),
+  ),
+  checkIntervalMinutes: ServerAutoUpdateIntervalMinutes.pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed(DEFAULT_SERVER_AUTO_UPDATE_INTERVAL_MINUTES)),
+  ),
+  idleDelayMinutes: ServerAutoUpdateIdleMinutes.pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed(DEFAULT_SERVER_AUTO_UPDATE_IDLE_MINUTES)),
+  ),
+  deferWhileTerminalsActive: Schema.Boolean.pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed(DEFAULT_SERVER_AUTO_UPDATE_DEFER_TERMINALS)),
+  ),
+}).pipe(Schema.withDecodingDefault(Effect.succeed({ ...DEFAULT_SERVER_AUTO_UPDATE_SETTINGS })));
+export type ServerAutoUpdateSettings = typeof ServerAutoUpdateSettings.Type;
+
+export const ServerAutoUpdateSettingsPatch = Schema.Struct({
+  mode: Schema.optionalKey(ServerAutoUpdateMode),
+  checkIntervalMinutes: Schema.optionalKey(ServerAutoUpdateIntervalMinutes),
+  idleDelayMinutes: Schema.optionalKey(ServerAutoUpdateIdleMinutes),
+  deferWhileTerminalsActive: Schema.optionalKey(Schema.Boolean),
+});
+export type ServerAutoUpdateSettingsPatch = typeof ServerAutoUpdateSettingsPatch.Type;
+
 /** `on-request`: agents report only when the user asks. `auto`: they also report on their own. */
 export const AgentFeedbackMode = Schema.Literals(["off", "on-request", "auto"]);
 export type AgentFeedbackMode = typeof AgentFeedbackMode.Type;
@@ -1559,6 +1615,8 @@ export const ServerSettings = Schema.Struct({
   continueThreadsAfterServerUpdate: Schema.Boolean.pipe(
     Schema.withDecodingDefault(Effect.succeed(true)),
   ),
+  /** Background self-update policy for headless `boot-service` servers (ignored on desktop). */
+  serverAutoUpdate: ServerAutoUpdateSettings,
   /** Holds an OS sleep inhibitor while any run is active; closing a laptop lid still sleeps it. */
   keepAwakeWhileAgentsWork: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   /** New T3 Connect device keys wait for approval from someone already trusted here. */
@@ -2049,6 +2107,7 @@ export const ServerSettingsPatch = Schema.Struct({
   agentFeedback: Schema.optionalKey(Schema.Struct({ mode: AgentFeedbackMode })),
   enableProviderUpdateChecks: Schema.optionalKey(Schema.Boolean),
   continueThreadsAfterServerUpdate: Schema.optionalKey(Schema.Boolean),
+  serverAutoUpdate: Schema.optionalKey(ServerAutoUpdateSettingsPatch),
   keepAwakeWhileAgentsWork: Schema.optionalKey(Schema.Boolean),
   requireConnectDeviceApproval: Schema.optionalKey(Schema.Boolean),
   enableAgentBrowserAccess: Schema.optionalKey(Schema.Boolean),

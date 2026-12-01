@@ -6,6 +6,7 @@ import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Path from "effect/Path";
 import * as TestConsole from "effect/testing/TestConsole";
 import { Command } from "effect/cli";
 import { afterEach, vi } from "vite-plus/test";
@@ -350,6 +351,70 @@ it.layer(Layer.mergeAll(NodeServices.layer, NetService.layer))("service commands
       );
       expect(uninstalls).toEqual(input.removed);
       expect(output).toContain(input.otherHome ? "--base-dir '/home/me/.t3'" : "Removed");
+    }),
+  );
+
+  it.effect("auto-update views, updates, and resets settings in settings.json", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-service-auto-update-" });
+      const { service } = makeTestService({ ...status, installedBaseDir: baseDir });
+      vi.spyOn(BootService, "layer").mockReturnValue(
+        Layer.succeed(BootService.BootService, service),
+      );
+
+      const runArgs = (args: ReadonlyArray<string>, env: Record<string, string> = {}) =>
+        Command.runWith(serviceCommand, { version: packageJson.version })([
+          "auto-update",
+          "--base-dir",
+          baseDir,
+          ...args,
+        ]).pipe(
+          Effect.andThen(TestConsole.logLines),
+          Effect.map((lines) => lines.join("\n")),
+          Effect.provideService(HostProcess.Environment, env),
+          Effect.provide(
+            Layer.mergeAll(
+              ConfigProvider.layer(ConfigProvider.fromEnv({ env })),
+              Layer.fresh(TestConsole.layer),
+            ),
+          ),
+        );
+
+      const initial = yield* runArgs([]);
+      expect(initial).toContain("Mode: idle");
+      expect(initial).toContain("Check interval: every 60 min");
+
+      const updated = yield* runArgs([
+        "--mode",
+        "auto",
+        "--interval",
+        "30",
+        "--idle-delay",
+        "10",
+        "--terminals",
+        "ignore",
+      ]);
+      expect(updated).toContain("Mode: auto");
+      expect(updated).toContain("Check interval: every 30 min");
+      expect(updated).toContain("Idle quiet window: 10 min");
+      expect(updated).toContain("Active terminals: ignore");
+
+      const saved = JSON.parse(
+        yield* fs.readFileString(path.join(baseDir, "userdata", "settings.json")),
+      ) as { serverAutoUpdate?: Record<string, unknown> };
+      expect(saved.serverAutoUpdate).toEqual({
+        mode: "auto",
+        checkIntervalMinutes: 30,
+        idleDelayMinutes: 10,
+        deferWhileTerminalsActive: false,
+      });
+
+      const reset = yield* runArgs(["--reset"]);
+      expect(reset).toContain("Mode: idle");
+      expect(reset).toContain("Check interval: every 60 min");
+      expect(reset).toContain("Active terminals: wait");
     }),
   );
 });

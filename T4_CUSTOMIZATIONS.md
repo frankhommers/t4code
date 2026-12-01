@@ -460,3 +460,18 @@ Each entry uses `<!-- t4-lock: <id> -->` and explicit path prefixes/files so `sc
   - Per-provider `ProviderInstanceConfig.usageLimitSource` (`"auto" | "native" | "magpie"`, surfaced in `ProviderInstanceCard` only when a Magpie source is enabled): `"auto"` prefers Magpie as SSOT when readable and seamlessly falls back to native probes (preserving Antigravity's safe low-frequency probe); `"magpie"` skips native upstream usage probing in `ProviderRegistry` and omits native `usageLimits` on the wire; `"native"` ignores Magpie for that provider.
   - On-demand `t4.usageLimits.history` RPC (`capabilities.usageLimitHistory`) fetches `/v1/magpie/quotas/history` only when compact pace curves are rendered on `/usage`, filtering to each active reset cycle and downsampling to `<= 80` points per window (zero main WebSocket overhead), dual-keying Codex series by window kind and falling back to local samples for non-Magpie windows.
   - Backward compatibility via `magpieUsageLimitSources` client capability: `redactServerSettingsForClient` strips `kind: "magpie"` from `ServerSettings` for older clients, `serverUpdateSettings` preserves stored `usageLimitSource` pins when older clients edit provider instances, and `ws.ts` projects `kind: "magpie"` snapshots to `kind: "http"` when extra `quotaAccounts` are present (for `httpUsageLimitSources`-capable clients) or `kind: "cliproxy"` otherwise (never attaching `nextCreditId`) so un-updated Mobile clients and iOS Nowdex widgets immediately receive synced Magpie quotas without breaking schema decoding or showing broken redeem buttons.
+
+### 25. Headless Background Server Auto-Update (`ServerAutoUpdater` & `t3 service auto-update`)
+
+<!-- t4-lock: headless-server-auto-update -->
+
+- **Status**: `Locked`
+- **Surfaces**: Contracts, Server (`boot-service`), CLI (`t3 service auto-update`, `t3 service status`), Web/Desktop Settings, Mobile Settings, i18n
+- **Protected Paths**:
+  - `apps/server/src/cloud/ServerAutoUpdater.ts`
+  - `apps/server/src/cloud/serverAutoUpdateConfig.ts`
+- **Non-Negotiable Invariants**:
+  - Runs exclusively when `capability === "boot-service"` (never on `desktop-managed` Electron servers or foreground `t3 serve`) and parks behind `ServerActivation` so trial startup and commit boundaries are never delayed.
+  - Two-phase update flow: checks only the current release track (`cliReleaseChannelOf(currentVersion)`), stages via `ServerSelfUpdate.update({ stageOnly: true })` (SHA256 + preflight), and applies only after a continuous idle quiet window with zero active runs/tools/subagents, zero pending user-blocking requests (approvals, questions, link/secret requests), and (when `deferWhileTerminalsActive` is true) zero running terminal subprocesses. In `"auto"` mode, a 6-hour busy grace fallback applies only when `continueThreadsAfterServerUpdate` is enabled and neither blocking user requests nor active terminal subprocesses are present.
+  - Rollback circuit-breaker persists failed `ServerSelfUpdateOutcome.targetVersion` in `runtime/auto-update-state.json` so a rolled-back version is never automatically retried until a strictly newer release is published.
+  - Configurable live (zero-restart via `settings.json` watcher) from Web/Mobile Settings (`ServerSettings.serverAutoUpdate`), `t3 service auto-update [--mode|--interval|--idle-delay|--terminals|--reset]`, and environment overrides (`T3CODE_SERVER_AUTO_UPDATE_*`), while honoring `ManagedPolicy` update restrictions and mirrors.

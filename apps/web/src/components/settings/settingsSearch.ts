@@ -958,6 +958,15 @@ export const SETTINGS_SEARCH_ITEMS = [
     ],
   },
   {
+    id: "server-auto-update",
+    title: msg("Background server auto-update"),
+    to: "/settings/maintenance",
+    scope: "environment-defaults",
+    searchTerms: [
+      msg("headless linux service auto update idle interval frequency terminal boot-service"),
+    ],
+  },
+  {
     id: "keep-awake-while-agents-work",
     title: msg("Keep awake while agents work"),
     to: "/settings/maintenance",

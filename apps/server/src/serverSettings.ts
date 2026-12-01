@@ -1,4 +1,7 @@
 import {
+  DEFAULT_SERVER_AUTO_UPDATE_DEFER_TERMINALS,
+  DEFAULT_SERVER_AUTO_UPDATE_IDLE_MINUTES,
+  DEFAULT_SERVER_AUTO_UPDATE_INTERVAL_MINUTES,
   DEFAULT_SERVER_SETTINGS,
   ModelSelection,
   ProjectId,
@@ -447,6 +450,12 @@ function decodeSettingsFile(
         {
           ...managed.defaults,
           continueThreadsAfterServerUpdate: false,
+          serverAutoUpdate: {
+            mode: "off",
+            checkIntervalMinutes: DEFAULT_SERVER_AUTO_UPDATE_INTERVAL_MINUTES,
+            idleDelayMinutes: DEFAULT_SERVER_AUTO_UPDATE_IDLE_MINUTES,
+            deferWhileTerminalsActive: DEFAULT_SERVER_AUTO_UPDATE_DEFER_TERMINALS,
+          },
           usageHistoryRetentionDays: "unlimited",
           requireConnectDeviceApproval: true,
           enablePreviewTunnel: false,

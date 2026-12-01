@@ -3390,7 +3390,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "no computador que abriu esta página"]
+      "c": [
+        " ",
+        "no computador que abriu esta página"
+      ]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3402,7 +3405,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "· quem executar recebe este acesso"]
+      "c": [
+        " ",
+        "· quem executar recebe este acesso"
+      ]
     }
   ],
   "c54cc9c75db9dc58": "Aprove apenas um login que você acabou de iniciar.",
@@ -10638,6 +10644,12 @@
   "cf0f7fc3df26fa75": "Status e mensagens",
   "3bf40445a706e4c9": "Tudo",
   "840497a2b41e60a3": "Nunca",
+  "81ba205b9c7af177": "When idle",
+  "37ec90b0329f2a07": "Auto (idle, then continue)",
+  "7df918e9c245cac3": "Every 15 min",
+  "cfe5a4e03ac5e543": "Every 30 min",
+  "043a8bd02aa24fab": "Every hour",
+  "077ca0a8bb1aea28": "Daily",
   "91f76d566351a1ed": "Não foi possível confirmar a atualização",
   "51afa46ca07c002e": "A confirmação da atualização falhou.",
   "9cedd1912bb1ce88": "Não foi possível instalar a atualização",
@@ -10703,6 +10715,7 @@
   "3426d304db392999": "Streaming de respostas",
   "d166a1c83e0fdfd7": "Verificação de atualizações dos provedores",
   "cfaa3b1d638ad6df": "Continuar threads após reinícios",
+  "c5c080fb3fc12fc9": "Background server auto-update",
   "ae3a141bcd5f923a": "Atividade em segundo plano",
   "d24e3cd7bcf08490": "Manter ativo enquanto os agentes trabalham",
   "4aa5b903c1dfaa34": "Modo de nova thread",
@@ -10838,6 +10851,13 @@
   "4cae745392800cef": "Retoma automaticamente as threads interrompidas após uma atualização, uma falha ou uma reinicialização da máquina nos ambientes selecionados.",
   "cba23f294948120b": "Todos os ambientes conectados selecionados precisam suportar a continuação após reinícios.",
   "6febe9cf5aaf097b": "Redefinir a continuação de threads após reinicializações para o padrão",
+  "7d0ca6ef91297674": "Automatically stage and apply updates on headless background services (`t3 service`). Desktop apps continue to use desktop auto-update settings.",
+  "a9ca3865c31fe1de": "Reset background server auto-update to default",
+  "1dd865f6f68a5ea1": "Background server auto-update mode",
+  "2e7857dde8578175": "Server update check frequency",
+  "32f36b059ed73dc0": "A cada {minutes} min",
+  "a1b85a81ed2a9a4e": "Wait for active terminals",
+  "fad493ba5d2558ad": "Postpone automatic background server restarts while any terminal session is running a command.",
   "8d8e7e07dbcf1f8d": "Impede que o computador entre em repouso enquanto os agentes trabalham e permite o repouso quando terminam. Fechar a tampa do notebook ainda o coloca em repouso.",
   "b5c1ee7965c5561d": "Redefinir manter acordado enquanto os agentes trabalham para o padrão",
   "8f0f33564b6f67d3": "Inspecione processos, uso de recursos e logs neste ambiente.",
@@ -12450,7 +12470,6 @@
   "3c953869704d16b0": "Atualização disponível: instale a versão mais recente do provedor.",
   "d1800696738e0855": "Por webhook",
   "ded467fac40e823e": "Uma vez, {time}",
-  "32f36b059ed73dc0": "A cada {minutes} min",
   "b1eb053919fcb482": "A cada {seconds} s",
   "d6d2c794518c8906": "Diariamente às {time}",
   "29d245e6c8e8b5d7": "Diariamente às {time} {zone}",
@@ -12629,6 +12648,7 @@
   "e5e7f5e1fb1f2e4c": "subagente chat paralelo thread vinculada clique painel direito painel lateral visualização principal comando ctrl clique do meio",
   "5b8b854de7ee6f4d": "cli instaladas versões mais novas disponíveis codex claude cursor grok fx kiro opencode",
   "64f12530d55d2ad1": "retomar em execução ativo interrompido trabalho reiniciar reboot máquina falha atualização do desktop automaticamente",
+  "8695bce0a8f997a6": "headless linux service auto update idle interval frequency terminal boot-service",
   "214a98497c4ed05d": "caffeinate repouso impedir manter acordado energia notebook tampa inibir",
   "00469926c7027e2d": "equilibrado desempenho economia de bateria avançado git fetch verificação de provedores atualizar host energia monitor política de ociosidade",
   "54e33e572cc71746": "workspace padrão modo rascunho local worktree",

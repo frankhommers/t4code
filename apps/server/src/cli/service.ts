@@ -1,16 +1,33 @@
 import * as NodeUtil from "node:util";
 
+import {
+  DEFAULT_SERVER_AUTO_UPDATE_SETTINGS,
+  ServerAutoUpdateIdleMinutes,
+  ServerAutoUpdateIntervalMinutes,
+  ServerAutoUpdateMode,
+} from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import { Command, Flag, GlobalFlag, Prompt } from "effect/cli";
 import { FetchHttpClient } from "effect/http";
 
 import packageJson from "../../package.json" with { type: "json" };
 import * as BootService from "../cloud/bootService.ts";
+import {
+  formatServerAutoUpdateOneLine,
+  readServerAutoUpdateFromSettingsFile,
+  resolveEffectiveServerAutoUpdateSettings,
+  SERVER_AUTO_UPDATE_DEFER_TERMINALS_ENV,
+  SERVER_AUTO_UPDATE_IDLE_MINUTES_ENV,
+  SERVER_AUTO_UPDATE_INTERVAL_MINUTES_ENV,
+  SERVER_AUTO_UPDATE_MODE_ENV,
+  updateServerAutoUpdateInSettingsFile,
+} from "../cloud/serverAutoUpdateConfig.ts";
 import * as ServiceProtection from "../cloud/serviceProtection.ts";
 import { compareExactServiceVersions, SERVICE_ENV_FILE } from "../cloud/serviceProtocol.ts";
 import * as ServerConfig from "../config.ts";
@@ -181,6 +198,7 @@ function formatServiceStatus(
   cliVersion: string,
   commands: { readonly install: string; readonly restart: string; readonly update: string },
   protection?: ServiceProtection.ServiceProtectionState,
+  autoUpdateLine?: string,
 ): string {
   if (!status.supported) {
     return "T3 Code service\n  Status: unavailable on this machine\n  Supported on: Linux with systemd, macOS with launchd, Windows with Task Scheduler";
@@ -210,6 +228,7 @@ function formatServiceStatus(
       `  Status: installed · t3@${installedVersion} (newer than this t3@${cliVersion} CLI)`,
       `  Unit: ${status.unitPath}`,
       `  Logs: ${status.logPath}`,
+      ...(autoUpdateLine === undefined ? [] : [`  Auto-update: ${autoUpdateLine}`]),
       ...formatProtection(protection),
       ...problems,
       `  Next: Run \`${commands.update}\` to match it, or pass \`--allow-downgrade\` to \`${commands.install}\` explicitly.`,
@@ -220,6 +239,7 @@ function formatServiceStatus(
     `  Status: ${status.current ? `installed · t3@${installedVersion}` : "needs an update or repair"}`,
     `  Unit: ${status.unitPath}`,
     `  Logs: ${status.logPath}`,
+    ...(autoUpdateLine === undefined ? [] : [`  Auto-update: ${autoUpdateLine}`]),
     ...formatProtection(protection),
     ...problems,
     ...(status.current ? [] : [`  Next: Run \`${commands.install}\` to repair it.`]),
@@ -354,12 +374,25 @@ const serviceStatusCommand = Command.make("status", projectLocationFlags).pipe(
       flags,
       Effect.gen(function* () {
         const service = yield* BootService.BootService;
+        const config = yield* ServerConfig.ServerConfig;
+        const env = yield* HostProcess.Environment;
         const path = yield* Path.Path;
         const status = yield* service.status;
         const protection =
           status.installed && (yield* HostProcess.Platform) === "linux"
             ? yield* ServiceProtection.readProtection(path.dirname(status.unitPath)).pipe(
                 Effect.provide(ProcessRunner.layer),
+              )
+            : undefined;
+        const autoUpdateLine =
+          status.installed && status.otherBaseDir === undefined
+            ? yield* readServerAutoUpdateFromSettingsFile(config.settingsPath).pipe(
+                Effect.map((persisted) =>
+                  formatServerAutoUpdateOneLine(
+                    resolveEffectiveServerAutoUpdateSettings(persisted, env),
+                  ),
+                ),
+                Effect.orElseSucceed(() => undefined),
               )
             : undefined;
         const commands = {
@@ -369,7 +402,9 @@ const serviceStatusCommand = Command.make("status", projectLocationFlags).pipe(
             status.installedVersion ?? packageJson.version,
           ]),
         };
-        yield* Console.log(formatServiceStatus(status, packageJson.version, commands, protection));
+        yield* Console.log(
+          formatServiceStatus(status, packageJson.version, commands, protection, autoUpdateLine),
+        );
       }),
     ),
   ),
@@ -490,6 +525,93 @@ const serviceProtectCommand = Command.make("protect", {
   ),
 );
 
+const serviceAutoUpdateCommand = Command.make("auto-update", {
+  ...projectLocationFlags,
+  mode: Flag.Literals("mode", ServerAutoUpdateMode.literals).pipe(
+    Flag.withDescription(
+      "Background update mechanism: `off` (manual only), `idle` (stage and restart only when idle), or `auto` (prefer idle, fall back to restart-and-continue after grace period).",
+    ),
+    Flag.optional,
+  ),
+  interval: Flag.Int("interval").pipe(
+    Flag.withSchema(ServerAutoUpdateIntervalMinutes),
+    Flag.withDescription("How often to check for new releases, in minutes (5-1440)."),
+    Flag.optional,
+  ),
+  idleDelay: Flag.Int("idle-delay").pipe(
+    Flag.withSchema(ServerAutoUpdateIdleMinutes),
+    Flag.withDescription(
+      "Continuous idle time required before applying a staged update, in minutes (1-240).",
+    ),
+    Flag.optional,
+  ),
+  terminals: Flag.Literals("terminals", ["wait", "ignore"] as const).pipe(
+    Flag.withDescription(
+      "Whether active terminal subprocesses postpone automatic restarts (`wait` or `ignore`).",
+    ),
+    Flag.optional,
+  ),
+  reset: Flag.Boolean("reset").pipe(
+    Flag.withDescription("Reset background auto-update settings to defaults."),
+    Flag.withDefault(false),
+  ),
+}).pipe(
+  Command.withDescription(
+    "View or configure background auto-updates for the T4 Code background service.",
+  ),
+  Command.withHandler((flags) =>
+    runServiceCommand(
+      flags,
+      Effect.gen(function* () {
+        const config = yield* ServerConfig.ServerConfig;
+        const env = yield* HostProcess.Environment;
+        const hasChanges =
+          flags.reset ||
+          Option.isSome(flags.mode) ||
+          Option.isSome(flags.interval) ||
+          Option.isSome(flags.idleDelay) ||
+          Option.isSome(flags.terminals);
+
+        const saved = hasChanges
+          ? yield* updateServerAutoUpdateInSettingsFile(config.settingsPath, {
+              ...(flags.reset ? DEFAULT_SERVER_AUTO_UPDATE_SETTINGS : {}),
+              ...(Option.isSome(flags.mode) ? { mode: flags.mode.value } : {}),
+              ...(Option.isSome(flags.interval)
+                ? { checkIntervalMinutes: flags.interval.value }
+                : {}),
+              ...(Option.isSome(flags.idleDelay)
+                ? { idleDelayMinutes: flags.idleDelay.value }
+                : {}),
+              ...(Option.isSome(flags.terminals)
+                ? { deferWhileTerminalsActive: flags.terminals.value === "wait" }
+                : {}),
+            })
+          : yield* readServerAutoUpdateFromSettingsFile(config.settingsPath);
+
+        const resolved = resolveEffectiveServerAutoUpdateSettings(saved, env);
+        const { effective, overrides } = resolved;
+        const lines = [
+          hasChanges
+            ? "Updated T4 Code background service auto-update settings:"
+            : "T4 Code background service auto-update settings:",
+          `  Mode: ${effective.mode}`,
+          `  Check interval: every ${effective.checkIntervalMinutes} min`,
+          `  Idle quiet window: ${effective.idleDelayMinutes} min`,
+          `  Active terminals: ${effective.deferWhileTerminalsActive ? "wait" : "ignore"}`,
+          `  Settings file: ${config.settingsPath}`,
+          ...(overrides.length > 0 ? [`  Env overrides active: ${overrides.join(", ")}`] : []),
+          ...(hasChanges
+            ? ["  Running services reload settings.json automatically (no restart required)."]
+            : [
+                `  Env vars: ${SERVER_AUTO_UPDATE_MODE_ENV}, ${SERVER_AUTO_UPDATE_INTERVAL_MINUTES_ENV}, ${SERVER_AUTO_UPDATE_IDLE_MINUTES_ENV}, ${SERVER_AUTO_UPDATE_DEFER_TERMINALS_ENV}`,
+              ]),
+        ];
+        yield* Console.log(lines.join("\n"));
+      }),
+    ),
+  ),
+);
+
 export const serviceCommand = Command.make("service").pipe(
   Command.withDescription("Manage the T3 Code background service."),
   Command.withSubcommands([
@@ -497,6 +619,7 @@ export const serviceCommand = Command.make("service").pipe(
     serviceRestartCommand,
     serviceUninstallCommand,
     serviceStatusCommand,
+    serviceAutoUpdateCommand,
     serviceProtectCommand,
     serviceUpdateCommand,
   ]),
