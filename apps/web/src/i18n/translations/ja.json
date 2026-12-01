@@ -4036,6 +4036,10 @@
   "3a04583c8500e23d": "図を表示",
   "16d64f650840fe06": "コードを表示",
   "6d329f7d3a50c7e7": "表をコピー",
+  "aee0506124f32397": "カード表示",
+  "d5a7f51c4b7807b6": "テーブル表示",
+  "f0086e30b2a1e0c4": "テーブルを拡大",
+  "9e4dc7e089c394cd": "テーブル",
   "6c71d251d9917587": "Markdown としてコピー",
   "d510b122f84051a0": "CSV としてコピー",
   "66c4ee40252d9dec": "HTMLとしてコピー",
@@ -13013,7 +13017,11 @@
   "33234f46946de376": "Move {label} down",
   "18fcb557f90e28cb": "{label} を管理",
   "03848d18df6e844a": "リセットクレジット {count} 回",
+  "0e150643be74c4db": "非表示カードを折りたたむ",
+  "1ff03de9943e7ada": "{count, plural, other {非表示のカードを {count} 件表示}}",
   "a16b48709357a5a7": "使用量を管理",
+  "1688227a50347889": "{count, plural, other {{count} 件の通知を表示}}",
+  "dd75825ece361fcd": "通知を閉じる",
   "20104eeab8ec8450": [
     "残り ",
     {
@@ -13751,11 +13759,5 @@
   "8cd580f0e5bd5c8e": "Group by day",
   "f77f2efe3ef7b2d3": "Group by status",
   "25e5450dd59f93df": "All",
-  "7a4041f8a9b415ed": "No todos or memory notes recorded in this month.",
-  "1688227a50347889": "{count, plural, other {{count} 件の通知を表示}}",
-  "dd75825ece361fcd": "通知を閉じる",
-  "9e4dc7e089c394cd": "テーブル",
-  "aee0506124f32397": "カード表示",
-  "d5a7f51c4b7807b6": "テーブル表示",
-  "f0086e30b2a1e0c4": "テーブルを拡大"
+  "7a4041f8a9b415ed": "No todos or memory notes recorded in this month."
 }

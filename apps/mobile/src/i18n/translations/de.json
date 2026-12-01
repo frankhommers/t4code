@@ -5401,6 +5401,8 @@
   "b0d022fe9d78def7": "Später",
   "9d3fd34ff062c44b": "Jetzt installieren",
   "3c09b42d99135786": "Kontonotiz für {name}",
+  "1e2d9019043f4287": "Karte anzeigen",
+  "23e3115f7367dd39": "Karte ausblenden",
   "a0595175abd21469": "Alle ({count})",
   "5353edeb89ec5779": "Top {count}",
   "8101bb8e3c7427bf": "{name} nach oben",
@@ -5437,6 +5439,10 @@
   "2012e1a08314180d": "Karteneinstellungen öffnen",
   "d2d071e45a2d6b89": "Wähle eine Umgebung, um Limits zu sehen.",
   "f411a8cef140a5ea": "Kein Anbieter in den ausgewählten Umgebungen meldet Abo-Limits.",
+  "0e150643be74c4db": "Ausgeblendete Karten einklappen",
+  "1ff03de9943e7ada": "{count, plural, one {{count} ausgeblendete Karte anzeigen} other {{count} ausgeblendete Karten anzeigen}}",
+  "1688227a50347889": "{count, plural, one {{count} Hinweis anzeigen} other {{count} Hinweise anzeigen}}",
+  "dd75825ece361fcd": "Hinweise schließen",
   "b29a752dd8ee9aa7": "Konto",
   "55a38e69338c54ee": "Konto-E-Mail ausblenden",
   "0d3e9f1f27c0e780": "Konto-E-Mail anzeigen",
@@ -6087,7 +6093,5 @@
   "ad208e3e32c85029": "Alle ausblenden",
   "3328503592789bed": "Zen",
   "856812e7e1fc445e": "Tool-Aufrufe im Chat",
-  "8d545d54c0a9e950": "Die Befehle, Bearbeitungen und Suchen ausblenden, die Agenten ausführen. „Erfolgreiche ausblenden“ behält Fehler. „Zen“ zeigt nur endgültige Antworten. Genehmigungen, Fragen und Fehler werden immer angezeigt.",
-  "1688227a50347889": "{count, plural, one {{count} Hinweis anzeigen} other {{count} Hinweise anzeigen}}",
-  "dd75825ece361fcd": "Hinweise schließen"
+  "8d545d54c0a9e950": "Die Befehle, Bearbeitungen und Suchen ausblenden, die Agenten ausführen. „Erfolgreiche ausblenden“ behält Fehler. „Zen“ zeigt nur endgültige Antworten. Genehmigungen, Fragen und Fehler werden immer angezeigt."
 }

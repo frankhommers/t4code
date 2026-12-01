@@ -4041,6 +4041,10 @@
   "3a04583c8500e23d": "Afficher le diagramme",
   "16d64f650840fe06": "Afficher le code",
   "6d329f7d3a50c7e7": "Copier le tableau",
+  "aee0506124f32397": "Vue cartes",
+  "d5a7f51c4b7807b6": "Vue tableau",
+  "f0086e30b2a1e0c4": "Agrandir le tableau",
+  "9e4dc7e089c394cd": "Tableau",
   "6c71d251d9917587": "Copier en Markdown",
   "d510b122f84051a0": "Copier en CSV",
   "66c4ee40252d9dec": "Copier au format HTML",
@@ -13062,7 +13066,11 @@
   "33234f46946de376": "Move {label} down",
   "18fcb557f90e28cb": "Gérer {label}",
   "03848d18df6e844a": "{count} crédits de réinitialisation",
+  "0e150643be74c4db": "Réduire les cartes masquées",
+  "1ff03de9943e7ada": "{count, plural, one {Afficher {count} carte masquée} other {Afficher {count} cartes masquées}}",
   "a16b48709357a5a7": "Gérer l’utilisation",
+  "1688227a50347889": "{count, plural, one {Afficher {count} avis} other {Afficher {count} avis}}",
+  "dd75825ece361fcd": "Masquer les avis",
   "20104eeab8ec8450": [
     {
       "i": 1,
@@ -13812,11 +13820,5 @@
   "8cd580f0e5bd5c8e": "Group by day",
   "f77f2efe3ef7b2d3": "Group by status",
   "25e5450dd59f93df": "All",
-  "7a4041f8a9b415ed": "No todos or memory notes recorded in this month.",
-  "1688227a50347889": "{count, plural, one {Afficher {count} avis} other {Afficher {count} avis}}",
-  "dd75825ece361fcd": "Masquer les avis",
-  "9e4dc7e089c394cd": "Tableau",
-  "aee0506124f32397": "Vue cartes",
-  "d5a7f51c4b7807b6": "Vue tableau",
-  "f0086e30b2a1e0c4": "Agrandir le tableau"
+  "7a4041f8a9b415ed": "No todos or memory notes recorded in this month."
 }

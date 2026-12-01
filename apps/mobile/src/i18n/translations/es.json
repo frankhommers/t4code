@@ -5394,6 +5394,8 @@
   "b0d022fe9d78def7": "Más tarde",
   "9d3fd34ff062c44b": "Instalar ahora",
   "3c09b42d99135786": "Nota de cuenta para {name}",
+  "1e2d9019043f4287": "Mostrar tarjeta",
+  "23e3115f7367dd39": "Ocultar tarjeta",
   "a0595175abd21469": "Todos ({count})",
   "5353edeb89ec5779": "Primeros {count}",
   "8101bb8e3c7427bf": "Subir {name}",
@@ -5430,6 +5432,10 @@
   "2012e1a08314180d": "Abrir ajustes de tarjeta",
   "d2d071e45a2d6b89": "Selecciona un entorno para ver los límites.",
   "f411a8cef140a5ea": "Ningún proveedor de los entornos seleccionados informa de límites de suscripción.",
+  "0e150643be74c4db": "Contraer tarjetas ocultas",
+  "1ff03de9943e7ada": "{count, plural, one {Mostrar {count} tarjeta oculta} other {Mostrar {count} tarjetas ocultas}}",
+  "1688227a50347889": "{count, plural, one {Mostrar {count} aviso} other {Mostrar {count} avisos}}",
+  "dd75825ece361fcd": "Cerrar avisos",
   "b29a752dd8ee9aa7": "Cuenta",
   "55a38e69338c54ee": "Ocultar el correo de la cuenta",
   "0d3e9f1f27c0e780": "Mostrar el correo de la cuenta",
@@ -6081,7 +6087,5 @@
   "ad208e3e32c85029": "Ocultar todo",
   "3328503592789bed": "Zen",
   "856812e7e1fc445e": "Llamadas a herramientas en el chat",
-  "8d545d54c0a9e950": "Oculta los comandos, ediciones y búsquedas que ejecutan los agentes. Ocultar las correctas mantiene los fallos. Zen solo muestra las respuestas finales. Las aprobaciones, preguntas y errores siempre se muestran.",
-  "1688227a50347889": "{count, plural, one {Mostrar {count} aviso} other {Mostrar {count} avisos}}",
-  "dd75825ece361fcd": "Cerrar avisos"
+  "8d545d54c0a9e950": "Oculta los comandos, ediciones y búsquedas que ejecutan los agentes. Ocultar las correctas mantiene los fallos. Zen solo muestra las respuestas finales. Las aprobaciones, preguntas y errores siempre se muestran."
 }

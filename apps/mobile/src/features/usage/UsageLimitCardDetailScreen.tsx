@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { StaticScreenProps } from "@react-navigation/native";
+import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { EnvironmentId, type UsageLimitsCardDisplayPreference } from "@t3tools/contracts";
 import { providerClients } from "@t3tools/client-runtime/provider-clients";
 import {
@@ -183,6 +183,7 @@ function AliasInputField({
 
 export function UsageLimitCardDetailScreen({ route }: UsageLimitCardDetailScreenProps) {
   const insets = useSafeAreaInsets();
+  const navigation = useNavigation();
   const gt = useGT();
   const m = useMessages();
   const now = useNowMinuteMs();
@@ -296,6 +297,14 @@ export function UsageLimitCardDetailScreen({ route }: UsageLimitCardDetailScreen
     patchDisplayPreferences({ cards: { [cardKey]: cleanCardDisplayPreference(next) } });
   };
 
+  const toggleCardHidden = () => {
+    const { hidden: _prev, ...rest } = cardPref ?? {};
+    commitCardPref(isCardHidden ? rest : { ...rest, hidden: true });
+    if (!isCardHidden && navigation.canGoBack()) {
+      navigation.goBack();
+    }
+  };
+
   const handleMoveAccount = (index: number, delta: -1 | 1) => {
     const nextOrder = moveUsageCardAccount(ordered, cardPref, index, delta);
     if (!nextOrder) return;
@@ -348,7 +357,20 @@ export function UsageLimitCardDetailScreen({ route }: UsageLimitCardDetailScreen
       : [null, ...Array.from({ length: Math.min(ordered.length - 1, 3) }, (_, index) => index + 1)];
 
   return (
-    <SettingsScreen title={title}>
+    <SettingsScreen
+      title={title}
+      actions={
+        nativePool || magpieGroup || balanceEntry
+          ? [
+              {
+                accessibilityLabel: isCardHidden ? gt("Show card") : gt("Hide card"),
+                icon: isCardHidden ? "eye" : "eye.slash",
+                onPress: toggleCardHidden,
+              },
+            ]
+          : undefined
+      }
+    >
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
@@ -672,10 +694,7 @@ export function UsageLimitCardDetailScreen({ route }: UsageLimitCardDetailScreen
             <View className="flex-row items-center justify-between gap-2 rounded-[22px] border border-border-subtle/70 border-continuous bg-grouped-card px-4 py-3">
               <Pressable
                 accessibilityRole="button"
-                onPress={() => {
-                  const { hidden: _prev, ...rest } = cardPref ?? {};
-                  commitCardPref(isCardHidden ? rest : { ...rest, hidden: true });
-                }}
+                onPress={toggleCardHidden}
                 className="flex-row items-center gap-1.5 rounded-xl bg-subtle px-3 py-2 active:opacity-70"
               >
                 <SymbolView

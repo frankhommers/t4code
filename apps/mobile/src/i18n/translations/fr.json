@@ -5395,6 +5395,8 @@
   "b0d022fe9d78def7": "Plus tard",
   "9d3fd34ff062c44b": "Installer maintenant",
   "3c09b42d99135786": "Remarque du compte pour {name}",
+  "1e2d9019043f4287": "Afficher la carte",
+  "23e3115f7367dd39": "Masquer la carte",
   "a0595175abd21469": "Tous ({count})",
   "5353edeb89ec5779": "Top {count}",
   "8101bb8e3c7427bf": "Monter {name}",
@@ -5431,6 +5433,10 @@
   "2012e1a08314180d": "Ouvrir les paramètres de la carte",
   "d2d071e45a2d6b89": "Sélectionnez un environnement pour voir les limites.",
   "f411a8cef140a5ea": "Aucun fournisseur des environnements sélectionnés ne signale de limites d’abonnement.",
+  "0e150643be74c4db": "Réduire les cartes masquées",
+  "1ff03de9943e7ada": "{count, plural, one {Afficher {count} carte masquée} other {Afficher {count} cartes masquées}}",
+  "1688227a50347889": "{count, plural, one {Afficher {count} avis} other {Afficher {count} avis}}",
+  "dd75825ece361fcd": "Masquer les avis",
   "b29a752dd8ee9aa7": "Compte",
   "55a38e69338c54ee": "Masquer l’e-mail du compte",
   "0d3e9f1f27c0e780": "Afficher l’e-mail du compte",
@@ -6081,7 +6087,5 @@
   "ad208e3e32c85029": "Tout masquer",
   "3328503592789bed": "Zen",
   "856812e7e1fc445e": "Appels d’outils dans la discussion",
-  "8d545d54c0a9e950": "Masque les commandes, modifications et recherches lancées par les agents. Masquer les réussis garde les échecs. Zen n’affiche que les réponses finales. Les approbations, questions et erreurs s’affichent toujours.",
-  "1688227a50347889": "{count, plural, one {Afficher {count} avis} other {Afficher {count} avis}}",
-  "dd75825ece361fcd": "Masquer les avis"
+  "8d545d54c0a9e950": "Masque les commandes, modifications et recherches lancées par les agents. Masquer les réussis garde les échecs. Zen n’affiche que les réponses finales. Les approbations, questions et erreurs s’affichent toujours."
 }

@@ -223,3 +223,82 @@ describe("UsageLimitsPooled compact card layout", () => {
     expect(Math.abs(weeklyRect.left - modelRect.left)).toBeLessThanOrEqual(1);
   });
 });
+
+describe("UsageLimitsPooled collapsible hidden cards", () => {
+  it("closes the detail dialog on hide and toggles between the collapsed link and restore box", async () => {
+    window.localStorage.removeItem("t4code:usage-limits-display:v1");
+    const claude: ServerProvider = {
+      ...managedChatGpt("claude", "Claude"),
+      driver: ProviderDriverKind.make("claudeAgent"),
+      usageLimits: {
+        checkedAt,
+        windows: [
+          {
+            id: "session",
+            label: "Session",
+            kind: "session",
+            usedPercent: 10,
+            resetsAt: "2026-10-25T20:00:00.000Z",
+          },
+        ],
+      },
+    };
+    const codex: ServerProvider = {
+      ...managedChatGpt("codex", "Codex"),
+      driver: ProviderDriverKind.make("codex"),
+      usageLimits: {
+        checkedAt,
+        windows: [
+          {
+            id: "weekly",
+            label: "Weekly",
+            kind: "weekly",
+            usedPercent: 25,
+            resetsAt: "2026-10-30T16:00:00.000Z",
+          },
+        ],
+      },
+    };
+    const presentations = new Map([
+      [
+        EnvironmentId.make("desk"),
+        {
+          entry: { target: { label: "Desk" } },
+          serverConfig: { providers: [claude, codex] },
+        },
+      ],
+    ]);
+
+    await using screen = await render(
+      <UsageLimitsPooled presentations={presentations} now={Date.parse(checkedAt)} />,
+    );
+
+    // Open Claude detail dialog and click Hide card: dialog closes and footer starts collapsed.
+    await screen.getByRole("button", { name: "Manage Claude" }).click();
+    await screen.getByRole("button", { name: "Hide card" }).click();
+
+    await expect.element(screen.getByRole("button", { name: "Hide card" })).not.toBeInTheDocument();
+    await expect.element(screen.getByText("Hidden cards:")).not.toBeInTheDocument();
+    await expect.element(screen.getByRole("button", { name: /Show 1 hidden card/ })).toBeVisible();
+
+    // Expanding shows the restore box and hides the collapsed link (mutually exclusive).
+    await screen.getByRole("button", { name: /Show 1 hidden card/ }).click();
+    await expect.element(screen.getByText("Hidden cards:")).toBeVisible();
+    await expect
+      .element(screen.getByRole("button", { name: /Show 1 hidden card/ }))
+      .not.toBeInTheDocument();
+
+    // Collapsing returns to the muted link.
+    await screen.getByRole("button", { name: "Collapse hidden cards" }).click();
+    await expect.element(screen.getByRole("button", { name: /Show 1 hidden card/ })).toBeVisible();
+
+    // Expanding and restoring Claude clears the hidden cards footer completely.
+    await screen.getByRole("button", { name: /Show 1 hidden card/ }).click();
+    await screen.getByRole("button", { name: "Claude" }).click();
+    await expect.element(screen.getByText("Hidden cards:")).not.toBeInTheDocument();
+    await expect
+      .element(screen.getByRole("button", { name: /Show \d+ hidden cards?/ }))
+      .not.toBeInTheDocument();
+    window.localStorage.removeItem("t4code:usage-limits-display:v1");
+  });
+});

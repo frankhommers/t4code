@@ -4036,6 +4036,10 @@
   "3a04583c8500e23d": "다이어그램 표시",
   "16d64f650840fe06": "코드 표시",
   "6d329f7d3a50c7e7": "표 복사",
+  "aee0506124f32397": "카드 보기",
+  "d5a7f51c4b7807b6": "표 보기",
+  "f0086e30b2a1e0c4": "표 확대",
+  "9e4dc7e089c394cd": "표",
   "6c71d251d9917587": "Markdown으로 복사",
   "d510b122f84051a0": "CSV로 복사",
   "66c4ee40252d9dec": "HTML로 복사",
@@ -13009,7 +13013,11 @@
   "33234f46946de376": "Move {label} down",
   "18fcb557f90e28cb": "{label} 관리",
   "03848d18df6e844a": "초기화 크레딧 {count}개",
+  "0e150643be74c4db": "숨긴 카드 접기",
+  "1ff03de9943e7ada": "{count, plural, other {숨긴 카드 {count}개 보기}}",
   "a16b48709357a5a7": "사용량 관리",
+  "1688227a50347889": "{count, plural, other {알림 {count}개 보기}}",
+  "dd75825ece361fcd": "알림 닫기",
   "20104eeab8ec8450": [
     {
       "i": 1,
@@ -13746,11 +13754,5 @@
   "8cd580f0e5bd5c8e": "Group by day",
   "f77f2efe3ef7b2d3": "Group by status",
   "25e5450dd59f93df": "All",
-  "7a4041f8a9b415ed": "No todos or memory notes recorded in this month.",
-  "1688227a50347889": "{count, plural, other {알림 {count}개 보기}}",
-  "dd75825ece361fcd": "알림 닫기",
-  "9e4dc7e089c394cd": "표",
-  "aee0506124f32397": "카드 보기",
-  "d5a7f51c4b7807b6": "표 보기",
-  "f0086e30b2a1e0c4": "표 확대"
+  "7a4041f8a9b415ed": "No todos or memory notes recorded in this month."
 }

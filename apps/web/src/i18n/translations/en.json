@@ -4041,6 +4041,10 @@
   "3a04583c8500e23d": "Show diagram",
   "16d64f650840fe06": "Show code",
   "6d329f7d3a50c7e7": "Copy table",
+  "aee0506124f32397": "Card view",
+  "d5a7f51c4b7807b6": "Table view",
+  "f0086e30b2a1e0c4": "Expand table",
+  "9e4dc7e089c394cd": "Table",
   "6c71d251d9917587": "Copy as Markdown",
   "d510b122f84051a0": "Copy as CSV",
   "66c4ee40252d9dec": "Copy as HTML",
@@ -13073,7 +13077,11 @@
   "33234f46946de376": "Move {label} down",
   "18fcb557f90e28cb": "Manage {label}",
   "03848d18df6e844a": "{count} reset credits",
+  "0e150643be74c4db": "Collapse hidden cards",
+  "1ff03de9943e7ada": "{count, plural, one {Show {count} hidden card} other {Show {count} hidden cards}}",
   "a16b48709357a5a7": "Manage usage",
+  "1688227a50347889": "{count, plural, one {Show {count} notice} other {Show {count} notices}}",
+  "dd75825ece361fcd": "Dismiss notices",
   "20104eeab8ec8450": [
     {
       "i": 1,
@@ -13822,11 +13830,5 @@
   "8cd580f0e5bd5c8e": "Group by day",
   "f77f2efe3ef7b2d3": "Group by status",
   "25e5450dd59f93df": "All",
-  "7a4041f8a9b415ed": "No todos or memory notes recorded in this month.",
-  "1688227a50347889": "{count, plural, one {Show {count} notice} other {Show {count} notices}}",
-  "dd75825ece361fcd": "Dismiss notices",
-  "9e4dc7e089c394cd": "Table",
-  "aee0506124f32397": "Card view",
-  "d5a7f51c4b7807b6": "Table view",
-  "f0086e30b2a1e0c4": "Expand table"
+  "7a4041f8a9b415ed": "No todos or memory notes recorded in this month."
 }

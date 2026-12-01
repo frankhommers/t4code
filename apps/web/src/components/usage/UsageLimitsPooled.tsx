@@ -54,6 +54,7 @@ import {
   ChevronDownIcon,
   ExternalLinkIcon,
   EyeIcon,
+  EyeOffIcon,
   MoreHorizontalIcon,
   TicketIcon,
   XIcon,
@@ -1279,6 +1280,7 @@ export function UsageLimitsPooled({
   const segmentPopoverActions = useRef<PopoverPrimitive.Root.Actions | null>(null);
   const [initialHistory] = useState<LimitHistoryStore>(() => readLimitHistory());
   const [detailCardKey, setDetailCardKey] = useState<string | null>(null);
+  const [hiddenCardsExpanded, setHiddenCardsExpanded] = useState(false);
 
   const { displayPreferences, patchDisplayPreferences } =
     useSyncedUsageLimitsDisplay(presentations);
@@ -1370,6 +1372,9 @@ export function UsageLimitsPooled({
   const handleRestoreCard = (cardKey: string) => {
     const existing = displayPreferences.cards?.[cardKey];
     if (!existing) return;
+    if (hiddenCards.length <= 1) {
+      setHiddenCardsExpanded(false);
+    }
     const { hidden: _hidden, ...rest } = existing;
     patchDisplayPreferences({
       cards: {
@@ -1552,23 +1557,53 @@ export function UsageLimitsPooled({
       />
 
       {hiddenCards.length > 0 ? (
-        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-dashed border-border/60 px-3.5 py-2.5 text-xs text-muted-foreground">
-          <span>
-            <T>Hidden cards:</T>
-          </span>
-          {hiddenCards.map((card) => (
+        hiddenCardsExpanded || visibleCards.length === 0 ? (
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-dashed border-border/60 py-2.5 pr-2.5 pl-3.5 text-xs text-muted-foreground">
+            <span>
+              <T>Hidden cards:</T>
+            </span>
+            {hiddenCards.map((card) => (
+              <Button
+                key={card.cardKey}
+                type="button"
+                size="xs"
+                variant="outline"
+                onClick={() => handleRestoreCard(card.cardKey)}
+              >
+                <EyeIcon className="size-3" aria-hidden="true" />
+                {card.title}
+              </Button>
+            ))}
+            {visibleCards.length > 0 ? (
+              <Button
+                type="button"
+                size="icon-xs"
+                variant="ghost-muted"
+                aria-label={gt("Collapse hidden cards")}
+                className="ms-auto"
+                onClick={() => setHiddenCardsExpanded(false)}
+              >
+                <XIcon className="size-3.5" aria-hidden="true" />
+              </Button>
+            ) : null}
+          </div>
+        ) : (
+          <div className="flex justify-center">
             <Button
-              key={card.cardKey}
               type="button"
               size="xs"
-              variant="outline"
-              onClick={() => handleRestoreCard(card.cardKey)}
+              variant="ghost-muted"
+              onClick={() => setHiddenCardsExpanded(true)}
             >
-              <EyeIcon className="size-3" aria-hidden="true" />
-              {card.title}
+              <EyeOffIcon className="size-3" aria-hidden="true" />
+              {gt(
+                "{count, plural, one {Show {count} hidden card} other {Show {count} hidden cards}}",
+                { count: hiddenCards.length },
+              )}
+              <ChevronDownIcon className="size-3" aria-hidden="true" />
             </Button>
-          ))}
-        </div>
+          </div>
+        )
       ) : null}
 
       {httpQuotaSources.map((source) => (

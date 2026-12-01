@@ -482,7 +482,12 @@ export function UsageLimitCardDetailDialog({
                 type="button"
                 size="xs"
                 variant={isCardHidden ? "secondary" : "ghost"}
-                onClick={() => setCardHidden(!isCardHidden)}
+                onClick={() => {
+                  setCardHidden(!isCardHidden);
+                  if (!isCardHidden) {
+                    onOpenChange(false);
+                  }
+                }}
               >
                 <EyeOffIcon className="size-3.5" aria-hidden="true" />
                 {isCardHidden ? <T>Show card</T> : <T>Hide card</T>}

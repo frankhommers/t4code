@@ -403,6 +403,8 @@ export function UsageLimitsSection({
     (card) => displayPreferences.cards?.[card.cardKey]?.hidden === true,
   );
 
+  const [hiddenCardsExpanded, setHiddenCardsExpanded] = useState(false);
+
   const handleMoveCard = (index: number, delta: -1 | 1) => {
     const nextOrder = moveUsageLimitCard(visibleCards, displayPreferences.cardOrder, index, delta);
     if (nextOrder) {
@@ -413,6 +415,9 @@ export function UsageLimitsSection({
   const handleRestoreCard = (cardKey: string) => {
     const existing = displayPreferences.cards?.[cardKey];
     if (!existing) return;
+    if (hiddenCards.length <= 1) {
+      setHiddenCardsExpanded(false);
+    }
     const { hidden: _hidden, ...rest } = existing;
     patchDisplayPreferences({
       cards: {
@@ -883,29 +888,77 @@ export function UsageLimitsSection({
         : visibleCards.map((card, index) => renderUnifiedCard(card, index))}
 
       {hiddenCards.length > 0 ? (
-        <View className="gap-2 rounded-2xl border border-dashed border-border-subtle/80 px-3.5 py-3">
-          <Text className="text-xs font-t3-medium text-foreground-muted">
-            <T>Hidden cards</T>
-          </Text>
-          <View className="flex-row flex-wrap gap-2">
-            {hiddenCards.map((card) => (
-              <Pressable
-                key={card.cardKey}
-                accessibilityRole="button"
-                onPress={() => handleRestoreCard(card.cardKey)}
-                className="flex-row items-center gap-1.5 rounded-full bg-grouped-card px-3 py-1.5 active:opacity-70"
-              >
-                <SymbolView
-                  name="eye"
-                  size={12}
-                  tintColorClassName="accent-foreground-muted"
-                  type="monochrome"
-                />
-                <Text className="text-xs font-t3-medium text-foreground">{card.title}</Text>
-              </Pressable>
-            ))}
+        hiddenCardsExpanded || visibleCards.length === 0 ? (
+          <View className="gap-2 rounded-2xl border border-dashed border-border-subtle/80 py-3 pr-2.5 pl-3.5">
+            <View className="flex-row items-center justify-between gap-2">
+              <Text className="text-xs font-t3-medium text-foreground-muted">
+                <T>Hidden cards</T>
+              </Text>
+              {visibleCards.length > 0 ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={gt("Collapse hidden cards")}
+                  hitSlop={10}
+                  onPress={() => setHiddenCardsExpanded(false)}
+                  className="size-6 shrink-0 items-center justify-center rounded-full active:opacity-60"
+                >
+                  <SymbolView
+                    name="xmark"
+                    size={11}
+                    tintColorClassName="accent-foreground-tertiary"
+                    type="monochrome"
+                    weight="semibold"
+                  />
+                </Pressable>
+              ) : null}
+            </View>
+            <View className="flex-row flex-wrap gap-2">
+              {hiddenCards.map((card) => (
+                <Pressable
+                  key={card.cardKey}
+                  accessibilityRole="button"
+                  onPress={() => handleRestoreCard(card.cardKey)}
+                  className="flex-row items-center gap-1.5 rounded-full bg-grouped-card px-3 py-1.5 active:opacity-70"
+                >
+                  <SymbolView
+                    name="eye"
+                    size={12}
+                    tintColorClassName="accent-foreground-muted"
+                    type="monochrome"
+                  />
+                  <Text className="text-xs font-t3-medium text-foreground">{card.title}</Text>
+                </Pressable>
+              ))}
+            </View>
           </View>
-        </View>
+        ) : (
+          <Pressable
+            accessibilityRole="button"
+            hitSlop={8}
+            onPress={() => setHiddenCardsExpanded(true)}
+            className="flex-row items-center justify-center gap-1.5 self-center px-3 py-1.5 active:opacity-60"
+          >
+            <SymbolView
+              name="eye.slash"
+              size={11}
+              tintColorClassName="accent-foreground-tertiary"
+              type="monochrome"
+            />
+            <Text className="text-xs text-foreground-tertiary">
+              {gt(
+                "{count, plural, one {Show {count} hidden card} other {Show {count} hidden cards}}",
+                { count: hiddenCards.length },
+              )}
+            </Text>
+            <SymbolView
+              name="chevron.down"
+              size={10}
+              tintColorClassName="accent-foreground-tertiary"
+              type="monochrome"
+              weight="semibold"
+            />
+          </Pressable>
+        )
       ) : null}
 
       {httpQuotaSources.map((source) => (

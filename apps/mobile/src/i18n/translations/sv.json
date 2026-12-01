@@ -5401,6 +5401,8 @@
   "b0d022fe9d78def7": "Senare",
   "9d3fd34ff062c44b": "Installera nu",
   "3c09b42d99135786": "Kontoanteckning för {name}",
+  "1e2d9019043f4287": "Visa kort",
+  "23e3115f7367dd39": "Dölj kort",
   "a0595175abd21469": "Alla ({count})",
   "5353edeb89ec5779": "Topp {count}",
   "8101bb8e3c7427bf": "Flytta {name} uppåt",
@@ -5437,6 +5439,10 @@
   "2012e1a08314180d": "Öppna kortinställningar",
   "d2d071e45a2d6b89": "Välj en miljö för att se gränser.",
   "f411a8cef140a5ea": "Ingen leverantör i de valda miljöerna rapporterar abonnemangsgränser.",
+  "0e150643be74c4db": "Dölj lista med dolda kort",
+  "1ff03de9943e7ada": "{count, plural, one {Visa {count} dolt kort} other {Visa {count} dolda kort}}",
+  "1688227a50347889": "{count, plural, one {Visa {count} meddelande} other {Visa {count} meddelanden}}",
+  "dd75825ece361fcd": "Stäng meddelanden",
   "b29a752dd8ee9aa7": "Konto",
   "55a38e69338c54ee": "Dölj kontots e-postadress",
   "0d3e9f1f27c0e780": "Visa kontots e-postadress",
@@ -6087,7 +6093,5 @@
   "ad208e3e32c85029": "Dölj alla",
   "3328503592789bed": "Zen",
   "856812e7e1fc445e": "Verktygsanrop i chatten",
-  "8d545d54c0a9e950": "Dölj kommandon, redigeringar och sökningar som agenter kör. Dölj lyckade behåller misslyckanden. Zen visar bara slutliga svar. Godkännanden, frågor och fel visas alltid.",
-  "1688227a50347889": "{count, plural, one {Visa {count} meddelande} other {Visa {count} meddelanden}}",
-  "dd75825ece361fcd": "Stäng meddelanden"
+  "8d545d54c0a9e950": "Dölj kommandon, redigeringar och sökningar som agenter kör. Dölj lyckade behåller misslyckanden. Zen visar bara slutliga svar. Godkännanden, frågor och fel visas alltid."
 }
