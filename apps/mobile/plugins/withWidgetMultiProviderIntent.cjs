@@ -6,7 +6,6 @@ const TARGET_NAME = "ExpoWidgetsTarget";
 const WIDGET_SWIFT_FILE = "SubscriptionUsage.swift";
 
 const MULTI_PROVIDER_SWIFT = `// AppIntent (multi-select & ordered provider list synced from App Group timeline)
-@available(iOS 17.0, *)
 struct SubscriptionUsageProviderEntity: AppEntity {
   static var typeDisplayRepresentation = TypeDisplayRepresentation(name: "Provider")
   static var defaultQuery = SubscriptionUsageProviderQuery()
@@ -19,7 +18,6 @@ struct SubscriptionUsageProviderEntity: AppEntity {
   }
 }
 
-@available(iOS 17.0, *)
 struct SubscriptionUsageProviderQuery: EntityQuery {
   private static let fallbackProviders: [SubscriptionUsageProviderEntity] = [
     SubscriptionUsageProviderEntity(id: "codex", name: "Codex"),
@@ -69,7 +67,6 @@ struct SubscriptionUsageProviderQuery: EntityQuery {
   }
 }
 
-@available(iOS 17.0, *)
 struct SubscriptionUsageConfigurationAppIntent: WidgetConfigurationIntent {
   static var title: LocalizedStringResource = "Subscription usage Configuration"
   static var description: LocalizedStringResource = "Choose which providers and limit period to show. Leave Providers empty to show all in T4 Code order."

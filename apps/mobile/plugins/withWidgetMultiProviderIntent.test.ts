@@ -60,6 +60,7 @@ describe("withWidgetMultiProviderIntent", () => {
     expect(patched).toContain('"providers": selectedProviderIds');
     expect(patched).toContain("enum SubscriptionUsagePeriodEnum");
     expect(patched).not.toContain("enum SubscriptionUsageProviderEnum");
+    expect(patched).not.toContain("@available(iOS 17.0, *)");
 
     // Idempotent on second pass.
     expect(withWidgetMultiProviderIntent.patchSubscriptionUsageSwift(patched)).toBe(patched);
