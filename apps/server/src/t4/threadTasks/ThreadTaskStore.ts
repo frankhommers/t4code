@@ -13,9 +13,13 @@ import * as Effect from "effect/Effect";
 import type * as SqlClient from "effect/sql/SqlClient";
 
 export const MAX_CHAIN_DEPTH = 5;
+export const MAX_CONSECUTIVE_FAILURES = 3;
 export const DAY_MS = 86_400_000;
 export const activeStates = ["dispatching", "working", "blocked"] as const;
+const failureRoundStates = ["failed", "redirected", "dispatch_refused"] as const;
 export const isActive = (state: string) => activeStates.some((active) => active === state);
+export const isFailureRoundState = (state: string) =>
+  failureRoundStates.some((failed) => failed === state);
 
 export interface Round {
   task_id: T4ThreadTaskId;

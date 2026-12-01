@@ -40,7 +40,9 @@ import {
   DAY_MS,
   getRound,
   isActive,
+  isFailureRoundState,
   MAX_CHAIN_DEPTH,
+  MAX_CONSECUTIVE_FAILURES,
   type Round,
   storageError,
 } from "./ThreadTaskStore.ts";
@@ -214,6 +216,18 @@ const make = Effect.gen(function* () {
                   return yield* invalid(
                     "A follow-up requires your finished task on the same target.",
                   );
+                if (input.threadTaskId) {
+                  const recentRounds = yield* sql<{
+                    state: Round["state"];
+                  }>`SELECT state FROM t4_thread_task_rounds WHERE task_id=${input.threadTaskId} ORDER BY round DESC LIMIT ${MAX_CONSECUTIVE_FAILURES}`;
+                  if (
+                    recentRounds.length >= MAX_CONSECUTIVE_FAILURES &&
+                    recentRounds.every((entry) => isFailureRoundState(entry.state))
+                  )
+                    return yield* invalid(
+                      `This task tripped its circuit breaker after ${MAX_CONSECUTIVE_FAILURES} consecutive failed rounds. Report the blocker to the user or start a new task once resolved.`,
+                    );
+                }
                 const [ledger] = yield* sql<{
                   depth: number | null;
                 }>`SELECT max(chain_depth) depth FROM t4_thread_causal_budget WHERE thread_id=${caller.id} AND (${since} IS NULL OR created_at>${since} OR message_id IN (SELECT value FROM json_each(${postedIds})))`;

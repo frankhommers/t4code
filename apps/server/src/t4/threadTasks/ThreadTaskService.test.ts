@@ -515,3 +515,121 @@ it.effect("does not falsely fail a slow in-flight sendToThread as dispatch_lost 
     });
   }).pipe(Effect.provide(layer)),
 );
+
+it.effect(
+  "trips the circuit breaker after three consecutive failed rounds while preserving idempotent replay and fresh dispatches",
+  () =>
+    Effect.gen(function* () {
+      const { caller, target, request, service } = yield* taskPair;
+      const reactor = yield* Reactor.ThreadTaskReactor;
+      const threads = yield* Threads.ThreadManagementService;
+      const sql = yield* sqlClient;
+      yield* sendMessage(caller.id, "start task", "web");
+
+      const round1 = yield* service.dispatch(
+        caller,
+        { ...request, clientRequestId: "fail-1" },
+        target.title,
+      );
+      yield* updateRun(target.id, round1.targetRunId, { status: "failed" });
+      yield* reactor.reconcileTask(round1.threadTaskId);
+
+      const round2 = yield* service.dispatch(
+        caller,
+        { ...request, threadTaskId: round1.threadTaskId, clientRequestId: "fail-2" },
+        target.title,
+      );
+      yield* sql`UPDATE t4_thread_task_rounds SET state='redirected' WHERE task_id=${round1.threadTaskId} AND round=${round2.round}`;
+      yield* sql`UPDATE t4_thread_tasks SET state='redirected',terminal_reason='redirected' WHERE id=${round1.threadTaskId}`;
+
+      const round3 = yield* service.dispatch(
+        caller,
+        { ...request, threadTaskId: round1.threadTaskId, clientRequestId: "fail-3" },
+        target.title,
+      );
+      yield* updateRun(target.id, round3.targetRunId, { status: "failed" });
+      yield* reactor.reconcileTask(round1.threadTaskId);
+
+      using sends = vi.spyOn(threads, "sendToThread");
+      const blocked = yield* service
+        .dispatch(
+          caller,
+          { ...request, threadTaskId: round1.threadTaskId, clientRequestId: "fail-4" },
+          target.title,
+        )
+        .pipe(Effect.flip);
+      expect(blocked).toMatchObject({
+        code: "invalid_request",
+        message: expect.stringContaining("circuit breaker"),
+      });
+      expect(sends).not.toHaveBeenCalled();
+
+      // Replaying an already-accepted request key still returns its original receipt.
+      expect(
+        yield* service.dispatch(
+          caller,
+          { ...request, threadTaskId: round1.threadTaskId, clientRequestId: "fail-3" },
+          target.title,
+        ),
+      ).toEqual(round3);
+      expect(sends).not.toHaveBeenCalled();
+
+      // Starting a brand-new task (without reusing the tripped threadTaskId) remains allowed.
+      const fresh = yield* service.dispatch(
+        caller,
+        { ...request, clientRequestId: "fresh-after-breaker" },
+        target.title,
+      );
+      expect(fresh.threadTaskId).not.toBe(round1.threadTaskId);
+      expect(fresh.round).toBe(1);
+      expect(sends).toHaveBeenCalledTimes(1);
+    }).pipe(Effect.provide(layer)),
+);
+
+it.effect("resets the consecutive failure streak when an intervening round completes", () =>
+  Effect.gen(function* () {
+    const { caller, target, request, service } = yield* taskPair;
+    const reactor = yield* Reactor.ThreadTaskReactor;
+    yield* sendMessage(caller.id, "start task", "web");
+
+    const round1 = yield* service.dispatch(
+      caller,
+      { ...request, clientRequestId: "streak-1" },
+      target.title,
+    );
+    yield* updateRun(target.id, round1.targetRunId, { status: "failed" });
+    yield* reactor.reconcileTask(round1.threadTaskId);
+
+    const round2 = yield* service.dispatch(
+      caller,
+      { ...request, threadTaskId: round1.threadTaskId, clientRequestId: "streak-2" },
+      target.title,
+    );
+    yield* updateRun(target.id, round2.targetRunId, { status: "completed" });
+    yield* reactor.reconcileTask(round1.threadTaskId);
+
+    const round3 = yield* service.dispatch(
+      caller,
+      { ...request, threadTaskId: round1.threadTaskId, clientRequestId: "streak-3" },
+      target.title,
+    );
+    yield* updateRun(target.id, round3.targetRunId, { status: "failed" });
+    yield* reactor.reconcileTask(round1.threadTaskId);
+
+    const round4 = yield* service.dispatch(
+      caller,
+      { ...request, threadTaskId: round1.threadTaskId, clientRequestId: "streak-4" },
+      target.title,
+    );
+    yield* updateRun(target.id, round4.targetRunId, { status: "failed" });
+    yield* reactor.reconcileTask(round1.threadTaskId);
+
+    // Total failures = 3, but only 2 consecutive since round 2 completed, so round 5 is allowed.
+    const round5 = yield* service.dispatch(
+      caller,
+      { ...request, threadTaskId: round1.threadTaskId, clientRequestId: "streak-5" },
+      target.title,
+    );
+    expect(round5).toMatchObject({ threadTaskId: round1.threadTaskId, round: 5 });
+  }).pipe(Effect.provide(layer)),
+);
