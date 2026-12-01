@@ -5420,6 +5420,13 @@
   "a3d040c4ef4fc6e9": "En avance sur le rythme",
   "b16fdf56b16d99c9": "Dans le rythme",
   "90f977e97ae8b6c6": "En dessous du rythme",
+  "897aceb6c7196649": "Compte",
+  "811008ce95331531": "Segment {index}, {account}, {remaining} % restant",
+  "bfb2d0ef476d295b": "Segment {index}, {account}, {remaining} % restant, {timeLeft} % de la fenêtre restant",
+  "e71c96e5114f7718": "Afficher les détails du compte",
+  "27cd137302298f71": "Segment {index}, {account}, {remaining} % restant, {resetsIn}, {credits, plural, one {{credits} crédit de réinitialisation en réserve} other {{credits} crédits de réinitialisation en réserve}}",
+  "288ade531cfcf90c": "Segment {index}, {account}, {remaining} % restant, {resetsIn}",
+  "f78edbddd70ee41d": "Segment {index}, {account}, {remaining} % restant, {credits, plural, one {{credits} crédit de réinitialisation en réserve} other {{credits} crédits de réinitialisation en réserve}}",
   "800680fc1c6eecb7": "{count} comptes",
   "bece3f19146d8861": "Show Claude and GPT limits in Antigravity",
   "bb5251fd919e346b": "All models",
@@ -5431,23 +5438,14 @@
   "2012e1a08314180d": "Ouvrir les paramètres de la carte",
   "d2d071e45a2d6b89": "Sélectionnez un environnement pour voir les limites.",
   "f411a8cef140a5ea": "Aucun fournisseur des environnements sélectionnés ne signale de limites d’abonnement.",
+  "1688227a50347889": "{count, plural, one {Afficher {count} avis} other {Afficher {count} avis}}",
+  "dd75825ece361fcd": "Masquer les avis",
   "b29a752dd8ee9aa7": "Compte",
   "55a38e69338c54ee": "Masquer l’e-mail du compte",
   "0d3e9f1f27c0e780": "Afficher l’e-mail du compte",
   "9217e0c91cee3cf8": "Connecté",
   "5f12a194d158f9b1": "Source",
   "1bd52e31eca7b295": "{count} available",
-  "544bea375db70c59": "Tous les comptes sont masqués. Touchez pour gérer.",
-  "ed69629d0016513f": "All quota windows hidden.",
-  "123a681496b1644a": "Cartes masquées",
-  "6af5e3cf03861f55": [
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " n’a pas pu actualiser les limites. Affichage des dernières valeurs connues."
-  ],
   "65a7507ffde6d3f8": [
     {
       "t": "Text",
@@ -5463,6 +5461,17 @@
     },
     " ",
     "restants"
+  ],
+  "544bea375db70c59": "Tous les comptes sont masqués. Touchez pour gérer.",
+  "ed69629d0016513f": "All quota windows hidden.",
+  "123a681496b1644a": "Cartes masquées",
+  "6af5e3cf03861f55": [
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " n’a pas pu actualiser les limites. Affichage des dernières valeurs connues."
   ],
   "7e32a392a38c9183": "Resets",
   "640a2f40944a62a4": "Even pace",
@@ -6081,7 +6090,5 @@
   "ad208e3e32c85029": "Tout masquer",
   "3328503592789bed": "Zen",
   "856812e7e1fc445e": "Appels d’outils dans la discussion",
-  "8d545d54c0a9e950": "Masque les commandes, modifications et recherches lancées par les agents. Masquer les réussis garde les échecs. Zen n’affiche que les réponses finales. Les approbations, questions et erreurs s’affichent toujours.",
-  "1688227a50347889": "{count, plural, one {Afficher {count} avis} other {Afficher {count} avis}}",
-  "dd75825ece361fcd": "Masquer les avis"
+  "8d545d54c0a9e950": "Masque les commandes, modifications et recherches lancées par les agents. Masquer les réussis garde les échecs. Zen n’affiche que les réponses finales. Les approbations, questions et erreurs s’affichent toujours."
 }

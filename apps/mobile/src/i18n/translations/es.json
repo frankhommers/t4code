@@ -5419,6 +5419,13 @@
   "a3d040c4ef4fc6e9": "Por encima del ritmo",
   "b16fdf56b16d99c9": "Al ritmo",
   "90f977e97ae8b6c6": "Por debajo del ritmo",
+  "897aceb6c7196649": "Cuenta",
+  "811008ce95331531": "Segmento {index}, {account}, queda un {remaining}%",
+  "bfb2d0ef476d295b": "Segmento {index}, {account}, queda un {remaining}%, queda un {timeLeft}% de la ventana",
+  "e71c96e5114f7718": "Mostrar detalles de la cuenta",
+  "27cd137302298f71": "Segmento {index}, {account}, queda un {remaining}%, {resetsIn}, {credits, plural, one {{credits} crédito de restablecimiento acumulado} other {{credits} créditos de restablecimiento acumulados}}",
+  "288ade531cfcf90c": "Segmento {index}, {account}, queda un {remaining}%, {resetsIn}",
+  "f78edbddd70ee41d": "Segmento {index}, {account}, queda un {remaining}%, {credits, plural, one {{credits} crédito de restablecimiento acumulado} other {{credits} créditos de restablecimiento acumulados}}",
   "800680fc1c6eecb7": "{count} cuentas",
   "bece3f19146d8861": "Show Claude and GPT limits in Antigravity",
   "bb5251fd919e346b": "All models",
@@ -5430,23 +5437,14 @@
   "2012e1a08314180d": "Abrir ajustes de tarjeta",
   "d2d071e45a2d6b89": "Selecciona un entorno para ver los límites.",
   "f411a8cef140a5ea": "Ningún proveedor de los entornos seleccionados informa de límites de suscripción.",
+  "1688227a50347889": "{count, plural, one {Mostrar {count} aviso} other {Mostrar {count} avisos}}",
+  "dd75825ece361fcd": "Cerrar avisos",
   "b29a752dd8ee9aa7": "Cuenta",
   "55a38e69338c54ee": "Ocultar el correo de la cuenta",
   "0d3e9f1f27c0e780": "Mostrar el correo de la cuenta",
   "9217e0c91cee3cf8": "Sesión iniciada",
   "5f12a194d158f9b1": "Origen",
   "1bd52e31eca7b295": "{count} available",
-  "544bea375db70c59": "Todas las cuentas ocultas. Toca para gestionar.",
-  "ed69629d0016513f": "All quota windows hidden.",
-  "123a681496b1644a": "Tarjetas ocultas",
-  "6af5e3cf03861f55": [
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " no pudo actualizar los límites. Se muestran los últimos valores conocidos."
-  ],
   "65a7507ffde6d3f8": [
     "Queda un",
     " ",
@@ -5462,6 +5460,17 @@
         " %"
       ]
     }
+  ],
+  "544bea375db70c59": "Todas las cuentas ocultas. Toca para gestionar.",
+  "ed69629d0016513f": "All quota windows hidden.",
+  "123a681496b1644a": "Tarjetas ocultas",
+  "6af5e3cf03861f55": [
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " no pudo actualizar los límites. Se muestran los últimos valores conocidos."
   ],
   "7e32a392a38c9183": "Resets",
   "640a2f40944a62a4": "Even pace",
@@ -6081,7 +6090,5 @@
   "ad208e3e32c85029": "Ocultar todo",
   "3328503592789bed": "Zen",
   "856812e7e1fc445e": "Llamadas a herramientas en el chat",
-  "8d545d54c0a9e950": "Oculta los comandos, ediciones y búsquedas que ejecutan los agentes. Ocultar las correctas mantiene los fallos. Zen solo muestra las respuestas finales. Las aprobaciones, preguntas y errores siempre se muestran.",
-  "1688227a50347889": "{count, plural, one {Mostrar {count} aviso} other {Mostrar {count} avisos}}",
-  "dd75825ece361fcd": "Cerrar avisos"
+  "8d545d54c0a9e950": "Oculta los comandos, ediciones y búsquedas que ejecutan los agentes. Ocultar las correctas mantiene los fallos. Zen solo muestra las respuestas finales. Las aprobaciones, preguntas y errores siempre se muestran."
 }
