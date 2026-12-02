@@ -4154,6 +4154,8 @@
   "0e22e485a6f4865c": "Abrir a thread principal",
   "8dc9cb559533afef": "Carregar turnos anteriores",
   "b7a2793bd723a6b5": "Carregando turnos anteriores…",
+  "d149ada86af5b474": "Carregando turnos ignorados…",
+  "10eae1717513e34e": "Carregar turnos ignorados",
   "5b7dfaf95a5da994": "{title} {before} → {after} tokens",
   "9f53a68da14181e5": "Não foi possível carregar o trabalho. Clique para tentar novamente.",
   "2e5c8e3a72fe169b": "Carregando o histórico de trabalho",
@@ -5324,6 +5326,8 @@
   "3e1a5abfc061f263": "Sua edição não salva foi descartada.",
   "d5f608f198954f38": "Sua edição não salva em “{title}” foi mantida no editor de mensagens.",
   "c6a1c68ddde07556": "Sua edição não salva em “{title}” foi descartada.",
+  "e3588d60727537d6": "Não foi possível mover a mensagem da fila para o stash",
+  "4cc9772e657ae667": "A mensagem ainda está na fila.",
   "f2f589819f1d5aaf": "Uma mensagem pode ter no máximo {max} anexos.",
   "83611d16e98f2bbb": "A edição anterior foi salva. Revise suas alterações mais recentes e salve novamente.",
   "e7c78c337f470f5a": "Não foi possível abrir o navegador",
@@ -5366,6 +5370,7 @@
   "e7f9e31365849b9f": "Este provedor não permite reverter o histórico da conversa. Inicie uma nova thread.",
   "31db4cf2474ef2a6": "Reconecte {environment} antes de reverter checkpoints.",
   "f7d2db726b3a9316": "Interrompa o turno atual antes de reverter checkpoints.",
+  "4c31c24e9cbabe31": "Fork de {title}",
   "91688a74a7e860d1": "Falha ao criar um fork desta resposta.",
   "831fba9edc1a8f8c": "O fork foi criado, mas os dados da thread não chegaram a este cliente. Reconecte e tente abri-la pela barra lateral.",
   "8e1c73b331981bf5": "Os limites de uso não estão disponíveis para este provedor",
@@ -12930,6 +12935,7 @@
     }
   ],
   "e7f35f60e6229cf5": "App desktop",
+  "16203ae7ad6bf2e4": "Nada para atualizar",
   "77be1b7e2a1d3d31": "{count, plural, one {Atualizar {count} máquina?} other {Atualizar {count} máquinas?}}",
   "e4892b21e88abb60": "{count, plural, one {{count} atualização de provedor} other {{count} atualizações de provedores}}",
   "36d530903a763a14": "Verificando mais…",
@@ -13529,10 +13535,11 @@
   "f25af5332ffc3734": "Nada aguarda você.",
   "c3f0119b8d6231f8": "Nada em execução.",
   "33028dfc1229eaa6": "Nenhuma execução ainda.",
-  "5459bf696a187c26": "Não foi possível carregar as execuções de workflow",
   "d57c35d43b0f163a": "Esta execução não está aqui",
-  "b9aae2f7cdb1a379": "Nenhuma execução de workflow ainda",
   "45a94c724845ec1d": "Outras",
+  "987dc6b9898eff50": "Execução do fluxo de trabalho",
+  "5459bf696a187c26": "Não foi possível carregar as execuções de workflow",
+  "b9aae2f7cdb1a379": "Nenhuma execução de workflow ainda",
   "8f15f66e545af7c0": "Quais execuções",
   "b6409289e0c9a4dd": "Workflow",
   "035cb02ca1ae4952": "Todos os workflows ({count})",
@@ -13543,7 +13550,6 @@
   "e4d1316c85ed7066": "Nenhuma pergunta desse tipo aguarda você.",
   "156ff7b625287a1e": "Ocultar puladas",
   "69b985b97ab45e6b": "Mostrar puladas ({count})",
-  "2400254d362de84d": "Carregando execuções de workflow…",
   "cae5c3205c01d062": [
     {
       "t": "span",
@@ -13563,6 +13569,7 @@
       "c": "Voltar às execuções"
     }
   ],
+  "2400254d362de84d": "Carregando execuções de workflow…",
   "783e616cb0476c17": [
     "Um workflow reúne agentes, código, agendamentos e perguntas para você em uma única execução que sobrevive a reinicializações. Escreva um em",
     " ",
@@ -13587,6 +13594,7 @@
   "ed169d23683fb6ac": "Carregando a thread…",
   "290e0ab40b87dc17": "Trilha de navegação de workflows",
   "683dd9831e54edc0": "Ambiente",
+  "cc33fdbe7deb587e": "Selecione uma execução primeiro",
   "34ad53646f06ed80": "Os workflows estão desativados",
   "8f6589c9e0ac5d4e": "Nenhum ambiente conectado",
   "744127f8dfad7d22": "Conecte um ambiente para ver as execuções de workflow dele.",

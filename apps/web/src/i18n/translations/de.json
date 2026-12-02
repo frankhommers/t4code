@@ -4156,6 +4156,8 @@
   "0e22e485a6f4865c": "Übergeordneten Thread öffnen",
   "8dc9cb559533afef": "Frühere Runden laden",
   "b7a2793bd723a6b5": "Frühere Runden werden geladen…",
+  "d149ada86af5b474": "Übersprungene Runden werden geladen…",
+  "10eae1717513e34e": "Übersprungene Runden laden",
   "5b7dfaf95a5da994": "{title} {before} → {after} Tokens",
   "9f53a68da14181e5": "Arbeit konnte nicht geladen werden. Klicke zum Wiederholen.",
   "2e5c8e3a72fe169b": "Arbeitsverlauf wird geladen",
@@ -5327,6 +5329,8 @@
   "3e1a5abfc061f263": "Deine nicht gespeicherte Änderung wurde verworfen.",
   "d5f608f198954f38": "Deine nicht gespeicherte Änderung in „{title}“ wurde im Eingabefeld behalten.",
   "c6a1c68ddde07556": "Deine nicht gespeicherte Änderung in „{title}“ wurde verworfen.",
+  "e3588d60727537d6": "Die Nachricht in der Warteschlange konnte nicht in den Stash verschoben werden",
+  "4cc9772e657ae667": "Die Nachricht ist weiterhin in der Warteschlange.",
   "f2f589819f1d5aaf": "Eine Nachricht kann höchstens {max} Anhänge haben.",
   "83611d16e98f2bbb": "Die frühere Änderung wurde gespeichert. Prüfe deine neueren Änderungen und speichere erneut.",
   "e7c78c337f470f5a": "Browser kann nicht geöffnet werden",
@@ -5369,6 +5373,7 @@
   "e7f9e31365849b9f": "Dieser Anbieter unterstützt das Zurücksetzen des Gesprächsverlaufs nicht. Starte stattdessen einen neuen Thread.",
   "31db4cf2474ef2a6": "Verbinde {environment} neu, bevor du Checkpoints zurücksetzt.",
   "f7d2db726b3a9316": "Unterbrich die aktuelle Runde, bevor du Checkpoints zurücksetzt.",
+  "4c31c24e9cbabe31": "Fork von {title}",
   "91688a74a7e860d1": "Diese Antwort konnte nicht geforkt werden.",
   "831fba9edc1a8f8c": "Der Fork wurde erstellt, aber seine Thread-Daten haben diesen Client nicht erreicht. Verbinde dich neu und versuche, ihn über die Seitenleiste zu öffnen.",
   "8e1c73b331981bf5": "Nutzungslimits sind für diesen Anbieter nicht verfügbar",
@@ -12932,6 +12937,7 @@
     }
   ],
   "e7f35f60e6229cf5": "Desktop-App",
+  "16203ae7ad6bf2e4": "Nichts zu aktualisieren",
   "77be1b7e2a1d3d31": "{count, plural, one {{count} Rechner aktualisieren?} other {{count} Rechner aktualisieren?}}",
   "e4892b21e88abb60": "{count, plural, one {{count} Anbieter-Update} other {{count} Anbieter-Updates}}",
   "36d530903a763a14": "Suche nach weiteren…",
@@ -13531,10 +13537,11 @@
   "f25af5332ffc3734": "Nichts wartet auf dich.",
   "c3f0119b8d6231f8": "Es läuft nichts.",
   "33028dfc1229eaa6": "Noch keine Ausführungen.",
-  "5459bf696a187c26": "Workflow-Ausführungen konnten nicht geladen werden",
   "d57c35d43b0f163a": "Diesen Lauf gibt es hier nicht",
-  "b9aae2f7cdb1a379": "Noch keine Workflow-Ausführungen",
   "45a94c724845ec1d": "Sonstige",
+  "987dc6b9898eff50": "Workflow-Lauf",
+  "5459bf696a187c26": "Workflow-Ausführungen konnten nicht geladen werden",
+  "b9aae2f7cdb1a379": "Noch keine Workflow-Ausführungen",
   "8f15f66e545af7c0": "Welche Ausführungen",
   "b6409289e0c9a4dd": "Workflow",
   "035cb02ca1ae4952": "Alle {count} Workflows",
@@ -13545,7 +13552,6 @@
   "e4d1316c85ed7066": "Keine Fragen dieser Art warten auf dich.",
   "156ff7b625287a1e": "Übersprungene ausblenden",
   "69b985b97ab45e6b": "{count} übersprungene anzeigen",
-  "2400254d362de84d": "Workflow-Ausführungen werden geladen…",
   "cae5c3205c01d062": [
     {
       "t": "span",
@@ -13565,6 +13571,7 @@
       "c": "Zurück zu den Läufen"
     }
   ],
+  "2400254d362de84d": "Workflow-Ausführungen werden geladen…",
   "783e616cb0476c17": [
     "Ein Workflow verbindet Agenten, Code, Zeitpläne und Fragen an dich zu einer Ausführung, die Neustarts übersteht. Schreib einen unter",
     " ",
@@ -13589,6 +13596,7 @@
   "ed169d23683fb6ac": "Thread wird geladen…",
   "290e0ab40b87dc17": "Workflows-Breadcrumb",
   "683dd9831e54edc0": "Umgebung",
+  "cc33fdbe7deb587e": "Wähle zuerst einen Lauf aus",
   "34ad53646f06ed80": "Workflows sind aus",
   "8f6589c9e0ac5d4e": "Keine Umgebung verbunden",
   "744127f8dfad7d22": "Verbinde eine Umgebung, um ihre Workflow-Ausführungen zu sehen.",

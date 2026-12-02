@@ -457,9 +457,13 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
       return [checked, stored === state ? Option.none() : Option.some(stored)];
     });
     const stamped = yield* options.stampIdentity(next.draft);
-    if (!options.enrichVersionAdvisory || stamped.versionAdvisory !== undefined) return stamped;
+    if (!options.enrichVersionAdvisory) return stamped;
     const enriched = yield* options.enrichVersionAdvisory(stamped);
-    if (!deferFailure && enriched.versionAdvisory !== undefined) {
+    if (
+      !deferFailure &&
+      enriched.versionAdvisory !== undefined &&
+      enriched.versionAdvisory !== stamped.versionAdvisory
+    ) {
       yield* SubscriptionRef.update(metadata, (state) =>
         state.authRevision === next.authRevision
           ? { ...state, draft: { ...state.draft, versionAdvisory: enriched.versionAdvisory } }
@@ -572,11 +576,15 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
       after.draft.version !== before.draft.version
     ) {
       const stamped = yield* options.stampIdentity(after.draft).pipe(Effect.option);
-      const enriched =
-        Option.isSome(stamped) && stamped.value.versionAdvisory === undefined
-          ? yield* options.enrichVersionAdvisory(stamped.value).pipe(Effect.option)
-          : Option.none<ServerProvider>();
-      if (Option.isSome(enriched) && enriched.value.versionAdvisory !== undefined) {
+      const enriched = Option.isSome(stamped)
+        ? yield* options.enrichVersionAdvisory(stamped.value).pipe(Effect.option)
+        : Option.none<ServerProvider>();
+      if (
+        Option.isSome(stamped) &&
+        Option.isSome(enriched) &&
+        enriched.value.versionAdvisory !== undefined &&
+        enriched.value.versionAdvisory !== stamped.value.versionAdvisory
+      ) {
         const versionAdvisory = enriched.value.versionAdvisory;
         yield* SubscriptionRef.update(metadata, (state) =>
           state.authRevision === after.authRevision

@@ -1,5 +1,5 @@
 import { getFiletypeFromFileName } from "@pierre/diffs";
-import { describe, expect, it, vi } from "vite-plus/test";
+import { expect, it, vi } from "vite-plus/test";
 
 import { subscribeToThemeSyntax } from "../themePalette";
 import { getSyntaxHighlighterPromise } from "./syntaxHighlighting";

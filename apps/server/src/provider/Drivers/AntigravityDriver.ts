@@ -10,6 +10,7 @@ import {
 } from "@t3tools/contracts";
 import {
   createProviderVersionAdvisory,
+  enrichProviderSnapshotWithVersionAdvisory,
   makeManualOnlyProviderMaintenanceCapabilities,
   type ProviderMaintenanceCapabilities,
 } from "@t3tools/provider-core/server/maintenanceResolver";
@@ -40,10 +41,6 @@ import * as AcpErrors from "effect-acp/errors";
 
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 import * as ProviderLatestVersions from "@t3tools/provider-core/server/ProviderLatestVersions";
-import {
-  enrichProviderSnapshotWithVersionAdvisory,
-  makeManualOnlyProviderMaintenanceCapabilities,
-} from "@t3tools/provider-core/server/maintenanceResolver";
 import {
   isAntigravityTextGenerationAvailable,
   makeAntigravityPromptSuggestionSampler,
@@ -832,11 +829,13 @@ export const AntigravityDriver: ProviderDriver<
       persistRestricted: persistAccountRestriction,
       maintenanceCapabilities,
       enrichVersionAdvisory: (snapshot) =>
-        host.settings.get.pipe(
-          Effect.flatMap((serverSettings) =>
-            enrichProviderSnapshotWithVersionAdvisory(snapshot, maintenanceCapabilities, {
-              enableProviderUpdateChecks: serverSettings.enableProviderUpdateChecks,
-            }),
+        Effect.all([managedRuntimeState, host.settings.get]).pipe(
+          Effect.flatMap(([state, serverSettings]) =>
+            state?.installedVersion != null
+              ? Effect.succeed(snapshot)
+              : enrichProviderSnapshotWithVersionAdvisory(snapshot, maintenanceCapabilities, {
+                  enableProviderUpdateChecks: serverSettings.enableProviderUpdateChecks,
+                }),
           ),
           Effect.provideService(HttpClient.HttpClient, httpClient),
           Effect.provideService(ProviderLatestVersions.ProviderLatestVersions, latestVersions),

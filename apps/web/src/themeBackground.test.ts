@@ -1,4 +1,5 @@
 import { EnvironmentId } from "@t3tools/contracts";
+import { BUILT_IN_THEMES } from "@t3tools/shared/themePalettes";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 const query = vi.hoisted(() => vi.fn());
@@ -39,6 +40,7 @@ vi.mock(
 
 import { applyThemeBackground, startThemeBackground } from "./themeBackground";
 import {
+  applyThemeColorPreview,
   CUSTOM_THEMES_STORAGE_KEY,
   getThemeDefinition,
   invalidateCustomThemes,
@@ -61,6 +63,7 @@ function setup(storage: Record<string, string> = {}) {
   vi.stubGlobal("document", {
     documentElement: {
       dataset: { themeId: "nightfall" },
+      classList: { toggle: () => false },
       style: {
         setProperty: (name: string, value: string) => properties.set(name, value),
         removeProperty: (name: string) => properties.delete(name),
@@ -156,6 +159,7 @@ describe("theme backgrounds", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(t.properties.has(BACKGROUND)).toBe(false);
   });
+
   it.each(["theme change", "disposal"])("stops retrying after %s", async (reason) => {
     using t = setup();
     applyThemeBackground("nightfall");

@@ -4155,6 +4155,8 @@
   "0e22e485a6f4865c": "Open parent thread",
   "8dc9cb559533afef": "Load earlier turns",
   "b7a2793bd723a6b5": "Loading earlier turns…",
+  "d149ada86af5b474": "Loading skipped turns…",
+  "10eae1717513e34e": "Load skipped turns",
   "5b7dfaf95a5da994": "{title} {before} → {after} tokens",
   "9f53a68da14181e5": "Couldn't load work. Click to retry.",
   "2e5c8e3a72fe169b": "Loading work history",
@@ -5326,6 +5328,8 @@
   "3e1a5abfc061f263": "Your unsaved edit was discarded.",
   "d5f608f198954f38": "Your unsaved edit in “{title}” was kept in the composer.",
   "c6a1c68ddde07556": "Your unsaved edit in “{title}” was discarded.",
+  "e3588d60727537d6": "Could not move the queued message to the stash",
+  "4cc9772e657ae667": "The message is still queued.",
   "f2f589819f1d5aaf": "A message can have at most {max} attachments.",
   "83611d16e98f2bbb": "The earlier edit was saved. Review your newer changes and save again.",
   "e7c78c337f470f5a": "Unable to open browser",
@@ -5368,6 +5372,7 @@
   "e7f9e31365849b9f": "This provider does not support reverting conversation history. Start a new thread instead.",
   "31db4cf2474ef2a6": "Reconnect {environment} before reverting checkpoints.",
   "f7d2db726b3a9316": "Interrupt the current turn before reverting checkpoints.",
+  "4c31c24e9cbabe31": "{title} fork",
   "91688a74a7e860d1": "Failed to fork this response.",
   "831fba9edc1a8f8c": "The fork was created, but its thread data did not reach this client. Reconnect and try opening it from the sidebar.",
   "8e1c73b331981bf5": "Usage limits are unavailable for this provider",
@@ -12941,6 +12946,7 @@
     }
   ],
   "e7f35f60e6229cf5": "Desktop app",
+  "16203ae7ad6bf2e4": "Nothing to update",
   "77be1b7e2a1d3d31": "{count, plural, one {Update {count} machine?} other {Update {count} machines?}}",
   "e4892b21e88abb60": "{count, plural, one {{count} provider update} other {{count} provider updates}}",
   "36d530903a763a14": "Checking for more…",
@@ -13540,10 +13546,11 @@
   "f25af5332ffc3734": "Nothing waits on you.",
   "c3f0119b8d6231f8": "Nothing is running.",
   "33028dfc1229eaa6": "No runs yet.",
-  "5459bf696a187c26": "Could not load workflow runs",
   "d57c35d43b0f163a": "This run is not here",
-  "b9aae2f7cdb1a379": "No workflow runs yet",
   "45a94c724845ec1d": "Other",
+  "987dc6b9898eff50": "Workflow run",
+  "5459bf696a187c26": "Could not load workflow runs",
+  "b9aae2f7cdb1a379": "No workflow runs yet",
   "8f15f66e545af7c0": "Which runs",
   "b6409289e0c9a4dd": "Workflow",
   "035cb02ca1ae4952": "All {count} workflows",
@@ -13554,7 +13561,6 @@
   "e4d1316c85ed7066": "No questions of this kind wait on you.",
   "156ff7b625287a1e": "Hide skipped",
   "69b985b97ab45e6b": "Show {count} skipped",
-  "2400254d362de84d": "Loading workflow runs…",
   "cae5c3205c01d062": [
     {
       "t": "span",
@@ -13574,6 +13580,7 @@
       "c": "Back to the runs"
     }
   ],
+  "2400254d362de84d": "Loading workflow runs…",
   "783e616cb0476c17": [
     "A workflow ties agents, code, schedules and questions to you into one run that survives restarts. Write one under",
     " ",
@@ -13598,6 +13605,7 @@
   "ed169d23683fb6ac": "Loading the thread…",
   "290e0ab40b87dc17": "Workflows breadcrumb",
   "683dd9831e54edc0": "Environment",
+  "cc33fdbe7deb587e": "Select a run first",
   "34ad53646f06ed80": "Workflows are off",
   "8f6589c9e0ac5d4e": "No environment connected",
   "744127f8dfad7d22": "Connect an environment to see its workflow runs.",
