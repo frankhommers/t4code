@@ -181,6 +181,9 @@ interface AntigravityProviderOptions {
   readonly persistRestricted?: (restricted: boolean) => Effect.Effect<void>;
   readonly maintenanceCapabilities?: ProviderMaintenanceCapabilities;
   readonly enrichVersionAdvisory?: (snapshot: ServerProvider) => Effect.Effect<ServerProvider>;
+  readonly resolveMaintenance?: Effect.Effect<ProviderMaintenanceCapabilities>;
+  /** Republishes the snapshot when something `stampIdentity` reads besides the draft changes. */
+  readonly snapshotInputChanges?: Stream.Stream<unknown>;
   readonly auth?: { readonly type: string; readonly label: string };
   /** Modes the last session advertised, saved because initialize alone does not report them. */
   readonly rememberedRuntimeModes?: ReadonlyArray<RuntimeMode>;
@@ -454,7 +457,7 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
       return [checked, stored === state ? Option.none() : Option.some(stored)];
     });
     const stamped = yield* options.stampIdentity(next.draft);
-    if (!options.enrichVersionAdvisory) return stamped;
+    if (!options.enrichVersionAdvisory || stamped.versionAdvisory !== undefined) return stamped;
     const enriched = yield* options.enrichVersionAdvisory(stamped);
     if (!deferFailure && enriched.versionAdvisory !== undefined) {
       yield* SubscriptionRef.update(metadata, (state) =>
@@ -466,21 +469,28 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
     return enriched;
   });
 
-  const maintenanceCapabilities =
-    options.maintenanceCapabilities ??
-    makeManualOnlyProviderMaintenanceCapabilities({
-      provider: ProviderDriverKind.make("antigravity"),
-      packageName: null,
-    });
+  const resolveMaintenance =
+    options.resolveMaintenance ??
+    Effect.succeed(
+      makeManualOnlyProviderMaintenanceCapabilities({
+        provider: ProviderDriverKind.make("antigravity"),
+        packageName: null,
+      }),
+    );
   const managed = yield* makeManagedServerProvider({
-    resolveMaintenance: () => Effect.succeed(maintenanceCapabilities),
+    resolveMaintenance: () => resolveMaintenance,
     getSettings: Effect.succeed(settings),
     streamSettings: Stream.empty,
     haveSettingsChanged: () => false,
     initialSnapshot: () => getSnapshot,
     checkProvider: checkProvider(),
     enrichSnapshot: ({ publishSnapshot }) =>
-      SubscriptionRef.changes(metadata).pipe(
+      Stream.merge(
+        SubscriptionRef.changes(metadata),
+        Stream.mapEffect(options.snapshotInputChanges ?? Stream.empty, () =>
+          SubscriptionRef.get(metadata),
+        ),
+      ).pipe(
         Stream.runForEach((state) =>
           options.stampIdentity(state.draft).pipe(Effect.flatMap(publishSnapshot)),
         ),
@@ -561,9 +571,11 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
       after.draft.version !== null &&
       after.draft.version !== before.draft.version
     ) {
-      const enriched = yield* options
-        .stampIdentity(after.draft)
-        .pipe(Effect.flatMap(options.enrichVersionAdvisory), Effect.option);
+      const stamped = yield* options.stampIdentity(after.draft).pipe(Effect.option);
+      const enriched =
+        Option.isSome(stamped) && stamped.value.versionAdvisory === undefined
+          ? yield* options.enrichVersionAdvisory(stamped.value).pipe(Effect.option)
+          : Option.none<ServerProvider>();
       if (Option.isSome(enriched) && enriched.value.versionAdvisory !== undefined) {
         const versionAdvisory = enriched.value.versionAdvisory;
         yield* SubscriptionRef.update(metadata, (state) =>
