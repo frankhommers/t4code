@@ -250,3 +250,20 @@ describe("file search output text", () => {
     );
   });
 });
+
+describe("repeated JSON key preservation", () => {
+  it.each([
+    '{"port":80,"port":443}',
+    '{"server":{"port":80,"p\\u006frt":443}}',
+    '{"id":1}\n{"id":2,"id":3}',
+  ])("keeps %j as returned when an object repeats a key", (text) => {
+    expect(turnItemOutputText(toolItem({ content: [{ type: "text", text }] }))).toBe(text);
+  });
+
+  it("still pretty-prints repeated keys across distinct objects", () => {
+    const text = '[{"port":80},{"port":443,"note":"port"}]';
+    expect(turnItemOutputText(toolItem({ content: [{ type: "text", text }] }))).toBe(
+      JSON.stringify(JSON.parse(text), null, 2),
+    );
+  });
+});

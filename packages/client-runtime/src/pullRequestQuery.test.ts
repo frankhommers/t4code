@@ -71,6 +71,26 @@ describe("reading qualifiers out of a typed query", () => {
     ]);
   });
 
+  it("reads an escaped quote inside a quoted name as part of the label", () => {
+    expect(parsePullRequestQuery(String.raw`label:"needs \"repro\"" fix`)).toEqual({
+      text: "fix",
+      filters: { labels: [['needs "repro"']] },
+    });
+    expect(parsePullRequestQuery(String.raw`label:"say \"a,b\"",wip`).filters.labels).toEqual([
+      ['say "a,b"', "wip"],
+    ]);
+  });
+
+  it("still closes a quoted name that ends in a backslash", () => {
+    expect(parsePullRequestQuery(String.raw`label:"ends with \" fix`)).toEqual({
+      text: "fix",
+      filters: { labels: [["ends with \\"]] },
+    });
+    expect(parsePullRequestQuery(String.raw`label:"ends with \","draft"`).filters.labels).toEqual([
+      ["ends with \\", "draft"],
+    ]);
+  });
+
   // regression: #30131 a query pasted from github.com lists nothing
   it("ignores GitHub's own search qualifiers instead of reading them as labels", () => {
     expect(
@@ -120,6 +140,18 @@ describe("reading qualifiers out of a typed query", () => {
     expect(parsed.filters.labels?.[1]).toEqual(["x".repeat(200)]);
     expect(parsed.filters.author).toBe("x".repeat(200));
     expect(parsed.text).toBe("fix ".repeat(50).trim());
+
+    const prefix = "x".repeat(199);
+    const split = `${prefix}😀`;
+    expect(parsePullRequestQuery(split).text).toBe(prefix);
+    expect(parsePullRequestQuery(`${"x".repeat(198)}😀x`).text).toBe(`${"x".repeat(198)}😀`);
+    expect(parsePullRequestQuery(`label:${split} -label:${split} author:${split}`).filters).toEqual(
+      {
+        labels: [[prefix]],
+        excludedLabels: [prefix],
+        author: prefix,
+      },
+    );
   });
 });
 
@@ -136,11 +168,19 @@ describe("colon-namespaced labels typed as a search", () => {
 
   it("leaves a name that already carries its own namespace alone", () => {
     expect(parsePullRequestQuery("size:S,size:XS").filters.labels).toEqual([["size:S", "size:XS"]]);
+    expect(parsePullRequestQuery("security:cve:critical,area:web,low").filters.labels).toEqual([
+      ["security:cve:critical", "area:web", "security:low"],
+    ]);
+    expect(parsePullRequestQuery("size:,area:web").filters.labels).toEqual([["area:web"]]);
   });
 
   // regression: #19934 negated key:value qualifiers become namespaced label exclusions
   it("excludes one the same way", () => {
     expect(parsePullRequestQuery("-size:XXL").filters.excludedLabels).toEqual(["size:XXL"]);
+    expect(parsePullRequestQuery("-security:cve:critical").filters.excludedLabels).toEqual([
+      "security:cve:critical",
+    ]);
+    expect(parsePullRequestQuery("-size:,area:web").filters.excludedLabels).toEqual(["area:web"]);
     expect(parsePullRequestQuery("-size:S,XS").filters.excludedLabels).toEqual([
       "size:S",
       "size:XS",
@@ -172,6 +212,14 @@ describe("colon-namespaced labels typed as a search", () => {
 });
 
 describe("changing a menu filter after typing its qualifier", () => {
+  it("replaces or clears a typed author so the menu and request agree", () => {
+    const update = applyPullRequestFilterChange("author:alice fix", {}, { author: "bob" });
+    expect(update.query).toBe("fix");
+    expect({ ...update.filters, ...parsePullRequestQuery(update.query).filters }).toEqual({
+      author: "bob",
+    });
+  });
+
   it("replaces or clears a typed draft qualifier and keeps the rest of the query", () => {
     expect(
       applyPullRequestFilterChange('draft:false fix label:"needs design"', {}, { draft: "only" }),
@@ -230,9 +278,15 @@ describe("changing a menu filter after typing its qualifier", () => {
   it("shows typed qualifiers in place of the stored menu values", () => {
     expect(
       pullRequestMenuFilters(
-        parsePullRequestQuery("status:success review:none label:bug fix").filters,
-        { checks: "failing", draft: "hide", labels: [["wip"]] },
+        parsePullRequestQuery("author:alice status:success review:none label:bug fix").filters,
+        { author: "bob", checks: "failing", draft: "hide", labels: [["wip"]] },
       ),
-    ).toEqual({ checks: "passing", review: "none", draft: "hide", labels: [["wip"]] });
+    ).toEqual({
+      author: "alice",
+      checks: "passing",
+      review: "none",
+      draft: "hide",
+      labels: [["wip"]],
+    });
   });
 });
