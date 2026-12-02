@@ -64,7 +64,7 @@ export function SelectionActionCapsule({
         role="toolbar"
         aria-label={gt`Selection actions`}
         {...dataProps}
-        className="surface-glass fixed z-50 inline-flex max-w-[calc(100vw-1rem)] items-center rounded-full border border-border/60 p-0.5 text-foreground shadow-sm before:rounded-full"
+        className="surface-glass fixed z-50 inline-flex w-max max-w-[calc(100vw-1rem)] items-center rounded-full border border-border/60 p-0.5 whitespace-nowrap text-foreground shadow-sm before:rounded-full"
         style={{ left: position.x, top: position.y }}
         onPointerDown={(event) => event.preventDefault()}
         onKeyDown={(event) => {
@@ -79,10 +79,10 @@ export function SelectionActionCapsule({
           ref={primaryButtonRef}
           type="button"
           aria-label={gt`Cite selection in composer`}
-          className="inline-flex h-6 cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          className="inline-flex h-6 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-xs font-medium whitespace-nowrap text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           onClick={onCite}
         >
-          <QuoteIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />
+          <QuoteIcon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
           <span>{gt({ context: "verb, button that quotes the selected text" })`Cite`}</span>
         </button>
         <span aria-hidden="true" className="mx-0.5 h-3.5 w-px shrink-0 bg-border/70" />
@@ -90,10 +90,13 @@ export function SelectionActionCapsule({
           type="button"
           disabled={sideChatBusy}
           aria-label={sideChatAriaLabel}
-          className="inline-flex h-6 cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
+          className="inline-flex h-6 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-xs font-medium whitespace-nowrap text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
           onClick={onCiteToSideChat}
         >
-          <MessagesSquareIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />
+          <MessagesSquareIcon
+            aria-hidden="true"
+            className="size-3.5 shrink-0 text-muted-foreground"
+          />
           <span>{sideChatLabel}</span>
         </button>
       </div>,
@@ -112,7 +115,7 @@ export function SelectionActionCapsule({
       disabled={tooLong}
       aria-label={tooLong ? gt`Selection is too long to cite` : gt`Cite selection in composer`}
       {...dataProps}
-      className="fixed z-50 max-w-[calc(100vw-1rem)]"
+      className="fixed z-50 w-max max-w-[calc(100vw-1rem)] whitespace-nowrap"
       style={{ left: position.x, top: position.y }}
       onPointerDown={(event) => event.preventDefault()}
       onClick={onCite}
