@@ -61,6 +61,13 @@ const decodeVerificationErrorInfo = Schema.decodeUnknownOption(
   }),
 );
 const QUOTA_EXHAUSTED = /\breason:QUOTA_EXHAUSTED\b/;
+const UNSUPPORTED_LOCATION = /\bUser location is not supported for the API use\b/i;
+// A profile that recently reached Google's API is in a supported region; a fresh
+// "User location is not supported" 400 is then likely a transient edge GeoIP miss.
+const RECENT_PROFILE_SUCCESS_WINDOW_MS = 24 * 60 * 60 * 1_000;
+const TRANSIENT_LOCATION_RETRY_DELAY_MS = 8_000;
+const profileLastReachedModelAtMs = new Map<string, number>();
+const profileLocationBlocked = new Set<string>();
 const TOS_SUSPENSION =
   /(?:violation of (?:google'?s )?terms of service|terms of service[\s\S]{0,160}(?:disabled|suspended|violation)|antigravity(?: access)? (?:is|has been) disabled in this account|account has been (?:suspended|disabled))/i;
 // Claude rejects a saved thinking block without a valid signature. It sits in the native
@@ -95,6 +102,7 @@ interface LastStep {
 
 export interface WatchAntigravityPromptOutcomeOptions {
   readonly turnStart?: PromptOutcomeCheck;
+  readonly isOutcomeResume?: boolean;
   readonly onAccountRestricted?: () => Effect.Effect<void>;
   /**
    * True when the prompt kept a model already confirmed on this session (same model as prior
@@ -238,16 +246,41 @@ function forbiddenJsonError(text: string) {
   return undefined;
 }
 
+function hasRecentProfileSuccess(profileRoot: string, now: DateTime.Utc | undefined): boolean {
+  if (now === undefined || profileLocationBlocked.has(profileRoot)) return false;
+  const lastSuccessMs = profileLastReachedModelAtMs.get(profileRoot);
+  if (lastSuccessMs === undefined) return false;
+  const elapsedMs = DateTime.toEpochMillis(now) - lastSuccessMs;
+  if (elapsedMs < 0 || elapsedMs > RECENT_PROFILE_SUCCESS_WINDOW_MS) {
+    profileLastReachedModelAtMs.delete(profileRoot);
+    return false;
+  }
+  return true;
+}
+
+function isLocationUnsupportedFailure(
+  failure: OrchestrationV2ProviderFailure | undefined,
+): boolean {
+  return (
+    failure !== undefined &&
+    (failure.code === "FAILED_PRECONDITION" || failure.code === null) &&
+    UNSUPPORTED_LOCATION.test(failure.message)
+  );
+}
+
 function turnFailure(
   stopReason: EffectAcpSchema.StopReason,
   step: LastStep | undefined,
   now: DateTime.Utc | undefined,
   allowSessionHistoryForNotFound = false,
+  allowTransientLocationRetry = false,
 ):
   | {
       readonly failure: OrchestrationV2ProviderFailure;
       readonly threadDisposition: "reusable" | "broken";
       readonly resumeWith?: string;
+      readonly maxResumeAttempts?: number;
+      readonly resumeDelayMs?: number;
     }
   | undefined {
   const errorText =
@@ -333,13 +366,29 @@ function turnFailure(
     (step?.reachedModel === true ||
       (allowSessionHistoryForNotFound && step?.sessionReachedModel === true));
   const transientServerError = Number(httpStatus) >= 500;
+  // Protobuf length varints for 65-90 byte strings (e.g. 79 = 0x4f = 'O') are uppercase ASCII
+  // and can immediately precede FAILED_PRECONDITION in the raw step payload.
+  const locationUnsupported =
+    httpStatus === "400" &&
+    (status === undefined || status.endsWith("FAILED_PRECONDITION")) &&
+    UNSUPPORTED_LOCATION.test(message ?? "");
+  const transientLocationError = allowTransientLocationRetry && locationUnsupported;
   const failure = makeProviderFailure({
     class: rateLimited ? "usage_limit" : "provider_error",
     message: message!.trim(),
-    code: status ?? null,
-    retryable: rateLimited || transientNotFound || transientServerError,
+    code: locationUnsupported ? "FAILED_PRECONDITION" : (status ?? null),
+    retryable: rateLimited || transientNotFound || transientServerError || transientLocationError,
     resetAt: resetAtFrom(text, now) ?? null,
   });
+  if (transientLocationError) {
+    return {
+      failure,
+      threadDisposition: "reusable",
+      resumeWith: "continue",
+      maxResumeAttempts: 1,
+      resumeDelayMs: TRANSIENT_LOCATION_RETRY_DELAY_MS,
+    };
+  }
   return transientNotFound || transientServerError
     ? { failure, threadDisposition: "reusable", resumeWith: "continue" }
     : reusable(failure);
@@ -453,7 +502,31 @@ export const watchAntigravityPromptOutcome = Effect.fn("AntigravityTurnOutcome.w
       : undefined;
     // A retired prompt's check runs long after the error, so a relative delay has no anchor.
     const now = options?.retired === true ? undefined : yield* DateTime.now;
-    const outcome = turnFailure(result.stopReason, step, now, allowSessionHistoryForNotFound);
+    const isRetryCheck = watchOptions?.isOutcomeResume === true;
+    const allowTransientLocationRetry =
+      !isRetryCheck &&
+      !profileLocationBlocked.has(before.root) &&
+      (step?.reachedModel === true ||
+        step?.sessionReachedModel === true ||
+        hasRecentProfileSuccess(before.root, now));
+    const outcome = turnFailure(
+      result.stopReason,
+      step,
+      now,
+      allowSessionHistoryForNotFound,
+      allowTransientLocationRetry,
+    );
+    if (
+      now !== undefined &&
+      step?.reachedModel === true &&
+      !isLocationUnsupportedFailure(outcome?.failure)
+    ) {
+      profileLastReachedModelAtMs.set(before.root, DateTime.toEpochMillis(now));
+      profileLocationBlocked.delete(before.root);
+    } else if (isRetryCheck && isLocationUnsupportedFailure(outcome?.failure)) {
+      profileLastReachedModelAtMs.delete(before.root);
+      profileLocationBlocked.add(before.root);
+    }
     if (
       outcome?.failure.code === "TOS_VIOLATION" &&
       watchOptions?.onAccountRestricted !== undefined

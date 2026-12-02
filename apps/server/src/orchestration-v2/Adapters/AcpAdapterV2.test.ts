@@ -1702,6 +1702,109 @@ describe("AcpAdapterV2", () => {
     }).pipe(Effect.provide(layerTest)),
   );
 
+  it.live("honors per-failure maxResumeAttempts and resumeDelayMs caps", () =>
+    Effect.gen(function* () {
+      const instanceId = ProviderInstanceId.make("acp-test-prompt-resume-cap");
+      const threadId = ThreadId.make("thread-acp-prompt-resume-cap");
+      const locationError = {
+        class: "provider_error",
+        message: "User location is not supported for the API use.",
+        code: "FAILED_PRECONDITION",
+        retryable: true,
+      } as const;
+      const promptTexts: Array<string> = [];
+      const adapter = yield* makeAcpAdapterV2({
+        instanceId,
+        selfInvocation: yield* resolveSelfInvocation(),
+        flavor: {
+          driver: ACP_TEST_DRIVER,
+          capabilities: AcpProviderCapabilitiesV2,
+          steersWithPrompt: () => true,
+          watchPromptOutcome: () =>
+            Effect.succeed(() =>
+              Effect.succeed({
+                failure: locationError,
+                threadDisposition: "reusable" as const,
+                resumeWith: "continue",
+                maxResumeAttempts: 1,
+                resumeDelayMs: 25,
+              }),
+            ),
+          makeRuntime: makeMockRuntime({
+            childProcessSpawner: yield* ChildProcessSpawner.ChildProcessSpawner,
+            mockAgentPath: yield* bundledMockAgentPath,
+            wrapRuntime: (runtime) => ({
+              ...runtime,
+              prompt: (payload) =>
+                Effect.sync(() => {
+                  promptTexts.push(
+                    payload.prompt
+                      .flatMap((block) => (block.type === "text" ? [block.text] : []))
+                      .join("\n"),
+                  );
+                  return { stopReason: "end_turn" as const };
+                }),
+            }),
+          }),
+        },
+      });
+      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        cwd: process.cwd(),
+      });
+      const modelSelection = { instanceId, model: "default" } as const;
+      const runtime = yield* adapter.openSession({
+        threadId,
+        providerSessionId: ProviderSessionId.make("provider-session-acp-prompt-resume-cap"),
+        modelSelection,
+        runtimePolicy,
+      });
+      const providerThread = yield* runtime.ensureThread({
+        threadId,
+        modelSelection,
+        runtimePolicy,
+      });
+      yield* runtime.startTurn(
+        makeTurnInput({
+          threadId,
+          providerThread,
+          instanceId,
+          modelSelection,
+          runtimePolicy,
+          now: yield* DateTime.now,
+          ordinal: 1,
+        }),
+      );
+      const events = Array.from(
+        yield* runtime.events.pipe(
+          Stream.takeUntil((event) => event.type === "turn.terminal"),
+          Stream.runCollect,
+        ),
+      );
+      const terminal = events.at(-1);
+      assert.equal(terminal?.type === "turn.terminal" ? terminal.status : null, "failed");
+      assert.deepEqual(promptTexts.slice(1), ["continue"]);
+      assert.deepEqual(
+        events.flatMap((event) =>
+          event.type === "turn_item.updated" &&
+          event.turnItem.type === "error" &&
+          event.turnItem.retry !== undefined
+            ? [
+                {
+                  title: event.turnItem.title,
+                  attempt: event.turnItem.retry.attempt,
+                  maxAttempts: event.turnItem.retry.maxAttempts,
+                  retryDelayMs: event.turnItem.retry.retryDelayMs,
+                },
+              ]
+            : [],
+        ),
+        [{ title: "Provider retry", attempt: 1, maxAttempts: 1, retryDelayMs: 25 }],
+      );
+    }).pipe(Effect.provide(layerTest)),
+  );
+
   it.live("cancels pending outcome-resume backoff promptly when the turn is interrupted", () =>
     Effect.gen(function* () {
       const instanceId = ProviderInstanceId.make("acp-test-prompt-resume-interrupt");

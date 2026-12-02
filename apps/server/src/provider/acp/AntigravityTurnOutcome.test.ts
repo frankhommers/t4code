@@ -5,6 +5,7 @@ import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
+import * as TestClock from "effect/testing/TestClock";
 import type * as EffectAcpSchema from "effect-acp/compat";
 import type { OrchestrationV2ProviderFailure } from "@t3tools/contracts";
 
@@ -36,6 +37,19 @@ const RETIRED_QUOTA_ERROR = errorPayload(
 const INVALID_ARGUMENT_ERROR = errorPayload(
   "Error 400, Message: Request contains an invalid argument., Status: INVALID_ARGUMENT, Details: []",
 );
+// 79-byte protobuf string length prefix (0x4f = 'O') matches the real Antigravity 1.5 step bytes.
+const LOCATION_UNSUPPORTED_ERROR = Buffer.concat([
+  Buffer.from([0x12, 0x4f]),
+  Buffer.from(
+    'FAILED_PRECONDITION (code 400): User location is not supported for the API use.\u001a\u0080\u0001HTTP 400 Bad Request\n\n{"error":{"code":400,"message":"User location is not supported for the API use.","status":"FAILED_PRECONDITION"}}',
+  ),
+]);
+const OTHER_PRECONDITION_ERROR = Buffer.concat([
+  Buffer.from([0x12, 0x3b]),
+  Buffer.from(
+    'FAILED_PRECONDITION (code 400): Billing account is not active.\u001a\u0080\u0001HTTP 400 Bad Request\n\n{"error":{"code":400,"message":"Billing account is not active.","status":"FAILED_PRECONDITION"}}',
+  ),
+]);
 const TOS_SUSPENSION_ERROR = errorPayload(
   "PERMISSION_DENIED (code 403): Antigravity access is disabled in this account due to a violation of Google's Terms of Service.",
 );
@@ -537,5 +551,162 @@ describe("watchAntigravityPromptOutcome", () => {
         }),
       );
     }).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect(
+    "retries transient location 400 once after recent profile success and backs off when blocked",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const profileDirectory = yield* fs.makeTempDirectoryScoped();
+        const conversations = path.join(profileDirectory, "antigravity-acp", "conversations");
+        yield* fs.makeDirectory(conversations, { recursive: true });
+        const append = (sessionId: string, steps: ReadonlyArray<readonly [number, Uint8Array]>) => {
+          const database = new NodeSqlite.DatabaseSync(path.join(conversations, `${sessionId}.db`));
+          try {
+            database.exec(
+              "CREATE TABLE IF NOT EXISTS steps (idx INTEGER PRIMARY KEY, step_type INTEGER, step_payload BLOB)",
+            );
+            const insert = database.prepare(
+              "INSERT INTO steps (step_type, step_payload) VALUES (?, ?)",
+            );
+            for (const [type, payload] of steps) insert.run(type, payload);
+          } finally {
+            database.close();
+          }
+        };
+        const input = Buffer.from("Run webhook patrol.");
+        const reply = Buffer.from("PR reviewed.");
+
+        // Never-connected profile: location 400 fails fast without retrying.
+        const coldCheck = yield* watchAntigravityPromptOutcome(profileDirectory, "session-cold");
+        append("session-cold", [
+          [USER_INPUT, input],
+          [ERROR_MESSAGE, LOCATION_UNSUPPORTED_ERROR],
+        ]);
+        assert.deepEqual(
+          yield* coldCheck({ stopReason: "end_turn" }),
+          reusable({
+            class: "provider_error",
+            message: "User location is not supported for the API use.",
+            code: "FAILED_PRECONDITION",
+            retryable: false,
+          }),
+        );
+
+        // Once any turn on this profile reaches the model, a fresh session hitting location 400
+        // gets one delayed retry (8s) instead of immediately failing.
+        const warmCheck = yield* watchAntigravityPromptOutcome(profileDirectory, "session-warm");
+        append("session-warm", [
+          [USER_INPUT, input],
+          [PLANNER_RESPONSE, reply],
+        ]);
+        assert.isUndefined(yield* warmCheck({ stopReason: "end_turn" }));
+
+        // Non-location 400 FAILED_PRECONDITION still never retries.
+        const otherCheck = yield* watchAntigravityPromptOutcome(profileDirectory, "session-other");
+        append("session-other", [
+          [USER_INPUT, input],
+          [ERROR_MESSAGE, OTHER_PRECONDITION_ERROR],
+        ]);
+        assert.deepEqual(
+          yield* otherCheck({ stopReason: "end_turn" }),
+          reusable({
+            class: "provider_error",
+            message: "Billing account is not active.",
+            code: "FAILED_PRECONDITION",
+            retryable: false,
+          }),
+        );
+
+        const freshCheck = yield* watchAntigravityPromptOutcome(profileDirectory, "session-fresh");
+        append("session-fresh", [
+          [USER_INPUT, input],
+          [ERROR_MESSAGE, LOCATION_UNSUPPORTED_ERROR],
+        ]);
+        assert.deepEqual(yield* freshCheck({ stopReason: "end_turn" }), {
+          ...reusable({
+            class: "provider_error",
+            message: "User location is not supported for the API use.",
+            code: "FAILED_PRECONDITION",
+            retryable: true,
+          }),
+          resumeWith: "continue",
+          maxResumeAttempts: 1,
+          resumeDelayMs: 8_000,
+        });
+
+        // A normal mid-turn steer (turnStart set, not an outcome-resume retry) still gets one
+        // retry and does not mark the profile blocked.
+        const steerCheck = yield* watchAntigravityPromptOutcome(profileDirectory, "session-warm", {
+          turnStart: warmCheck,
+        });
+        append("session-warm", [
+          [USER_INPUT, Buffer.from("steer follow-up")],
+          [ERROR_MESSAGE, LOCATION_UNSUPPORTED_ERROR],
+        ]);
+        assert.deepEqual(yield* steerCheck({ stopReason: "end_turn" }), {
+          ...reusable({
+            class: "provider_error",
+            message: "User location is not supported for the API use.",
+            code: "FAILED_PRECONDITION",
+            retryable: true,
+          }),
+          resumeWith: "continue",
+          maxResumeAttempts: 1,
+          resumeDelayMs: 8_000,
+        });
+
+        // If the retry also fails with location 400, stop retrying on this turn and subsequent
+        // turns (even on an already-connected session) until a request actually reaches the model.
+        const retryCheck = yield* watchAntigravityPromptOutcome(profileDirectory, "session-fresh", {
+          turnStart: freshCheck,
+          isOutcomeResume: true,
+        });
+        append("session-fresh", [
+          [USER_INPUT, Buffer.from("continue")],
+          [ERROR_MESSAGE, LOCATION_UNSUPPORTED_ERROR],
+        ]);
+        assert.deepEqual(
+          yield* retryCheck({ stopReason: "end_turn" }),
+          reusable({
+            class: "provider_error",
+            message: "User location is not supported for the API use.",
+            code: "FAILED_PRECONDITION",
+            retryable: false,
+          }),
+        );
+
+        const blockedExisting = yield* watchAntigravityPromptOutcome(
+          profileDirectory,
+          "session-warm",
+        );
+        append("session-warm", [
+          [USER_INPUT, input],
+          [ERROR_MESSAGE, LOCATION_UNSUPPORTED_ERROR],
+        ]);
+        assert.equal(
+          (yield* blockedExisting({ stopReason: "end_turn" }))?.failure.retryable,
+          false,
+        );
+
+        // A real model response clears the blocked state, and after 24h without success the
+        // recent-profile window expires.
+        const recovered = yield* watchAntigravityPromptOutcome(profileDirectory, "session-warm");
+        append("session-warm", [
+          [USER_INPUT, input],
+          [PLANNER_RESPONSE, reply],
+        ]);
+        assert.isUndefined(yield* recovered({ stopReason: "end_turn" }));
+
+        yield* TestClock.adjust("25 hours");
+        const staleCheck = yield* watchAntigravityPromptOutcome(profileDirectory, "session-stale");
+        append("session-stale", [
+          [USER_INPUT, input],
+          [ERROR_MESSAGE, LOCATION_UNSUPPORTED_ERROR],
+        ]);
+        assert.equal((yield* staleCheck({ stopReason: "end_turn" }))?.failure.retryable, false);
+      }).pipe(Effect.provide(NodeServices.layer)),
   );
 });

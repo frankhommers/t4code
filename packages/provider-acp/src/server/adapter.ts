@@ -432,10 +432,16 @@ interface AcpPromptOutcomeFailure {
   readonly threadDisposition: "reusable" | "broken";
   /** The native session can carry on: the turn resends this prompt with backoff before failing. */
   readonly resumeWith?: string;
+  /** Caps retry attempts for this specific failure below the flavor default. */
+  readonly maxResumeAttempts?: number;
+  /** Overrides the default retry delay when the flavor sets no explicit retryDelaysMs policy. */
+  readonly resumeDelayMs?: number;
 }
 
 export interface AcpPromptOutcomeWatchOptions {
   readonly turnStart?: AcpPromptOutcomeCheck;
+  /** True when the prompt is an automatic outcome-resume retry rather than a user turn or steer. */
+  readonly isOutcomeResume?: boolean;
   /**
    * True when the prompt kept a model already confirmed on this session (same model as prior
    * turns, or a mid-turn steer / retry after the model responded).
@@ -10809,13 +10815,18 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                         ? undefined
                         : yield* settle.checkPromptOutcome(result);
                     const resumeWith = hiddenFailure?.resumeWith;
-                    const maxOutcomeResumeAttempts = Math.max(
+                    const policyMaxAttempts = Math.max(
                       0,
                       flavor.outcomeResumePolicy?.maxAttempts ??
                         DEFAULT_OUTCOME_RESUME_MAX_ATTEMPTS,
                     );
+                    const maxOutcomeResumeAttempts =
+                      hiddenFailure?.maxResumeAttempts === undefined
+                        ? policyMaxAttempts
+                        : Math.min(policyMaxAttempts, Math.max(0, hiddenFailure.maxResumeAttempts));
+                    const policyDelaysMs = flavor.outcomeResumePolicy?.retryDelaysMs;
                     const outcomeResumeDelaysMs =
-                      flavor.outcomeResumePolicy?.retryDelaysMs ?? DEFAULT_OUTCOME_RESUME_DELAYS_MS;
+                      policyDelaysMs ?? DEFAULT_OUTCOME_RESUME_DELAYS_MS;
                     if (
                       hiddenFailure !== undefined &&
                       resumeWith !== undefined &&
@@ -10829,9 +10840,14 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                       context.outcomeResumeAttempts += 1;
                       const delayMs = Math.max(
                         0,
-                        outcomeResumeDelaysMs[context.outcomeResumeAttempts - 1] ??
-                          outcomeResumeDelaysMs.at(-1) ??
-                          0,
+                        policyDelaysMs !== undefined
+                          ? (policyDelaysMs[context.outcomeResumeAttempts - 1] ??
+                              policyDelaysMs.at(-1) ??
+                              0)
+                          : (hiddenFailure.resumeDelayMs ??
+                              outcomeResumeDelaysMs[context.outcomeResumeAttempts - 1] ??
+                              outcomeResumeDelaysMs.at(-1) ??
+                              0),
                       );
                       yield* reportProviderRetry({
                         sessionId: context.nativeThreadId,
@@ -11565,6 +11581,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                       ...(context.turnOutcomeCheck === undefined
                         ? {}
                         : { turnStart: context.turnOutcomeCheck }),
+                      ...(steerOptions?.isOutcomeResume === true ? { isOutcomeResume: true } : {}),
                       allowSessionHistoryForNotFound: context.allowSessionHistoryForNotFound,
                     });
               const dispatched = yield* Deferred.make<void, never>();
