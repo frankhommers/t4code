@@ -104,7 +104,10 @@ import { readEnvironmentScope, useEnvironmentScope } from "~/state/session";
 import { useEnvironmentQuery } from "~/state/query";
 import { useFilesystemReadAccess } from "~/state/filesystem";
 import { reviewEnvironment } from "~/state/review";
-import { revisionedQuery } from "@t3tools/client-runtime/state/revisionedQuery";
+import {
+  revisionedQuery,
+  workingTreeStatusRevision,
+} from "@t3tools/client-runtime/state/revisionedQuery";
 import {
   selectThreadBranchBaseRef,
   useDiffPanelSessionStore,
@@ -475,6 +478,7 @@ export function PublishRepositoryDialog(props: PublishRepositoryDialogProps) {
   const [publishRemoteName, setPublishRemoteName] = useState("origin");
   const [publishProtocol, setPublishProtocol] = useState<SourceControlCloneProtocol>("ssh");
   const [publishWizardStep, setPublishWizardStep] = useState(0);
+  const repositoryInputRef = useRef<HTMLInputElement>(null);
   const [publishAdvancedOpen, setPublishAdvancedOpen] = useState(false);
   const [publishError, setPublishError] = useState<string | null>(null);
   const [publishResult, setPublishResult] = useState<SourceControlPublishRepositoryResult | null>(
@@ -724,6 +728,7 @@ export function PublishRepositoryDialog(props: PublishRepositoryDialogProps) {
                   {publishHost}/
                 </span>
                 <input
+                  ref={repositoryInputRef}
                   id="publish-repository-path"
                   name="publish-repository-path"
                   value={publishRepository}
@@ -953,7 +958,10 @@ export function PublishRepositoryDialog(props: PublishRepositoryDialogProps) {
               {publishWizardStep < 1 ? (
                 <Button
                   disabled={!hasReadyPublishProvider || !selectedPublishProviderReadiness.ready}
-                  onClick={() => setPublishWizardStep((step) => Math.min(1, step + 1))}
+                  onClick={() => {
+                    flushSync(() => setPublishWizardStep((step) => Math.min(1, step + 1)));
+                    repositoryInputRef.current?.focus();
+                  }}
                 >
                   <T>Next</T>
                 </Button>
@@ -1054,13 +1062,11 @@ function CheckoutGitActionsControl({
     useDiffPanelSessionStore((state) => state.ignoreWhitespace) ?? ignoreWhitespaceSetting;
   const { canReadFiles } = useFilesystemReadAccess(activeEnvironmentId, messages);
   // Same input and workspace revision as the Diff panel's branch query, so both read one
-  // cached result. Status totals are this reader's own revision because edits, pulls and
-  // resets outside a turn leave the mutation id as is.
+  // cached result. Status totals and changed files are this reader's own revision because edits,
+  // pulls and resets outside a turn leave the mutation id as is.
   const changesStatusRevision = gitStatusForActions
     ? JSON.stringify([
-        gitStatusForActions.refName,
-        gitStatusForActions.workingTree.insertions,
-        gitStatusForActions.workingTree.deletions,
+        workingTreeStatusRevision(gitStatusForActions),
         gitStatusForActions.branchChanges?.baseRef,
         gitStatusForActions.branchChanges?.insertions,
         gitStatusForActions.branchChanges?.deletions,

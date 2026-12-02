@@ -186,7 +186,10 @@ import {
   resolveIssueLinkTarget,
 } from "@t3tools/client-runtime/issue-links";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
-import { useOpenChangeRequestLink } from "~/lib/openPullRequestLink";
+import {
+  startDeferredChangeRequestLinkOpen,
+  useOpenChangeRequestLink,
+} from "~/lib/openPullRequestLink";
 import { textDirection } from "~/textDirection";
 import { useOpenLink } from "../browser/useOpenLink";
 import { writeTextToClipboard } from "../hooks/useCopyToClipboard";
@@ -790,6 +793,8 @@ function useChatMarkdownState(
     );
   };
   const openChangeRequestLink = useOpenChangeRequestLink(threadRef, pullRequestPanelRef);
+  const startDeferredLinkOpen = () =>
+    startDeferredChangeRequestLinkOpen(pullRequestPanelRef ?? threadRef);
   const openIssueLink = useOpenIssueLink(threadRef, pullRequestPanelRef);
   const openDeferredMarkdownLink = useOpenLink(threadRef);
   // Subscribe so hydrated settings apply before the anchor synchronously decides whether to intercept _blank.
@@ -1126,6 +1131,7 @@ function useChatMarkdownState(
     onUseArtifactTemplate,
     onRunShellCommand,
     openChangeRequestLink,
+    startDeferredLinkOpen,
     openIssueLink,
     openDeferredMarkdownLink,
     openExternalLinkInPreview,
@@ -1298,6 +1304,7 @@ const CHAT_MARKDOWN_COMPONENTS = {
       threadRef,
       openMarkdownMedia,
       openChangeRequestLink,
+      startDeferredLinkOpen,
       openIssueLink,
       openDeferredMarkdownLink,
       linkTargetPreference,
@@ -1572,6 +1579,7 @@ const CHAT_MARKDOWN_COMPONENTS = {
             originalUrl={href}
             target={pullRequestPreviewTarget}
             confirmBeforeOpen={confirmBeforeOpen}
+            startOpen={startDeferredLinkOpen}
             onOpenPullRequest={(targetUrl) =>
               openChangeRequestLink(
                 {

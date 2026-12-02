@@ -29,6 +29,7 @@ import * as Stream from "effect/Stream";
 import { DurableDeferred, WorkflowEngine } from "effect/workflow";
 import {
   DEFAULT_WORKFLOW_SKIPPED_RUNS_KEPT,
+  type PullRequestListCursors,
   type WorkflowRunsUpdate,
   workflowQuestionKey,
 } from "@t3tools/contracts";
@@ -59,6 +60,7 @@ import {
   isSettled,
   type PullRequest,
   type PullRequestAddress,
+  type PullRequestPage,
   type PullRequestWatch,
   pullRequestReferenceOf,
   standingOf,
@@ -141,6 +143,7 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
     },
     pullRequests: {
       list: plain(trackers.pullRequests.list),
+      listPage: plain(trackers.pullRequests.listPage),
       read: plain(trackers.pullRequests.read),
       comment: plain(trackers.pullRequests.comment),
       act: plain(trackers.pullRequests.act),
@@ -452,6 +455,34 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
     Option.match(DateTime.make(at), { onNone: () => undefined, onSome: DateTime.toEpochMillis });
   const openedPoll = yield* Semaphore.make(1);
   /**
+   * Pull request listings put the most recently updated first, so a new one can sit behind any
+   * number of older ones updated since. One is never updated before it was created: read on until
+   * a row was last updated before the mark, and every one opened since has been read.
+   */
+  const pullRequestsUpdatedSince = Effect.fnUntraced(function* (
+    trigger: { readonly project: string; readonly query?: string | undefined },
+    sinceMillis: number,
+  ) {
+    const read: Array<PullRequest> = [];
+    let cursors: PullRequestListCursors | undefined;
+    do {
+      const page: PullRequestPage = yield* forge.pullRequests.listPage({
+        project: trigger.project,
+        state: "all",
+        limit: LOOK_AT_MOST,
+        query: trigger.query,
+        cursors,
+      });
+      read.push(...page.entries);
+      const oldest = Math.min(
+        ...page.entries.map((entry) => millisOf(entry.updatedAt) ?? Number.POSITIVE_INFINITY),
+      );
+      cursors = page.entries.length === 0 || oldest < sinceMillis ? undefined : page.cursors;
+    } while (cursors !== undefined);
+    return read;
+  });
+
+  /**
    * Start a run for each issue or pull request opened since the trigger last looked. The first
    * look only notes the time, so a workflow never starts on everything that was already there.
    */
@@ -470,6 +501,7 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
         const at = DateTime.toEpochMillis(now);
         if (last !== undefined && at - last < Duration.toMillis(LOOK_EVERY)) continue;
         lookedAt.set(id, at);
+        const sinceMillis = millisOf(since) ?? at;
         const found =
           trigger.kind === "issues"
             ? forge.issues.list({
@@ -481,13 +513,7 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
                 labels: trigger.labels,
                 query: trigger.query,
               })
-            : forge.pullRequests.list({
-                project: trigger.project,
-                state: "all",
-                limit: LOOK_AT_MOST,
-                query: trigger.query,
-              });
-        const sinceMillis = millisOf(since) ?? at;
+            : pullRequestsUpdatedSince(trigger, sinceMillis);
         yield* found.pipe(
           Effect.flatMap(
             Effect.fnUntraced(function* (entries: ReadonlyArray<Issue | PullRequest>) {
@@ -499,7 +525,11 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
                   return created === undefined || created < sinceMillis ? [] : [{ entry, created }];
                 })
                 .toSorted((a, b) => a.created - b.created);
-              if (entries.length >= LOOK_AT_MOST && fresh.length === entries.length) {
+              if (
+                trigger.kind === "issues" &&
+                entries.length >= LOOK_AT_MOST &&
+                fresh.length === entries.length
+              ) {
                 yield* Effect.logWarning(
                   "More new items than one look reads; older ones among them start no run",
                   { trigger: id, read: entries.length },
@@ -867,27 +897,25 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
     yield* prune(at);
   }).pipe(Effect.withSpan("Workflows.sweep"));
 
-  const questions = Effect.flatMap(store.requests, (waits) =>
-    Effect.forEach(
-      waits.filter((wait) => wait.request_json !== null),
-      (wait) =>
-        Effect.map(store.latestThread(wait.run_id), (thread) => {
-          const request = WorkflowStore.jsonValue(wait.request_json ?? "null");
-          const kind =
-            request !== null && typeof request === "object" && !Array.isArray(request)
-              ? (request as { readonly kind?: unknown }).kind
-              : undefined;
-          return {
-            runId: wait.run_id,
-            name: wait.name,
-            request,
-            ...(typeof kind === "string" ? { kind } : {}),
-            askedAt: wait.opened_at,
-            thread,
-          };
-        }),
-    ),
-  );
+  const questions = Effect.gen(function* () {
+    const waits = (yield* store.requests).filter((wait) => wait.request_json !== null);
+    const threads = yield* store.latestThreads(waits.map((wait) => wait.run_id));
+    return waits.map((wait) => {
+      const request = WorkflowStore.jsonValue(wait.request_json ?? "null");
+      const kind =
+        request !== null && typeof request === "object" && !Array.isArray(request)
+          ? (request as { readonly kind?: unknown }).kind
+          : undefined;
+      return {
+        runId: wait.run_id,
+        name: wait.name,
+        request,
+        ...(typeof kind === "string" ? { kind } : {}),
+        askedAt: wait.opened_at,
+        thread: threads.get(wait.run_id) ?? null,
+      };
+    });
+  });
   const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   const triggerText = (trigger: WorkflowDefinition["triggers"][number]) => {
     if (trigger.kind === "webhook") return `webhook ${trigger.name}`;

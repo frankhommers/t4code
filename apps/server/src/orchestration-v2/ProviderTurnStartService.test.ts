@@ -423,6 +423,73 @@ effectIt.effect("restores into a leftover worktree folder that cannot itself be 
   );
 });
 
+effectIt.effect("hands a checkout left by a failed recreate to the next restore for setup", () => {
+  const worktreePath = `${managedWorktreesDir}/project/feature-restore`;
+  let checkedOut = false;
+  const pendingSetupMarkers = new Set<string>();
+  const createWorktree = vi.fn(() => {
+    checkedOut = true;
+    return Effect.fail(
+      new GitCommandError({
+        operation: "GitVcsDriver.createWorktree",
+        command: "git worktree add",
+        cwd: "/tmp/provider-turn-start-project",
+        detail: "git worktree add failed: the post-checkout hook failed",
+      }),
+    );
+  });
+  return Effect.gen(function* () {
+    const { restore, takeRecreated } = yield* ThreadWorktreeRestore;
+    const projectId = ProjectId.make("project_failed_hook_restore");
+    const retry = {
+      id: ThreadId.make("thread_failed_hook_restore"),
+      projectId,
+      worktreePath,
+      branch: "feature/restore",
+    };
+    const failed = yield* restore(retry).pipe(Effect.flip);
+    expect(failed._tag).toBe("WorktreeRecreateError");
+    expect(yield* takeRecreated({ projectId, worktreePath })).toBeUndefined();
+    // The kept checkout is reused, never removed or created again.
+    yield* restore(retry);
+    expect(createWorktree).toHaveBeenCalledTimes(1);
+    expect(yield* takeRecreated({ projectId, worktreePath })).toMatchObject({ worktreePath });
+    yield* restore(retry);
+    expect(yield* takeRecreated({ projectId, worktreePath })).toBeUndefined();
+  }).pipe(
+    Effect.provide(
+      layerThreadWorktreeRestore.pipe(
+        Layer.provide(
+          Layer.mergeAll(
+            layerNoTaskFolders,
+            Layer.succeed(FileSystem.FileSystem, {
+              exists: (target: string) =>
+                Effect.sync(() =>
+                  target.startsWith(worktreePath) ? checkedOut : pendingSetupMarkers.has(target),
+                ),
+              realPath: (target: string) => Effect.succeed(normalize(target)),
+              makeDirectory: () => Effect.void,
+              writeFileString: (target: string) =>
+                Effect.sync(() => pendingSetupMarkers.add(target)),
+              remove: (target: string) => Effect.sync(() => pendingSetupMarkers.delete(target)),
+            } as never),
+            layerWorktreeLocation(),
+            Layer.mock(GitWorkflow.GitWorkflowService)({
+              pruneWorktrees: () => Effect.void,
+              createWorktree,
+              listLocalBranchNames: () => Effect.succeed(["feature/restore"]),
+            }),
+            Layer.mock(ProjectService.ProjectService)({
+              getById: () =>
+                Effect.succeedSome({ workspaceRoot: "/tmp/provider-turn-start-project" } as never),
+            }),
+          ),
+        ),
+      ),
+    ),
+  );
+});
+
 it.each([
   { label: "directly in the scratch root", folder: "/tmp/t3-home/scratch/notes", recreated: true },
   { label: "below another folder", folder: "/tmp/t3-home/scratch/notes/deep", recreated: false },
