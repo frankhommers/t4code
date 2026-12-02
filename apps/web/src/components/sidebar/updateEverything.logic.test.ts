@@ -1,4 +1,8 @@
-import { EnvironmentId, type ServerSelfUpdateCapability } from "@t3tools/contracts";
+import {
+  EnvironmentId,
+  ProviderDriverKind,
+  type ServerSelfUpdateCapability,
+} from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -169,7 +173,7 @@ describe("collectServerUpdateTargets", () => {
         entry.label,
         entry.reason,
       ]),
-    ).toEqual([["off", "Example Corp manages T3 Code updates."]]);
+    ).toEqual([["off", "Example Corp manages T4 Code updates."]]);
     expect(
       collectServerUpdateTargets(
         machines.map((entry) => ({
@@ -297,7 +301,7 @@ describe("collectChannelSwitchTargets", () => {
       ["behind-desktop", "update T4 Code on that machine"],
       [
         "no-nightly",
-        "Example Corp manages T3 Code updates. Only stable releases can be installed.",
+        "Example Corp manages T4 Code updates. Only stable releases can be installed.",
       ],
     ]);
   });
@@ -482,6 +486,79 @@ describe("describeUpdateEverything", () => {
       ["bb-1", "server", null, ["Codex", "Claude"]],
       ["alvin", null, "needs a manual update", ["Claude"]],
       ["TheoRoom", null, "not connected", []],
+    ]);
+  });
+
+  it("enriches rows with machine kinds, T4 Code versions, and provider metadata", () => {
+    const id = EnvironmentId.make;
+    const { rows } = describeUpdateEverything({
+      localVersion: null,
+      localCurrentVersion: "0.0.51",
+      localMachines: [{ environmentId: id("work"), label: "Work" }],
+      servers: [
+        {
+          environmentId: id("vps"),
+          serverLabel: "VPS-HK",
+          selfUpdate: "respawn",
+          targetVersion: "0.0.52",
+        },
+      ],
+      machineDetails: [
+        { environmentId: id("work"), machineKind: "laptop", serverVersion: "0.0.51" },
+        { environmentId: id("vps"), machineKind: "server", serverVersion: "0.0.50" },
+      ],
+      providerMachines: [
+        {
+          environmentId: id("work"),
+          label: "Work",
+          providers: ["Codex", "Antigravity"],
+          providerItems: [
+            {
+              driver: ProviderDriverKind.make("codex"),
+              label: "Codex",
+              currentVersion: "0.1.0",
+              latestVersion: "0.2.0",
+            },
+            {
+              driver: ProviderDriverKind.make("antigravity"),
+              label: "Antigravity",
+              currentVersion: "1.5.19",
+              latestVersion: "1.5.20",
+            },
+          ],
+        },
+      ],
+      skipped: [],
+    });
+
+    expect(rows).toEqual([
+      expect.objectContaining({
+        label: "VPS-HK",
+        machineKind: "server",
+        currentVersion: "0.0.50",
+        targetVersion: "0.0.52",
+        app: "server",
+      }),
+      expect.objectContaining({
+        label: "Work",
+        machineKind: "laptop",
+        currentVersion: "0.0.51",
+        app: null,
+        providerItems: [
+          {
+            driver: ProviderDriverKind.make("codex"),
+            label: "Codex",
+            currentVersion: "0.1.0",
+            latestVersion: "0.2.0",
+          },
+          {
+            driver: ProviderDriverKind.make("antigravity"),
+            label: "Antigravity",
+            currentVersion: "1.5.19",
+            latestVersion: "1.5.20",
+          },
+        ],
+      }),
     ]);
   });
 });

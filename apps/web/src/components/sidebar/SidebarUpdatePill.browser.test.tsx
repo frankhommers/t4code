@@ -1,4 +1,4 @@
-import type { DesktopUpdateState } from "@t3tools/contracts";
+import { type DesktopUpdateState, ProviderDriverKind } from "@t3tools/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
@@ -250,5 +250,74 @@ describe("SidebarUpdatePill update everything", () => {
     await expect.element(page.getByText("Remote box")).toBeVisible();
     await expect.element(page.getByRole("table")).not.toBeInTheDocument();
     await expect.element(page.getByRole("button", { name: "Update", exact: true })).toBeDisabled();
+  });
+
+  it("shows current T4 Code version pills and expands stacked 3+ providers on hover in-place", async () => {
+    setup(null, {
+      hasUpdates: true,
+      rows: [
+        {
+          environmentId: null,
+          label: "Home",
+          machineKind: "mac-mini",
+          currentVersion: "0.0.51",
+          app: null,
+          skipped: null,
+          providers: ["Codex", "Grok", "Antigravity"],
+          providerItems: [
+            {
+              driver: ProviderDriverKind.make("codex"),
+              label: "Codex",
+              currentVersion: "0.1.0",
+              latestVersion: "0.2.0",
+            },
+            {
+              driver: ProviderDriverKind.make("grok"),
+              label: "Grok",
+              currentVersion: "0.3.0",
+              latestVersion: "0.4.0",
+            },
+            {
+              driver: ProviderDriverKind.make("antigravity"),
+              label: "Antigravity",
+              currentVersion: "1.5.19",
+              latestVersion: "1.5.20",
+            },
+          ],
+        },
+      ],
+    });
+    await using screen = await render(<SidebarUpdatePill />);
+    await userEvent.click(screen.getByRole("button", { name: "Update everything" }));
+
+    const table = page.getByRole("table");
+    await expect.element(table.getByText("v0.0.51", { exact: true })).toBeVisible();
+    await expect
+      .element(table.getByRole("columnheader", { name: "Status" }))
+      .not.toBeInTheDocument();
+
+    const pills = Array.from(document.querySelectorAll<HTMLElement>("[data-provider-expanded]"));
+    expect(pills).toHaveLength(3);
+    // Later overlaps earlier: ascending z-index, last pill expanded by default.
+    expect(pills.map((pill) => pill.style.zIndex)).toEqual(["1", "2", "3"]);
+    expect(pills.map((pill) => pill.dataset.providerExpanded)).toEqual(["false", "false", "true"]);
+
+    await userEvent.hover(pills[0]!);
+    await vi.waitFor(() => {
+      expect(pills.map((pill) => pill.dataset.providerExpanded)).toEqual([
+        "true",
+        "false",
+        "false",
+      ]);
+    });
+
+    await userEvent.hover(pills[1]!);
+    await vi.waitFor(() => {
+      expect(pills.map((pill) => pill.dataset.providerExpanded)).toEqual([
+        "false",
+        "true",
+        "false",
+      ]);
+    });
   });
 });

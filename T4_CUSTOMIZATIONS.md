@@ -659,3 +659,18 @@ Each entry uses `<!-- t4-lock: <id> -->` and explicit path prefixes/files so `sc
 - **Non-Negotiable Invariants**:
   - Antigravity's private `GEMINI_HOME` links (Unix/macOS) or copies (Windows) the user's global `~/.gemini/config/mcp_config.json` (falling back to `~/.gemini/antigravity/mcp_config.json`) into `<profileDirectory>/config/mcp_config.json`, smoothly replacing 0-byte or empty `{"mcpServers":{}}` placeholders created by the Agy CLI while preserving any non-empty profile-local override and keeping T4's injected `t3-code` ACP MCP server intact.
   - Lightweight Antigravity helpers (thread title generation and prompt suggestions) run inside a scoped isolated helper `GEMINI_HOME` (`prepareAntigravityHelperProfile`) that links only `antigravity-acp` credentials/sessions and writes an empty `{"mcpServers":{}}` `config/mcp_config.json`, so external user MCP servers never block or slow down helpers while `hooks.json` remains guarded.
+
+### 35. Update Everything Dialog Visual Redesign (Single-Line Pills & Stacked Provider Accordion)
+
+<!-- t4-lock: update-everything-dialog-redesign -->
+
+- **Status**: `Locked`
+- **Surfaces**: Web, Desktop
+- **Protected Paths**:
+  - `apps/web/src/components/sidebar/UpdateEverythingDialog.tsx`
+  - `apps/web/src/components/sidebar/useUpdateEverything.ts`
+  - `apps/web/src/components/sidebar/updateEverything.logic.ts`
+- **Non-Negotiable Invariants**:
+  - `UpdateEverythingDialog` uses a widened `sm:max-w-2xl` single-line table layout: machine cells show `EnvironmentMachineIcon` + name; the `T4 Code` column is always populated with matching `h-6.5 rounded-full` pills (blue `↑ vX.Y.Z` for updates, soft muted pill with emerald check `✓ vX.Y.Z` for up-to-date machines, soft `Skipped` pill for skipped machines) with full role/version transitions in hover tooltips instead of stacked multi-line text.
+  - Auxiliary status indicators (`restarts last`, running thread count pill) render in a dedicated right-aligned `Status` column shown only when at least one row has a status.
+  - Provider updates render as `rounded-full` brand-icon pills (`ProviderInstanceIcon`): 1–2 providers display side by side, while 3+ providers use a later-overlaps-earlier (`z-index: index + 1`) single-line accordion stack where only the last pill shows its full name by default and hovering/focusing any icon expands that pill in place while collapsing the others (without floating popovers).

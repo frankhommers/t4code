@@ -6,6 +6,8 @@ import type { ServerUpdateState } from "@t3tools/client-runtime/state/server";
 import {
   type DesktopUpdateChannel,
   type EnvironmentId,
+  type EnvironmentMachineKind,
+  type ProviderDriverKind,
   type ServerConfig,
   type ServerSelfUpdateCapability,
 } from "@t3tools/contracts";
@@ -753,8 +755,22 @@ export function getUpdateEverythingToastView(
   };
 }
 
+export interface UpdateEverythingProviderItem {
+  readonly driver?: ProviderDriverKind | undefined;
+  readonly label: string;
+  readonly currentVersion?: string | null | undefined;
+  readonly latestVersion?: string | null | undefined;
+}
+
+export interface UpdateEverythingMachineDetail {
+  readonly environmentId: EnvironmentId;
+  readonly machineKind?: EnvironmentMachineKind | undefined;
+  readonly serverVersion?: string | null | undefined;
+}
+
 export interface UpdateEverythingPlan {
   readonly localVersion: string | null;
+  readonly localCurrentVersion?: string | null | undefined;
   /** Machines whose servers this app hosts; this app's update restarts them. */
   readonly localMachines: ReadonlyArray<{
     readonly environmentId: EnvironmentId;
@@ -767,16 +783,22 @@ export interface UpdateEverythingPlan {
     readonly environmentId: EnvironmentId;
     readonly label: string;
     readonly providers: ReadonlyArray<string>;
+    readonly providerItems?: ReadonlyArray<UpdateEverythingProviderItem> | undefined;
   }>;
   readonly skipped: ReadonlyArray<SkippedMachine>;
+  readonly machineDetails?: ReadonlyArray<UpdateEverythingMachineDetail> | undefined;
 }
 
 export interface UpdateEverythingRow {
   readonly environmentId: EnvironmentId | null;
   readonly label: string;
+  readonly machineKind?: EnvironmentMachineKind | undefined;
+  readonly currentVersion?: string | null | undefined;
+  readonly targetVersion?: string | null | undefined;
   readonly app: "this-app" | "server" | "desktop-app" | null;
   readonly skipped: string | null;
   readonly providers: ReadonlyArray<string>;
+  readonly providerItems?: ReadonlyArray<UpdateEverythingProviderItem> | undefined;
 }
 
 /** "Update this app, 2 servers, and 3 providers" as one sentence per combination; null when nothing. */
@@ -974,15 +996,21 @@ export function describeUpdateEverything(
       resolve,
     ) ?? resolve(msg`Update ${{ items: "" }}`);
 
+  const detailsById = new Map(
+    (plan.machineDetails ?? []).map((detail) => [detail.environmentId, detail] as const),
+  );
   const rows = new Map<EnvironmentId | null, UpdateEverythingRow>();
   const update = (
     environmentId: EnvironmentId | null,
     label: string,
     change: Partial<UpdateEverythingRow>,
   ) => {
+    const detail = environmentId !== null ? detailsById.get(environmentId) : undefined;
     const row = rows.get(environmentId) ?? {
       environmentId,
       label,
+      ...(detail?.machineKind !== undefined ? { machineKind: detail.machineKind } : {}),
+      ...(detail?.serverVersion !== undefined ? { currentVersion: detail.serverVersion } : {}),
       app: null,
       skipped: null,
       providers: [],
@@ -991,19 +1019,36 @@ export function describeUpdateEverything(
   };
   if (plan.localVersion) {
     if (plan.localMachines.length === 0) {
-      update(null, resolve(msg("This app")), { app: "this-app" });
+      update(null, resolve(msg("This app")), {
+        app: "this-app",
+        targetVersion: plan.localVersion,
+        ...(plan.localCurrentVersion !== undefined
+          ? { currentVersion: plan.localCurrentVersion }
+          : {}),
+      });
     }
     for (const machine of plan.localMachines) {
-      update(machine.environmentId, machine.label, { app: "this-app" });
+      const detail = detailsById.get(machine.environmentId);
+      update(machine.environmentId, machine.label, {
+        app: "this-app",
+        targetVersion: plan.localVersion,
+        ...(detail?.serverVersion === undefined && plan.localCurrentVersion !== undefined
+          ? { currentVersion: plan.localCurrentVersion }
+          : {}),
+      });
     }
   }
   for (const server of plan.servers) {
     update(server.environmentId, server.serverLabel, {
       app: server.selfUpdate === "desktop-managed" ? "desktop-app" : "server",
+      targetVersion: server.targetVersion,
     });
   }
   for (const machine of plan.providerMachines) {
-    update(machine.environmentId, machine.label, { providers: machine.providers });
+    update(machine.environmentId, machine.label, {
+      providers: machine.providers,
+      ...(machine.providerItems !== undefined ? { providerItems: machine.providerItems } : {}),
+    });
   }
   for (const machine of plan.skipped) {
     update(machine.environmentId, machine.label, { skipped: machine.reason });
