@@ -1458,9 +1458,7 @@ export const make = Effect.gen(function* () {
       // SQLite picks workflow_runs_status_started, which reads every run of the status to get at
       // its tags; this index holds the tags itself, so only tagged runs are read.
       const index =
-        filter.status !== undefined &&
-        filter.tag !== undefined &&
-        filter.workflow === undefined
+        filter.status !== undefined && filter.tag !== undefined && filter.workflow === undefined
           ? sql`INDEXED BY workflow_runs_status_tags`
           : sql``;
       return yield* sql<RunSummaryRow>`

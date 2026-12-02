@@ -179,7 +179,6 @@ interface AntigravityProviderOptions {
   readonly quarantineUsage?: Effect.Effect<void>;
   readonly persistedRestricted?: boolean;
   readonly persistRestricted?: (restricted: boolean) => Effect.Effect<void>;
-  readonly maintenanceCapabilities?: ProviderMaintenanceCapabilities;
   readonly enrichVersionAdvisory?: (snapshot: ServerProvider) => Effect.Effect<ServerProvider>;
   readonly resolveMaintenance?: Effect.Effect<ProviderMaintenanceCapabilities>;
   /** Republishes the snapshot when something `stampIdentity` reads besides the draft changes. */

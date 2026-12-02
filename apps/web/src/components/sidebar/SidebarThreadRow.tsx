@@ -2035,8 +2035,8 @@ export const SidebarThreadRow = memo(
                           </button>
                         )
                       ) : !props.settlementSupported &&
-                        (variantAction === "unsettle" || !showSnoozeButton) ? null : variantAction ===
-                        "unsettle" ? (
+                        (variantAction === "unsettle" ||
+                          !showSnoozeButton) ? null : variantAction === "unsettle" ? (
                         <Tooltip>
                           <TooltipTrigger
                             render={

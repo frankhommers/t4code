@@ -1541,9 +1541,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
                 viewport={timelineViewportElement}
                 threadRef={citationThreadRef}
                 onCite={onCiteAssistantText}
-                {...(onCiteToSideChat
-                  ? { onCiteToSideChat, hasOpenSideChat }
-                  : {})}
+                {...(onCiteToSideChat ? { onCiteToSideChat, hasOpenSideChat } : {})}
               />
             ) : null}
             <LegendList<MessagesTimelineRow>

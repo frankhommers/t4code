@@ -38,6 +38,7 @@ import {
 } from "../antigravityAuthSupport.ts";
 import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
 import * as ProviderLatestVersions from "@t3tools/provider-core/server/ProviderLatestVersions";
+import { latestProviderVersionCacheKeys } from "@t3tools/provider-core/server/maintenanceResolver";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as ModelManifest from "../ModelManifest.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
@@ -1003,6 +1004,40 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
         h.controls.latestVersion = "1.5.12";
         yield* latestVersions.invalidateAll;
         const current = yield* h.instance.snapshot.refresh;
+        expect(current.versionAdvisory?.status).toBe("current");
+        expect(current.versionAdvisory?.latestVersion).toBe("1.5.12");
+      }),
+  );
+
+  it.effect.skipIf(windowsHost)(
+    "supports version-only cache invalidation for managed and PATH runtimes",
+    () =>
+      Effect.gen(function* () {
+        const managed = yield* makeHarness({ installState: outdatedManagedRuntime });
+        expect(managed.instance.invalidateVersionCaches).toBeDefined();
+        yield* managed.instance.invalidateVersionCaches ?? Effect.void;
+        expect(managed.updateCheckInvalidations()).toBe(1);
+
+        const custom = yield* makeHarness({ pathRuntime: true });
+        custom.controls.selected = {
+          ...(yield* custom.makeExecutable("v1-5-12-path")),
+          source: "path",
+          version: "1.5.12",
+        };
+        custom.controls.latestVersion = "1.6.0";
+        const latestVersions = yield* ProviderLatestVersions.ProviderLatestVersions;
+        const cacheKeys = latestProviderVersionCacheKeys(
+          yield* custom.instance.snapshot.resolveMaintenance({ fresh: false }),
+        );
+        expect(cacheKeys).toContain("antigravity-cli-manifest");
+        yield* Effect.forEach(cacheKeys, latestVersions.invalidate, { discard: true });
+        const behind = yield* custom.instance.snapshot.refresh;
+        expect(behind.versionAdvisory?.status).toBe("behind_latest");
+        expect(behind.versionAdvisory?.latestVersion).toBe("1.6.0");
+
+        custom.controls.latestVersion = "1.5.12";
+        yield* Effect.forEach(cacheKeys, latestVersions.invalidate, { discard: true });
+        const current = yield* custom.instance.snapshot.refresh;
         expect(current.versionAdvisory?.status).toBe("current");
         expect(current.versionAdvisory?.latestVersion).toBe("1.5.12");
       }),

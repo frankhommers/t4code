@@ -2524,6 +2524,7 @@ it.layer(
             } as const satisfies ServerProvider;
             const snapshotRef = yield* Ref.make<ServerProvider>(provider);
             const invalidations = yield* Ref.make(0);
+            const versionInvalidations = yield* Ref.make(0);
             const probes = yield* Ref.make(0);
             const maintenanceReads = yield* Ref.make<ReadonlyArray<boolean | "afterUpdate">>([]);
             const instance = {
@@ -2561,6 +2562,11 @@ it.layer(
                   Ref.update(updateEvents, (events) => [...events, `invalidate:${name}`]),
                 ),
               ),
+              invalidateVersionCaches: Ref.update(versionInvalidations, (count) => count + 1).pipe(
+                Effect.andThen(
+                  Ref.update(updateEvents, (events) => [...events, `invalidateVersion:${name}`]),
+                ),
+              ),
               afterUpdate: Ref.update(maintenanceReads, (reads) => [
                 ...reads,
                 "afterUpdate" as const,
@@ -2579,7 +2585,13 @@ it.layer(
               textGeneration: {} as ProviderInstance["textGeneration"],
             } satisfies ProviderInstance;
             const takeMaintenanceReads = Ref.getAndSet(maintenanceReads, []);
-            return { instance, invalidations, probes, takeMaintenanceReads };
+            return {
+              instance,
+              invalidations,
+              versionInvalidations,
+              probes,
+              takeMaintenanceReads,
+            };
           });
         const first = yield* makeInstance("codex_first");
         const second = yield* makeInstance("codex_second");
@@ -2639,6 +2651,20 @@ it.layer(
           assert.strictEqual(yield* Ref.get(first.invalidations), 2);
           assert.strictEqual(yield* Ref.get(second.invalidations), 1);
           assert.strictEqual(yield* readCachedVersion("codex_second-package"), "2.0.0");
+          yield* first.takeMaintenanceReads;
+
+          // Version-only invalidation skips manifest/model cache busts and only clears version caches.
+          const forceRefreshBeforeVersionsOnly = yield* Ref.get(forceRefreshCalls);
+          yield* registry.invalidateModelCaches({
+            instanceId: first.instance.instanceId,
+            versionsOnly: true,
+          });
+          assert.strictEqual(yield* Ref.get(forceRefreshCalls), forceRefreshBeforeVersionsOnly);
+          assert.strictEqual(yield* Ref.get(first.invalidations), 2);
+          assert.strictEqual(yield* Ref.get(first.versionInvalidations), 1);
+          assert.strictEqual(yield* Ref.get(second.versionInvalidations), 0);
+          assert.strictEqual(yield* readCachedVersion("codex_first-package", "2.5.0"), "2.5.0");
+          assert.strictEqual(yield* readCachedVersion("codex_second-package", "2.5.0"), "2.0.0");
           yield* first.takeMaintenanceReads;
 
           // Only a cached workspace refresh leaves the fresh resolution to this call.

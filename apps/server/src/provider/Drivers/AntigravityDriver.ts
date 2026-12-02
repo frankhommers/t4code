@@ -137,12 +137,21 @@ const INSTALLING_PHASES: ReadonlySet<ProviderInstallState["phase"]> = new Set([
 function antigravityMaintenanceCapabilities(
   state: ProviderInstallState | undefined,
   run: ProviderMaintenanceManagedAction["run"],
+  manualFallback?: ProviderMaintenanceCapabilities,
 ): ProviderMaintenanceCapabilities {
+  if (state?.installedVersion == null) {
+    return (
+      manualFallback ??
+      makeManualOnlyProviderMaintenanceCapabilities({
+        provider: DRIVER,
+        packageName: null,
+      })
+    );
+  }
   const manual = makeManualOnlyProviderMaintenanceCapabilities({
     provider: DRIVER,
     packageName: null,
   });
-  if (state?.installedVersion == null) return manual;
   return {
     ...manual,
     latestVersion: state.version,
@@ -361,8 +370,21 @@ export const AntigravityDriver: ProviderDriver<
         });
       }
     });
+    const manualMaintenanceCapabilities = makeManualOnlyProviderMaintenanceCapabilities({
+      provider: DRIVER,
+      packageName: null,
+      latestVersionCacheKey: "antigravity-cli-manifest",
+      lookupLatestVersion: installation.lookupLatestVersion,
+      ...(settings.binaryPath ? { installPath: settings.binaryPath } : {}),
+    });
     const resolveMaintenance = managedRuntimeState.pipe(
-      Effect.map((state) => antigravityMaintenanceCapabilities(state, updateManagedRuntime)),
+      Effect.map((state) =>
+        antigravityMaintenanceCapabilities(
+          state,
+          updateManagedRuntime,
+          manualMaintenanceCapabilities,
+        ),
+      ),
     );
     const classifyModels = (draft: ServerProviderDraft) =>
       Effect.all([currentCatalog, managedRuntimeState, updateChecksEnabled]).pipe(
@@ -786,13 +808,6 @@ export const AntigravityDriver: ProviderDriver<
       persistedQuarantine,
       persistQuarantine: persistUsageQuarantine,
     }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner));
-    const maintenanceCapabilities = makeManualOnlyProviderMaintenanceCapabilities({
-      provider: DRIVER,
-      packageName: null,
-      latestVersionCacheKey: "antigravity-cli-manifest",
-      lookupLatestVersion: installation.lookupLatestVersion,
-      ...(settings.binaryPath ? { installPath: settings.binaryPath } : {}),
-    });
     const provider = yield* makeAntigravityProvider(settings, {
       environment: processEnvironment,
       stampIdentity: classifyModels,
@@ -827,14 +842,13 @@ export const AntigravityDriver: ProviderDriver<
       quarantineUsage: usage.quarantineSuspended,
       persistedRestricted,
       persistRestricted: persistAccountRestriction,
-      maintenanceCapabilities,
       enrichVersionAdvisory: (snapshot) =>
-        Effect.all([managedRuntimeState, host.settings.get]).pipe(
-          Effect.flatMap(([state, serverSettings]) =>
+        Effect.all([managedRuntimeState, updateChecksEnabled]).pipe(
+          Effect.flatMap(([state, checksEnabled]) =>
             state?.installedVersion != null
               ? Effect.succeed(snapshot)
-              : enrichProviderSnapshotWithVersionAdvisory(snapshot, maintenanceCapabilities, {
-                  enableProviderUpdateChecks: serverSettings.enableProviderUpdateChecks,
+              : enrichProviderSnapshotWithVersionAdvisory(snapshot, manualMaintenanceCapabilities, {
+                  enableProviderUpdateChecks: checksEnabled,
                 }),
           ),
           Effect.provideService(HttpClient.HttpClient, httpClient),
@@ -1007,6 +1021,7 @@ export const AntigravityDriver: ProviderDriver<
       textGeneration,
       auth: authFlow.controller,
       invalidateCaches: installation.invalidateUpdateCheck,
+      invalidateVersionCaches: installation.invalidateUpdateCheck,
       refreshModels,
       refreshUsageLimits: () => provider.refreshUsage(),
     } satisfies ProviderInstance;

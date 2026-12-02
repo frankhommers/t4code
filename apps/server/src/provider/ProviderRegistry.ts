@@ -1458,7 +1458,9 @@ export const layer = Layer.effect(
         ),
         (instance) =>
           Effect.gen(function* () {
-            if (!input.versionsOnly) {
+            if (input.versionsOnly) {
+              yield* instance.invalidateVersionCaches ?? Effect.void;
+            } else {
               yield* instance.invalidateCaches ?? Effect.void;
             }
             // Instance and full refreshes resolve installer metadata fresh

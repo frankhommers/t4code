@@ -344,7 +344,9 @@ it("closes the nested Permissions menu when composer.effort moves focus to effor
   await using screen = await render(<Picker />);
   const trigger = screen.getByRole("button", { name: "Choose model" });
   await userEvent.click(trigger);
-  await expect.element(page.getByRole("button", { name: "Permissions: Full access" })).toBeVisible();
+  await expect
+    .element(page.getByRole("button", { name: "Permissions: Full access" }))
+    .toBeVisible();
 
   const triggerElement = trigger.element() as HTMLButtonElement;
   triggerElement.focus({ preventScroll: true });

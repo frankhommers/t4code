@@ -542,10 +542,7 @@ export const layer: Layer.Layer<
     const captureScopeBaseline = Effect.fnUntraced(function* (
       input: Parameters<typeof captureScopeBaselineLocked>[0],
     ) {
-      if (
-        input.sourceOrdinalWithinScope === undefined &&
-        (yield* skipBaselineAfterRepeatedTimeouts(input))
-      ) {
+      if (yield* skipBaselineAfterRepeatedTimeouts(input)) {
         return;
       }
       return yield* captureScopeBaselineLocked(input);
