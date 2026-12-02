@@ -32,6 +32,7 @@ const running: ScopeState = {
   loadState: "loaded",
   activeState: "active",
   result: "success",
+  oomPolicy: "stop",
   oomKills: 0,
   populated: true,
 };
@@ -50,6 +51,7 @@ describe("classifyScope", () => {
 interface FakeUnit {
   activeState: string;
   result: string;
+  oomPolicy?: string;
   controlGroup?: string;
 }
 
@@ -121,7 +123,7 @@ const withFakeSystemd = <A, E>(
             state === undefined
               ? "LoadState=not-found\nActiveState=inactive\nResult=success\n"
               : `LoadState=loaded\nActiveState=${state.activeState}\nResult=${state.result}\n` +
-                  `ControlGroup=${state.controlGroup ?? ""}\n`,
+                  `OOMPolicy=${state.oomPolicy ?? ""}\nControlGroup=${state.controlGroup ?? ""}\n`,
           );
         }),
     });
@@ -176,7 +178,15 @@ const exitedAgent = (
   units: Map<string, FakeUnit>,
   cgroupRoot: string,
   unit: string,
-  { populated, oomKills }: { readonly populated: boolean; readonly oomKills: number | undefined },
+  {
+    populated,
+    oomKills,
+    oomPolicy = "stop",
+  }: {
+    readonly populated: boolean;
+    readonly oomKills: number | undefined;
+    readonly oomPolicy?: string;
+  },
 ) => {
   const controlGroup = `/${unit}`;
   NodeFS.mkdirSync(NodePath.join(cgroupRoot, controlGroup), { recursive: true });
@@ -191,7 +201,7 @@ const exitedAgent = (
       `low 0\nhigh 0\nmax 0\noom ${oomKills}\noom_kill ${oomKills}\noom_group_kill 0\n`,
     );
   }
-  units.set(unit, { activeState: "active", result: "success", controlGroup });
+  units.set(unit, { activeState: "active", result: "success", oomPolicy, controlGroup });
 };
 
 const stopsOf = (calls: ReadonlyArray<ReadonlyArray<string>>) =>
@@ -204,7 +214,7 @@ const launchCodex = (
   makeCodexAppServerSpawnCommand({ command: "agent", args: ["app-server"], threadId, env }).pipe(
     Effect.provideService(AgentScope, scope),
     Effect.provideService(HostProcess.Platform, "linux"),
-    Effect.map((command) => {
+    Effect.map(({ command }) => {
       assert(ChildProcess.isStandardCommand(command));
       return command;
     }),

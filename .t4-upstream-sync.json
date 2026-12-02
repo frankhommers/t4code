@@ -1,8 +1,8 @@
 {
   "upstreamRemote": "upstream",
   "upstreamBranch": "main",
-  "lastSyncedUpstreamCommit": "772e3d4d694",
-  "lastSyncedAt": "2026-12-01",
+  "lastSyncedUpstreamCommit": "1e6e7d745a",
+  "lastSyncedAt": "2026-12-02",
   "redlinePathPatterns": [
     "telemetry",
     "analytics",
@@ -20,6 +20,14 @@
     {
       "pr": 46544,
       "reason": "Touches Lock #12 ThreadDetailsUsage.tsx with low-value screen-reader rewrite conflicting with T4 usage UI"
+    },
+    {
+      "pr": 46892,
+      "reason": "Bumps react-native-enriched-markdown tarball conflicting with Lock #30 custom t4quote1.tgz"
+    },
+    {
+      "pr": 46919,
+      "reason": "Polish (pl) locale excluded from T4 gt.config.json"
     }
   ],
   "history": [
@@ -28,6 +36,12 @@
       "range": "39f75bc90b..772e3d4d694",
       "portedPrs": 63,
       "notes": "Wave 1 (26) + Wave 2A (16) + Wave 2B (21), independently blind-reviewed"
+    },
+    {
+      "date": "2026-12-02",
+      "range": "772e3d4d694..1e6e7d745a",
+      "portedPrs": 284,
+      "notes": "Wave 1A pure-drift alignment (48) + Wave 1B unlocked fixes (92) + Wave 2A server/mobile/providers (56) + Wave 2B Web UI (62) + Wave 2C cross-layer (26) + auto i18n sync (sync:t4-i18n). Skipped telemetry (#46730), permanent lock/locale skips (#46544, #46892, #46919), 21 @betteroffice/epub preview commits, 5 dep-only bumps, and 9 missing-subsystem commits. Deferred #46460 (GT v12 upgrade, 1170 files) to a dedicated PR."
     }
   ]
 }

@@ -5,6 +5,7 @@ import {
   toolOutputImages,
 } from "@t3tools/shared/toolOutput";
 import { makeProviderTextDeltaCoalescer } from "./ProviderTextDeltaCoalescer.ts";
+import { repeatsAttachmentPrompt } from "./promptSuggestion.ts";
 import { claudeTaskOutputRoot, tailClaudeTaskOutput } from "./ClaudeTaskOutputTail.ts";
 import {
   dynamicToolTitle,
@@ -2674,9 +2675,12 @@ function parseClaudeInteger(text: string): number {
   return Number.parseInt(value, 10);
 }
 
-const CLAUDE_SLEEP_DURATION = String.raw`(?:\d[\w.]*|\$\(\([\d\s+*/%-]+\)\)|\$\{\w+(?::?[-=]\d[\w.]*)?\}|\$\w+)`;
+const CLAUDE_SLEEP_LITERAL = String.raw`\.?\d[\w.]*`;
+const CLAUDE_SLEEP_DURATION = String.raw`(?:${CLAUDE_SLEEP_LITERAL}|\$\(\([\d\s+*/%-]+\)\)|\$\{\w+(?::?[-=]\d[\w.]*)?\}|\$\w+)`;
+const CLAUDE_SLEEP_OPERAND = String.raw`(?:${CLAUDE_SLEEP_DURATION}|"${CLAUDE_SLEEP_DURATION}"|'${CLAUDE_SLEEP_LITERAL}')`;
+// GNU sleep sums several durations (`sleep 1m 30s`).
 const CLAUDE_SLEEP_TIMER_START = new RegExp(
-  String.raw`^[ \t\n]*sleep[ \t]+(?:${CLAUDE_SLEEP_DURATION}|"${CLAUDE_SLEEP_DURATION}"|'\d[\w.]*')[ \t]*(?:$|;|&&|\n)`,
+  String.raw`^[ \t\n]*sleep(?:[ \t]+${CLAUDE_SLEEP_OPERAND})+[ \t]*(?:$|;|&&|\n)`,
 );
 // Bash separates words only with spaces and tabs, so `\s` would read `true\rnpm` as `true`.
 const CLAUDE_SLEEP_TIMER_REPORT = /^[ \t]*(?:$|(?:date|echo|printf|true|:)(?:[ \t]|$))/;
@@ -11573,6 +11577,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               settled !== undefined &&
               !isClaudeProviderContinuationTurn(settled.input) &&
               text.length > 0 &&
+              !repeatsAttachmentPrompt(settled.input, text) &&
               (yield* Ref.get(activeTurn)) === null
             ) {
               yield* emitProviderEvent({

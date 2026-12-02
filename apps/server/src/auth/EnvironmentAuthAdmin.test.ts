@@ -209,7 +209,9 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
             [
               ...links.map((link) =>
                 environmentAuth
-                  .exchangeBootstrapCredentialForAccessToken(link.credential, undefined, {})
+                  .exchangeBootstrapCredentialForAccessToken(link.credential, undefined, {
+                    deviceType: "desktop",
+                  })
                   .pipe(Effect.result),
               ),
               environmentAuth.revokeOtherClientSessions(keeper.sessionId).pipe(Effect.result),

@@ -81,7 +81,7 @@ export function buildHomeListFilterMenuItems(
       icon: "server.rack",
       items: [
         {
-          id: "environment:all",
+          id: "all-environments",
           title: resolve(msg("All environments")),
           subtitle: resolve(msg("Show threads from every environment")),
           icon: "square.stack",

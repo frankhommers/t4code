@@ -841,7 +841,9 @@ const namedTargetTimeout = async (
   const selector = JSON.stringify(input.locator ?? input.selector);
   // The warning leads and the target is capped, so a reply cut short still carries the warning.
   const target =
-    selector.length > MAX_TARGET_CHARS ? `${selector.slice(0, MAX_TARGET_CHARS)}...` : selector;
+    selector.length > MAX_TARGET_CHARS
+      ? `${selector.slice(0, MAX_TARGET_CHARS).replace(/[\uD800-\uDBFF]$/, "")}...`
+      : selector;
   // The host's reply must still beat the broker's short grace after the operation timeout.
   let timer: ReturnType<typeof setTimeout> | undefined;
   const matches = await Promise.race([
@@ -1332,8 +1334,10 @@ export const recordingEncoderScript = (frameRate: BrowserRecordingFrameRate) => 
   window.__t3Recorder = {
     async frame(base64, cssWidth) {
       if (tooLarge) return false;
-      // A per-character atob copy costs ~30 ms on a 3200x1800 frame and throttles recordings.
-      const bytes = Uint8Array.fromBase64(base64);
+      // A per-character atob copy costs ~30 ms on a 3200x1800 frame and throttles recordings; fall back only on runtimes lacking Uint8Array.fromBase64.
+      const bytes = typeof Uint8Array.fromBase64 === "function"
+        ? Uint8Array.fromBase64(base64)
+        : Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
       const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/jpeg" }));
       if (tooLarge) { bitmap.close(); return false; }
       if (!recorder) {
@@ -1349,10 +1353,9 @@ export const recordingEncoderScript = (frameRate: BrowserRecordingFrameRate) => 
         stopped = new Promise((resolve) => { recorder.onstop = resolve; });
         recorder.ondataavailable = (event) => {
           if (tooLarge || event.data.size === 0) return;
-          sizeBytes += event.data.size;
-          if (sizeBytes > ${PROVIDER_SEND_TURN_MAX_FILE_BYTES}) {
+          if (sizeBytes + event.data.size > ${PROVIDER_SEND_TURN_MAX_FILE_BYTES}) {
+            // Keep the chunks under the attachment limit; a prefix of the stream still plays.
             tooLarge = true;
-            chunks.length = 0;
             clearInterval(ringTimer);
             clearInterval(idleTimer);
             frame?.close();
@@ -1361,6 +1364,7 @@ export const recordingEncoderScript = (frameRate: BrowserRecordingFrameRate) => 
             for (const track of recorder.stream.getTracks()) track.stop();
             return;
           }
+          sizeBytes += event.data.size;
           chunks.push(event.data);
         };
         recorder.start(1000);

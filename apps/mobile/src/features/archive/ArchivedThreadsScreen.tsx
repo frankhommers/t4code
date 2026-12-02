@@ -78,7 +78,7 @@ function ArchivedThreadsHeader(props: {
               icon: "server.rack",
               items: [
                 {
-                  id: "environment:all",
+                  id: "all-environments",
                   title: gt("All environments"),
                   icon: "square.stack",
                   selected: props.selectedEnvironmentId === null,

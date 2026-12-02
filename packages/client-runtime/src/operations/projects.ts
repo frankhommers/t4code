@@ -247,7 +247,9 @@ export function getCloneDirectoryName(repositoryOrRemoteUrl: string | null | und
     ? trimmed
     : trimmed.split(isScpLikeCloneUrl(trimmed) ? "?" : /[?#]/, 1)[0]!;
   const schemeIndex = withoutQuery.indexOf("://");
-  const hasHost = schemeIndex >= 0 || /^[^/\\:]+@[^/\\:]+:/.test(withoutQuery);
+  const hasHost =
+    (schemeIndex >= 0 && !/^file:\/\/\//i.test(withoutQuery)) ||
+    /^[^/\\:]+@[^/\\:]+:/.test(withoutQuery);
   const pathPart = schemeIndex >= 0 ? withoutQuery.slice(schemeIndex + "://".length) : withoutQuery;
   const segments = pathPart.split(/[/\\:]+/).filter((segment) => segment.trim().length > 0);
   if (hasHost && segments.length < 2) {
@@ -397,7 +399,7 @@ export function resolveAddProjectPath(
       error: resolve(msg("Relative paths require an active project in this environment.")),
     };
   }
-  const path = resolveProjectPathForDispatch(rawPath, input.currentProjectCwd);
+  const path = resolveProjectPathForDispatch(rawPath, input.currentProjectCwd, input.platform);
   return path.length === 0
     ? { ok: false, error: resolve(msg("Enter a project path.")) }
     : { ok: true, path };

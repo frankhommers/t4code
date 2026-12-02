@@ -22,7 +22,12 @@ interface LockEntry {
   readonly paths: string[];
 }
 
-type AuditBucket = "AUTO_SKIP_REDLINE" | "CLEAN_DIRECT" | "NEEDS_ADAPT_UNLOCKED" | "TOUCHES_LOCK";
+type AuditBucket =
+  | "ALREADY_ABSORBED"
+  | "AUTO_SKIP_REDLINE"
+  | "CLEAN_DIRECT"
+  | "NEEDS_ADAPT_UNLOCKED"
+  | "TOUCHES_LOCK";
 
 interface CommitAudit {
   readonly sha: string;
@@ -122,6 +127,16 @@ function main(): void {
     process.exit(0);
   }
 
+  const endRef = range.includes("..")
+    ? range.split("..").pop()!
+    : `${syncConfig.upstreamRemote}/${syncConfig.upstreamBranch}`;
+  const headFilesDiffingEnd = new Set(
+    NodeChildProcess.execFileSync("git", ["diff", "--name-only", "HEAD", endRef], GIT_OPTS)
+      .split(/\r?\n/u)
+      .map((s) => s.trim())
+      .filter(Boolean),
+  );
+
   const lines = logRaw.split(/\r?\n/u).filter(Boolean);
   const audits: CommitAudit[] = [];
   const failingNonLockedFiles = new Map<string, number>();
@@ -167,7 +182,9 @@ function main(): void {
     const hasBrandingCopy = BRAND_ADDED_LINE.test(patch);
 
     let applyCleanWithoutI18n = true;
-    if (patch.trim().length > 0) {
+    let alreadyAbsorbed =
+      nonI18nFiles.length > 0 && nonI18nFiles.every((f) => !headFilesDiffingEnd.has(f));
+    if (!alreadyAbsorbed && patch.trim().length > 0) {
       const check = NodeChildProcess.spawnSync("git", ["apply", "--check", "-"], {
         cwd: repoRoot,
         input: patch,
@@ -175,7 +192,22 @@ function main(): void {
         maxBuffer: 32 * 1024 * 1024,
       });
       applyCleanWithoutI18n = check.status === 0;
-      if (!applyCleanWithoutI18n && lockHits.length === 0 && !allRedline && !skippedReason) {
+      if (!applyCleanWithoutI18n) {
+        const rev = NodeChildProcess.spawnSync("git", ["apply", "--reverse", "--check", "-"], {
+          cwd: repoRoot,
+          input: patch,
+          encoding: "utf8",
+          maxBuffer: 32 * 1024 * 1024,
+        });
+        alreadyAbsorbed = rev.status === 0;
+      }
+      if (
+        !applyCleanWithoutI18n &&
+        !alreadyAbsorbed &&
+        lockHits.length === 0 &&
+        !allRedline &&
+        !skippedReason
+      ) {
         for (const errLine of (check.stderr ?? "").split(/\r?\n/u)) {
           const m = /^error: (?:patch failed: |)([^:]+):/u.exec(errLine.trim());
           if (m && !m[1]!.startsWith("patch ")) {
@@ -198,6 +230,8 @@ function main(): void {
       reason = allRedline
         ? `redline paths only (${redlineHits.slice(0, 2).join(", ")})`
         : "i18n-only chore handled by sync:t4-i18n";
+    } else if (alreadyAbsorbed) {
+      bucket = "ALREADY_ABSORBED";
     } else if (lockHits.length > 0) {
       bucket = "TOUCHES_LOCK";
       reason = lockHits.map((l) => `#${l.number}(${l.id})`).join(", ");
@@ -225,6 +259,7 @@ function main(): void {
 
   const counts = {
     total: audits.length,
+    ALREADY_ABSORBED: audits.filter((a) => a.bucket === "ALREADY_ABSORBED").length,
     CLEAN_DIRECT: audits.filter((a) => a.bucket === "CLEAN_DIRECT").length,
     NEEDS_ADAPT_UNLOCKED: audits.filter((a) => a.bucket === "NEEDS_ADAPT_UNLOCKED").length,
     TOUCHES_LOCK: audits.filter((a) => a.bucket === "TOUCHES_LOCK").length,
@@ -253,6 +288,7 @@ function main(): void {
   }
 
   console.log(`[check:t4-upstream-audit] Range: ${range} (${counts.total} commits)`);
+  console.log(`  • ALREADY_ABSORBED (reverse git apply OK):       ${counts.ALREADY_ABSORBED}`);
   console.log(
     `  • CLEAN_DIRECT (0 locks, git apply OK w/o i18n): ${counts.CLEAN_DIRECT} (${((counts.CLEAN_DIRECT / counts.total) * 100).toFixed(1)}%)`,
   );

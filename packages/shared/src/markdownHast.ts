@@ -56,7 +56,8 @@ function markStandaloneImages(node: MarkdownImageHastNode) {
   });
 }
 
-const COLOR_SCHEME_MEDIA = /^\(\s*prefers-color-scheme\s*:\s*(dark|light)\s*\)$/i;
+const COLOR_SCHEME_MEDIA =
+  /^[\t\n\f\r ]*\(\s*prefers-color-scheme\s*:\s*(dark|light)\s*\)[\t\n\f\r ]*$/i;
 
 function normalizeHttpScheme(url: string): string {
   return url.replace(/^https?:/i, (scheme) => scheme.toLowerCase());

@@ -384,6 +384,7 @@ const EMPTY_THREADS: readonly EnvironmentThreadShell[] = [];
 const EMPTY_DRAFT_IDS: readonly DraftId[] = [];
 const EMPTY_LAST_VISITED_BY_ID: Readonly<Record<string, string>> = {};
 const EMPTY_STRING_SET: ReadonlySet<string> = new Set();
+const EMPTY_FOLDED_LAUNCH_GROUPS: readonly string[] = [];
 
 const SETTLED_TAIL_INITIAL_COUNT = 10;
 const SETTLED_TAIL_PAGE_COUNT = 25;
@@ -558,13 +559,14 @@ function useSidebarThreads(input: {
   // thread, and any launched thread that needs you.
   const [foldedLaunchGroupKeys, setFoldedLaunchGroupKeys] = useLocalStorage(
     FOLDED_LAUNCH_GROUPS_KEY,
-    [],
+    EMPTY_FOLDED_LAUNCH_GROUPS,
     FoldedLaunchGroupKeys,
   );
-  const toggleLaunchGroup = (groupKey: string) =>
+  const toggleLaunchGroup = useStableCallback((groupKey: string) =>
     setFoldedLaunchGroupKeys((keys) =>
       keys.includes(groupKey) ? keys.filter((key) => key !== groupKey) : [...keys, groupKey],
-    );
+    ),
+  );
   // Shared with the old per-project sidebar, so folders keep their open state.
   const projectExpandedById = useUiStateStore((store) => store.projectExpandedById);
   const setProjectExpanded = useUiStateStore((store) => store.setProjectExpanded);
@@ -2236,6 +2238,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     }
     navigateToThread(threadRef);
   };
+  const handleThreadClickStable = useStableCallback(handleThreadClick);
 
   // Snapshot navigation before partition mutation; background parks use a null plan.
   const planForwardNavigation = (
@@ -2247,7 +2250,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     const orderedKeys = orderedThreadKeysRef.current;
     const settledKeys = settledThreadKeysRef.current;
     const snoozedKeys = snoozedThreadKeysRef.current;
-    const currentIndex = orderedKeys.indexOf(threadKey);
+    const anchorKey = routeThreadKey === threadKey ? routeRowThreadKey : null;
+    const currentIndex = orderedKeys.indexOf(anchorKey ?? threadKey);
     const nextCardKey =
       currentIndex === -1
         ? null
@@ -2303,8 +2307,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       }
     })();
   };
+  const attemptSettleStable = useStableCallback(attemptSettle);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers this sidebar's settle handler in the module-level settleAndAdvance registry
-  useEffect(() => registerSettleAndAdvance(attemptSettle), [attemptSettle]);
+  useEffect(() => registerSettleAndAdvance(attemptSettleStable), [attemptSettleStable]);
   const settleThreads = (threadKeys: readonly string[]) => {
     const coSettlingKeys = new Set(threadKeys);
     for (const threadKey of threadKeys) {
@@ -2317,11 +2322,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // Navigation away from the open thread skips every thread settling with it.
   const settleLaunchGroup = (
     groupThreads: readonly EnvironmentThreadShell[],
-    coSettlingKeys: ReadonlySet<string> = new Set(groupThreads.map(threadShellKey)),
+    coSettlingKeys?: ReadonlySet<string>,
   ) => {
+    const resolvedCoSettlingKeys = coSettlingKeys ?? new Set(groupThreads.map(threadShellKey));
     for (const thread of groupThreads) {
       if (thread.settledOverride === "settled") continue;
-      attemptSettle(scopeThreadRef(thread.environmentId, thread.id), { coSettlingKeys });
+      attemptSettle(scopeThreadRef(thread.environmentId, thread.id), {
+        coSettlingKeys: resolvedCoSettlingKeys,
+      });
     }
   };
   // Moves threads into a group (launcher id) or out of one (null). The
@@ -4610,7 +4618,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               EMPTY_PROVIDER_ENTRIES
                             }
                             timestampFormat={timestampFormat}
-                            onThreadClick={handleThreadClick}
+                            onThreadClick={handleThreadClickStable}
                             onThreadActivate={navigateToThread}
                             onStartRename={startThreadRename}
                             onRenameTitleChange={setRenamingTitle}
@@ -4619,7 +4627,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             isRenaming={renamingThreadKey === threadKey}
                             renamingTitle={renamingThreadKey === threadKey ? renamingTitle : ""}
                             onContextMenu={handleThreadContextMenu}
-                            onSettle={attemptSettle}
+                            onSettle={attemptSettleStable}
                             onActionSweepStart={startActionSweep}
                             onUnsettle={attemptUnsettle}
                             onSnooze={attemptSnooze}
