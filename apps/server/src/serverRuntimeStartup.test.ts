@@ -336,7 +336,12 @@ it.effect("automatic pull only updates enabled, behind, clean default-branch che
         }),
       pullCurrentBranch: (cwd: string, options?: { readonly expectedBranch?: string | null }) =>
         Effect.sync(() => {
-          pulled.push({ cwd, expectedBranch: options?.expectedBranch });
+          pulled.push({
+            cwd,
+            ...(options?.expectedBranch !== undefined
+              ? { expectedBranch: options.expectedBranch }
+              : {}),
+          });
           return {
             status: "pulled" as const,
             refName: "main",
