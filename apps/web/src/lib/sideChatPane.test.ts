@@ -1,10 +1,15 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, MessageId, ThreadId, type AssistantCitation } from "@t3tools/contracts";
+import { collectAssistantCitations } from "@t3tools/shared/assistantCitations";
 import { expect, it } from "vite-plus/test";
 
 import { selectActiveRightPanelSurface, useRightPanelStore } from "../rightPanelStore";
 import { selectThreadRightPanelState } from "../rightPanelStore";
-import { openSideThread, resolveThreadOpenRoute } from "./sideChatPane";
+import {
+  appendAssistantCitationToPrompt,
+  openSideThread,
+  resolveThreadOpenRoute,
+} from "./sideChatPane";
 
 const environmentId = EnvironmentId.make("environment:test");
 const mainRef = scopeThreadRef(environmentId, ThreadId.make("main"));
@@ -50,4 +55,36 @@ it("opens a side thread beside the thread the click was in, or in its place", ()
   expect(open({ threadRef: sideChatRef, panelRef: null, intent: "panel" })).toBe("main");
   expect(navigated).toEqual([sideChatRef, mainRef, elsewhere, sideChatRef]);
   expect(surfaces()).toHaveLength(1);
+});
+
+it("appends assistant citations on their own line in side chat drafts", () => {
+  const makeCitation = (text: string): AssistantCitation => ({
+    version: 1,
+    environmentId,
+    threadId: mainRef.threadId,
+    messageId: MessageId.make("msg-1"),
+    text,
+    start: 0,
+    end: text.length,
+    prefix: "",
+    suffix: "",
+  });
+
+  const first = appendAssistantCitationToPrompt("", makeCitation("First quote"));
+  expect(collectAssistantCitations(first).map((entry) => entry.citation.text)).toEqual([
+    "First quote",
+  ]);
+
+  const second = appendAssistantCitationToPrompt("Existing question   ", makeCitation("Second quote"));
+  expect(second.startsWith("Existing question\n")).toBe(true);
+  expect(collectAssistantCitations(second).map((entry) => entry.citation.text)).toEqual([
+    "Second quote",
+  ]);
+
+  const chained = appendAssistantCitationToPrompt(first, makeCitation("Third quote"));
+  expect(chained.includes("\n")).toBe(true);
+  expect(collectAssistantCitations(chained).map((entry) => entry.citation.text)).toEqual([
+    "First quote",
+    "Third quote",
+  ]);
 });

@@ -250,6 +250,8 @@ interface MessagesTimelineProps {
     citation: AssistantCitation,
     sourceAnchor: AssistantCitationSourceAnchor,
   ) => boolean;
+  onCiteToSideChat?: (citation: AssistantCitation) => boolean | Promise<boolean>;
+  hasOpenSideChat?: boolean;
   onReplyToResponse?: TimelineRowSharedState["onReplyToResponse"];
   isWorking: boolean;
   /** The thread is catching up from a cached copy, whose working state may be stale. */
@@ -378,6 +380,8 @@ const ConversationTimeline = memo(function ConversationTimeline({
   draftCitations = EMPTY_DRAFT_CITATIONS,
   onOpenDraftCitationComment,
   onCiteAssistantText,
+  onCiteToSideChat,
+  hasOpenSideChat = false,
   onReplyToResponse,
   isWorking,
   syncing = false,
@@ -1500,6 +1504,9 @@ const ConversationTimeline = memo(function ConversationTimeline({
                 viewport={timelineViewportElement}
                 threadRef={citationThreadRef}
                 onCite={onCiteAssistantText}
+                {...(onCiteToSideChat
+                  ? { onCiteToSideChat, hasOpenSideChat }
+                  : {})}
               />
             ) : null}
             <LegendList<MessagesTimelineRow>

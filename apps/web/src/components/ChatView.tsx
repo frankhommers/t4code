@@ -240,7 +240,10 @@ import { toastManager } from "./ui/toast";
 import { projectScriptIdFromCommand } from "~/projectScripts";
 import { newMessageId } from "~/lib/utils";
 import {
+  appendAssistantCitationToPrompt,
+  focusSideChatComposerAtEnd,
   isInSideChatPane,
+  registerSideChatComposer,
   resolveThreadOpenRoute,
   type SideChatParentPanel,
 } from "~/lib/sideChatPane";
@@ -3238,6 +3241,39 @@ export default function ChatView(props: ChatViewProps) {
   const openSideChatStable = useStableCallback(() => void sideChat.open());
   const openSurfaceInMainView = useOpenSurfaceInMainView(activeThreadRef);
   const sendSideChatStable = useStableCallback(sideChat.open);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers an embedded side chat's composer handle so citations from the parent thread can focus it
+  useEffect(() => {
+    if (!embeddedInSidePane || !activeThreadRef) return;
+    return registerSideChatComposer(activeThreadRef, composerRef);
+  }, [activeThreadRef, composerRef, embeddedInSidePane]);
+  const activeRightPanelThreadRef =
+    rightPanelOpen && activeRightPanelSurface?.kind === "thread"
+      ? scopeThreadRef(environmentId, activeRightPanelSurface.threadId)
+      : null;
+  const activeRightPanelThreadShell = useQuietThreadShell(activeRightPanelThreadRef);
+  const openSideChatRef =
+    activeRightPanelThreadRef && sideThreadKindOf(activeRightPanelThreadShell) === "side-chat"
+      ? activeRightPanelThreadRef
+      : null;
+  const canCiteToSideChat = sideChat.available && sideChatDisabledReason === null;
+  const citeAssistantTextToSideChatStable = useStableCallback(
+    async (citation: AssistantCitation): Promise<boolean> => {
+      if (openSideChatRef) {
+        const draftStore = useComposerDraftStore.getState();
+        const existingPrompt =
+          draftStore.draftsByThreadKey[scopedThreadKey(openSideChatRef)]?.prompt ?? "";
+        draftStore.setPrompt(
+          openSideChatRef,
+          appendAssistantCitationToPrompt(existingPrompt, citation),
+        );
+        focusSideChatComposerAtEnd(openSideChatRef);
+        return true;
+      }
+      return sideChat.open(undefined, {
+        initialPrompt: appendAssistantCitationToPrompt("", citation),
+      });
+    },
+  );
   const { onConfirmRevertStable, onForkFromRunStable, onRevertTimelineTurnStable } =
     useTimelineRewind({
       environmentId,
@@ -3923,6 +3959,12 @@ export default function ChatView(props: ChatViewProps) {
                   draftCitations={draftCitations}
                   onOpenDraftCitationComment={openDraftCitationCommentStable}
                   onCiteAssistantText={citeAssistantTextStable}
+                  {...(canCiteToSideChat
+                    ? {
+                        onCiteToSideChat: citeAssistantTextToSideChatStable,
+                        hasOpenSideChat: openSideChatRef !== null,
+                      }
+                    : {})}
                   onReplyToResponse={replyToResponseStable}
                   {...(activeProject &&
                   (!embeddedInSidePane || parentPanel !== undefined) &&

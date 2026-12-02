@@ -572,3 +572,21 @@ Each entry uses `<!-- t4-lock: <id> -->` and explicit path prefixes/files so `sc
 - **Non-Negotiable Invariants**:
   - Long-pressing any assistant Markdown block on mobile—blockquotes & admonitions, native code blocks, fallback `HighlightedCodeBlock` fences, tables, display math (`$$`), and fenced `math` blocks—shows **Cite / 引用** (`quote.bubble`) as the **first** context-menu item ahead of `Copy` and `Copy as Markdown` whenever `onCiteText` is provided, cleanly mapping the whole block back into the composer citation selector without adding `Cite` to non-citable surfaces (user messages or file previews).
   - Live Activity (`AgentActivity` / `AgentActivityWidget`) and app link routing (`normalizeAppLinkPath` in `appLinking.ts`) guarantee canonical `t4code://threads/<environmentId>/<threadId>` URLs across all Dynamic Island / Lock Screen banner regions (including `bannerSmall` and `expandedLeading`), rewrite legacy `/<envUuid>/<threadId>` links to `/threads/<envUuid>/<threadId>`, and include the active `threadId` in initial local arming cards so tapping from Notification Center or Dynamic Island never lands on `NotFound`.
+
+### 31. Selection Toolbar Smart Side-Chat Quote (`Ask in side chat` / `Add to side chat`)
+
+<!-- t4-lock: selection-side-chat -->
+
+- **Status**: `Locked`
+- **Surfaces**: Web, Desktop, i18n
+- **Protected Paths**:
+  - `apps/web/src/components/chat/AssistantSelectionToolbar.tsx`
+  - `apps/web/src/components/chat/MessagesTimeline.tsx`
+  - `apps/web/src/components/chat/useSideChat.ts`
+  - `apps/web/src/components/ChatView.tsx`
+  - `apps/web/src/lib/sideChatPane.ts`
+- **Non-Negotiable Invariants**:
+  - Selecting text in an assistant message on a main server thread with side chats available shows a unified frosted-glass capsule toolbar (`Cite` | smart side-chat action) separated by a hairline vertical divider.
+  - When a side chat is already open and active in the right panel (`rightPanelOpen && activeRightPanelSurface.kind === "thread"` with `sideThreadKindOf === "side-chat"`), the action reads **Add to side chat** (`添加到侧边聊天`) and appends the citation on its own line into that open side chat's draft without forking a new tab, focusing the side chat composer at the end.
+  - When no side chat is currently open/active, the action reads **Ask in side chat** (`在侧边聊天中提问`), forks a new side chat inheriting the parent thread's model and runtime mode, pre-fills the citation in the new side chat's composer, opens it in the right panel, and focuses its composer at the end.
+  - Inside a side chat, subagent, or unsent draft thread, the toolbar stays single-action (`Cite` only) so side chats never nest.

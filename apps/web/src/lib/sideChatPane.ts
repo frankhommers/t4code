@@ -1,14 +1,16 @@
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   resolveSideThreadOpenTarget,
   type SideThreadOpenIntent,
 } from "@t3tools/client-runtime/side-thread";
 import type {
+  AssistantCitation,
   OrchestrationV2ThreadShell,
   ScopedThreadRef,
   SideThreadOpenTarget,
 } from "@t3tools/contracts";
 
+import { formatAssistantCitationForComposer } from "../composer-logic";
 import type { ToolCallDiffTarget } from "../diffPanelStore";
 import type { LinkedThreadTarget } from "@t3tools/client-runtime/linked-thread";
 import type { useNavigate } from "@tanstack/react-router";
@@ -20,6 +22,61 @@ import { rightPanelHostRef, useRightPanelStore } from "../rightPanelStore";
 /** Whether an event started in the side chat pane (`data-side-chat-pane`), which the main chat ignores. */
 export function isInSideChatPane(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest("[data-side-chat-pane]") !== null;
+}
+
+type SideChatComposerFocusHandle = { readonly focusAtEnd: () => void };
+type SideChatComposerRef = { readonly current: SideChatComposerFocusHandle | null };
+
+const sideChatComposerRefs = new Map<string, SideChatComposerRef>();
+let pendingSideChatFocusKey: string | null = null;
+
+function scheduleSideChatComposerFocus(key: string) {
+  window.requestAnimationFrame(() => {
+    const handle = sideChatComposerRefs.get(key)?.current;
+    if (!handle) return;
+    handle.focusAtEnd();
+  });
+}
+
+/** Registers an embedded side chat's composer so citations from its parent thread can focus it. */
+export function registerSideChatComposer(
+  threadRef: ScopedThreadRef,
+  composerRef: SideChatComposerRef,
+): () => void {
+  const key = scopedThreadKey(threadRef);
+  sideChatComposerRefs.set(key, composerRef);
+  if (pendingSideChatFocusKey === key) {
+    pendingSideChatFocusKey = null;
+    scheduleSideChatComposerFocus(key);
+  }
+  return () => {
+    if (sideChatComposerRefs.get(key) === composerRef) {
+      sideChatComposerRefs.delete(key);
+    }
+  };
+}
+
+/** Focuses a side chat's composer at the end immediately if mounted, or once its pane mounts. */
+export function focusSideChatComposerAtEnd(threadRef: ScopedThreadRef): void {
+  const key = scopedThreadKey(threadRef);
+  if (sideChatComposerRefs.has(key)) {
+    pendingSideChatFocusKey = null;
+    scheduleSideChatComposerFocus(key);
+    return;
+  }
+  pendingSideChatFocusKey = key;
+}
+
+/** Appends a citation on its own line in a composer draft, matching standalone-line citation layout. */
+export function appendAssistantCitationToPrompt(
+  existingPrompt: string,
+  citation: AssistantCitation,
+): string {
+  const formatted = formatAssistantCitationForComposer(citation, "");
+  if (existingPrompt.trim().length === 0) return formatted;
+  const trimmedEnd = existingPrompt.replace(/[ \t]+$/, "");
+  if (trimmedEnd.length === 0) return formatted;
+  return trimmedEnd.endsWith("\n") ? `${trimmedEnd}${formatted}` : `${trimmedEnd}\n${formatted}`;
 }
 
 /**

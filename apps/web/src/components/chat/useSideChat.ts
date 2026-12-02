@@ -14,6 +14,7 @@ import { useRef } from "react";
 import { newMessageId, newThreadId } from "~/lib/utils";
 import { useComposerDraftStore } from "../../composerDraftStore";
 import { useStableCallback } from "../../hooks/useStableCallback";
+import { focusSideChatComposerAtEnd } from "../../lib/sideChatPane";
 import { useRightPanelStore } from "../../rightPanelStore";
 import { readThreadShell, waitForThreadShell } from "../../state/entities";
 import { threadEnvironment } from "../../state/threads";
@@ -56,7 +57,11 @@ export function useSideChat(input: {
     const error = squashAtomCommandFailure(failure);
     input.onError(thrownErrorMessage(error, m) ?? fallback);
   };
-  const start = async (threadRef: ScopedThreadRef, message: SideChatMessage | undefined) => {
+  const start = async (
+    threadRef: ScopedThreadRef,
+    message: SideChatMessage | undefined,
+    options?: { readonly initialPrompt?: string },
+  ) => {
     const { runtimeMode, modelSelection } = input.readSettings();
     const targetThreadId = newThreadId();
     const fork = await forkSideChat({
@@ -117,17 +122,28 @@ export function useSideChat(input: {
         discard();
         return false;
       }
-    } else if (modelSelection !== undefined) {
-      useComposerDraftStore.getState().setModelSelection(targetRef, modelSelection);
+    } else {
+      if (modelSelection !== undefined) {
+        useComposerDraftStore.getState().setModelSelection(targetRef, modelSelection);
+      }
+      if (options?.initialPrompt) {
+        useComposerDraftStore.getState().setPrompt(targetRef, options.initialPrompt);
+      }
     }
     useRightPanelStore.getState().openThread(threadRef, targetThreadId);
+    if (!message && options?.initialPrompt) {
+      focusSideChatComposerAtEnd(targetRef);
+    }
     return true;
   };
-  const open = async (message?: SideChatMessage) => {
+  const open = async (
+    message?: SideChatMessage,
+    options?: { readonly initialPrompt?: string },
+  ) => {
     const { threadRef } = input;
     if (!threadRef || pendingRef.current) return false;
     pendingRef.current = true;
-    return start(threadRef, message).finally(() => {
+    return start(threadRef, message, options).finally(() => {
       pendingRef.current = false;
     });
   };

@@ -5,7 +5,7 @@ import {
   type ScopedThreadRef,
 } from "@t3tools/contracts";
 import { useGT } from "gt-react";
-import { QuoteIcon } from "lucide-react";
+import { MessagesSquareIcon, QuoteIcon } from "lucide-react";
 import { use, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -25,17 +25,23 @@ export function AssistantSelectionToolbar({
   viewport,
   threadRef,
   onCite,
+  onCiteToSideChat,
+  hasOpenSideChat = false,
 }: {
   viewport: HTMLElement | null;
   threadRef: ScopedThreadRef;
   onCite: (citation: AssistantCitation, sourceAnchor: AssistantCitationSourceAnchor) => boolean;
+  onCiteToSideChat?: (citation: AssistantCitation) => boolean | Promise<boolean>;
+  hasOpenSideChat?: boolean;
 }) {
   const [selection, setSelection] = useState<{
     citation: AssistantCitation;
     position: SelectionActionPoint;
     sourceAnchor: AssistantCitationSourceAnchor;
   } | null>(null);
-  const toolbarRef = useRef<HTMLButtonElement>(null);
+  const [sideChatBusy, setSideChatBusy] = useState(false);
+  const toolbarRef = useRef<HTMLDivElement | HTMLButtonElement>(null);
+  const primaryButtonRef = useRef<HTMLButtonElement>(null);
   const actionsRef = useRef<ReturnType<typeof observeSelectionActions> | null>(null);
   const backgroundThread = use(BackgroundThreadContext);
   const gt = useGT();
@@ -163,10 +169,11 @@ export function AssistantSelectionToolbar({
       ) {
         return;
       }
-      if (toolbar.disabled) return;
+      const focusTarget = primaryButtonRef.current ?? toolbar;
+      if (focusTarget instanceof HTMLButtonElement && focusTarget.disabled) return;
       event.preventDefault();
       event.stopPropagation();
-      toolbar.focus({ preventScroll: true });
+      focusTarget.focus({ preventScroll: true });
     };
     // Tab belongs to the foreground chat; a background timeline only follows its selection.
     if (!backgroundThread) document.addEventListener("keydown", focusActions, true);
@@ -191,9 +198,73 @@ export function AssistantSelectionToolbar({
     dismiss();
     return true;
   };
+  const citeToSideChat = () => {
+    if (tooLong || !onCiteToSideChat || sideChatBusy) return;
+    setSideChatBusy(true);
+    void Promise.resolve(onCiteToSideChat(selection.citation))
+      .then((accepted) => {
+        if (!accepted) return;
+        window.getSelection()?.removeAllRanges();
+        dismiss();
+      })
+      .finally(() => {
+        setSideChatBusy(false);
+      });
+  };
+  if (onCiteToSideChat && !tooLong) {
+    const sideChatLabel = hasOpenSideChat ? gt("Add to side chat") : gt("Ask in side chat");
+    const sideChatAriaLabel = hasOpenSideChat
+      ? gt("Add selection to open side chat")
+      : gt("Ask about selection in a new side chat");
+    return createPortal(
+      <div
+        ref={(node) => {
+          toolbarRef.current = node;
+        }}
+        role="toolbar"
+        aria-label={gt("Selection actions")}
+        data-assistant-selection-toolbar="true"
+        className="surface-glass fixed z-50 inline-flex max-w-[calc(100vw-1rem)] items-center rounded-full border border-border/60 p-0.5 text-foreground shadow-sm before:rounded-full"
+        style={{ left: selection.position.x, top: selection.position.y }}
+        onPointerDown={(event) => event.preventDefault()}
+        onKeyDown={(event) => {
+          event.stopPropagation();
+          if (event.key === "Escape" && !event.nativeEvent.isComposing) {
+            event.preventDefault();
+            dismiss();
+          }
+        }}
+      >
+        <button
+          ref={primaryButtonRef}
+          type="button"
+          aria-label={gt("Cite selection in composer")}
+          className="inline-flex h-6 cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          onClick={cite}
+        >
+          <QuoteIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />
+          <span>{gt("Cite", { $context: "verb, button that quotes the selected text" })}</span>
+        </button>
+        <span aria-hidden="true" className="mx-0.5 h-3.5 w-px shrink-0 bg-border/70" />
+        <button
+          type="button"
+          disabled={sideChatBusy}
+          aria-label={sideChatAriaLabel}
+          className="inline-flex h-6 cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
+          onClick={citeToSideChat}
+        >
+          <MessagesSquareIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />
+          <span>{sideChatLabel}</span>
+        </button>
+      </div>,
+      document.body,
+    );
+  }
   return createPortal(
     <Button
-      ref={toolbarRef}
+      ref={(node) => {
+        toolbarRef.current = node;
+      }}
       type="button"
       size="xs"
       variant="glass"
