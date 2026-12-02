@@ -1,4 +1,4 @@
-import { markdownParagraphLines } from "@t3tools/shared/markdownChunks";
+import { markdownFlowLineLookup } from "@t3tools/shared/markdownChunks";
 import { GITHUB_EMOJI_ALIASES } from "./githubEmojiAliases.ts";
 import { sourceControlClients } from "./sourceControlClients.ts";
 
@@ -288,7 +288,7 @@ function splitBodyAt(body: string, baseOffset: number): ReadonlyArray<PullReques
   };
 
   const lines = body.replace(/\r(?!\n)/gu, "\n").split("\n");
-  let prose: ReadonlySet<number> | undefined;
+  let flowLine: ReturnType<typeof markdownFlowLineLookup> | undefined;
   let tableScannedThrough = -1;
   let lineStart = baseOffset;
   for (let index = 0; index < lines.length; lineStart += lines[index]!.length + 1, index += 1) {
@@ -300,7 +300,11 @@ function splitBodyAt(body: string, baseOffset: number): ReadonlyArray<PullReques
     const fenceMatch = FENCE_PATTERN.exec(line);
     const ordered =
       openFence === null && fenceMatch ? LIST_ITEM_PATTERN.exec(line)?.[1] : undefined;
-    if (ordered && ordered !== "1" && (prose ??= markdownParagraphLines(body)).has(index + 1)) {
+    if (
+      ordered &&
+      ordered !== "1" &&
+      (flowLine ??= markdownFlowLineLookup(body))(index + 1) === "paragraph"
+    ) {
       markdown.push(line);
       continue;
     }
