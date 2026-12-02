@@ -5,6 +5,9 @@ import {
 } from "@t3tools/contracts";
 import { beforeEach, describe, expect, it } from "vite-plus/test";
 
+import { foldSearchQuery, scoreThreadSearch } from "@t3tools/shared/paletteSearch";
+import { threadSearchPullRequests } from "@t3tools/shared/threadPullRequests";
+
 import {
   legacyThreadPullRequestKey,
   threadPullRequestSearchTerms,
@@ -484,4 +487,60 @@ it("searches the legacy projection when old environments decode to an empty link
   expect(
     threadPullRequestSearchTerms({ pullRequests: [link(34)], linkedPullRequest }),
   ).not.toContain("#12");
+});
+
+describe("threadSearchPullRequests", () => {
+  const branchPullRequest = {
+    projectId: ProjectId.make("project"),
+    repository: "pingdotgg/t3code",
+    number: 42,
+    url: "https://github.com/pingdotgg/t3code/pull/42",
+  };
+
+  it("keeps a branch PR whose repository and number match a link on another host", () => {
+    for (const source of ["manual", "stack-dismissed"] as const) {
+      expect(
+        threadSearchPullRequests({
+          branchPullRequest,
+          pullRequests: [
+            link(42, {
+              host: "gitlab.com",
+              source,
+              url: "https://gitlab.com/pingdotgg/t3code/-/merge_requests/42",
+            }),
+          ],
+        }).flatMap((entry) => entry.references),
+      ).toContain(branchPullRequest.url);
+    }
+  });
+
+  it("drops a branch PR the user unlinked through a comment or files-tab link", () => {
+    for (const url of [
+      "https://github.com/pingdotgg/t3code/pull/42#issuecomment-42",
+      "https://github.com/pingdotgg/t3code/pull/42/files#r123",
+    ]) {
+      expect(
+        threadSearchPullRequests({
+          branchPullRequest,
+          pullRequests: [link(42, { source: "stack-dismissed", url })],
+        }),
+      ).toEqual([]);
+    }
+  });
+
+  it("finds a pasted PR link while a comment link to that PR stays linked", () => {
+    const pullRequests = threadSearchPullRequests({
+      branchPullRequest,
+      pullRequests: [
+        link(42, { url: "https://github.com/pingdotgg/t3code/pull/42#issuecomment-42" }),
+      ],
+    });
+    expect(
+      scoreThreadSearch(
+        foldSearchQuery("https://github.com/pingdotgg/t3code/pull/42/files"),
+        { title: "Unrelated", activityAt: null, pullRequests },
+        0,
+      ),
+    ).not.toBeNull();
+  });
 });

@@ -42,6 +42,11 @@ describe("workspace file previews", () => {
   it("previews a TypeScript file the OS labels as MPEG transport stream as text", () => {
     expect(filePreviewKind({ name: "clamp.ts", mimeType: "video/mp2t" })).toBe("text");
   });
+  it("previews a CommonJS TypeScript file that Linux labels application/typescript as text", () => {
+    expect(filePreviewKind({ name: "config.cts", mimeType: "application/typescript" })).toBe(
+      "text",
+    );
+  });
   it("recognizes compound archives and MIME aliases", () => {
     expect(filePreviewKind({ name: "archive.tar.gz" })).toBe("archive");
     expect(filePreviewKind({ name: "download", mimeType: "application/x-gzip" })).toBe("archive");
@@ -185,6 +190,9 @@ describe("attachment preview classification", () => {
     ["recording.webm-audio", "", "audio"],
     ["recording.webm", "audio/webm", "audio"],
     ["payload", "application/problem+json", "text"],
+    ["report.pl", "application/x-perl", "text"],
+    ["fields.awk", "application/x-awk", "text"],
+    ["setup.csh", "application/x-csh", "text"],
     ["archive.zip", "application/zip", "archive"],
     ["misleading.json", "application/pdf", "pdf"],
     ["misleading.pdf", "application/zip", "archive"],

@@ -33,6 +33,13 @@ describe("projectMonogram", () => {
     expect(projectMonogram("AI助手")).toBe("A手");
   });
 
+  it("keeps Brahmic, Khmer, Myanmar, and Balinese conjuncts intact", () => {
+    expect(projectMonogram("\u1000\u1039\u1000 Alpha")).toBe("\u1000\u1039\u1000A");
+    expect(projectMonogram("\u1B13\u1B44\u1B31 Alpha")).toBe("\u1B13\u1B44\u1B31A");
+    expect(projectMonogram("\u1000\u1039\u1000")).toBe("\u1000\u1039\u1000");
+    expect(projectMonogram("\u1B05\u1B44")).toBe("\u1B05\u1B44\u1B05\u1B44");
+  });
+
   it("falls back when the name has no letters or digits", () => {
     expect(projectMonogram("")).toBe("PR");
     expect(projectMonogram("—")).toBe("PR");
