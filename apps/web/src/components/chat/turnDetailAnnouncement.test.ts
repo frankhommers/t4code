@@ -157,6 +157,12 @@ describe("turnDetail", () => {
     expect(turnDetail([prompt, edit], undefined, null).activity).not.toMatch(/[\uD800-\uDFFF]/u);
   });
 
+  it("keeps a joined emoji whole when announcing a long activity label", () => {
+    const path = "a".repeat(110);
+    const edit = work("edit", { itemType: "file_change", changedFiles: [`${path}👩‍💻.ts`] });
+    expect(turnDetail([prompt, edit], undefined, null).activity).toBe(`Editing ${path}…`);
+  });
+
   it.each<{
     name: string;
     entries: ReadonlyArray<TimelineEntry>;

@@ -27,6 +27,7 @@ import {
   environmentContextReference,
   responseContextRecord,
   responseContextReference,
+  terminalContextRecord,
   threadContextReference,
 } from "../../lib/composerContextRecords";
 import { deriveComposerSendState } from "../ChatView.logic";
@@ -48,6 +49,8 @@ const mocks = await vi.hoisted(async () => {
     editQueuedRun: vi.fn<(value: unknown) => Promise<{ readonly _tag: "Success" | "Failure" }>>(),
     promoteQueuedRun: vi.fn<(value: unknown) => Promise<{ readonly _tag: "Success" }>>(),
     promoteCommand: {},
+    cancelQueuedRun: vi.fn<(value: unknown) => Promise<{ readonly _tag: "Success" | "Failure" }>>(),
+    cancelCommand: {},
     // The projection's runs per thread, written by each test to stand in for the server.
     threadRuns: Atom.family((_key: string) =>
       Atom.make<ReadonlyArray<RunStatus> | null>(null).pipe(Atom.keepAlive),
@@ -57,7 +60,11 @@ const mocks = await vi.hoisted(async () => {
 
 vi.mock("../../state/use-atom-command", () => ({
   useAtomCommand: (command: unknown) =>
-    command === mocks.promoteCommand ? mocks.promoteQueuedRun : mocks.editQueuedRun,
+    command === mocks.promoteCommand
+      ? mocks.promoteQueuedRun
+      : command === mocks.cancelCommand
+        ? mocks.cancelQueuedRun
+        : mocks.editQueuedRun,
 }));
 
 vi.mock("../../hooks/useSettings", () => ({
@@ -74,6 +81,7 @@ vi.mock("../../state/threads", async () => {
       snapshotAtom: () => Atom.make(null),
       editQueuedRun: {},
       promoteQueuedRun: mocks.promoteCommand,
+      cancelQueuedRun: mocks.cancelCommand,
     },
     environmentThreadDetails: {
       statusAtom: () => Atom.make("ready"),
@@ -194,6 +202,7 @@ function view(
 function setup() {
   mocks.editQueuedRun.mockReset();
   mocks.promoteQueuedRun.mockReset();
+  mocks.cancelQueuedRun.mockReset();
   useAttachmentUploadStore.setState({ uploadsByImageId: {} });
   useComposerDraftStore.setState({ draftsByThreadKey: {}, draftThreadsByThreadKey: {} });
   setRuns(THREAD_A, "queued");
@@ -449,6 +458,153 @@ describe("useQueuedRunEdit", () => {
     expect(draft?.prompt).toBe(text);
     expect(draft?.threadContexts).toEqual([thread]);
     expect(draft?.environmentContexts).toEqual([machine]);
+  });
+
+  it.each([
+    {
+      result: "Success",
+      replaced: false,
+      typed: false,
+      moved: true,
+      cleared: 1,
+      prompt: undefined,
+    },
+    {
+      result: "Failure",
+      replaced: false,
+      typed: false,
+      moved: false,
+      cleared: 0,
+      prompt: "changed",
+    },
+    // The edit was cancelled and begun again while the cancel was in flight.
+    { result: "Success", replaced: true, typed: false, moved: true, cleared: 0, prompt: "changed" },
+    // Text typed while the cancel was in flight is not in the stash entry.
+    { result: "Success", replaced: false, typed: true, moved: true, cleared: 0, prompt: "newer" },
+  ] as const)(
+    "moving an edit to the stash after a $result cancel (replaced: $replaced, typed: $typed)",
+    async ({ result, replaced, typed, moved, cleared, prompt }) => {
+      const { hook } = setup();
+      let settleCancel = (_value: { readonly _tag: "Success" | "Failure" }) => {};
+      mocks.cancelQueuedRun.mockImplementation(
+        () => new Promise((resolve) => (settleCancel = resolve)),
+      );
+      await using _screen = await render(view(THREAD_A, "queued", hook, []));
+      await beginChangedEdit(hook);
+      const editTarget = requireHook(hook).draftTarget;
+      const move = { unstash: vi.fn(), clearComposer: vi.fn() };
+      const stashedFile = new File(["report"], "report.pdf", { type: "application/pdf" });
+      if (typed) {
+        useComposerDraftStore.getState().addFiles(editTarget, [
+          {
+            type: "file",
+            id: "stashed-file",
+            name: stashedFile.name,
+            mimeType: stashedFile.type,
+            sizeBytes: stashedFile.size,
+            file: stashedFile,
+          },
+        ]);
+      }
+
+      let removal: Promise<boolean> | undefined;
+      await act(() => {
+        removal = requireHook(hook).removeEditedRun(move);
+      });
+      if (replaced) {
+        await act(() => requireHook(hook).cancelEdit());
+        await beginChangedEdit(hook);
+      }
+      if (typed) {
+        await act(() => useComposerDraftStore.getState().setPrompt(editTarget, "newer"));
+      }
+      await act(() => settleCancel({ _tag: result }));
+
+      expect(await removal).toBe(moved);
+      expect(move.unstash).toHaveBeenCalledTimes(moved ? 0 : 1);
+      expect(move.clearComposer).toHaveBeenCalledTimes(cleared);
+      expect(requireHook(hook).isEditing).toBe(prompt !== undefined);
+      expect(useComposerDraftStore.getState().getComposerDraft(editTarget)?.prompt).toBe(prompt);
+      // The stash entry owns the file, so the run-left-queue recovery must not release it.
+      if (typed) {
+        expect(useComposerDraftStore.getState().getComposerDraft(editTarget)?.files).toEqual([]);
+      }
+      expect(mocks.cancelQueuedRun).toHaveBeenCalledExactlyOnceWith({
+        environmentId: THREAD_A.environmentId,
+        input: { threadId: THREAD_A.threadId, runId: RUN },
+      });
+    },
+  );
+
+  it("lets an edit move to the stash only when the stash can hold all of the message", async () => {
+    const { hook } = setup();
+    const thread = threadContextRecord(THREAD_B, "Kept in the draft");
+    const terminalDraft = {
+      id: "terminal-1",
+      threadId: THREAD_A.threadId,
+      createdAt: "2026-01-01T00:00:00.000Z",
+      terminalId: "term-1",
+      terminalLabel: "Terminal 1",
+      lineStart: 1,
+      lineEnd: 2,
+      text: "npm test",
+    };
+    const terminal = terminalContextRecord(terminalDraft);
+    const threadOnly = MessageId.make("message-thread");
+    const withReply = MessageId.make("message-reply");
+    const withStaleReply = MessageId.make("message-stale-reply");
+    const withTerminal = MessageId.make("message-terminal");
+    const threadText = `see ${formatInlineContextReference(threadContextReference(thread))}`;
+    const replyText = `${REPLY_REFERENCE} check the tests`;
+    // A save keeps a terminal or unreferenced reply record even after its chip left the text; the stash cannot.
+    const terminalText = "see the output";
+    const messages = [
+      { id: threadOnly, text: threadText, context: { version: 1, records: [thread] } },
+      { id: withReply, text: replyText, context: { version: 1, records: [REPLY] } },
+      { id: withStaleReply, text: "check the tests", context: { version: 1, records: [REPLY] } },
+      { id: withTerminal, text: terminalText, context: { version: 1, records: [terminal] } },
+    ];
+    await using _screen = await render(view(THREAD_A, "queued", hook, messages));
+
+    await act(() =>
+      requireHook(hook).beginEdit({
+        runId: RUN,
+        messageId: threadOnly,
+        text: threadText,
+        attachments: [],
+      }),
+    );
+    expect(requireHook(hook).canMoveEditToStash).toBe(true);
+
+    await act(() =>
+      requireHook(hook).beginEdit({
+        runId: RUN,
+        messageId: withReply,
+        text: replyText,
+        attachments: [],
+      }),
+    );
+    expect(requireHook(hook).canMoveEditToStash).toBe(true);
+
+    await act(() =>
+      requireHook(hook).beginEdit({
+        runId: RUN,
+        messageId: withStaleReply,
+        text: "check the tests",
+        attachments: [],
+      }),
+    );
+    expect(requireHook(hook).canMoveEditToStash).toBe(false);
+
+    await act(() =>
+      requireHook(hook).beginEdit({
+        runId: RUN,
+        messageId: withTerminal,
+        text: terminalText,
+        attachments: [],
+      }),
+    );
+    expect(requireHook(hook).canMoveEditToStash).toBe(false);
   });
 
   it("saves only the thread mentions and attachments still in the edited message", async () => {

@@ -1873,7 +1873,9 @@ export const SidebarThreadRow = memo(
           )}
         >
           {inLaunchGroup(
-            <Tooltip disabled={props.preview || isRenaming || sortable?.isDragging}>
+            <Tooltip
+              disabled={props.preview || isRenaming || snoozeMenuOpen || sortable?.isDragging}
+            >
               <TooltipTrigger
                 render={
                   <div
@@ -1945,6 +1947,13 @@ export const SidebarThreadRow = memo(
                         className={cn(
                           "inline-flex justify-end tabular-nums text-secondary-label transition-opacity",
                           !isWoke && "group-any-hover/sidebar-row:opacity-0",
+                          // Snooze and Settle are wider than the time, so they take its place instead of
+                          // covering the title. Hidden, it must not take their clicks.
+                          variantAction === "settle" &&
+                            showSnoozeButton &&
+                            !isWoke &&
+                            "group-any-hover/sidebar-row:pointer-events-none group-any-hover/sidebar-row:absolute group-any-hover/sidebar-row:right-0",
+                          snoozeMenuOpen && "pointer-events-none absolute right-0 opacity-0",
                         )}
                       >
                         {pendingSync ? (
@@ -2016,7 +2025,9 @@ export const SidebarThreadRow = memo(
                             <AlarmClockOffIcon className="mb-px size-3" />
                           </button>
                         )
-                      ) : !props.settlementSupported ? null : variantAction === "unsettle" ? (
+                      ) : !props.settlementSupported &&
+                        (variantAction === "unsettle" || !showSnoozeButton) ? null : variantAction ===
+                        "unsettle" ? (
                         <Tooltip>
                           <TooltipTrigger
                             render={
@@ -2039,27 +2050,44 @@ export const SidebarThreadRow = memo(
                           </TooltipPopup>
                         </Tooltip>
                       ) : (
-                        <Tooltip>
-                          <TooltipTrigger
-                            render={
-                              <button
-                                type="button"
-                                aria-label={gt("Settle thread")}
-                                onClick={handleSettleClick}
-                                onPointerDown={handleActionPointerDown}
-                                className={cn(
-                                  "pointer-events-none absolute inset-y-0 right-0 -mr-2 inline-flex cursor-pointer items-center gap-1 rounded-md bg-transparent px-2 text-xs text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:pointer-events-auto focus-visible:opacity-100 group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:opacity-100",
-                                  isWoke && "group-any-hover/sidebar-row:static",
-                                )}
-                              />
-                            }
-                          >
-                            <CheckIcon className="size-3" />
-                          </TooltipTrigger>
-                          <TooltipPopup side="right">
-                            <T>Settle thread</T>
-                          </TooltipPopup>
-                        </Tooltip>
+                        <span
+                          className={cn(
+                            "pointer-events-none absolute inset-y-0 right-0 -mr-2 flex items-stretch self-stretch opacity-0 transition-opacity has-[:focus-visible]:pointer-events-auto has-[:focus-visible]:opacity-100 group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:opacity-100",
+                            (isWoke || showSnoozeButton) && "group-any-hover/sidebar-row:static",
+                            showSnoozeButton && "has-[:focus-visible]:static",
+                            snoozeMenuOpen && "pointer-events-auto static opacity-100",
+                          )}
+                        >
+                          {showSnoozeButton ? (
+                            <SnoozeMenuButton
+                              open={snoozeMenuOpen}
+                              onOpenChange={setSnoozeMenuOpen}
+                              onSnooze={handleSnoozePreset}
+                              timestampFormat={props.timestampFormat}
+                              environmentId={thread.environmentId}
+                            />
+                          ) : null}
+                          {props.settlementSupported ? (
+                            <Tooltip>
+                              <TooltipTrigger
+                                render={
+                                  <button
+                                    type="button"
+                                    aria-label={gt("Settle thread")}
+                                    onClick={handleSettleClick}
+                                    onPointerDown={handleActionPointerDown}
+                                    className="inline-flex cursor-pointer items-center gap-1 rounded-md bg-transparent px-2 text-xs text-muted-foreground hover:text-foreground"
+                                  />
+                                }
+                              >
+                                <CheckIcon className="size-3" />
+                              </TooltipTrigger>
+                              <TooltipPopup side="right">
+                                <T>Settle thread</T>
+                              </TooltipPopup>
+                            </Tooltip>
+                          ) : null}
+                        </span>
                       )}
                       {jumpHintLabel ? <JumpHintBadge label={jumpHintLabel} /> : null}
                     </span>
