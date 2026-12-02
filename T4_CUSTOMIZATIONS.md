@@ -609,3 +609,39 @@ Each entry uses `<!-- t4-lock: <id> -->` and explicit path prefixes/files so `sc
   - When a side chat is already open and active in the right panel (`rightPanelOpen && activeRightPanelSurface.kind === "thread"` with `sideThreadKindOf === "side-chat"`), the action reads **Add to side chat** (`添加到侧边聊天`) and appends the citation on its own line into that open side chat's draft without forking a new tab, focusing the side chat composer at the end.
   - When no side chat is currently open/active, the action reads **Ask in side chat** (`在侧边聊天中提问`), forks a new side chat inheriting the parent thread's model and runtime mode, pre-fills the citation in the new side chat's composer, opens it in the right panel, and focuses its composer at the end.
   - Inside a side chat, subagent, or unsent draft thread, the toolbar stays single-action (`Cite` only) so side chats never nest.
+
+### 32. Remove Hosted `app.t3.codes` Prompt Link Copy Actions
+
+<!-- t4-lock: hide-hosted-prompt-link-copy -->
+
+- **Status**: `Locked`
+- **Surfaces**: Web, Desktop, Mobile
+- **Protected Paths**:
+  - `apps/web/src/components/chat/TimelineUserMessageRow.tsx`
+  - `apps/web/src/components/CommandPalette.tsx`
+  - `apps/mobile/src/features/threads/ThreadFeed.tsx`
+- **Non-Negotiable Invariants**:
+  - T4 Code does not expose **Copy prompt link** (or **Copy prompt link with repo and model**) actions that generate `https://app.t3.codes/new?prompt=...` URLs pointing to upstream's hosted web app—neither as link buttons beside user/automation message copy buttons on Web/Desktop, nor in the Web Command Palette, nor in the Mobile user-message copy long-press menu.
+  - Plain text message copying (`MessageCopyButton` / `CopyTextButton`) remains intact on all surfaces.
+
+### 33. Unified File, Diff & Terminal Selection Quote (`Cite` & Smart Side-Chat)
+
+<!-- t4-lock: file-preview-selection-quote -->
+
+- **Status**: `Locked`
+- **Surfaces**: Web, Desktop, i18n
+- **Protected Paths**:
+  - `apps/web/src/components/SelectionActionCapsule.tsx`
+  - `apps/web/src/components/files/fileSelectionQuote.ts`
+  - `apps/web/src/components/files/FileSelectionToolbar.tsx`
+  - `apps/web/src/components/files/FilePreviewPanel.tsx`
+  - `apps/web/src/components/diffs/DiffSelectionToolbar.tsx`
+  - `apps/web/src/components/DiffPanel.tsx`
+  - `apps/web/src/components/ThreadTerminalDrawer.tsx`
+  - `apps/web/src/components/PersistentThreadTerminals.tsx`
+  - `apps/web/src/components/chat/RightPanelSurfaceContent.tsx`
+  - `apps/web/src/components/ChatView.tsx`
+- **Non-Negotiable Invariants**:
+  - Selecting text in the right-panel file preview (rendered Markdown, editable code editor, read-only source preview, and other text/document previews), right-panel Diff view (`DiffPanel`), or bottom/right-panel Terminal (`ThreadTerminalDrawer`) shows the unified frosted-glass dual-button capsule toolbar (`Cite` | smart side-chat action) via `SelectionActionCapsule` matching Lock #31 (`AssistantSelectionToolbar`).
+  - Clicking **Cite** (`添加到对话`) inserts a compact `review-comment` chip (for files/diffs, with file path, line range, and selected excerpt) or `terminal` chip (for terminals, with terminal label, line range, and output) into the main chat composer draft and focuses the main composer—without changing wire contracts, stealing terminal focus while typing, or interfering with line-gutter inline review comments.
+  - Clicking the side-chat action inserts the same chip into an already-open side-chat tab (`Add to side chat` / `添加到侧边聊天`, switching to that tab) or forks a new side chat (`Ask in side chat` / `在侧边聊天中提问`) when no side-chat tab is open, and focuses the side chat composer at the end.

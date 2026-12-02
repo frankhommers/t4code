@@ -10,6 +10,7 @@ import {
 
 import {
   inlineCodeFilePathCandidate,
+  inlineCodeWebUrlCandidate,
   isMarkdownFileLinkLabel,
   parseMarkdownFileLink,
 } from "./markdownLinks.ts";
@@ -112,6 +113,22 @@ describe("inlineCodeFilePathCandidate", () => {
       });
     },
   );
+});
+
+describe("inlineCodeWebUrlCandidate", () => {
+  it.each([
+    ["https://home-mbp.betta-cat.ts.net:5173/", "https://home-mbp.betta-cat.ts.net:5173/"],
+    ["http://localhost:5173", "http://localhost:5173"],
+    ["  https://example.com/path?a=1#top  ", "https://example.com/path?a=1#top"],
+    ["curl https://example.com", null],
+    ["https://<your-host>/api", null],
+    ["https://${HOST}/ws", null],
+    ["https://*.example.com", null],
+    ["javascript:alert(1)", null],
+    ["src/index.ts", null],
+  ])("classifies inline code %s", (source, expected) => {
+    expect(inlineCodeWebUrlCandidate(source)).toBe(expected);
+  });
 });
 
 describe("parseMarkdownFileLink", () => {

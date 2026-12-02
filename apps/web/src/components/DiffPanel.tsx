@@ -85,6 +85,8 @@ import { DiffFilePathCopyButton } from "./DiffFilePathCopyButton";
 import { DiffPanelLoadingState, DiffPanelShell, type DiffPanelMode } from "./DiffPanelShell";
 import { DiffStatLabel } from "./chat/DiffStatLabel";
 import { AnnotatableCodeView, type AnnotatableCodeViewHandle } from "./diffs/AnnotatableCodeView";
+import { DiffSelectionToolbar } from "./diffs/DiffSelectionToolbar";
+import type { ReviewCommentContext } from "~/reviewCommentContext";
 import { DiffFileTree } from "./diffs/DiffFileTree";
 import { FileExplorerPane } from "./files/FileExplorerPane";
 import { diffFileTreeEntries } from "./diffs/diffFileTree.logic";
@@ -235,6 +237,11 @@ interface DiffPanelProps {
   composerDraftTarget: ScopedThreadRef | DraftId;
   workspaceMutationId: string | null;
   visible: boolean;
+  onCiteExcerpt?: ((excerpt: ReviewCommentContext) => boolean | void) | undefined;
+  onCiteExcerptToSideChat?:
+    | ((excerpt: ReviewCommentContext) => boolean | Promise<boolean>)
+    | undefined;
+  hasOpenSideChat?: boolean | undefined;
 }
 
 export default function DiffPanel({
@@ -242,6 +249,9 @@ export default function DiffPanel({
   composerDraftTarget,
   workspaceMutationId,
   visible,
+  onCiteExcerpt,
+  onCiteExcerptToSideChat,
+  hasOpenSideChat = false,
 }: DiffPanelProps) {
   const gt = useGT();
   const messages = useMessages();
@@ -255,6 +265,12 @@ export default function DiffPanel({
     wordWrap: settings.wordWrap,
   }));
   const diffLayout = settings.diffLayout;
+  const [diffViewport, setDiffViewport] = useState<HTMLDivElement | null>(null);
+  const handleCiteDiffExcerpt = useStableCallback((excerpt: ReviewCommentContext) => {
+    if (onCiteExcerpt) return onCiteExcerpt(excerpt);
+    useComposerDraftStore.getState().addReviewComment(composerDraftTarget, excerpt);
+    return true;
+  });
   const [wordWrapOverride, setWordWrapOverride] = useState<boolean | null>(null);
   const wordWrap = wordWrapOverride ?? settings.wordWrap;
   const diffIgnoreWhitespace =
@@ -1738,6 +1754,7 @@ export default function DiffPanel({
             ) : lazySource || renderablePatch?.kind === "files" ? (
               <div className="flex min-h-0 flex-1 overflow-hidden">
                 <div
+                  ref={setDiffViewport}
                   className="min-h-0 min-w-0 flex-1"
                   onClickCapture={(event) => {
                     const action = getDiffHeaderClickAction(event.nativeEvent);
@@ -1844,6 +1861,18 @@ export default function DiffPanel({
                       onPostRender: flushCodeView,
                       ...(currentLoadDiffFiles ? { loadDiffFiles } : {}),
                     }}
+                  />
+                  <DiffSelectionToolbar
+                    viewport={diffViewport}
+                    knownFilePaths={codeViewFiles.map((entry) => entry.filePath)}
+                    disabled={!visible}
+                    onCite={handleCiteDiffExcerpt}
+                    {...(onCiteExcerptToSideChat
+                      ? {
+                          onCiteToSideChat: onCiteExcerptToSideChat,
+                          hasOpenSideChat,
+                        }
+                      : {})}
                   />
                 </div>
                 {fileTreeOpen ? (

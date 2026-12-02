@@ -6588,8 +6588,6 @@
   "a48942fac0defcfa": "Ouvrir la discussion dans une fenêtre séparée",
   "f6386ab1adfc0f0a": "Rechercher dans le fil actuel",
   "0a11016604287688": "Rechercher dans la page du navigateur",
-  "1e4799a24780496c": "Copier le lien du prompt",
-  "e7c030ee935e6eff": "Copier le lien du prompt avec le dépôt et le modèle",
   "39314babd17a059d": "Copier le lien de la PR",
   "646a8bc95b317f8c": "Copier le fil",
   "a9d175e987c826db": "Associer une pull request au fil",
@@ -7706,6 +7704,15 @@
   "5b0640ce2505c260": "Enregistrez votre recherche, vos filtres et votre ordre de tri sur cet appareil.",
   "4231c1d78f9753b8": "Nom de la vue",
   "9eb2dbf6073def42": "Enregistrer",
+  "d33b544152ae587f": "Add to side chat",
+  "b6b373dd217d8ca9": "Ask in side chat",
+  "02eb14790e53086b": "Add selection to open side chat",
+  "fbaa5530655f7c3d": "Ask about selection in a new side chat",
+  "f6b33f6c6ccc404d": "Selection actions",
+  "9e1e62e0dcb6c4a6": "Citer la sélection dans la zone de saisie",
+  "66181bbbc33b88fc": "Citer",
+  "ffabe82493bb2edc": "Sélection trop longue pour être citée",
+  "3f14c9a413fb5094": "Raccourcir la sélection",
   "bff2cac3aec08574": "Téléchargement…",
   "e0f68c2e11d6a0a1": "Redémarrage…",
   "b9a9dfcbe4b1749e": [["serverLabel"], " non mis à jour"],
@@ -8908,7 +8915,9 @@
   "28d98f7503ffc06c": ["L", ["start"], " (avant)"],
   "f5891060a52467c2": ["L", ["start"], " à L", ["end"], " (avant)"],
   "f6297a96d28466a3": ["L", ["start"], " à L", ["end"]],
+  "37fe95b11762ed4c": "Sélection",
   "a1578428b5f6df44": "Commentaire de fichier",
+  "d5fee41d56b41893": "Extrait de fichier",
   "3abbdc3094b1008f": "Guide de revue",
   "ceaff808ba0d18b9": ["Revue de la PR #", ["number"]],
   "872ff6a35b52bd14": [["start"], " à ", ["end"]],
@@ -9380,15 +9389,6 @@
   "e6314752a98ebf43": "Affichage de la réponse source. La citation enregistrée n’a pas changé.",
   "9fc6ab1a583811fc": ["Modifier le commentaire de la citation ", ["index"], " : ", ["comment"]],
   "83a831232643eb14": ["Modifier le commentaire de la citation ", ["index"]],
-  "d33b544152ae587f": "Add to side chat",
-  "b6b373dd217d8ca9": "Ask in side chat",
-  "02eb14790e53086b": "Add selection to open side chat",
-  "fbaa5530655f7c3d": "Ask about selection in a new side chat",
-  "f6b33f6c6ccc404d": "Selection actions",
-  "9e1e62e0dcb6c4a6": "Citer la sélection dans la zone de saisie",
-  "66181bbbc33b88fc": "Citer",
-  "ffabe82493bb2edc": "Sélection trop longue pour être citée",
-  "3f14c9a413fb5094": "Raccourcir la sélection",
   "b4e94c16db1d9373": "sous-agent",
   "a296bc3c238859b9": "commande",
   "b6ef047cb7b6c0dd": "moniteur",
@@ -9475,6 +9475,21 @@
       "i": 1,
       "v": "v"
     }
+  ],
+  "56b56d82dc03c142": [
+    "Déplacé depuis ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "9187756061f0a346": [
+    "Déplacé ici depuis ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " via un environnement lié."
   ],
   "618698958b0620de": [
     "Démarré par un agent sur ",

@@ -11,7 +11,9 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import { useRef } from "react";
 
-import { newMessageId, newThreadId } from "~/lib/utils";
+import { newMessageId, newThreadId, randomUUID } from "~/lib/utils";
+import type { TerminalContextSelection } from "~/lib/terminalContext";
+import type { ReviewCommentContext } from "~/reviewCommentContext";
 import { useComposerDraftStore } from "../../composerDraftStore";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { focusSideChatComposerAtEnd } from "../../lib/sideChatPane";
@@ -60,7 +62,11 @@ export function useSideChat(input: {
   const start = async (
     threadRef: ScopedThreadRef,
     message: SideChatMessage | undefined,
-    options?: { readonly initialPrompt?: string },
+    options?: {
+      readonly initialPrompt?: string;
+      readonly initialReviewComment?: ReviewCommentContext;
+      readonly initialTerminalContext?: TerminalContextSelection;
+    },
   ) => {
     const { runtimeMode, modelSelection } = input.readSettings();
     const targetThreadId = newThreadId();
@@ -129,16 +135,36 @@ export function useSideChat(input: {
       if (options?.initialPrompt) {
         useComposerDraftStore.getState().setPrompt(targetRef, options.initialPrompt);
       }
+      if (options?.initialReviewComment) {
+        useComposerDraftStore.getState().addReviewComment(targetRef, options.initialReviewComment);
+      }
+      if (options?.initialTerminalContext) {
+        useComposerDraftStore.getState().addTerminalContexts(targetRef, [
+          {
+            id: randomUUID(),
+            threadId: targetThreadId,
+            createdAt: new Date().toISOString(),
+            ...options.initialTerminalContext,
+          },
+        ]);
+      }
     }
     useRightPanelStore.getState().openThread(threadRef, targetThreadId);
-    if (!message && options?.initialPrompt) {
+    if (
+      !message &&
+      (options?.initialPrompt || options?.initialReviewComment || options?.initialTerminalContext)
+    ) {
       focusSideChatComposerAtEnd(targetRef);
     }
     return true;
   };
   const open = async (
     message?: SideChatMessage,
-    options?: { readonly initialPrompt?: string },
+    options?: {
+      readonly initialPrompt?: string;
+      readonly initialReviewComment?: ReviewCommentContext;
+      readonly initialTerminalContext?: TerminalContextSelection;
+    },
   ) => {
     const { threadRef } = input;
     if (!threadRef || pendingRef.current) return false;

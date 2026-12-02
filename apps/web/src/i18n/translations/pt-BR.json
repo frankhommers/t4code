@@ -6547,8 +6547,6 @@
   "a48942fac0defcfa": "Abrir conversa em uma janela separada",
   "f6386ab1adfc0f0a": "Localizar na thread atual",
   "0a11016604287688": "Localizar na página do navegador",
-  "1e4799a24780496c": "Copiar link do prompt",
-  "e7c030ee935e6eff": "Copiar link do prompt com repositório e modelo",
   "39314babd17a059d": "Copiar link do PR",
   "646a8bc95b317f8c": "Copiar thread",
   "a9d175e987c826db": "Vincular pull request à thread",
@@ -7659,6 +7657,15 @@
   "5b0640ce2505c260": "Salve sua pesquisa, seus filtros e a ordenação neste dispositivo.",
   "4231c1d78f9753b8": "Nome da visualização",
   "9eb2dbf6073def42": "Salvar",
+  "d33b544152ae587f": "Add to side chat",
+  "b6b373dd217d8ca9": "Ask in side chat",
+  "02eb14790e53086b": "Add selection to open side chat",
+  "fbaa5530655f7c3d": "Ask about selection in a new side chat",
+  "f6b33f6c6ccc404d": "Selection actions",
+  "9e1e62e0dcb6c4a6": "Citar a seleção no editor de mensagens",
+  "66181bbbc33b88fc": "Citar",
+  "ffabe82493bb2edc": "A seleção é longa demais para citar",
+  "3f14c9a413fb5094": "Encurtar seleção",
   "bff2cac3aec08574": "Baixando…",
   "e0f68c2e11d6a0a1": "Reiniciando…",
   "b9a9dfcbe4b1749e": [["serverLabel"], " não atualizado"],
@@ -8889,7 +8896,9 @@
   "28d98f7503ffc06c": ["L", ["start"], " (antes)"],
   "f5891060a52467c2": ["L", ["start"], " a L", ["end"], " (antes)"],
   "f6297a96d28466a3": ["L", ["start"], " a L", ["end"]],
+  "37fe95b11762ed4c": "Seleção",
   "a1578428b5f6df44": "Comentário no arquivo",
+  "d5fee41d56b41893": "Trecho do arquivo",
   "3abbdc3094b1008f": "Guia de revisão",
   "ceaff808ba0d18b9": ["Revisão do PR #", ["number"]],
   "872ff6a35b52bd14": [["start"], " a ", ["end"]],
@@ -9358,15 +9367,6 @@
   "e6314752a98ebf43": "Mostrando a resposta de origem. A citação salva não mudou.",
   "9fc6ab1a583811fc": ["Editar comentário da citação ", ["index"], ": ", ["comment"]],
   "83a831232643eb14": ["Editar comentário da citação ", ["index"]],
-  "d33b544152ae587f": "Add to side chat",
-  "b6b373dd217d8ca9": "Ask in side chat",
-  "02eb14790e53086b": "Add selection to open side chat",
-  "fbaa5530655f7c3d": "Ask about selection in a new side chat",
-  "f6b33f6c6ccc404d": "Selection actions",
-  "9e1e62e0dcb6c4a6": "Citar a seleção no editor de mensagens",
-  "66181bbbc33b88fc": "Citar",
-  "ffabe82493bb2edc": "A seleção é longa demais para citar",
-  "3f14c9a413fb5094": "Encurtar seleção",
   "b4e94c16db1d9373": "subagente",
   "a296bc3c238859b9": "comando",
   "b6ef047cb7b6c0dd": "monitor",
@@ -9453,6 +9453,21 @@
       "i": 1,
       "v": "v"
     }
+  ],
+  "56b56d82dc03c142": [
+    "Movido de ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "9187756061f0a346": [
+    "Movido para cá de ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " por meio de um ambiente vinculado."
   ],
   "618698958b0620de": [
     "Iniciada por um agente em ",

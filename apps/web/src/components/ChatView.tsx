@@ -86,6 +86,7 @@ import {
   type ResponseContextRecord,
   type ChatFileAttachment,
   type EnvironmentId,
+  isMovedThreadId,
   type MessageId,
   type ModelSelection,
   type PreviewAnnotationPayload,
@@ -242,8 +243,10 @@ import { shortcutLabelForCommand } from "../keybindings";
 import { cn } from "~/lib/utils";
 import { COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS } from "~/workspaceTitlebar";
 import { toastManager } from "./ui/toast";
+import type { ReviewCommentContext } from "~/reviewCommentContext";
 import { projectScriptIdFromCommand } from "~/projectScripts";
-import { newMessageId } from "~/lib/utils";
+import { newMessageId, randomUUID } from "~/lib/utils";
+import type { TerminalContextSelection } from "~/lib/terminalContext";
 import {
   appendAssistantCitationToPrompt,
   focusSideChatComposerAtEnd,
@@ -297,7 +300,12 @@ import { useEnvironmentQuery, useEnvironmentQueryRefresh } from "../state/query"
 import { filesystemEnvironment } from "../state/filesystem";
 import { revisionedQuery } from "@t3tools/client-runtime/state/revisionedQuery";
 import { useEnvironmentScope } from "~/state/session";
-import { primaryServerKeybindingsAtom, serverEnvironment } from "../state/server";
+import {
+  environmentServerConfigsAtom,
+  primaryServerKeybindingsAtom,
+  serverEnvironment,
+} from "../state/server";
+import { resolveLinkOriginLabel } from "@t3tools/client-runtime/state/peerLinks";
 import { hostEnvironmentIdAtom } from "../state/primaryEnvironment";
 import { threadEnvironment } from "../state/threads";
 import {
@@ -323,6 +331,7 @@ import {
   useThreadError,
   useThreadStatus,
   useThreadHistory,
+  readThreadShell,
   useQuietThreadShell,
   useThreadCheckpointSummaries,
 } from "../state/entities";
@@ -868,6 +877,7 @@ export default function ChatView(props: ChatViewProps) {
   const [scrollToEndClearance, setScrollToEndClearance] = useState(0);
   const fanoutSelectionsAtom = draftFanoutSelectionsAtom(routeThreadKey);
   const { sendInFlight: sendInFlightRef } = draftSendState(routeThreadKey);
+  const environmentServerConfigs = useAtomValue(environmentServerConfigsAtom);
   const multipleModelSelections = useAtomValue(fanoutSelectionsAtom);
   const setMultipleModelSelections = (
     selections: SetStateAction<ReadonlyArray<ModelSelection> | null>,
@@ -1098,7 +1108,9 @@ export default function ChatView(props: ChatViewProps) {
     const parentRef = delegatedFromRef;
     return {
       title: delegatedFromThread?.title ?? delegatedFrom.title,
-      environmentLabel: delegatedFromEnvironment?.label ?? activeThread?.linkOrigin?.label ?? "",
+      environmentLabel:
+        delegatedFromEnvironment?.label ??
+        resolveLinkOriginLabel(activeThread?.linkOrigin, environmentServerConfigs),
       // Only an environment this client is connected to can open the parent.
       ...(delegatedFromEnvironment === null
         ? {}
@@ -1194,6 +1206,8 @@ export default function ChatView(props: ChatViewProps) {
   );
   const browserAvailable = isPreviewSupportedInRuntime() || activeEnvironmentServerBrowser;
   const activeThreadShell = serverThread;
+  const activeThreadLinkOrigin =
+    resolveLinkOriginLabel(activeThreadShell?.linkOrigin, environmentServerConfigs) || null;
   const limitRecoveryRun =
     serverRuntime?.status === "failed" && serverRuntime.lastErrorClass === "usage_limit"
       ? (activeThreadShell?.latestRun ?? null)
@@ -3304,6 +3318,20 @@ export default function ChatView(props: ChatViewProps) {
     activeRightPanelThreadRef && sideThreadKindOf(activeRightPanelThreadShell) === "side-chat"
       ? activeRightPanelThreadRef
       : null;
+  const openSideChatTabRef = (() => {
+    if (openSideChatRef) return openSideChatRef;
+    if (!rightPanelOpen) return null;
+    for (let index = rightPanelState.surfaces.length - 1; index >= 0; index -= 1) {
+      const surface = rightPanelState.surfaces[index];
+      if (!surface || surface.kind !== "thread") continue;
+      const candidateRef = scopeThreadRef(environmentId, surface.threadId);
+      const shell = readThreadShell(candidateRef);
+      if (shell !== null && sideThreadKindOf(shell) === "side-chat") {
+        return candidateRef;
+      }
+    }
+    return null;
+  })();
   const canCiteToSideChat = sideChat.available && sideChatDisabledReason === null;
   const citeAssistantTextToSideChatStable = useStableCallback(
     async (citation: AssistantCitation): Promise<boolean> => {
@@ -3321,6 +3349,40 @@ export default function ChatView(props: ChatViewProps) {
       return sideChat.open(undefined, {
         initialPrompt: appendAssistantCitationToPrompt("", citation),
       });
+    },
+  );
+  const citeFileExcerptToChatStable = useStableCallback((excerpt: ReviewCommentContext) => {
+    useComposerDraftStore.getState().addReviewComment(composerDraftTarget, excerpt);
+    composerRef.current?.focusAtEnd();
+    return true;
+  });
+  const citeFileExcerptToSideChatStable = useStableCallback(
+    async (excerpt: ReviewCommentContext): Promise<boolean> => {
+      if (openSideChatTabRef && activeThreadRef) {
+        useComposerDraftStore.getState().addReviewComment(openSideChatTabRef, excerpt);
+        useRightPanelStore.getState().openThread(activeThreadRef, openSideChatTabRef.threadId);
+        focusSideChatComposerAtEnd(openSideChatTabRef);
+        return true;
+      }
+      return sideChat.open(undefined, { initialReviewComment: excerpt });
+    },
+  );
+  const citeTerminalSelectionToSideChatStable = useStableCallback(
+    async (selection: TerminalContextSelection): Promise<boolean> => {
+      if (openSideChatTabRef && activeThreadRef) {
+        useComposerDraftStore.getState().addTerminalContexts(openSideChatTabRef, [
+          {
+            id: randomUUID(),
+            threadId: openSideChatTabRef.threadId,
+            createdAt: new Date().toISOString(),
+            ...selection,
+          },
+        ]);
+        useRightPanelStore.getState().openThread(activeThreadRef, openSideChatTabRef.threadId);
+        focusSideChatComposerAtEnd(openSideChatTabRef);
+        return true;
+      }
+      return sideChat.open(undefined, { initialTerminalContext: selection });
     },
   );
   const { onConfirmRevertStable, onForkFromRunStable, onRevertTimelineTurnStable } =
@@ -3733,6 +3795,12 @@ export default function ChatView(props: ChatViewProps) {
         launchContext: activeTerminalLaunchContext ?? null,
         keybindings,
         onAddTerminalContext: addTerminalContextToDraftStable,
+        ...(canCiteToSideChat
+          ? {
+              onAddTerminalContextToSideChat: citeTerminalSelectionToSideChatStable,
+              hasOpenSideChat: openSideChatTabRef !== null,
+            }
+          : {}),
         onSplitTerminal: splitPanelTerminalStable,
         onSplitTerminalVertical: splitPanelTerminalVerticalStable,
         onNewTerminal: addTerminalSurfaceStable,
@@ -3764,6 +3832,13 @@ export default function ChatView(props: ChatViewProps) {
         pendingSurfaceIds: pendingFileSurfaceIds,
         onOpenFile: openFileSurfaceStable,
         onPendingChange: handleFilePendingChangeStable,
+        onCiteExcerpt: citeFileExcerptToChatStable,
+        ...(canCiteToSideChat
+          ? {
+              onCiteExcerptToSideChat: citeFileExcerptToSideChatStable,
+              hasOpenSideChat: openSideChatTabRef !== null,
+            }
+          : {}),
       }}
     />
   ) : null;
@@ -3889,7 +3964,8 @@ export default function ChatView(props: ChatViewProps) {
               activeThreadId={activeThread.id}
               isServerThread={isServerThread}
               activeThreadTitle={activeThread.title}
-              activeThreadLinkOrigin={activeThreadShell?.linkOrigin?.label ?? null}
+              activeThreadLinkOrigin={activeThreadLinkOrigin}
+              activeThreadLinkOriginKind={isMovedThreadId(activeThread.id) ? "moved" : "agent"}
               activeProject={activeProject ?? null}
               parentThreadLink={headerParentThreadLink}
               onOpenThread={onOpenRelatedThreadStable}
@@ -4613,6 +4689,12 @@ export default function ChatView(props: ChatViewProps) {
             closeShortcutLabel={closeTerminalShortcutLabel ?? undefined}
             keybindings={keybindings}
             onAddTerminalContext={addTerminalContextToDraftStable}
+            {...(canCiteToSideChat
+              ? {
+                  onAddTerminalContextToSideChat: citeTerminalSelectionToSideChatStable,
+                  hasOpenSideChat: openSideChatTabRef !== null,
+                }
+              : {})}
           />
         )}
       </div>

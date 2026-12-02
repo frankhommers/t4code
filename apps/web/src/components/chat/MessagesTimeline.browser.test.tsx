@@ -2069,6 +2069,17 @@ describe("MessagesTimeline automation prompts", () => {
     expect(screen.text()).toContain("Label every new issue and close duplicates.");
   });
 
+  it("omits the hosted Copy prompt link button on user and automation messages", async () => {
+    setup();
+    await using screen = await renderTimeline([
+      message("Check the deployment logs", {}, "user-copy-1"),
+      message(AUTOMATION_PROMPT, { scheduledTaskId: TASK_ID }, "automation-copy-2"),
+    ]);
+    await click(screen.button(/^Automation/));
+    expect(screen.buttons("Copy message")).toHaveLength(2);
+    expect(screen.buttons("Copy prompt link")).toHaveLength(0);
+  });
+
   it("reveals a find match beyond the folded automation prompt's initial viewport", async () => {
     setup();
     const prompt = `${"Inspect the next item.\n\n".repeat(16)}Close duplicates.`;

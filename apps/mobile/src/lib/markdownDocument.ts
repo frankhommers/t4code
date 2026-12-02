@@ -6,6 +6,7 @@ import { remarkKeepWindowsProsePaths } from "@t3tools/shared/markdownWindowsPath
 import {
   absoluteFilePathMatches,
   inlineCodeFilePathCandidate,
+  inlineCodeWebUrlCandidate,
   parseMarkdownFileLink,
 } from "@t3tools/shared/markdownLinks";
 import { isWindowsAbsolutePath } from "@t3tools/shared/path";
@@ -349,27 +350,31 @@ function transformNativeMarkdown(
 ): string {
   const breakTables = tableBreaks && mayHaveTableUnderText(markdown);
   let linkFiles = false;
-  if (fileLink) {
-    for (const [, code] of markdown.matchAll(INLINE_CODE_SPAN)) {
-      if (isInlineCodeFileLink(code!.trim(), fileLink)) {
-        linkFiles = true;
-        break;
-      }
+  let linkWebUrls = false;
+  for (const [, code] of markdown.matchAll(INLINE_CODE_SPAN)) {
+    const trimmed = code!.trim();
+    if (!linkFiles && fileLink && isInlineCodeFileLink(trimmed, fileLink)) {
+      linkFiles = true;
     }
+    if (!linkWebUrls && inlineCodeWebUrlCandidate(trimmed) !== null) {
+      linkWebUrls = true;
+    }
+    if ((linkFiles || !fileLink) && linkWebUrls) break;
   }
   const linkProseFiles = fileLink !== undefined && absoluteFilePathMatches(markdown).length > 0;
-  if (!linkFiles && !linkProseFiles && !breakTables) return markdown;
+  if (!linkFiles && !linkWebUrls && !linkProseFiles && !breakTables) return markdown;
   const edits: MarkdownEdit[] = [];
   const fileEdits: MarkdownEdit[] = [];
   let rewritesPipe = false;
   const visit = (node: MarkdownNode) => {
-    if (linkFiles && node.type === "inlineCode") {
+    if ((linkFiles || linkWebUrls) && node.type === "inlineCode") {
       const start = node.position?.start.offset;
       const end = node.position?.end.offset;
       const escaped = node.value.replace(/[\\[\]&]/g, "\\$&");
       if (
         start !== undefined &&
         end !== undefined &&
+        linkFiles &&
         fileLink !== undefined &&
         isInlineCodeFileLink(node.value, fileLink) &&
         parseMarkdownFileLink(node.value) !== null &&
@@ -383,6 +388,18 @@ function transformNativeMarkdown(
         edits.push(edit);
         fileEdits.push(edit);
         if (node.value.includes("|")) rewritesPipe = true;
+      } else if (start !== undefined && end !== undefined && linkWebUrls) {
+        const webUrl = inlineCodeWebUrlCandidate(node.value);
+        if (webUrl !== null) {
+          const edit = {
+            start,
+            end,
+            content: `[\`${node.value}\`](<${webUrl}>)`,
+          };
+          edits.push(edit);
+          fileEdits.push(edit);
+          if (node.value.includes("|")) rewritesPipe = true;
+        }
       }
     } else if (
       linkProseFiles &&
