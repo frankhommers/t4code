@@ -6,7 +6,7 @@ import {
 } from "@t3tools/shared/assistantCitations";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useGT } from "gt-react";
-import { PencilIcon, QuoteIcon } from "lucide-react";
+import { ImageIcon, PencilIcon, QuoteIcon } from "lucide-react";
 import {
   useEffect,
   useEffectEvent,
@@ -134,12 +134,21 @@ export function AssistantCitationEmbed({
       citation={citation}
       copyMarkdown={serializeAssistantCitation(citation)}
       cardCopyMarkdown={serializeAssistantCitation(quoted)}
-      label={gt`Go to quoted response: ${{ label: assistantCitationLabel(quoted) }}`}
+      label={
+        citation.image
+          ? gt`Go to quoted image: ${{ label: citation.image.name }}`
+          : gt`Go to quoted response: ${{ label: assistantCitationLabel(quoted) }}`
+      }
       comment={comment}
       leading={leading}
       trailing={trailing}
       preview={
-        wholeResponse ? (
+        citation.image ? (
+          <span className="inline-flex max-w-full items-center gap-1.5 align-middle">
+            <ImageIcon aria-hidden="true" className="size-3.5 shrink-0 text-foreground/75" />
+            <span className="truncate font-medium text-foreground">{citation.image.name}</span>
+          </span>
+        ) : wholeResponse ? (
           flat(citation.text)
         ) : (
           <>
@@ -254,9 +263,15 @@ export function AssistantCitationChip({
     ? {
         contextElement: activeSourceAnchor.source,
         getBoundingClientRect: () => {
-          const rects = activeSourceAnchor.range.getClientRects();
           const rect =
-            rects.item(rects.length - 1) ?? activeSourceAnchor.range.getBoundingClientRect();
+            activeSourceAnchor.kind === "image"
+              ? activeSourceAnchor.element.getBoundingClientRect()
+              : (() => {
+                  const rects = activeSourceAnchor.range.getClientRects();
+                  return (
+                    rects.item(rects.length - 1) ?? activeSourceAnchor.range.getBoundingClientRect()
+                  );
+                })();
           // Code blocks and tables scroll sideways inside the message, so the cited
           // text can end in their hidden overflow. Base UI only shifts the popup while
           // it still touches the anchor, so clamp the anchor to the message's width.
@@ -274,7 +289,11 @@ export function AssistantCitationChip({
     <Link
       {...sourceLinkProps}
       className="inline-flex max-w-full min-w-0 items-center gap-[0.2em] align-baseline text-inherit no-underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-current rounded-sm"
-      aria-label={gt`View cited assistant text: ${{ label }}`}
+      aria-label={
+        citation.image
+          ? gt`View cited assistant image: ${{ label }}`
+          : gt`View cited assistant text: ${{ label }}`
+      }
     >
       {index !== undefined ? (
         <span
@@ -284,9 +303,12 @@ export function AssistantCitationChip({
         >
           {index}
         </span>
+      ) : citation.image ? (
+        <ImageIcon aria-hidden="true" />
       ) : (
         <QuoteIcon aria-hidden="true" />
       )}
+      {index !== undefined && citation.image ? <ImageIcon aria-hidden="true" /> : null}
       <ContextChipLabel
         className={commentText ? "max-w-[14em]" : "max-w-[24em]"}
         dir={textDirection(label)}

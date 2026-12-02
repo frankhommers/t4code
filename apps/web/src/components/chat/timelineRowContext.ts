@@ -27,7 +27,10 @@ import type { CodexArtifactTemplate } from "@t3tools/shared/codexArtifactTemplat
 import type { PendingApproval } from "../../session-logic";
 import { type ChatFileAttachment } from "../../types";
 import { type ExpandedImageItem, ExpandedImagePreview } from "./ExpandedImagePreview";
-import { type AssistantCitationTarget } from "./AssistantCitationSource";
+import {
+  type AssistantCitationImageHandler,
+  type AssistantCitationTarget,
+} from "./AssistantCitationSource";
 import { type DraftAssistantCitation } from "./draftAssistantCitations";
 import { type AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
 import { type MessagesTimelineRow, type WorkGroupScrollAnchor } from "./MessagesTimeline.logic";
@@ -60,6 +63,7 @@ export interface TimelineRowSharedState {
   onOpenDraftCitationComment:
     | ((ordinal: number, sourceAnchor: AssistantCitationSourceAnchor) => boolean)
     | undefined;
+  onCiteAssistantImage: AssistantCitationImageHandler | undefined;
   /** Absent hides "Reply", as in the guest view. */
   onReplyToResponse: ((response: ResponseContextRecord) => boolean) | undefined;
   listRef: React.RefObject<LegendListRef | null>;

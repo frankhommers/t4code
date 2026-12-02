@@ -353,6 +353,11 @@ export interface ChatComposerHandle {
     citation: AssistantCitation,
     sourceAnchor: AssistantCitationSourceAnchor,
   ) => boolean;
+  citeAssistantImage: (input: {
+    readonly file: File;
+    readonly citation: AssistantCitation;
+    readonly sourceAnchor: AssistantCitationSourceAnchor;
+  }) => Promise<boolean>;
   openCitationCommentByIndex: (
     ordinal: number,
     sourceAnchor: AssistantCitationSourceAnchor,
@@ -3591,6 +3596,25 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           "cursor",
           { ensureLeadingNewline: true, citationCommentAnchor: sourceAnchor },
         ),
+      citeAssistantImage: async ({ file, citation, sourceAnchor }) => {
+        if (
+          !activeThreadId ||
+          isRevertingCheckpointRef.current ||
+          projectSelectionRequired ||
+          (pendingUserInputs.length > 0 &&
+            (!supportsQuestionAttachments ||
+              activePendingProgress?.activeQuestion?.allowCustomAnswer === false ||
+              activePendingIsResponding))
+        ) {
+          return false;
+        }
+        await addComposerAttachments([file], { skipImageInlineChip: true });
+        return insertComposerTextStable(
+          formatAssistantCitationForComposer(citation, citation.comment),
+          "cursor",
+          { ensureLeadingNewline: true, citationCommentAnchor: sourceAnchor },
+        );
+      },
       openCitationCommentByIndex: (ordinal, sourceAnchor) =>
         composerEditorRef.current?.openCitationCommentByIndex(ordinal, sourceAnchor) ?? false,
       quoteImage: async (file) => {

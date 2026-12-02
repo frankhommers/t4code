@@ -1540,11 +1540,17 @@ function ThreadDetailBody(
 
   const handleQuoteImage: QuoteMediaHandler = async (input) => {
     if (!props.onQuoteImage) return false;
-    const quoted = await props.onQuoteImage(input);
-    if (quoted) {
+    const useCitation = input.citation !== undefined && canCiteAssistantText;
+    const quoted = await props.onQuoteImage(
+      useCitation ? { ...input, skipInlineReference: true } : input,
+    );
+    if (!quoted) return false;
+    if (useCitation && input.citation) {
+      handleCiteAssistantText(input.citation);
+    } else {
       composerEditorRef.current?.focus();
     }
-    return quoted;
+    return true;
   };
 
   const dismissComposerOnFeedTap = isKeyboardVisible || composerFocused;

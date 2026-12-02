@@ -106,7 +106,7 @@ export function AssistantCitationCommentEditor({
       <textarea
         ref={textareaRef}
         readOnly={speech.freezesEditor}
-        aria-label={gt`Comment on selected text`}
+        aria-label={citation.image ? gt`Comment on selected image` : gt`Comment on selected text`}
         aria-description={gt`Enter to save the citation comment; Command/Ctrl+Enter to save and send; Shift+Enter for a new line.`}
         aria-invalid={commentTooLong || undefined}
         placeholder={gt`Add an optional comment...`}

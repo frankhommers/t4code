@@ -11,11 +11,15 @@ import {
   type MediaActionId,
 } from "@t3tools/client-runtime/media-actions";
 import {
+  type AssistantCitation,
   AuthFilesystemReadScope,
   type EnvironmentId,
+  type MessageId,
   sessionGrantsScope,
   type SessionGrantInput,
+  type ThreadId,
 } from "@t3tools/contracts";
+import { createAssistantImageCitation } from "@t3tools/shared/assistantCitations";
 import { imageMimeType } from "@t3tools/shared/image";
 import { assetImageCacheKey } from "../lib/assetImageSource";
 import { normalizeNativeMarkdownUrl } from "../lib/markdownLinks";
@@ -49,9 +53,21 @@ function canReadHostMedia(environmentId: EnvironmentId | null): boolean {
 export type QuoteMediaHandler = (input: {
   readonly uri: string;
   readonly name: string;
+  readonly citation?: AssistantCitation | undefined;
+  readonly skipInlineReference?: boolean | undefined;
 }) => Promise<boolean>;
 
 export const QuoteMediaContext = createContext<QuoteMediaHandler | null>(null);
+
+export interface AssistantImageCitationSourceContextValue {
+  readonly environmentId: EnvironmentId;
+  readonly threadId: ThreadId;
+  readonly messageId: MessageId;
+  readonly resolveImageIndex?: ((ref?: string) => number) | undefined;
+}
+
+export const AssistantImageCitationSourceContext =
+  createContext<AssistantImageCitationSourceContextValue | null>(null);
 
 export function useMediaActions(
   source: MediaActionsSource | undefined,
@@ -64,6 +80,7 @@ export function useMediaActions(
   const navigation = useNavigation();
   const gt = useGT();
   const onQuoteImage = useContext(QuoteMediaContext);
+  const assistantImageCitationSource = useContext(AssistantImageCitationSourceContext);
   const hostEnvironmentId =
     source &&
     "resource" in source &&
@@ -269,9 +286,31 @@ export function useMediaActions(
         ("attachment" in source ? null : await resolveCachedImageFile(source)) ??
         (await localImageFile(source, signal, { preferCachedUrl: true }));
       if (!file) return;
+      const stableRef =
+        source.reference?.kind === "file"
+          ? (source.reference.relativePath ?? source.reference.path)
+          : source.reference?.kind === "url"
+            ? source.reference.url
+            : undefined;
+      const citation = assistantImageCitationSource
+        ? createAssistantImageCitation({
+            environmentId: assistantImageCitationSource.environmentId,
+            threadId: assistantImageCitationSource.threadId,
+            messageId: assistantImageCitationSource.messageId,
+            name: source.name,
+            index: assistantImageCitationSource.resolveImageIndex?.(stableRef) ?? 0,
+            ref: stableRef,
+          })
+        : undefined;
       const quoted = signal.aborted
         ? null
-        : await settlePromise(() => onQuoteImage({ uri: file.uri, name: source.name }));
+        : await settlePromise(() =>
+            onQuoteImage({
+              uri: file.uri,
+              name: source.name,
+              ...(citation ? { citation } : {}),
+            }),
+          );
       file.dispose();
       if (quoted === null) return;
       if (AsyncResult.isFailure(quoted)) throw squashAtomCommandFailure(quoted);

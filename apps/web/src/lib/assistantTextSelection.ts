@@ -14,11 +14,51 @@ import {
 } from "@t3tools/shared/assistantCitations";
 export type { AssistantTextSelector } from "@t3tools/shared/assistantCitations";
 
-export type AssistantCitationSourceAnchor = {
-  source: HTMLElement;
-  range: Range;
-  viewport: HTMLElement;
-};
+export const ASSISTANT_CITATION_IMAGE_SELECTOR = '[data-assistant-citation-image="true"]';
+
+export type AssistantCitationSourceAnchor =
+  | {
+      readonly kind?: "text";
+      source: HTMLElement;
+      range: Range;
+      viewport: HTMLElement;
+    }
+  | {
+      readonly kind: "image";
+      source: HTMLElement;
+      element: HTMLElement;
+      viewport: HTMLElement;
+    };
+
+export function assistantCitationImageIndex(
+  source: HTMLElement,
+  imageElement: HTMLElement,
+): number {
+  const images = [...source.querySelectorAll<HTMLElement>(ASSISTANT_CITATION_IMAGE_SELECTOR)];
+  const index = images.indexOf(imageElement);
+  return index >= 0 ? index : 0;
+}
+
+export function resolveAssistantCitationImageElement(
+  root: HTMLElement,
+  citation: Pick<AssistantCitation, "image">,
+): HTMLElement | null {
+  const image = citation.image;
+  if (!image) return null;
+  const images = [...root.querySelectorAll<HTMLElement>(ASSISTANT_CITATION_IMAGE_SELECTOR)];
+  if (images.length === 0) return null;
+  const atIndex = images[image.index] ?? null;
+  if (image.ref !== undefined) {
+    if (atIndex && atIndex.dataset.assistantCitationImageRef === image.ref) {
+      return atIndex;
+    }
+    const byRef = images.find(
+      (candidate) => candidate.dataset.assistantCitationImageRef === image.ref,
+    );
+    if (byRef) return byRef;
+  }
+  return atIndex;
+}
 
 export function findAssistantCitationSourceAnchor(
   document: Document,
@@ -34,6 +74,10 @@ export function findAssistantCitationSourceAnchor(
   );
   const viewport = source?.closest<HTMLElement>("[data-assistant-citation-viewport]");
   if (!source || !viewport) return null;
+  if (citation.image) {
+    const element = resolveAssistantCitationImageElement(source, citation);
+    return element ? { kind: "image", source, element, viewport } : null;
+  }
   const range = resolveAssistantCitationRange(source, citation);
   return range ? { source, range, viewport } : null;
 }

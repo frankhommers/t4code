@@ -8,6 +8,7 @@ import { useOpenLinkedThread } from "../features/threads/useOpenLinkedThread";
 import { requestThreadMessageJump } from "../features/threads/threadMessageJump";
 import { copyTextWithHaptic } from "../lib/copyTextWithHaptic";
 import { AppText as Text } from "./ui/AppText";
+import { SymbolView } from "./ui/AppSymbol";
 import { ListActionRow } from "./ui/ListActionRow";
 import { ListSection } from "./ui/ListSection";
 import { Sheet } from "./ui/Sheet";
@@ -67,11 +68,33 @@ export function AssistantCitationSheet(props: {
       >
         <View className="flex-row gap-3 rounded-2xl bg-grouped-card p-4">
           <View className="w-1 rounded-full bg-primary" />
-          <Text selectable textRole="body" className="min-w-0 flex-1 text-foreground-muted">
-            {contextBefore(citation.prefix)}
-            <Text className="font-t3-medium text-foreground">{citation.text}</Text>
-            {contextAfter(citation.suffix)}
-          </Text>
+          {citation.image ? (
+            <View className="min-w-0 flex-1 flex-row items-center gap-2">
+              <SymbolView name="photo" size={18} type="monochrome" />
+              <View className="min-w-0 flex-1">
+                <Text selectable textRole="body" className="font-t3-medium text-foreground">
+                  {citation.image.name}
+                </Text>
+                {citation.image.ref && citation.image.ref !== citation.image.name ? (
+                  <Text
+                    selectable
+                    numberOfLines={1}
+                    ellipsizeMode="middle"
+                    textRole="caption"
+                    className="mt-0.5 text-foreground-muted"
+                  >
+                    {citation.image.ref}
+                  </Text>
+                ) : null}
+              </View>
+            </View>
+          ) : (
+            <Text selectable textRole="body" className="min-w-0 flex-1 text-foreground-muted">
+              {contextBefore(citation.prefix)}
+              <Text className="font-t3-medium text-foreground">{citation.text}</Text>
+              {contextAfter(citation.suffix)}
+            </Text>
+          )}
         </View>
         {props.onCommentChange ? (
           <ListSection title={gt({ context: "noun" })`Comment`}>

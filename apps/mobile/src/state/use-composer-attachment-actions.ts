@@ -37,6 +37,7 @@ export function useComposerAttachmentActions(props: {
     signal: AbortSignal,
     attachments: ReadonlyArray<DraftComposerAttachment>,
     insertion: ComposerDraftInsertion,
+    options?: { readonly appendReference?: boolean },
   ) => {
     if (signal.aborted) {
       await Promise.all(
@@ -47,7 +48,7 @@ export function useComposerAttachmentActions(props: {
       return 0;
     }
     return appendComposerDraftAttachments(key, attachments, {
-      appendReference: true,
+      appendReference: options?.appendReference ?? true,
       skipImageReferencesWithoutText: true,
       insertion,
     });
@@ -164,7 +165,11 @@ export function useComposerAttachmentActions(props: {
       }
     });
   };
-  const onQuoteImage = async (input: { readonly uri: string; readonly name: string }) => {
+  const onQuoteImage = async (input: {
+    readonly uri: string;
+    readonly name: string;
+    readonly skipInlineReference?: boolean | undefined;
+  }) => {
     const key = props.draftKey;
     if (!key || props.locked || !input.uri) return false;
     const insertion = captureComposerDraftInsertion(key);
@@ -174,7 +179,9 @@ export function useComposerAttachmentActions(props: {
           uri: input.uri,
           name: input.name,
         });
-        const rejected = await append(key, signal, result.attachments, insertion);
+        const rejected = await append(key, signal, result.attachments, insertion, {
+          appendReference: !input.skipInlineReference,
+        });
         report(m(msg("Could not quote image")), result.error, rejected);
         if (signal.aborted || result.error || rejected > 0) return false;
         return result.attachments.length > 0;

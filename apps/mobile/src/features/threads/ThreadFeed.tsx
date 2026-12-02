@@ -356,7 +356,11 @@ import {
   ThreadMarkdownImageView,
 } from "./ThreadMarkdownImage";
 import { MediaActionsMenu } from "../../components/MediaActionsMenu";
-import { useMediaActions } from "../../state/mediaActions";
+import {
+  AssistantImageCitationSourceContext,
+  type AssistantImageCitationSourceContextValue,
+  useMediaActions,
+} from "../../state/mediaActions";
 import { StackedPhotoDeck } from "./StackedPhotoDeck";
 import { ZoomableImagePressable } from "./ZoomableImagePressable";
 import { openSettings } from "../settings/settings-navigation";
@@ -1395,6 +1399,17 @@ function StreamingAssistantMarkdownContent(
   return <AssistantMarkdownContent {...rest} markdown={markdown} />;
 }
 
+function extractMarkdownImageRefs(markdown: string): ReadonlyArray<string> {
+  const refs: string[] = [];
+  for (const match of markdown.matchAll(
+    /!\[[^\]]*\]\(\s*(?:<([^>\n]+)>|([^\s)]+))|<img\b[^>]*\bsrc=["']([^"']+)["']/gi,
+  )) {
+    const raw = (match[1] ?? match[2] ?? match[3] ?? "").trim();
+    if (raw) refs.push(raw);
+  }
+  return refs;
+}
+
 const AssistantMarkdownContent = memo(function AssistantMarkdownContent(props: {
   readonly markdown: string;
   readonly streaming?: boolean;
@@ -1447,42 +1462,74 @@ const AssistantMarkdownContent = memo(function AssistantMarkdownContent(props: {
       withChipIcon(props.linkHandlers.linkCustomization?.(href), threadIcons.get(href)),
   };
 
+  const markdownImageRefs = useMemo(
+    () =>
+      props.citationSource && props.onCiteAssistantText
+        ? extractMarkdownImageRefs(liveMarkdown)
+        : [],
+    [liveMarkdown, props.citationSource, props.onCiteAssistantText],
+  );
+  const imageCitationSource = useMemo<AssistantImageCitationSourceContextValue | null>(
+    () =>
+      props.citationSource && props.onCiteAssistantText
+        ? {
+            environmentId: props.environmentId,
+            threadId: props.citationSource.threadId,
+            messageId: props.citationSource.messageId,
+            resolveImageIndex: (ref) => {
+              if (!ref || markdownImageRefs.length === 0) return 0;
+              const normalized = ref.trim();
+              const exact = markdownImageRefs.findIndex(
+                (candidate) =>
+                  candidate === normalized ||
+                  candidate.endsWith(`/${normalized}`) ||
+                  normalized.endsWith(`/${candidate}`),
+              );
+              return exact >= 0 ? exact : 0;
+            },
+          }
+        : null,
+    [markdownImageRefs, props.citationSource, props.environmentId, props.onCiteAssistantText],
+  );
+
   return (
     <>
-      <AssistantMarkdownBlocks
-        markdown={liveMarkdown}
-        streaming={props.streaming}
-        onCiteText={
-          props.onCiteAssistantText && props.citationSource
-            ? (text, path) => {
-                if (!text.trim()) return;
-                if (text.length > ASSISTANT_CITATION_MAX_TEXT_LENGTH) {
-                  Dialog.alert(
-                    gt`Quote is too long`,
-                    gt`Select up to ${{ max: ASSISTANT_CITATION_MAX_TEXT_LENGTH.toLocaleString() }} characters to cite.`,
-                  );
-                  return;
+      <AssistantImageCitationSourceContext value={imageCitationSource}>
+        <AssistantMarkdownBlocks
+          markdown={liveMarkdown}
+          streaming={props.streaming}
+          onCiteText={
+            props.onCiteAssistantText && props.citationSource
+              ? (text, path) => {
+                  if (!text.trim()) return;
+                  if (text.length > ASSISTANT_CITATION_MAX_TEXT_LENGTH) {
+                    Dialog.alert(
+                      gt`Quote is too long`,
+                      gt`Select up to ${{ max: ASSISTANT_CITATION_MAX_TEXT_LENGTH.toLocaleString() }} characters to cite.`,
+                    );
+                    return;
+                  }
+                  const selectors = collectMobileAssistantTextSelectors(liveMarkdown, path, text);
+                  if (selectors.length === 0) {
+                    Dialog.alert(
+                      gt`Unable to locate quote`,
+                      gt`Select more surrounding text to cite its source accurately.`,
+                    );
+                    return;
+                  }
+                  if (selectors.length === 1) cite(selectors[0]!);
+                  else setQuoteSelection({ markdown: liveMarkdown, selectors });
                 }
-                const selectors = collectMobileAssistantTextSelectors(liveMarkdown, path, text);
-                if (selectors.length === 0) {
-                  Dialog.alert(
-                    gt`Unable to locate quote`,
-                    gt`Select more surrounding text to cite its source accurately.`,
-                  );
-                  return;
-                }
-                if (selectors.length === 1) cite(selectors[0]!);
-                else setQuoteSelection({ markdown: liveMarkdown, selectors });
-              }
-            : undefined
-        }
-        markdownStyles={props.markdownStyles}
-        linkHandlers={linkHandlers}
-        onUseArtifactTemplate={props.onUseArtifactTemplate}
-        renderImage={props.renderImage}
-        skills={props.skills}
-        models={models}
-      />
+              : undefined
+          }
+          markdownStyles={props.markdownStyles}
+          linkHandlers={linkHandlers}
+          onUseArtifactTemplate={props.onUseArtifactTemplate}
+          renderImage={props.renderImage}
+          skills={props.skills}
+          models={models}
+        />
+      </AssistantImageCitationSourceContext>
       {quoteChoices.length > 0 && props.onCiteAssistantText ? (
         <Sheet title={gt`Choose quote source`} onClose={() => setQuoteSelection(null)}>
           <ScrollView

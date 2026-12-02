@@ -53,6 +53,34 @@ html
   }
 }
 
+/* ==================== Lock #34: Assistant Image Citation Highlight ==================== */
+[data-assistant-citation-image="true"][data-citation-image-cited="true"] {
+  outline: 2px solid color-mix(in oklab, var(--primary) 55%, transparent);
+  outline-offset: 2px;
+}
+
+[data-assistant-citation-image="true"][data-citation-image-commenting="true"] {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px color-mix(in oklab, var(--primary) 22%, transparent);
+}
+
+[data-assistant-citation-image="true"][data-citation-image-pulse="true"] {
+  outline: 2px solid
+    color-mix(
+      in oklab,
+      var(--primary) calc(var(--assistant-citation-highlight-opacity) * 200%),
+      transparent
+    );
+  outline-offset: 2px;
+  box-shadow: 0 0 0 5px
+    color-mix(
+      in oklab,
+      var(--primary) calc(var(--assistant-citation-highlight-opacity) * 100%),
+      transparent
+    );
+}
+
 /* ==================== Lock #26: Smart CJK Markdown Tables ==================== */
 html .chat-markdown table {
   border-collapse: separate;

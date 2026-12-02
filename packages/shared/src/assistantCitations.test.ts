@@ -13,6 +13,7 @@ import {
   assistantCitationLabel,
   assistantCitationsToPlainText,
   collectAssistantCitations,
+  createAssistantImageCitation,
   expandAssistantCitationsForProvider,
   formatAssistantCitationHref,
   parseAssistantCitationHref,
@@ -360,5 +361,42 @@ describe("assistant citation references", () => {
         "",
       ].join("\n"),
     );
+  });
+
+  it("round-trips image citations with optional ref and comment and expands them for providers", () => {
+    const imageCitation = createAssistantImageCitation({
+      environmentId: EnvironmentId.make("env-1"),
+      threadId: ThreadId.make("thread-1"),
+      messageId: MessageId.make("msg-1"),
+      name: "screens-overview.png",
+      index: 2,
+      ref: "docs/screens-overview.png",
+      comment: "Tighten the spacing on the 3rd screen",
+    });
+    const href = formatAssistantCitationHref(imageCitation);
+    expect(parseAssistantCitationHref(href)).toStrictEqual(imageCitation);
+
+    const marker = serializeAssistantCitation(imageCitation);
+    const expanded = expandAssistantCitationsForProvider(`Look at ${marker}`);
+    expect(expanded).toContain("including quoted images attached to this message");
+    expect(readProviderContext(expanded)).toEqual([
+      { id: "assistant-quote-1", citation: imageCitation },
+    ]);
+
+    expect(renderAssistantCitationsAsText(marker)).toContain(
+      "> Assistant image:\n> screens\\-overview\\.png",
+    );
+    expect(renderAssistantCitationsAsText(marker)).toContain(
+      "Comment: Tighten the spacing on the 3rd screen",
+    );
+
+    for (const invalid of [
+      "t3-citation://v1/a/b/c?text=img&start=0&end=1&prefix=&suffix=&imageName=a.png",
+      "t3-citation://v1/a/b/c?text=img&start=0&end=1&prefix=&suffix=&imageIndex=0",
+      "t3-citation://v1/a/b/c?text=img&start=0&end=1&prefix=&suffix=&imageName=a.png&imageIndex=-1",
+      "t3-citation://v1/a/b/c?text=img&start=0&end=1&prefix=&suffix=&imageRef=only-ref",
+    ]) {
+      expect(parseAssistantCitationHref(invalid)).toBeNull();
+    }
   });
 });

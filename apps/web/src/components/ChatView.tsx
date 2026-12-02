@@ -764,6 +764,23 @@ export default function ChatView(props: ChatViewProps) {
     return inserted;
   };
   const citeAssistantTextStable = useStableCallback(citeAssistantText);
+  const citeAssistantImageStable = useStableCallback(
+    async (input: {
+      readonly file: File;
+      readonly citation: AssistantCitation;
+      readonly sourceAnchor: AssistantCitationSourceAnchor;
+    }) => {
+      const inserted = (await composerRef.current?.citeAssistantImage(input)) ?? false;
+      if (!inserted) {
+        toastManager.add({
+          type: "warning",
+          title: gt`The composer is not ready`,
+          description: gt`Try citing the image after the connection or pending input is resolved.`,
+        });
+      }
+      return inserted;
+    },
+  );
   const openDraftCitationCommentStable = useStableCallback(
     (ordinal: number, sourceAnchor: AssistantCitationSourceAnchor) =>
       composerRef.current?.openCitationCommentByIndex(ordinal, sourceAnchor) ?? false,
@@ -4088,6 +4105,7 @@ export default function ChatView(props: ChatViewProps) {
                   draftCitations={draftCitations}
                   onOpenDraftCitationComment={openDraftCitationCommentStable}
                   onCiteAssistantText={citeAssistantTextStable}
+                  onCiteAssistantImage={canOperateThread ? citeAssistantImageStable : undefined}
                   {...(canCiteToSideChat
                     ? {
                         onCiteToSideChat: citeAssistantTextToSideChatStable,

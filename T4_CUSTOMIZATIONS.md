@@ -674,3 +674,29 @@ Each entry uses `<!-- t4-lock: <id> -->` and explicit path prefixes/files so `sc
   - `UpdateEverythingDialog` uses a widened `sm:max-w-2xl` single-line table layout: machine cells show `EnvironmentMachineIcon` + name; the `T4 Code` column is always populated with matching `h-6.5 rounded-full` pills (blue `↑ vX.Y.Z` for updates, soft muted pill with emerald check `✓ vX.Y.Z` for up-to-date machines, soft `Skipped` pill for skipped machines) with full role/version transitions in hover tooltips instead of stacked multi-line text.
   - Auxiliary status indicators (`restarts last`, running thread count pill) render in a dedicated right-aligned `Status` column shown only when at least one row has a status.
   - Provider updates render as `rounded-full` brand-icon pills (`ProviderInstanceIcon`): 1–2 providers display side by side, while 3+ providers use a later-overlaps-earlier (`z-index: index + 1`) single-line accordion stack where only the last pill shows its full name by default and hovering/focusing any icon expands that pill in place while collapsing the others (without floating popovers).
+
+### 36. Unified Assistant Image Citation (Numbered Badges, Inline Comment Popover & Mobile Chip Parity)
+
+<!-- t4-lock: assistant-image-citation -->
+
+- **Status**: `Locked`
+- **Surfaces**: Contracts, Shared, Web, Desktop, Mobile, i18n
+- **Protected Paths**:
+  - `packages/contracts/src/assistantCitations.ts`
+  - `packages/shared/src/assistantCitations.ts`
+  - `apps/web/src/lib/assistantTextSelection.ts`
+  - `apps/web/src/components/chat/AssistantCitationSource.tsx`
+  - `apps/web/src/components/chat/AssistantCitationChip.tsx`
+  - `apps/web/src/components/chat/AssistantCitationCommentEditor.tsx`
+  - `apps/web/src/components/chat/ChatMarkdownMedia.tsx`
+  - `apps/web/src/components/chat/ChatComposer.tsx`
+  - `apps/web/src/t4-overrides.css`
+  - `apps/mobile/src/state/mediaActions.ts`
+  - `apps/mobile/src/features/threads/ThreadFeed.tsx`
+  - `apps/mobile/src/features/threads/ThreadDetailScreen.tsx`
+  - `apps/mobile/src/features/threads/UserMessageCitationCard.tsx`
+  - `apps/mobile/src/components/AssistantCitationSheet.tsx`
+- **Non-Negotiable Invariants**:
+  - `AssistantCitation` (`t3-citation://v1/...`) carries optional `image: { name, index, ref? }` metadata so quoted assistant images share the exact same sequential numbering (`1, 2, 3...`), comment binding, provider expansion (`<assistant_citations>`), and cross-device synced drafts as text citations.
+  - On **Web/Desktop**, quoting an image inside an assistant message (via the hover bottom-right quick-cite button or right-click **Quote image** / `引用图片`) attaches the image file for the multimodal model (`skipImageInlineChip: true`), inserts the unified citation chip, shows a sequential blue numbered badge + blue outline on the image, and immediately opens the inline comment popover anchored to the image; clicking the badge reopens the comment editor, and clicking a sent image citation card jumps back to and pulses the cited image.
+  - On **Mobile**, quoting an image inside an assistant message attaches the image file (`appendReference: false`) and inserts the unified inline citation chip directly into the bottom composer with keyboard focus (matching Mobile's native text citation flow), with tap-to-edit via `AssistantCitationSheet` and unified image + comment cards in sent user messages (`UserMessageCitationCard`).

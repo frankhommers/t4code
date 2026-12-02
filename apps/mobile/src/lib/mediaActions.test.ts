@@ -1,7 +1,9 @@
 import {
   AuthFilesystemReadScope,
   EnvironmentId,
+  MessageId,
   ThreadId,
+  type AssistantCitation,
   type AuthSessionState,
 } from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
@@ -19,13 +21,32 @@ const state = vi.hoisted(() => ({
   copy: vi.fn(),
   quoteImage: vi.fn(),
   quoteContext: null as
-    | ((input: { readonly uri: string; readonly name: string }) => Promise<boolean>)
+    | ((input: {
+        readonly uri: string;
+        readonly name: string;
+        readonly citation?: AssistantCitation | undefined;
+      }) => Promise<boolean>)
     | null,
+  imageCitationContext: null as {
+    readonly environmentId: EnvironmentId;
+    readonly threadId: ThreadId;
+    readonly messageId: MessageId;
+    readonly resolveImageIndex?: ((ref?: string) => number) | undefined;
+  } | null,
+  contexts: [] as unknown[],
 }));
 
 vi.mock("react", () => ({
-  createContext: <A>(value: A) => value,
-  useContext: () => state.quoteContext,
+  createContext: <A>(value: A) => {
+    const token = { defaultValue: value, id: state.contexts.length };
+    state.contexts.push(token);
+    return token;
+  },
+  useContext: (context: { id?: number }) => {
+    if (context?.id === 0) return state.quoteContext;
+    if (context?.id === 1) return state.imageCitationContext;
+    return null;
+  },
   useEffect: () => {},
   useRef: <A>(current: A) => ({ current }),
   useState: <A>(initial: A) => [initial, () => {}],
@@ -263,4 +284,41 @@ it("omits Quote image for non-images or quotable: false sources", () => {
       ({ id }) => id === "quote-image",
     ),
   ).toBe(false);
+});
+
+it("attaches an AssistantCitation when quoting an image inside AssistantImageCitationSourceContext", async () => {
+  state.sessions.set(environmentId, granted);
+  state.quoteContext = state.quoteImage;
+  state.imageCitationContext = {
+    environmentId,
+    threadId,
+    messageId: MessageId.make("msg-1"),
+    resolveImageIndex: () => 2,
+  };
+  const disposed = Promise.withResolvers<void>();
+  state.downloadPreview.mockResolvedValue({
+    uri: "file:///cache/image.png",
+    dispose: disposed.resolve,
+  });
+
+  const media = useMediaActions(hostSource());
+  media.actions[0]!.run();
+  await disposed.promise;
+  await Promise.resolve();
+
+  expect(state.quoteImage).toHaveBeenCalledWith({
+    uri: "file:///cache/image.png",
+    name: "image.png",
+    citation: expect.objectContaining({
+      version: 1,
+      environmentId,
+      threadId,
+      messageId: MessageId.make("msg-1"),
+      image: expect.objectContaining({
+        name: "image.png",
+        index: 2,
+      }),
+    }),
+  });
+  state.imageCitationContext = null;
 });

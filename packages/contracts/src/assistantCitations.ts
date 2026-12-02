@@ -4,8 +4,25 @@ import { EnvironmentId, MessageId, NonNegativeInt, ThreadId } from "./baseSchema
 export const ASSISTANT_CITATION_MAX_TEXT_LENGTH = 8_000;
 export const ASSISTANT_CITATION_MAX_COMMENT_LENGTH = 8_000;
 export const ASSISTANT_CITATION_CONTEXT_LENGTH = 32;
+export const ASSISTANT_CITATION_MAX_IMAGE_NAME_LENGTH = 512;
+export const ASSISTANT_CITATION_MAX_IMAGE_REF_LENGTH = 2_048;
 // Provider message IDs nest and re-encode their thread and turn IDs, so they outgrow a few hundred characters.
 export const ASSISTANT_CITATION_MAX_ID_LENGTH = 4_096;
+
+export const AssistantCitationImage = Schema.Struct({
+  name: Schema.String.check(
+    Schema.isNonEmpty(),
+    Schema.isMaxLength(ASSISTANT_CITATION_MAX_IMAGE_NAME_LENGTH),
+  ),
+  index: NonNegativeInt.check(Schema.isLessThanOrEqualTo(10_000)),
+  ref: Schema.optional(
+    Schema.String.check(
+      Schema.isNonEmpty(),
+      Schema.isMaxLength(ASSISTANT_CITATION_MAX_IMAGE_REF_LENGTH),
+    ),
+  ),
+});
+export type AssistantCitationImage = typeof AssistantCitationImage.Type;
 
 /** Positions are UTF-16 offsets, not Markdown offsets. */
 export const AssistantCitation = Schema.Struct({
@@ -24,6 +41,7 @@ export const AssistantCitation = Schema.Struct({
   end: NonNegativeInt.check(Schema.isLessThanOrEqualTo(Number.MAX_SAFE_INTEGER)),
   prefix: Schema.String.check(Schema.isMaxLength(ASSISTANT_CITATION_CONTEXT_LENGTH)),
   suffix: Schema.String.check(Schema.isMaxLength(ASSISTANT_CITATION_CONTEXT_LENGTH)),
+  image: Schema.optional(AssistantCitationImage),
 }).check(
   Schema.makeFilter((citation) => citation.end > citation.start && citation.text.trim().length > 0),
 );

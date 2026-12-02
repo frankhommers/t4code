@@ -83,7 +83,10 @@ import {
 } from "./timelineScrollAnchoring";
 import { AssistantSelectionToolbar } from "./AssistantSelectionToolbar";
 import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
-import { type AssistantCitationRequest } from "./AssistantCitationSource";
+import {
+  type AssistantCitationImageHandler,
+  type AssistantCitationRequest,
+} from "./AssistantCitationSource";
 import type { DraftAssistantCitation } from "./draftAssistantCitations";
 import { useAssistantCitationTarget } from "./useAssistantCitationTarget";
 import { worktreeSetupAgentStarted } from "@t3tools/client-runtime/worktree-setup";
@@ -260,6 +263,7 @@ interface MessagesTimelineProps {
     citation: AssistantCitation,
     sourceAnchor: AssistantCitationSourceAnchor,
   ) => boolean;
+  onCiteAssistantImage?: AssistantCitationImageHandler | undefined;
   onCiteToSideChat?: (citation: AssistantCitation) => boolean | Promise<boolean>;
   hasOpenSideChat?: boolean;
   onReplyToResponse?: TimelineRowSharedState["onReplyToResponse"];
@@ -392,6 +396,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   draftCitations = EMPTY_DRAFT_CITATIONS,
   onOpenDraftCitationComment,
   onCiteAssistantText,
+  onCiteAssistantImage,
   onCiteToSideChat,
   hasOpenSideChat = false,
   onReplyToResponse,
@@ -1164,6 +1169,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     citationRequest: readyCitationRequest,
     draftCitations,
     onOpenDraftCitationComment,
+    onCiteAssistantImage,
     onReplyToResponse,
     listRef,
     timestampFormat,

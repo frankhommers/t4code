@@ -1,11 +1,16 @@
+import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { mediaFileReference, mediaUrlReference } from "@t3tools/client-runtime/media-reference";
+import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { AssetResource, EnvironmentId, SOURCE_CONTROL_MEDIA_ASSET } from "@t3tools/contracts";
+import { createAssistantImageCitation } from "@t3tools/shared/assistantCitations";
+import { AsyncResult } from "effect/reactivity";
 import { msg, useGT, useMessages } from "gt-react";
-import { TriangleAlertIcon } from "lucide-react";
+import { QuoteIcon, TriangleAlertIcon } from "lucide-react";
 import {
   createContext,
   memo,
   use,
+  useRef,
   useState,
   type ComponentProps,
   type CSSProperties,
@@ -15,10 +20,18 @@ import {
 
 import { useAssetUrlRefresh, useAssetUrlState } from "../../assets/assetUrls";
 import type { MessageResolver } from "../../i18n/messages";
+import { assistantCitationImageIndex } from "../../lib/assistantTextSelection";
 import { cn } from "../../lib/utils";
 import { useRightPanelStore } from "../../rightPanelStore";
-import { MediaActions, type MediaActionSource } from "../media/MediaActions";
+import {
+  MediaActions,
+  useMediaActions,
+  type MediaActionSource,
+  type QuoteMediaHandler,
+} from "../media/MediaActions";
 import { MediaVideoPlayer } from "../media/MediaVideoPlayer";
+import { stackedThreadToast, toastManager } from "../ui/toast";
+import { AssistantCitationImageContext } from "./AssistantCitationSource";
 import type { ExpandedImagePreview } from "./ExpandedImagePreview";
 import { markdownImageGallery, markdownImageItems } from "./markdownImageGallery";
 
@@ -180,6 +193,61 @@ const CHAT_MARKDOWN_IMAGE_FRAME_CLASS_NAME = cn(
   CHAT_MARKDOWN_MEDIA_FRAME_CLASS_NAME,
 );
 
+function AssistantImageQuickCiteButton(props: {
+  readonly actionsSource: MediaActionSource;
+  readonly onQuote: QuoteMediaHandler;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const { readImageFile, canReadMedia } = useMediaActions(props.actionsSource);
+  const [busy, setBusy] = useState(false);
+  const unavailable =
+    !canReadMedia || (props.actionsSource.src === null && props.actionsSource.asset === undefined);
+
+  const handleClick = async (event: ReactMouseEvent<HTMLButtonElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    if (busy || unavailable) return;
+    setBusy(true);
+    const result = await settlePromise(async () => {
+      const file = await readImageFile();
+      return await props.onQuote(file);
+    });
+    setBusy(false);
+    if (AsyncResult.isFailure(result)) {
+      const error = squashAtomCommandFailure(result);
+      toastManager.add(
+        stackedThreadToast({
+          type: "error",
+          title: m(msg("Could not quote image")),
+          description: thrownErrorMessage(error, m) ?? m(msg("The media action failed.")),
+        }),
+      );
+    }
+  };
+
+  return (
+    <button
+      type="button"
+      data-assistant-image-cite-button="true"
+      data-thread-find-ignore
+      disabled={busy || unavailable}
+      aria-label={gt({
+        context: "verb, context menu item that quotes an image in the composer",
+      })`Quote image`}
+      className="surface-glass pointer-events-auto absolute right-2 bottom-2 z-10 inline-flex h-6 cursor-pointer items-center gap-1 rounded-full border border-border/60 px-2 text-xs font-medium text-foreground opacity-0 shadow-sm transition-opacity duration-120 group-hover/assistant-image:opacity-100 group-focus-within/assistant-image:opacity-100 hover:bg-accent focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40 before:rounded-full"
+      onPointerDown={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+      }}
+      onClick={(event) => void handleClick(event)}
+    >
+      <QuoteIcon aria-hidden="true" className="size-3 text-muted-foreground" />
+      <span>{gt({ context: "verb, button that quotes the selected text" })`Cite`}</span>
+    </button>
+  );
+}
+
 /**
  * Callers key this on the file's identity, not its URL: a re-signed URL for
  * the same file keeps the decoded image on screen while the new bytes arrive,
@@ -203,19 +271,58 @@ export function ChatMarkdownImage(props: {
 }) {
   const gt = useGT();
   const m = useMessages();
+  const assistantImageContext = use(AssistantCitationImageContext);
+  const imageElementRef = useRef<HTMLImageElement | null>(null);
   const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const src = props.src ?? loadedSrc;
   const failed = props.sourceFailed === true || (src !== null && failedSrc === src);
   const settled = src !== null && !failed && (!props.standalone || loadedSrc !== null);
+  const stableImageRef =
+    props.actionsSource.reference?.kind === "file"
+      ? (props.actionsSource.reference.relativePath ?? props.actionsSource.reference.path)
+      : props.actionsSource.reference?.kind === "url"
+        ? props.actionsSource.reference.url
+        : props.originalUrl;
+  const onCiteImage = assistantImageContext?.onCiteImage;
+  const canCiteAssistantImage = Boolean(
+    assistantImageContext && onCiteImage && props.actionsSource.kind === "image",
+  );
+  const handleQuoteAssistantImage: QuoteMediaHandler = async (file: File) => {
+    if (!assistantImageContext || !onCiteImage) return false;
+    const imageElement = imageElementRef.current;
+    const source = imageElement?.closest<HTMLElement>("[data-assistant-citation-source]");
+    const viewport = source?.closest<HTMLElement>("[data-assistant-citation-viewport]");
+    if (!imageElement || !source || !viewport) return false;
+    const index = assistantCitationImageIndex(source, imageElement);
+    const displayName =
+      props.alt.trim() || file.name.trim() || props.actionsSource.name.trim() || "Image";
+    const citation = createAssistantImageCitation({
+      environmentId: assistantImageContext.environmentId,
+      threadId: assistantImageContext.threadId,
+      messageId: assistantImageContext.messageId,
+      name: displayName,
+      index,
+      ref: stableImageRef,
+    });
+    return await onCiteImage({
+      file,
+      citation,
+      sourceAnchor: { kind: "image", source, element: imageElement, viewport },
+    });
+  };
+  const effectiveActionsSource: MediaActionSource = canCiteAssistantImage
+    ? { ...props.actionsSource, onQuoteImage: handleQuoteAssistantImage }
+    : props.actionsSource;
   // Cached images are complete before `onLoad` can fire.
   const markLoadedIfComplete = (image: HTMLImageElement | null) => {
+    imageElementRef.current = image;
     if (!image) return;
     if (image.complete && image.naturalWidth > 0) setLoadedSrc(image.currentSrc || image.src);
     markdownImageItems.set(image, {
       src,
       name: props.alt.trim() || "image",
-      actionsSource: props.actionsSource,
+      actionsSource: effectiveActionsSource,
       ...(props.originalUrl ? { originalUrl: props.originalUrl } : {}),
     });
   };
@@ -231,14 +338,16 @@ export function ChatMarkdownImage(props: {
   });
 
   if (settled) {
-    return (
-      <MediaActions source={props.actionsSource}>
+    const mediaImage = (
+      <MediaActions source={effectiveActionsSource}>
         <img
           {...props.imageProps}
           ref={markLoadedIfComplete}
           src={src}
           alt={props.alt}
           data-markdown-copy={props.copyMarkdown}
+          data-assistant-citation-image={assistantImageContext ? "true" : undefined}
+          data-assistant-citation-image-ref={assistantImageContext ? stableImageRef : undefined}
           decoding="async"
           loading="lazy"
           draggable={false}
@@ -253,6 +362,18 @@ export function ChatMarkdownImage(props: {
         />
       </MediaActions>
     );
+    if (props.standalone && canCiteAssistantImage) {
+      return (
+        <span className="group/assistant-image relative inline-block max-w-full align-top">
+          {mediaImage}
+          <AssistantImageQuickCiteButton
+            actionsSource={effectiveActionsSource}
+            onQuote={handleQuoteAssistantImage}
+          />
+        </span>
+      );
+    }
+    return mediaImage;
   }
   if (!props.standalone) {
     return failed ? (

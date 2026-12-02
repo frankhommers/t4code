@@ -4,6 +4,7 @@ import { useGT } from "gt-react-native";
 import { memo } from "react";
 import { Pressable, View } from "react-native";
 import { AppText as Text } from "../../components/ui/AppText";
+import { SymbolView } from "../../components/ui/AppSymbol";
 import type { NativeMarkdownTextStyle } from "../../native/SelectableMarkdownText.types";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 
@@ -20,7 +21,9 @@ export const UserMessageCitationCard = memo(function UserMessageCitationCard(pro
   const gt = useGT();
   const { themeAppearance } = useAppearancePreferences();
   const isDark = themeAppearance === "dark";
-  const quotePreview = flattenQuotePreview(citation.text) || gt`Assistant quote`;
+  const quotePreview =
+    flattenQuotePreview(citation.image?.name ?? citation.text) || gt`Assistant quote`;
+  const isImage = citation.image !== undefined;
   const comment = citation.comment?.trim() ? citation.comment.trim() : undefined;
   const quoteFontSize = Math.max(12, Math.round(textStyle.fontSize * 0.86));
   const quoteLineHeight = Math.round(quoteFontSize * 1.38);
@@ -52,20 +55,45 @@ export const UserMessageCitationCard = memo(function UserMessageCitationCard(pro
             backgroundColor: isDark ? "rgba(255, 255, 255, 0.28)" : "rgba(0, 0, 0, 0.22)",
           }}
         />
-        <Text
-          numberOfLines={2}
-          ellipsizeMode="tail"
-          style={{
-            flex: 1,
-            color: textStyle.mutedColor,
-            fontFamily: textStyle.fontFamily,
-            fontSize: quoteFontSize,
-            lineHeight: quoteLineHeight,
-            writingDirection: quoteDirection,
-          }}
-        >
-          {quotePreview}
-        </Text>
+        {isImage ? (
+          <View className="flex-1 flex-row items-center gap-1.5">
+            <SymbolView
+              name="photo"
+              size={Math.max(13, quoteFontSize)}
+              tintColor={textStyle.mutedColor}
+              type="monochrome"
+            />
+            <Text
+              numberOfLines={1}
+              ellipsizeMode="tail"
+              style={{
+                flex: 1,
+                color: textStyle.mutedColor,
+                fontFamily: textStyle.fontFamily,
+                fontSize: quoteFontSize,
+                lineHeight: quoteLineHeight,
+                writingDirection: quoteDirection,
+              }}
+            >
+              {quotePreview}
+            </Text>
+          </View>
+        ) : (
+          <Text
+            numberOfLines={2}
+            ellipsizeMode="tail"
+            style={{
+              flex: 1,
+              color: textStyle.mutedColor,
+              fontFamily: textStyle.fontFamily,
+              fontSize: quoteFontSize,
+              lineHeight: quoteLineHeight,
+              writingDirection: quoteDirection,
+            }}
+          >
+            {quotePreview}
+          </Text>
+        )}
       </Pressable>
       {comment ? (
         <Text

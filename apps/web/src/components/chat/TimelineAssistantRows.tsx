@@ -49,6 +49,7 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
             request={ctx.citationRequest}
             draftCitations={ctx.draftCitations}
             onOpenDraftCitationComment={ctx.onOpenDraftCitationComment}
+            onCiteImage={ctx.onCiteAssistantImage}
             listRef={ctx.listRef}
           >
             <ChatMarkdown
@@ -110,6 +111,7 @@ export function SentMessageTimelineRow({
         request={ctx.citationRequest}
         draftCitations={ctx.draftCitations}
         onOpenDraftCitationComment={ctx.onOpenDraftCitationComment}
+        onCiteImage={ctx.onCiteAssistantImage}
         listRef={ctx.listRef}
       >
         <ChatMarkdown
