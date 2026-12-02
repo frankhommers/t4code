@@ -34,15 +34,9 @@ function isHttpUrl(value: unknown): value is string {
   }
 }
 
-function decodeEntry(
-  value: unknown,
-  index: number,
-  resolve: M,
-): ThirdPartyLicenseEntry {
+function decodeEntry(value: unknown, index: number, resolve: M): ThirdPartyLicenseEntry {
   if (!isRecord(value)) {
-    throw new Error(
-      resolve(msg`License entry ${{ number: String(index + 1) }} is not an object.`),
-    );
+    throw new Error(resolve(msg`License entry ${{ number: String(index + 1) }} is not an object.`));
   }
   if (
     !isStringArray(value.bundles) ||

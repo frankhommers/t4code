@@ -636,16 +636,12 @@ export function UsagePriceOverrides({
         </DialogPanel>
         <DialogFooter variant="bare" className="items-center sm:justify-between">
           <span className="text-xs text-muted-foreground">
-            {hasChanges
-              ? gt`Changes apply to ${{ destination: destinationLabel }}`
-              : ""}
+            {hasChanges ? gt`Changes apply to ${{ destination: destinationLabel }}` : ""}
           </span>
           <div className="flex w-full flex-wrap justify-end gap-2 sm:w-auto">
             {hasChanges ? (
               <Button variant="ghost" disabled={pending} onClick={discard}>
-                {failedDestinations.length > 0
-                  ? gt`Discard pending changes`
-                  : gt`Discard changes`}
+                {failedDestinations.length > 0 ? gt`Discard pending changes` : gt`Discard changes`}
               </Button>
             ) : null}
             <Button

@@ -509,8 +509,7 @@ function projectedWorkEntry(
                 item.toolName ??
                 resolve(msg({ context: "noun" })`Tool call`))
               : (item.toolName ?? resolve(msg({ context: "noun" })`Tool call`))),
-        toolTitle:
-          title ?? item.toolName ?? resolve(msg({ context: "noun, a tool title" })`Tool`),
+        toolTitle: title ?? item.toolName ?? resolve(msg({ context: "noun, a tool title" })`Tool`),
         toolData: { input: item.input, output: item.output },
       };
     }

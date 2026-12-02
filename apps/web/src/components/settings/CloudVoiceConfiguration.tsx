@@ -333,9 +333,7 @@ export function CloudVoiceConfiguration({
 
   const keyField = (
     <>
-      <Label htmlFor="voice-cloud-key">
-        {routed && saved ? gt`Replace API key` : gt`API key`}
-      </Label>
+      <Label htmlFor="voice-cloud-key">{routed && saved ? gt`Replace API key` : gt`API key`}</Label>
       <div className="flex min-w-0 items-start gap-2">
         {sources.length > 0 && (
           <SecretSourceSelect

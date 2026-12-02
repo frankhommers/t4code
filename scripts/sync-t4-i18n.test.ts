@@ -53,7 +53,7 @@ describe("sync-t4-i18n", () => {
       upstreamLocale: {
         directFromUpstream: "在浏览器中打开",
         upstreamT3Hash: "登录 T3 Code",
-        "17acf807aa38a29a": ['在 ', ["label"], ' 中撤销 "T3 Code · …"。'],
+        "17acf807aa38a29a": ["在 ", ["label"], ' 中撤销 "T3 Code · …"。'],
       },
     });
 
@@ -61,7 +61,7 @@ describe("sync-t4-i18n", () => {
       keepExisting: "现有 T4 功能",
       directFromUpstream: "在浏览器中打开",
       brandRenamedT4Key: "登录 T4 Code",
-      "17acf807aa38a29a": ['在 ', ["label"], ' 中撤销 "T3 Code · …"。'],
+      "17acf807aa38a29a": ["在 ", ["label"], ' 中撤销 "T3 Code · …"。'],
     });
     expect(result.addedFromUpstreamDirect).toBe(2);
     expect(result.addedFromUpstreamBrandMatch).toBe(1);

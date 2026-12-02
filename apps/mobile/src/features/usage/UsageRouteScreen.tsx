@@ -28,7 +28,17 @@ import {
   type UsageWindowId,
 } from "@t3tools/shared/usageFormat";
 import { formatUsageContractMismatch, usageSourceMessages } from "@t3tools/shared/usageFormatCopy";
-import { msg, T, useGT, useLocale, useMessages, Var, part, plural, type Msg } from "gt-react-native";
+import {
+  msg,
+  T,
+  useGT,
+  useLocale,
+  useMessages,
+  Var,
+  part,
+  plural,
+  type Msg,
+} from "gt-react-native";
 import { use, useRef, useState, type ReactNode } from "react";
 import { View } from "react-native";
 import { RefreshControl } from "../../components/ui/RefreshControl";
@@ -773,7 +783,9 @@ function TotalsSection(props: {
           detail={
             merged.costUsd > 0
               ? gt`${{ ratio: (merged.costQuality.cacheSavingsUsd / merged.costUsd).toFixed(1) }}x the raw cost`
-              : gt({ context: "detail under the cache savings amount, compared with full input prices" })`vs full input rates`
+              : gt({
+                  context: "detail under the cache savings amount, compared with full input prices",
+                })`vs full input rates`
           }
         />
         <MetricCell
@@ -798,7 +810,9 @@ function TotalsSection(props: {
           columns={props.columns}
           label={gt({ context: "share of usage records with no known price" })`Unpriced`}
           value={formatPercent(merged.costQuality.unpricedShare)}
-          detail={gt({ context: "detail under a percentage of usage records that have no known price" })`of records, excluded from cost`}
+          detail={gt({
+            context: "detail under a percentage of usage records that have no known price",
+          })`of records, excluded from cost`}
         />
       </View>
     </SettingsSection>
@@ -1120,9 +1134,7 @@ function ProjectRows(props: {
               : formatUsd(project.costUsd);
         const detail = [
           project.kind === "project" && props.showEnvironment ? project.environmentLabel : null,
-          project.duplicateTitleId !== null
-            ? gt`ID ${{ id: project.duplicateTitleId }}`
-            : null,
+          project.duplicateTitleId !== null ? gt`ID ${{ id: project.duplicateTitleId }}` : null,
           metric === "tokens"
             ? unknown
               ? gt`${{ share: formatPercent(project.tokenShare) }} of tokens · no known rates`

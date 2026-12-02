@@ -524,9 +524,7 @@ export function PullRequestActionsMenu({
               <Trash2Icon className="mt-1 size-3.5 shrink-0 self-start" />
               <span className="flex min-w-0 flex-col">
                 <span>
-                  {pendingAction === "delete-branch"
-                    ? gt`Deleting branch...`
-                    : gt`Delete branch`}
+                  {pendingAction === "delete-branch" ? gt`Deleting branch...` : gt`Delete branch`}
                 </span>
                 <span className="truncate text-xs text-muted-foreground">
                   {environmentConnected ? detail.headBranch : gt`Reconnect to delete this branch`}

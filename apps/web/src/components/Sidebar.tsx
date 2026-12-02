@@ -4094,9 +4094,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       <SidebarHeaderIconButton
                         label={
                           scopedProjectGroups.length > 0
-                            ? gt`Projects: ${{ projects: scopedProjectGroups
+                            ? gt`Projects: ${{
+                                projects: scopedProjectGroups
                                   .map((project) => project.displayName)
-                                  .join(", ") }}`
+                                  .join(", "),
+                              }}`
                             : gt`Projects`
                         }
                       />

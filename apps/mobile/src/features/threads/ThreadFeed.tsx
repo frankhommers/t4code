@@ -1750,9 +1750,7 @@ function AgentMessageFoldHeader(props: {
       accessibilityRole="button"
       accessibilityLabel={gt`${{ label }}: ${{ summary: props.summary }}`}
       accessibilityHint={
-        props.expanded
-          ? gt`Double tap to hide the message.`
-          : gt`Double tap to show the message.`
+        props.expanded ? gt`Double tap to hide the message.` : gt`Double tap to show the message.`
       }
       accessibilityState={{ expanded: props.expanded }}
       hitSlop={4}
@@ -1858,9 +1856,7 @@ function ThreadAutomationMessageRow(props: {
           accessibilityRole="button"
           accessibilityLabel={gt`Automation: ${{ summary }}`}
           accessibilityHint={
-            props.expanded
-              ? gt`Double tap to hide the prompt.`
-              : gt`Double tap to show the prompt.`
+            props.expanded ? gt`Double tap to hide the prompt.` : gt`Double tap to show the prompt.`
           }
           accessibilityState={{ expanded: props.expanded }}
           hitSlop={4}
@@ -1977,9 +1973,10 @@ function RunFoldWorking(props: {
         numberOfLines={1}
         className="shrink font-t3-medium text-sm tabular-nums text-foreground-muted"
       >
-        {gt`Working for ${{ duration: seconds > 0
-              ? formatDuration(seconds * 1_000, messages)
-              : gt`${{ seconds: 0 }}s` }}`}
+        {gt`Working for ${{
+          duration:
+            seconds > 0 ? formatDuration(seconds * 1_000, messages) : gt`${{ seconds: 0 }}s`,
+        }}`}
       </Text>
     </View>
   );

@@ -81,9 +81,7 @@ export function OutdatedServerUpdateSection({
     <SettingsSection title="T4 Code">
       <View className="gap-1 px-4 py-3.5">
         <Text textRole="body" className="text-foreground">
-          {release
-            ? gt`Version ${{ version: release.fromVersion }}`
-            : gt`Update required`}
+          {release ? gt`Version ${{ version: release.fromVersion }}` : gt`Update required`}
         </Text>
         <Text textRole="footnote" className="text-foreground-muted">
           {state.status === "running"

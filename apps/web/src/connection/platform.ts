@@ -484,9 +484,7 @@ const layerCapabilities = Layer.effectContext(
           catch: (cause) =>
             new ConnectionTransientError({
               reason: "remote-unavailable",
-              detail: m(
-                msg`Could not disconnect the SSH environment: ${{ cause: String(cause) }}`,
-              ),
+              detail: m(msg`Could not disconnect the SSH environment: ${{ cause: String(cause) }}`),
             }),
         });
       }),

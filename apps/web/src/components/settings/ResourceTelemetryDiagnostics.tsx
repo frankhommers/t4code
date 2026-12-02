@@ -454,12 +454,8 @@ function ResourceHistoryChart({
               />
               <TooltipPopup side="top" className="text-left">
                 <div className="space-y-0.5">
-                  <div>
-                    {gt`CPU avg ${{ percent: bucket.avgCpuPercent.toFixed(1) }}%`}
-                  </div>
-                  <div>
-                    {gt`CPU peak ${{ percent: bucket.maxCpuPercent.toFixed(1) }}%`}
-                  </div>
+                  <div>{gt`CPU avg ${{ percent: bucket.avgCpuPercent.toFixed(1) }}%`}</div>
+                  <div>{gt`CPU peak ${{ percent: bucket.maxCpuPercent.toFixed(1) }}%`}</div>
                   <div>{gt`Read ${{ bytes: formatBytes(bucket.ioReadBytes) }}`}</div>
                   <div>{gt`Write ${{ bytes: formatBytes(bucket.ioWriteBytes) }}`}</div>
                 </div>
@@ -986,8 +982,9 @@ function ResourceTelemetryDiagnosticsBody({
         toastManager.add({
           type: "error",
           title: gt`Could not send ${{ signal }}`,
-          description: Option.getOrElse(result.value.message, () =>
-            gt`Failed to send ${{ signal }} to process ${{ pid: process.identity.pid }}.`,
+          description: Option.getOrElse(
+            result.value.message,
+            () => gt`Failed to send ${{ signal }} to process ${{ pid: process.identity.pid }}.`,
           ),
         });
       })
@@ -1167,11 +1164,7 @@ function ResourceTelemetryDiagnosticsBody({
               icon={<GaugeIcon className="size-3.5" />}
               label={gt`CPU speed limit`}
               value={
-                snapshot
-                  ? speedLimit === null
-                    ? gt`Unknown`
-                    : `${speedLimit.toFixed(0)}%`
-                  : "..."
+                snapshot ? (speedLimit === null ? gt`Unknown` : `${speedLimit.toFixed(0)}%`) : "..."
               }
               detail={
                 snapshot
@@ -1308,14 +1301,8 @@ function ResourceTelemetryDiagnosticsBody({
             </div>
             {snapshot ? (
               <>
-                <HealthSource
-                  label={gt`Native process monitor`}
-                  health={snapshot.health.native}
-                />
-                <HealthSource
-                  label={gt`Electron main process`}
-                  health={snapshot.health.desktop}
-                />
+                <HealthSource label={gt`Native process monitor`} health={snapshot.health.native} />
+                <HealthSource label={gt`Electron main process`} health={snapshot.health.desktop} />
                 <DetailRow
                   label={gt`Collection time`}
                   value={formatDurationMicros(snapshot.health.collectionDurationMicros)}

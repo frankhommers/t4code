@@ -312,7 +312,9 @@ export function ComposerAttachmentMediaRow({
                   {upload?.status === "uploading" ? (
                     <ComposerAttachmentUploadProgress id={image.id} upload={upload} />
                   ) : (
-                    gt({ context: "attachment status while an image is being processed" })`Preparing`
+                    gt({
+                      context: "attachment status while an image is being processed",
+                    })`Preparing`
                   )}
                 </span>
               )}

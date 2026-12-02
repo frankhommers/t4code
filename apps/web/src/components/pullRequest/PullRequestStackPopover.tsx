@@ -44,9 +44,7 @@ function StackBody({
       <PullRequestStackHeader number={stackNumber} />
       <MenuGroupLabel>
         {query.error ??
-          (query.isPending
-            ? gt`Loading stack…`
-            : gt`This pull request is no longer in a stack.`)}
+          (query.isPending ? gt`Loading stack…` : gt`This pull request is no longer in a stack.`)}
       </MenuGroupLabel>
     </>
   );

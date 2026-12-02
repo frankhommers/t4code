@@ -2182,11 +2182,7 @@ function WithheldFileNotice({
           disabled={status === "loading"}
           onClick={() => onLoad(path)}
         >
-          {status === "loading"
-            ? gt`Loading...`
-            : status === "error"
-              ? gt`Retry`
-              : gt`Load diff`}
+          {status === "loading" ? gt`Loading...` : status === "error" ? gt`Retry` : gt`Load diff`}
         </Button>
       )}
     </div>

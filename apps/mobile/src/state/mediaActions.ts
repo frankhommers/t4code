@@ -299,7 +299,9 @@ export function useMediaActions(
                   title:
                     busy === "quote-image"
                       ? gt`Quoting image…`
-                      : gt({ context: "verb, context menu item that quotes an image in the composer" })`Quote image`,
+                      : gt({
+                          context: "verb, context menu item that quotes an image in the composer",
+                        })`Quote image`,
                   run: quoteImage,
                   disabled: busy !== null || !canReadMedia,
                 },

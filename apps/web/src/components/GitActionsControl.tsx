@@ -1545,9 +1545,7 @@ function CheckoutGitActionsControl({
       ) : quietEmptyDraft || (compact && !gitActionProgress && !visibleInlineSuccess) ? null : (
         <div
           role="group"
-          aria-label={
-            target ? gt`Git actions for ${{ name: target.name }}` : gt`Git actions`
-          }
+          aria-label={target ? gt`Git actions for ${{ name: target.name }}` : gt`Git actions`}
           ref={panelAnchorRef}
           onPointerEnter={hasGitMenuContent ? undefined : refreshStatusForEmptyMenu}
           onFocus={hasGitMenuContent ? undefined : refreshStatusForEmptyMenu}

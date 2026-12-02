@@ -334,10 +334,7 @@ function ConversationCard({
             </PullRequestMetaLine>
           </div>
           {editable !== null && !editing ? (
-            <PullRequestEditButton
-              aria-label={gt`Edit comment`}
-              onClick={() => setEditing(true)}
-            />
+            <PullRequestEditButton aria-label={gt`Edit comment`} onClick={() => setEditing(true)} />
           ) : null}
           {resolveButton}
           {event.body && event.comment && !reply ? (

@@ -219,9 +219,7 @@ export function ProviderModelsSection({
       return;
     }
     if (normalized.length > MAX_CUSTOM_MODEL_LENGTH) {
-      setError(
-        gt`Model slugs must be ${{ max: MAX_CUSTOM_MODEL_LENGTH }} characters or less.`,
-      );
+      setError(gt`Model slugs must be ${{ max: MAX_CUSTOM_MODEL_LENGTH }} characters or less.`);
       return;
     }
     if (customModels.some((entry) => entry.slug === normalized)) {

@@ -205,9 +205,7 @@ export function UsagePage() {
     const shortcut = shortcutLabelForCommand(keybindings, option.command, {
       context: { usagePageOpen: true },
     });
-    return shortcut
-      ? gt`${{ label: m(option.label) }} (${{ shortcut }})`
-      : m(option.label);
+    return shortcut ? gt`${{ label: m(option.label) }} (${{ shortcut }})` : m(option.label);
   };
   const [windowSelection, setWindowSelection] = useState(() => ({
     id: preferences.window,

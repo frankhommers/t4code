@@ -68,7 +68,9 @@ function NativeFilePreview(props: FilePreviewViewerProps) {
   const onQuoteImage = useContext(QuoteMediaContext);
   // Later URLs reach the native presentation through updateFile instead of presenting again.
   const [presented] = useState(props.source);
-  const quoteTitle = gt({ context: "verb, context menu item that quotes an image in the composer" })`Quote image`;
+  const quoteTitle = gt({
+    context: "verb, context menu item that quotes an image in the composer",
+  })`Quote image`;
   // Freeze quote availability at opening so a brief reconnect never dismisses the viewer.
   const [initialQuote] = useState(() => ({
     canQuote:
@@ -93,10 +95,7 @@ function NativeFilePreview(props: FilePreviewViewerProps) {
     }
     void onQuoteImage({ uri, name })
       .catch((error: unknown) => {
-        Dialog.alert(
-          gt`Could not quote image`,
-          errorDisplayMessage(error, m) ?? gt`Try again.`,
-        );
+        Dialog.alert(gt`Could not quote image`, errorDisplayMessage(error, m) ?? gt`Try again.`);
       })
       .finally(() => {
         void cleanupTempQuoteFile(uri);

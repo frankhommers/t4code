@@ -247,10 +247,7 @@ export function defaultWorkflowRunId(groups: WorkflowRunGroups): string | null {
 }
 
 /** What starts a workflow, in words. */
-export function workflowTriggerLine(
-  section: WorkflowSection,
-  resolve: M = mFallback,
-): string {
+export function workflowTriggerLine(section: WorkflowSection, resolve: M = mFallback): string {
   if (section.triggers === null) return resolve(msg("No longer registered on this server"));
   if (section.invokedOnly) return resolve(msg("Runs as part of other workflows"));
   return section.triggers.length === 0
@@ -438,9 +435,7 @@ export function workflowRunState(
       }
       if (detail.startsWith("queue ")) {
         return {
-          word: resolve(
-            msg({ context: "workflow run status: it waits for a free place" })`Queued`,
-          ),
+          word: resolve(msg({ context: "workflow run status: it waits for a free place" })`Queued`),
           tone: "quiet",
         };
       }

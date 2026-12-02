@@ -230,9 +230,7 @@ function PullRequestFilterRadioGroup<Value extends string>({
               <PullRequestFilterOptionIcon option={option} />
               <span className="min-w-0 flex-1 truncate">{option.label}</span>
               {option.unavailable ? (
-                <span className="shrink-0">
-                  · {gt({ context: "filter option" })`Unavailable`}
-                </span>
+                <span className="shrink-0">· {gt({ context: "filter option" })`Unavailable`}</span>
               ) : null}
               <MenuRadioItemIndicator />
             </span>
@@ -449,9 +447,7 @@ function PullRequestLabelChoices({
       <MenuPrimitive.List>
         {visible.length === 0 && !hosted.isPending ? (
           <MenuItem disabled>
-            {hosted.error === null
-              ? gt`No labels found`
-              : gt`Couldn't search labels on the host`}
+            {hosted.error === null ? gt`No labels found` : gt`Couldn't search labels on the host`}
           </MenuItem>
         ) : null}
         {visible.map((option) => {

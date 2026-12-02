@@ -1271,9 +1271,7 @@ function TerminalSessionViewport({
         if (cancelled) return;
         const message =
           thrownErrorMessage(error, m) ?? m(msg("Unable to initialize libghostty-vt"));
-        mount.textContent = m(
-          msg`${{ message }}. Close and reopen the terminal to retry.`,
-        );
+        mount.textContent = m(msg`${{ message }}. Close and reopen the terminal to retry.`);
       });
 
     return () => {

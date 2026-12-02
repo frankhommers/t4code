@@ -487,11 +487,7 @@ export function ThemeSearchSection({
                       ) : (
                         <PackagePlusIcon />
                       )}
-                      {isInstalling
-                        ? isInstalled
-                          ? gt`Updating...`
-                          : gt`Installing...`
-                        : action}
+                      {isInstalling ? (isInstalled ? gt`Updating...` : gt`Installing...`) : action}
                     </Button>
                   </div>
                 </article>

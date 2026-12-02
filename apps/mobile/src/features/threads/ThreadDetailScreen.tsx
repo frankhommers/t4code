@@ -759,10 +759,7 @@ function ThreadDetailBody(
     );
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
       const error = squashAtomCommandFailure(result);
-      Dialog.alert(
-        gt`Could not update thread`,
-        errorDisplayMessage(error, m) ?? gt`Try again.`,
-      );
+      Dialog.alert(gt`Could not update thread`, errorDisplayMessage(error, m) ?? gt`Try again.`);
     }
   };
   const [goalCommandPending, setGoalCommandPending] = useState(false);
@@ -881,9 +878,7 @@ function ThreadDetailBody(
           unresponsive && canForceStop
             ? {
                 label:
-                  forceStoppingKey === selectedThreadKey
-                    ? gt`Force stopping...`
-                    : gt`Force stop`,
+                  forceStoppingKey === selectedThreadKey ? gt`Force stopping...` : gt`Force stop`,
                 accessibilityLabel: gt`Force stop the agent`,
                 disabled: forceStoppingKey === selectedThreadKey,
                 onPress: () =>

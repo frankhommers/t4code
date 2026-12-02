@@ -14,13 +14,20 @@ import { InlineButton } from "../ui/button";
 import { SidebarMenuItem } from "../ui/sidebar";
 
 const SHORT_SUMMARY: Record<string, (values: { count: number }) => string | Msg> = {
-  Settled: ({ count }) => msg`${plural({ count }, { "=1": "Settled,", other: part`Settled ${{ count }},` })}`,
-  Snoozed: ({ count }) => msg`${plural({ count }, { "=1": "Snoozed,", other: part`Snoozed ${{ count }},` })}`,
-  Unpinned: ({ count }) => msg`${plural({ count }, { "=1": "Unpinned,", other: part`Unpinned ${{ count }},` })}`,
-  Archived: ({ count }) => msg`${plural({ count }, { "=1": "Archived,", other: part`Archived ${{ count }},` })}`,
-  Discarded: ({ count }) => msg`${plural({ count }, { "=1": "Discarded,", other: part`Discarded ${{ count }},` })}`,
-  Grouped: ({ count }) => msg`${plural({ count }, { "=1": "Grouped,", other: part`Grouped ${{ count }},` })}`,
-  Ungrouped: ({ count }) => msg`${plural({ count }, { "=1": "Ungrouped,", other: part`Ungrouped ${{ count }},` })}`,
+  Settled: ({ count }) =>
+    msg`${plural({ count }, { "=1": "Settled,", other: part`Settled ${{ count }},` })}`,
+  Snoozed: ({ count }) =>
+    msg`${plural({ count }, { "=1": "Snoozed,", other: part`Snoozed ${{ count }},` })}`,
+  Unpinned: ({ count }) =>
+    msg`${plural({ count }, { "=1": "Unpinned,", other: part`Unpinned ${{ count }},` })}`,
+  Archived: ({ count }) =>
+    msg`${plural({ count }, { "=1": "Archived,", other: part`Archived ${{ count }},` })}`,
+  Discarded: ({ count }) =>
+    msg`${plural({ count }, { "=1": "Discarded,", other: part`Discarded ${{ count }},` })}`,
+  Grouped: ({ count }) =>
+    msg`${plural({ count }, { "=1": "Grouped,", other: part`Grouped ${{ count }},` })}`,
+  Ungrouped: ({ count }) =>
+    msg`${plural({ count }, { "=1": "Ungrouped,", other: part`Ungrouped ${{ count }},` })}`,
 };
 
 /** Fills the free space in the sidebar footer's utility row, so it never moves or covers the list. */

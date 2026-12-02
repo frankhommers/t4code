@@ -224,9 +224,7 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
 
   const handleCopy = (resolveValue: () => Promise<string>, title: string) => {
     const failureTitle =
-      title === "Relative path"
-        ? gt`Failed to copy relative path`
-        : gt`Failed to copy full path`;
+      title === "Relative path" ? gt`Failed to copy relative path` : gt`Failed to copy full path`;
     if (typeof window === "undefined" || !navigator.clipboard?.writeText) {
       toastManager.add(
         stackedThreadToast({

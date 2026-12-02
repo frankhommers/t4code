@@ -42,11 +42,7 @@ const CURSOR_USAGE_WINDOW_COPY: Readonly<
 };
 
 /** @public */
-export function cursorUsageWindowDetails(
-  id: string,
-  pool: LimitPool,
-  resolve: M = mFallback,
-) {
+export function cursorUsageWindowDetails(id: string, pool: LimitPool, resolve: M = mFallback) {
   const details = cursorUsageWindowDetailsBase(id, pool);
   const copy = CURSOR_USAGE_WINDOW_COPY[id];
   if (!details || !copy) return details;
@@ -128,9 +124,7 @@ export function collectLimitNotices(
             : source.accounts.length) === 0
       ) {
         notices.add(
-          resolve(
-            msg`${{ source: label(environmentLabel, source.label) }}: No accounts reported.`,
-          ),
+          resolve(msg`${{ source: label(environmentLabel, source.label) }}: No accounts reported.`),
         );
       }
       for (const account of source.accounts) {
@@ -262,9 +256,7 @@ export function formatResetsIn(
   if (countdown.kind === "momentarily") return resolve(msg("Resets momentarily"));
   const duration = formatDuration(countdown.ms, resolve);
   if (style === "in") {
-    return resolve(
-      msg({ context: "time until a usage window resets" })`in ${{ duration }}`,
-    );
+    return resolve(msg({ context: "time until a usage window resets" })`in ${{ duration }}`);
   }
   if (style === "refill") return resolve(msg`↻ ${{ duration }}`);
   return resolve(msg`resets in ${{ duration }}`);

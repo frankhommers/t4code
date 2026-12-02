@@ -171,9 +171,7 @@ function DiffFileCollapseToggle({
             variant="ghost"
             className="-ms-0.5"
             aria-label={
-              collapsed
-                ? gt`Expand ${{ path: filePath }}`
-                : gt`Collapse ${{ path: filePath }}`
+              collapsed ? gt`Expand ${{ path: filePath }}` : gt`Collapse ${{ path: filePath }}`
             }
             aria-expanded={!collapsed}
             ref={(node) => {
@@ -1509,9 +1507,7 @@ export default function DiffPanel({
                   type="button"
                   size="icon-sm"
                   variant="ghost"
-                  aria-label={
-                    allDiffFilesCollapsed ? gt`Expand all files` : gt`Collapse all files`
-                  }
+                  aria-label={allDiffFilesCollapsed ? gt`Expand all files` : gt`Collapse all files`}
                   onClick={toggleDiffFileCollapse}
                 />
               }
@@ -1575,9 +1571,7 @@ export default function DiffPanel({
             render={
               <Toggle
                 aria-label={
-                  diffIgnoreWhitespace
-                    ? gt`Show whitespace changes`
-                    : gt`Hide whitespace changes`
+                  diffIgnoreWhitespace ? gt`Show whitespace changes` : gt`Hide whitespace changes`
                 }
                 variant="ghost"
                 size="sm"

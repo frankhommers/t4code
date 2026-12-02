@@ -325,9 +325,7 @@ export function AssistantCitationChip({
           }}
         >
           <PopoverTrigger
-            aria-label={
-              citation.comment ? gt`Edit citation comment` : gt`Add comment to citation`
-            }
+            aria-label={citation.comment ? gt`Edit citation comment` : gt`Add comment to citation`}
             data-citation-comment-trigger="true"
             render={<ContextChipAction className="align-[-0.12em]" />}
           >

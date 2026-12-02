@@ -201,9 +201,7 @@ function IssueIdentity(props: {
           {canLabel ? (
             <Chip
               label={
-                issue.labels.length
-                  ? gt({ context: "verb, edits labels" })`Edit`
-                  : gt`Add labels`
+                issue.labels.length ? gt({ context: "verb, edits labels" })`Edit` : gt`Add labels`
               }
               icon="tag"
               size="small"

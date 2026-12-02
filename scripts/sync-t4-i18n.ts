@@ -252,7 +252,8 @@ export function mergeLocaleCatalog(params: {
 
     // v11 ICU -> v12 AST carry-over before upstream direct so T4-curated variable wording survives
     // a format upgrade, while unmodified entries still adopt upstream's v12 value (three-way rule).
-    const v11Carry = v11SimpleCarryIndex.size > 0 ? v11SimpleCarryIndex.get(JSON.stringify(enVal)) : undefined;
+    const v11Carry =
+      v11SimpleCarryIndex.size > 0 ? v11SimpleCarryIndex.get(JSON.stringify(enVal)) : undefined;
     if (v11Carry?.status === "unique") {
       if (
         params.baseLocale &&

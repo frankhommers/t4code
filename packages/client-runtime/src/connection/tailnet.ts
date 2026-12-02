@@ -212,9 +212,7 @@ export function tailnetRefusalVerdict(
       return {
         headline: resolve(msg`${{ host }} could not ask Tailscale who this device is`),
         steps: [
-          resolve(
-            msg`On ${{ host }}, check that Tailscale runs, or run \`t3 tailscale status\`.`,
-          ),
+          resolve(msg`On ${{ host }}, check that Tailscale runs, or run \`t3 tailscale status\`.`),
         ],
       };
     case "tailscale_outdated":
@@ -227,9 +225,7 @@ export function tailnetRefusalVerdict(
         headline: resolve(msg`${{ host }} does not know who owns it`),
         steps: [
           grant,
-          resolve(
-            msg`Or, on ${{ host }}, run ${{ command: "`npx t3 up --owner <your login>`" }}.`,
-          ),
+          resolve(msg`Or, on ${{ host }}, run ${{ command: "`npx t3 up --owner <your login>`" }}.`),
         ],
       };
     case "tagged_device":
@@ -270,9 +266,7 @@ export function tailnetRefusalVerdict(
       };
     case "no_grant":
       return {
-        headline: resolve(
-          msg`${{ host }} lets in only devices its tailnet policy grants T4 Code`,
-        ),
+        headline: resolve(msg`${{ host }} lets in only devices its tailnet policy grants T4 Code`),
         steps: [grant],
       };
     case "grant_unusable":

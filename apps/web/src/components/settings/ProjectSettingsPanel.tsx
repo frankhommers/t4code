@@ -120,9 +120,11 @@ function CheckoutGroupingSelect({ member }: { member: SidebarProjectGroupMember 
     >
       <SelectTrigger
         size="sm"
-        aria-label={gt`Grouping rule for ${{ path: member.workspaceRoot }} on ${{ environment: member.environmentLabel
+        aria-label={gt`Grouping rule for ${{ path: member.workspaceRoot }} on ${{
+          environment: member.environmentLabel
             ? `${member.environmentLabel} (${member.environmentId})`
-            : member.environmentId }}`}
+            : member.environmentId,
+        }}`}
       >
         <SelectValue>
           {selection === "inherit"

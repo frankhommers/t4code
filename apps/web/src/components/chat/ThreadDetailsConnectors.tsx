@@ -122,9 +122,7 @@ export function ThreadDetailsConnectors({
       toastManager.add(
         stackedThreadToast({
           type: "error",
-          title: enabled
-            ? gt`Couldn’t enable ${{ server }}`
-            : gt`Couldn’t disable ${{ server }}`,
+          title: enabled ? gt`Couldn’t enable ${{ server }}` : gt`Couldn’t disable ${{ server }}`,
           description: formatEnvironmentQueryError(result.cause),
         }),
       );

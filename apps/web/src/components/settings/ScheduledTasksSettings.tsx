@@ -308,10 +308,7 @@ function WebhookFiltersField({
               }}
             >
               <div className="grid w-44 shrink-0 grid-cols-1">
-                <SelectTrigger
-                  size="sm"
-                  aria-label={gt`Filter ${{ number: index + 1 }} test`}
-                >
+                <SelectTrigger size="sm" aria-label={gt`Filter ${{ number: index + 1 }} test`}>
                   <SelectValue>
                     {messages(WEBHOOK_FILTER_OPS.find((option) => option.op === filter.op)?.label)}
                   </SelectValue>
@@ -1219,9 +1216,7 @@ function WebhookDeliveriesDialog({
                 </p>
               ) : null}
               <DeliveryBlock
-                title={
-                  selected.pendingWindow ? gt`Scheduled run` : gt`Prompt sent to the agent`
-                }
+                title={selected.pendingWindow ? gt`Scheduled run` : gt`Prompt sent to the agent`}
               >
                 {selected.renderedPrompt ??
                   (selected.pendingWindow
@@ -1786,10 +1781,7 @@ function ScheduledTaskEditorForm({
       !projects.some((project) => project.id === selectedProjectId) ||
       selection === null
     ) {
-      reportFailure(
-        gt`Scheduled task is incomplete`,
-        gt`Add a title, prompt, project, and model.`,
-      );
+      reportFailure(gt`Scheduled task is incomplete`, gt`Add a title, prompt, project, and model.`);
       return;
     }
     const parsedFilters = parseWebhookFilterDrafts(draft.filters, m);
@@ -1827,10 +1819,7 @@ function ScheduledTaskEditorForm({
       return;
     }
     if (draft.workspaceMode === "existing_worktree" && !draft.existingWorktreePath.trim()) {
-      reportFailure(
-        gt`Checkout path is required`,
-        gt`Enter the path of the checkout to run in.`,
-      );
+      reportFailure(gt`Checkout path is required`, gt`Enter the path of the checkout to run in.`);
       return;
     }
     const workspaceStrategy: OrchestrationV2ThreadLaunchWorkspaceStrategy =

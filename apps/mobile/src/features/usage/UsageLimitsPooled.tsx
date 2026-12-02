@@ -1451,7 +1451,9 @@ export function UsageLimitAccountScreen({ route }: AccountScreenProps) {
               <View className="flex-row items-center justify-between gap-2">
                 <Text className="text-sm font-t3-semibold text-foreground-muted">
                   {account.environments.length
-                    ? gt({ context: "heading for environments signed in to the account" })`Signed in`
+                    ? gt({
+                        context: "heading for environments signed in to the account",
+                      })`Signed in`
                     : gt({ context: "heading for where account limits come from" })`Source`}
                 </Text>
                 {account.environments.length > 0 ? (

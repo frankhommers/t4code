@@ -580,10 +580,7 @@ export function SourceControlSettingsPanel() {
     <SettingsPageContainer>
       <ProjectDefaultsSettings category="source-control" />
       {environmentId === null ? (
-        <SettingsSection
-          id={searchableSetting("source-control").id}
-          title={gt`Server environment`}
-        >
+        <SettingsSection id={searchableSetting("source-control").id} title={gt`Server environment`}>
           <p className="px-4 py-3 text-sm text-muted-foreground">
             <T>
               Connect an environment to inspect its version control tools and hosting integrations.

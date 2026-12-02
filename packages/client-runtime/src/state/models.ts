@@ -469,15 +469,10 @@ export function resolveThreadWaitingStartedAt(input: {
   );
 }
 
-export function formatWorkingDurationLabel(
-  elapsedMs: number,
-  resolve: M = mFallback,
-): string {
+export function formatWorkingDurationLabel(elapsedMs: number, resolve: M = mFallback): string {
   const seconds = Number.isFinite(elapsedMs) ? Math.max(0, Math.floor(elapsedMs / 1000)) : 0;
   if (seconds < 60) return resolve(msg`${{ count: seconds }}s`);
   const minutes = Math.floor(seconds / 60);
   if (minutes < 60) return resolve(msg`${{ count: minutes }}m`);
-  return resolve(
-    msg`${{ hours: Math.floor(minutes / 60) }}h ${{ minutes: minutes % 60 }}m`,
-  );
+  return resolve(msg`${{ hours: Math.floor(minutes / 60) }}h ${{ minutes: minutes % 60 }}m`);
 }

@@ -111,9 +111,7 @@ export function BranchNamingSettings() {
                 prefixEdited.current = true;
               }}
               placeholder={
-                prefixMixed
-                  ? gt({ context: "values differ across targets" })`Mixed`
-                  : gt`No prefix`
+                prefixMixed ? gt({ context: "values differ across targets" })`Mixed` : gt`No prefix`
               }
               defaultValue={prefixMixed ? "" : settings.branchNamePrefix}
               onBlur={(event) => {

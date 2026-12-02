@@ -91,9 +91,7 @@ export function LinkedEnvironmentsSection(props: {
   const now = DateTime.makeUnsafe(nowMs);
   return (
     <View className="mt-5 gap-3">
-      <SettingsSection
-        title={gt`Linked from ${{ environment: props.environmentLabel }}`}
-      >
+      <SettingsSection title={gt`Linked from ${{ environment: props.environmentLabel }}`}>
         {links.data.links.map((link) => {
           const health = peerLinkHealth(link, now);
           const status =

@@ -377,11 +377,7 @@ export function ComposerContextSheet(props: {
               />
             ) : null}
             {record.kind === "mention" ? (
-              <ContextField
-                label={gt({ context: "file path" })`Path`}
-                value={record.path}
-                code
-              />
+              <ContextField label={gt({ context: "file path" })`Path`} value={record.path} code />
             ) : null}
             {record.kind === "thread" ? (
               <View className="gap-3">
@@ -406,15 +402,10 @@ export function ComposerContextSheet(props: {
             ) : null}
             {record.kind === "skill" ? (
               <View className="gap-3">
-                <ContextField
-                  label={gt({ context: "agent skill" })`Skill`}
-                  value={record.name}
-                />
+                <ContextField label={gt({ context: "agent skill" })`Skill`} value={record.name} />
                 <ContextField
                   label={gt`Description`}
-                  value={
-                    props.skillDescription ?? gt`No description is available for this skill.`
-                  }
+                  value={props.skillDescription ?? gt`No description is available for this skill.`}
                 />
                 {props.onOpenSkill ? (
                   <Button

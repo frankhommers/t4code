@@ -262,9 +262,7 @@ function BrowserMiniPlayer({ threadRef, tabId, miniPlayer }: Props & { readonly 
     } catch (error) {
       toastManager.add({
         type: "error",
-        title: serverTab
-          ? gt`Unable to pop out preview`
-          : gt`Unable to update popped-out preview`,
+        title: serverTab ? gt`Unable to pop out preview` : gt`Unable to update popped-out preview`,
         description: thrownErrorMessage(error, m) ?? gt`An error occurred.`,
       });
     }
@@ -298,9 +296,7 @@ function BrowserMiniPlayer({ threadRef, tabId, miniPlayer }: Props & { readonly 
                   variant={poppedOut ? "secondary" : "ghost"}
                   size="icon-xs"
                   aria-label={
-                    poppedOut
-                      ? gt`Close popped-out preview`
-                      : gt`Pop preview into separate window`
+                    poppedOut ? gt`Close popped-out preview` : gt`Pop preview into separate window`
                   }
                   disabled={!serverTab && !desktopOverlay?.hasWebContents}
                   onPointerDown={(event) => event.stopPropagation()}

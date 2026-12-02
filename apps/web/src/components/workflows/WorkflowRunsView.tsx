@@ -416,7 +416,9 @@ export function WorkflowRunsView({
               <Select value={kind} onValueChange={(value) => pickKind(value ?? EVERY_KIND)}>
                 <SelectTrigger
                   size="sm"
-                  aria-label={gt({ context: "picker that filters workflow runs by the kind of question they ask" })`Kind of question`}
+                  aria-label={gt({
+                    context: "picker that filters workflow runs by the kind of question they ask",
+                  })`Kind of question`}
                 >
                   <SelectValue>
                     {kind === EVERY_KIND

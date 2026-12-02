@@ -155,19 +155,23 @@ function TerminalHeader(props: {
                     items: [
                       {
                         id: "font-decrease",
-                        title: gt`A- ${{ size: Math.max(
+                        title: gt`A- ${{
+                          size: Math.max(
                             MIN_TERMINAL_FONT_SIZE,
                             props.fontSize - TERMINAL_FONT_SIZE_STEP,
-                          ).toFixed(1) }} pt`,
+                          ).toFixed(1),
+                        }} pt`,
                         disabled: props.fontSize <= MIN_TERMINAL_FONT_SIZE,
                         onPress: props.onDecreaseFontSize,
                       },
                       {
                         id: "font-increase",
-                        title: gt`A+ ${{ size: Math.min(
+                        title: gt`A+ ${{
+                          size: Math.min(
                             MAX_TERMINAL_FONT_SIZE,
                             props.fontSize + TERMINAL_FONT_SIZE_STEP,
-                          ).toFixed(1) }} pt`,
+                          ).toFixed(1),
+                        }} pt`,
                         disabled: props.fontSize >= MAX_TERMINAL_FONT_SIZE,
                         onPress: props.onIncreaseFontSize,
                       },

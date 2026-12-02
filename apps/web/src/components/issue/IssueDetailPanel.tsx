@@ -822,9 +822,7 @@ export function IssueDetailPanel({
               />
             ) : (
               <PullRequestMarkdown
-                text={
-                  detail.body.trim().length > 0 ? detail.body : gt`_No description provided._`
-                }
+                text={detail.body.trim().length > 0 ? detail.body : gt`_No description provided._`}
                 cwd={cwd}
                 environmentId={environmentId}
                 threadRef={threadRef}

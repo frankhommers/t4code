@@ -88,9 +88,7 @@ export function TailnetDevicesSection(props: {
 
   return (
     <View className={props.className ?? "mt-5 gap-3"}>
-      <SettingsSection
-        title={gt`Tailscale devices on ${{ environment: props.environmentLabel }}`}
-      >
+      <SettingsSection title={gt`Tailscale devices on ${{ environment: props.environmentLabel }}`}>
         {devices.map((device) => (
           <ListActionRow
             key={device.stableNodeId}

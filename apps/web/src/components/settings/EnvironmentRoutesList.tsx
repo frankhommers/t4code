@@ -121,9 +121,7 @@ ${{ address }}`,
         onDragEnd={handleDragEnd}
       >
         <SortableContext items={order} strategy={verticalListSortingStrategy}>
-          <ol
-            aria-label={gt`Routes to ${{ environment: environment.label }}, preferred first`}
-          >
+          <ol aria-label={gt`Routes to ${{ environment: environment.label }}, preferred first`}>
             {routes.map((route, index) => (
               <SortableRouteRow
                 key={connectionRouteId(route.target)}

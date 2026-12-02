@@ -99,8 +99,7 @@ function QueuedRunSender(props: {
       ? {
           icon: "calendar.badge.clock" as const,
           label:
-            tasks.data?.tasks.find((task) => task.id === scheduledTaskId)?.title ??
-            gt`Automation`,
+            tasks.data?.tasks.find((task) => task.id === scheduledTaskId)?.title ?? gt`Automation`,
         }
       : attribution === "agent"
         ? {
@@ -301,8 +300,7 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
           text,
         });
         const title =
-          controls.displayText ||
-          (attachments.length > 0 ? gt`Attachments` : gt`Queued message`);
+          controls.displayText || (attachments.length > 0 ? gt`Attachments` : gt`Queued message`);
         return (
           <View
             key={run.id}
@@ -385,7 +383,9 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
                     </View>
                     {controls.isEditing ? (
                       <Text className="shrink-0 text-2xs uppercase tracking-wide text-primary">
-                        {gt({ context: "status badge on the queued message being edited" })`Editing`}
+                        {gt({
+                          context: "status badge on the queued message being edited",
+                        })`Editing`}
                       </Text>
                     ) : null}
                   </Pressable>

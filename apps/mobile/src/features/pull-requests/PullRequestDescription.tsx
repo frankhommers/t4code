@@ -125,9 +125,7 @@ export function PullRequestDescription(props: {
               <Pressable
                 accessibilityRole="button"
                 accessibilityState={{ expanded }}
-                accessibilityLabel={
-                  expanded ? gt`Collapse description` : gt`Expand description`
-                }
+                accessibilityLabel={expanded ? gt`Collapse description` : gt`Expand description`}
                 onPress={() => {
                   if (expanded) collapse.onCollapse();
                   collapse.onExpandedChange(!expanded);

@@ -30,10 +30,7 @@ const WORKTREE_SETUP_STAGE_LABELS: Readonly<Record<string, string>> = {
 };
 
 /** @public */
-export function worktreeSetupStageLabel(
-  id: WorktreeSetupStageId,
-  resolve: M = mFallback,
-): string {
+export function worktreeSetupStageLabel(id: WorktreeSetupStageId, resolve: M = mFallback): string {
   const english = contractsWorktreeSetupStageLabel(id);
   return resolve(WORKTREE_SETUP_STAGE_LABELS[english] ?? english);
 }
@@ -60,10 +57,7 @@ const PROJECT_CLONE_STAGE_LABELS: Record<ProjectCloneStage, string | Msg> = {
 };
 
 /** @public */
-export function projectCloneStageLabel(
-  stage: ProjectCloneStage,
-  resolve: M = mFallback,
-): string {
+export function projectCloneStageLabel(stage: ProjectCloneStage, resolve: M = mFallback): string {
   return resolve(PROJECT_CLONE_STAGE_LABELS[stage]);
 }
 
@@ -81,18 +75,12 @@ export function projectCloneProgressSummary(
 }
 
 /** @public */
-export function managedUpdatesMessage(
-  organization: string,
-  resolve: M = mFallback,
-): string {
+export function managedUpdatesMessage(organization: string, resolve: M = mFallback): string {
   return resolve(msg`${{ organization }} manages T4 Code updates.`);
 }
 
 /** @public */
-export function managedNightlyDeniedMessage(
-  organization: string,
-  resolve: M = mFallback,
-): string {
+export function managedNightlyDeniedMessage(organization: string, resolve: M = mFallback): string {
   return resolve(
     msg`${{ organization }} manages T4 Code updates. Only stable releases can be installed.`,
   );
@@ -159,13 +147,9 @@ function managedCapabilityDeniedMessage(
     case "connect":
       return resolve(msg`${{ organization }}'s policy does not allow T4 Connect.`);
     case "webhookTasks":
-      return resolve(
-        msg`${{ organization }}'s policy does not allow webhook tasks.`,
-      );
+      return resolve(msg`${{ organization }}'s policy does not allow webhook tasks.`);
     case "browserCookieImport":
-      return resolve(
-        msg`${{ organization }}'s policy does not allow importing browser cookies.`,
-      );
+      return resolve(msg`${{ organization }}'s policy does not allow importing browser cookies.`);
     case "previewTunnel":
       return resolve(
         msg`${{ organization }}'s policy does not allow opening this machine's local servers on other devices.`,
@@ -253,10 +237,7 @@ const INSTALL_HINTS = [
 ];
 
 /** @public A source-control `installHint`, translated when it is one of the server's fixed hints. */
-export function sourceControlInstallHintText(
-  hint: string,
-  resolve: M = mFallback,
-): string {
+export function sourceControlInstallHintText(hint: string, resolve: M = mFallback): string {
   const known = INSTALL_HINTS.find((entry) => mFallback(entry) === hint);
   return known === undefined ? hint : resolve(known);
 }

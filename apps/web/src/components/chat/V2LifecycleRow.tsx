@@ -110,9 +110,7 @@ export function V2LifecycleRow(props: {
     const relatedThreadId = item.source.type === "run" ? item.source.threadId : item.targetThreadId;
     return (
       <TimelineSystemDivider
-        label={
-          item.source.type === "run" ? gt`Forked from conversation` : gt`Conversation fork`
-        }
+        label={item.source.type === "run" ? gt`Forked from conversation` : gt`Conversation fork`}
         icon={GitForkIcon}
         actionLabel={item.source.type === "run" ? gt`Open source conversation` : gt`Open fork`}
         onAction={() => props.onOpenThread(relatedThreadId)}
@@ -136,9 +134,7 @@ export function V2LifecycleRow(props: {
             size="xs"
             variant="outline"
             aria-label={
-              item.title != null
-                ? gt`Open ${{ title: item.title }}`
-                : gt`Open created thread`
+              item.title != null ? gt`Open ${{ title: item.title }}` : gt`Open created thread`
             }
             onClick={() => props.onOpenThread(item.targetThreadId)}
           >
@@ -163,9 +159,7 @@ export function V2LifecycleRow(props: {
         trailing={
           <InlineButton
             aria-label={
-              item.title != null
-                ? gt`Open ${{ title: item.title }}`
-                : gt`Open created thread`
+              item.title != null ? gt`Open ${{ title: item.title }}` : gt`Open created thread`
             }
             onClick={() => props.onOpenThread(item.targetThreadId)}
           >

@@ -89,10 +89,7 @@ export function everyTailnetRouteFailed(state: SupervisorConnectionState): boole
 }
 
 /** The latest outcome on one route, for a route list. */
-export function routeOutcomeText(
-  outcome: ConnectionRouteOutcome,
-  resolve: M = mFallback,
-): string {
+export function routeOutcomeText(outcome: ConnectionRouteOutcome, resolve: M = mFallback): string {
   if (outcome.result === "answered") {
     return resolve(msg({ context: "connection route check result" })`Answered`);
   }
@@ -295,9 +292,7 @@ function steps(
         resolve(
           msg("Check that this device is signed in to the same T4 Connect account as the host."),
         ),
-        resolve(
-          msg`On ${{ host }}, open Settings > Sharing & access and turn T4 Connect on.`,
-        ),
+        resolve(msg`On ${{ host }}, open Settings > Sharing & access and turn T4 Connect on.`),
       ];
     case "tunnel_pending":
       return [resolve(msg("Wait a minute. T4 Code retries on its own.")), checkHost];
@@ -308,9 +303,7 @@ function steps(
       ];
     case "tunnel_not_enabled":
       return [
-        resolve(
-          msg`On ${{ host }}, open Settings > Sharing & access and turn T4 Connect on.`,
-        ),
+        resolve(msg`On ${{ host }}, open Settings > Sharing & access and turn T4 Connect on.`),
       ];
     case "released":
     case "tunnel_down":
@@ -338,9 +331,7 @@ function steps(
     case "device":
       return [
         resolve(msg("Restart T4 Code on this device.")),
-        resolve(
-          msg`If it keeps failing, remove ${{ host }} from this device and add it again.`,
-        ),
+        resolve(msg`If it keeps failing, remove ${{ host }} from this device and add it again.`),
       ];
     case "relay":
       return failure?.reason === "authentication"
@@ -477,9 +468,7 @@ const HOST_TAILSCALE_NOTICE: ReadonlySet<ServerTailscaleIssueCause> = new Set([
 /** " (as of 2h ago)" for facts a minute old or more. */
 function asOf(checkedAt: string, now: number, resolve: M = mFallback): string {
   const age = now - Date.parse(checkedAt);
-  return age >= 60_000
-    ? resolve(msg` (as of ${{ duration: formatRoughDuration(age) }} ago)`)
-    : "";
+  return age >= 60_000 ? resolve(msg` (as of ${{ duration: formatRoughDuration(age) }} ago)`) : "";
 }
 
 /** The host's Tailscale problem as one headline and its fix, from the facts it last reported. */
@@ -538,11 +527,7 @@ function routePeer(
   );
 }
 
-function lastSeen(
-  peer: DesktopTailscalePeer,
-  now: number,
-  resolve: M = mFallback,
-): string | null {
+function lastSeen(peer: DesktopTailscalePeer, now: number, resolve: M = mFallback): string | null {
   return peer.lastSeen === null
     ? null
     : resolve(
@@ -605,18 +590,14 @@ function tailnetVerdict(
 
   const generic =
     input.relayStatus?.status === "online"
-      ? resolve(
-          msg`${{ host }} is online on T4 Connect, but its Tailscale address did not answer`,
-        )
+      ? resolve(msg`${{ host }} is online on T4 Connect, but its Tailscale address did not answer`)
       : resolve(msg`${{ host }} did not answer over Tailscale`);
   const peer = local?.state === "running" ? routePeer(local.peers, routes) : undefined;
   if (peer === undefined) {
     return {
       headline: generic,
       steps: [
-        resolve(
-          msg`Check that Tailscale is on and signed in on this device and on ${{ host }}.`,
-        ),
+        resolve(msg`Check that Tailscale is on and signed in on this device and on ${{ host }}.`),
         awake,
       ],
     };
@@ -624,10 +605,7 @@ function tailnetVerdict(
   if (peer === null) {
     return {
       headline: resolve(msg`${{ host }} is not on this device's tailnet`),
-      steps: [
-        resolve(msg`Sign in to the same tailnet on this device and on ${{ host }}.`),
-        awake,
-      ],
+      steps: [resolve(msg`Sign in to the same tailnet on this device and on ${{ host }}.`), awake],
     };
   }
   // Online means connected to Tailscale's control plane, not reachable from here.

@@ -802,6 +802,9 @@ Third}`;
     );
     const result = await openDocument(archive, "odp");
     if (result.type !== "document") throw new Error("Expected document");
-    expect(result.pages.map((p) => p.html)).toEqual(["<p>Slide 1</p>", "<p>Slide <span>2</span></p>"]);
+    expect(result.pages.map((p) => p.html)).toEqual([
+      "<p>Slide 1</p>",
+      "<p>Slide <span>2</span></p>",
+    ]);
   });
 });

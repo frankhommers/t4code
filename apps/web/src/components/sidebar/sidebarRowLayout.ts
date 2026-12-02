@@ -22,7 +22,9 @@ export const SIDEBAR_ROW_ITEMS = [
   // A thread's status, such as Working or Done, shows in the time's place.
   {
     id: "time",
-    label: msg({ context: "how long ago a thread was active, or its status such as Working" })`Time and status`,
+    label: msg({
+      context: "how long ago a thread was active, or its status such as Working",
+    })`Time and status`,
   },
   { id: "spacer", label: msg({ context: "flexible empty space in a layout" })`Spacer` },
 ] as const;

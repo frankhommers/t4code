@@ -205,11 +205,7 @@ function PairingForm({
   return (
     <SettingsScreen
       glass
-      title={
-        linked
-          ? gt`Connect to ${{ environment: linked.label }}`
-          : gt`Add environment`
-      }
+      title={linked ? gt`Connect to ${{ environment: linked.label }}` : gt`Add environment`}
       actions={[
         {
           accessibilityLabel: connecting

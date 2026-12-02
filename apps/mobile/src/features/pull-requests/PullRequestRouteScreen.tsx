@@ -333,9 +333,7 @@ function PullRequestLabels(props: {
       {editable ? (
         <Chip
           label={
-            props.pr.labels.length
-              ? gt({ context: "verb, edit labels" })`Edit`
-              : gt`Add labels`
+            props.pr.labels.length ? gt({ context: "verb, edit labels" })`Edit` : gt`Add labels`
           }
           icon="tag"
           size="small"
@@ -728,9 +726,7 @@ export function PullRequestRouteScreen({ route }: StaticScreenProps<PullRequestP
         <AppBar
           title={`#${params.number}`}
           subtitle={
-            connected
-              ? params.repository
-              : gt`${{ repository: params.repository }} · Offline`
+            connected ? params.repository : gt`${{ repository: params.repository }} · Offline`
           }
           onBack={layout.usesSplitView ? undefined : returnToList}
           menus={verticalControls ? undefined : [pullRequestMenu]}

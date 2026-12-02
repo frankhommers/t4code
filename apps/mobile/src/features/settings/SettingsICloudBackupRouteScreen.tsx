@@ -168,11 +168,7 @@ export function SettingsICloudBackupRouteScreen() {
             iconTileTone="green"
             label={gt`iCloud status`}
             detail={
-              !isIOS
-                ? gt`Unavailable`
-                : status.icloudSignedIn
-                  ? gt`Signed in`
-                  : gt`Not signed in`
+              !isIOS ? gt`Unavailable` : status.icloudSignedIn ? gt`Signed in` : gt`Not signed in`
             }
           />
           <ListDivider inset="tile" />

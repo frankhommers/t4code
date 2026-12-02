@@ -1728,7 +1728,10 @@ export function PullRequestDetailPanel({
                         iconClassName="size-3"
                       />
                       <ArrowLeftIcon
-                        aria-label={gt({ context: "screen reader label for an arrow between the base branch, read before it, and the head branch, read after it" })`receives changes from`}
+                        aria-label={gt({
+                          context:
+                            "screen reader label for an arrow between the base branch, read before it, and the head branch, read after it",
+                        })`receives changes from`}
                         className="size-3 shrink-0 opacity-60"
                       />
                       <Tooltip>

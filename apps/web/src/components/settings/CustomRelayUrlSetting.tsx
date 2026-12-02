@@ -58,9 +58,7 @@ function probeFailureLabel(
     case "timeout":
       return gt`Timed out`;
     case "http-error":
-      return result.status !== null
-        ? gt`HTTP ${{ status: result.status }}`
-        : gt`Error response`;
+      return result.status !== null ? gt`HTTP ${{ status: result.status }}` : gt`Error response`;
     case "invalid-response":
       return gt`Not a T4 relay`;
     case "invalid-url":

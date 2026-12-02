@@ -378,11 +378,7 @@ export function AttachmentFilePreview(props: {
       }
     />
   ) : kind === "audio" ? (
-    <AudioPreview
-      src={url}
-      name={props.name}
-      onError={() => setError(gt`Unable to load audio.`)}
-    />
+    <AudioPreview src={url} name={props.name} onError={() => setError(gt`Unable to load audio.`)} />
   ) : kind === "video" ? (
     <div className="flex min-h-0 flex-1 items-center justify-center bg-black">
       <video
@@ -463,11 +459,7 @@ export function AttachmentFilePreview(props: {
         {content || streamsText ? (
           <FileSurfaceAction
             label={
-              isCopied
-                ? gt`Copied`
-                : content?.truncated
-                  ? gt`Copy preview`
-                  : gt`Copy contents`
+              isCopied ? gt`Copied` : content?.truncated ? gt`Copy preview` : gt`Copy contents`
             }
             onPress={() => {
               if (content) {

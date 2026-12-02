@@ -300,7 +300,9 @@ function FleetSummary({
           summary.loading
             ? gt`Loading links…`
             : attention > 0
-              ? gt({ context: "after a count of links: how many of those links have a problem" })`${plural({ count: attention }, { one: part`${n} needs attention`, other: part`${n} need attention` })}`
+              ? gt({
+                  context: "after a count of links: how many of those links have a problem",
+                })`${plural({ count: attention }, { one: part`${n} needs attention`, other: part`${n} need attention` })}`
               : null
         }
       >
@@ -356,7 +358,9 @@ function LinkButton({
               {gt`${{ ms: edge.link.latencyMs }} ms`}
             </span>
           ) : (
-            gt({ context: "the date a link between two machines stops working" })`Expires ${{ date: formatAccessTimestamp(DateTime.formatIso(edge.link.expiresAt)) }}`
+            gt({
+              context: "the date a link between two machines stops working",
+            })`Expires ${{ date: formatAccessTimestamp(DateTime.formatIso(edge.link.expiresAt)) }}`
           )}
         </span>
       </button>
@@ -440,8 +444,7 @@ function StackDetails({
       {
         id,
         label: node.label,
-        detail:
-          environment === undefined ? gt`Not added` : savedBackendStatus(environment, m).text,
+        detail: environment === undefined ? gt`Not added` : savedBackendStatus(environment, m).text,
         address: null,
         worst: null,
       },
@@ -473,7 +476,10 @@ function StackDetails({
                 ...(stack.sources.length === 1 && only !== undefined
                   ? [m(accessConfig[only.access].label)]
                   : []),
-                gt({ context: "on a card for a group of linked machines: how many of them answer right now" })`${plural({ reachable: stack.reachable }, { "=0": "None reachable", other: part`${n} reachable` })}`,
+                gt({
+                  context:
+                    "on a card for a group of linked machines: how many of them answer right now",
+                })`${plural({ reachable: stack.reachable }, { "=0": "None reachable", other: part`${n} reachable` })}`,
               ]
           ).join(" · ")}
         >
@@ -869,9 +875,7 @@ function LinkDetails({
           </span>
           <span className="text-muted-foreground">{m(access.description)}</span>
         </dd>
-        <dt className={term}>
-          {gt({ context: "state of a link between two machines" })`Status`}
-        </dt>
+        <dt className={term}>{gt({ context: "state of a link between two machines" })`Status`}</dt>
         <dd
           className={cn(
             "flex flex-wrap items-center gap-1.5",
@@ -891,14 +895,14 @@ function LinkDetails({
             </>
           ) : null}
         </dd>
-        <dt className={term}>
-          {gt({ context: "label before the date a link expires" })`Expires`}
-        </dt>
+        <dt className={term}>{gt({ context: "label before the date a link expires" })`Expires`}</dt>
         <dd className="text-foreground">{when(link.expiresAt)}</dd>
         {edge.transport === null ? null : (
           <>
             <dt className={term}>
-              {gt({ context: "label before the network a link last answered over" })`Last probed via`}
+              {gt({
+                context: "label before the network a link last answered over",
+              })`Last probed via`}
             </dt>
             <dd className="font-medium text-foreground">
               {link.activeTransport != null
@@ -926,9 +930,7 @@ function LinkDetails({
             );
           })}
         </dd>
-        <dt className={term}>
-          {gt({ context: "label before the date a link was made" })`Linked`}
-        </dt>
+        <dt className={term}>{gt({ context: "label before the date a link was made" })`Linked`}</dt>
         <dd className="text-foreground">{when(link.linkedAt)}</dd>
         {link.lastReachedAt ? (
           <>

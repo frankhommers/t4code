@@ -287,9 +287,7 @@ export function ThreadDetailsContext({
               ) : null}
               {hasExpandableDetails ? (
                 <span className="text-muted-foreground">
-                  {isExpanded
-                    ? gt`Click to collapse breakdown`
-                    : gt`Click to inspect breakdown`}
+                  {isExpanded ? gt`Click to collapse breakdown` : gt`Click to inspect breakdown`}
                 </span>
               ) : null}
             </div>

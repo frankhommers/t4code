@@ -47,7 +47,11 @@ export const WINDOW_OPTIONS = [
     label: msg({ context: "short label for the past 180 days" })`180d`,
     command: "usage.period.180d",
   },
-] as const satisfies readonly { id: UsageWindowId; label: string | Msg; command: KeybindingCommand }[];
+] as const satisfies readonly {
+  id: UsageWindowId;
+  label: string | Msg;
+  command: KeybindingCommand;
+}[];
 
 export function resolveUsageShortcut(
   event: ShortcutEventLike & { target: EventTarget | null },

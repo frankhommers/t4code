@@ -412,9 +412,7 @@ export function getDesktopUpdateAboutDescription(
       typeof state.downloadPercent === "number" ? Math.floor(state.downloadPercent) : null;
     if (state.availableVersion) {
       return percent !== null
-        ? resolve(
-            msg`Downloading update ${{ version: state.availableVersion }} (${{ percent }}%)`,
-          )
+        ? resolve(msg`Downloading update ${{ version: state.availableVersion }} (${{ percent }}%)`)
         : resolve(msg`Downloading update ${{ version: state.availableVersion }}`);
     }
     return percent !== null

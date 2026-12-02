@@ -74,9 +74,7 @@ export function TailnetDevicesSettings({
         stackedThreadToast({
           type: "error",
           title:
-            device.blockedAt === null
-              ? gt`Could not block the device`
-              : gt`Could not unblock it`,
+            device.blockedAt === null ? gt`Could not block the device` : gt`Could not unblock it`,
           description: failureMessage(result),
         }),
       );

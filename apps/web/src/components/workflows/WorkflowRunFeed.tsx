@@ -1729,9 +1729,7 @@ function WorkflowAgentCard({
     liveWord,
     length,
     beat.attempts > 1 ? nthTry(beat.attempts, m) : null,
-    elsewhere
-      ? gt`on ${{ environment: threadOpen.label ?? threadEnvironmentId }}`
-      : null,
+    elsewhere ? gt`on ${{ environment: threadOpen.label ?? threadEnvironmentId }}` : null,
   ]
     .filter((part) => part !== null)
     .join(" · ");

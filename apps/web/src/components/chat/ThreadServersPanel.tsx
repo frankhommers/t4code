@@ -217,7 +217,9 @@ function ThreadServersList(props: ThreadServersPanelProps) {
                       {[
                         // First, so the narrow panel truncates the less useful parts.
                         forward
-                          ? gt({ context: "a remote dev server reachable on this machine's port" })`Forwarded to :${{ port: forward.localPort }}`
+                          ? gt({
+                              context: "a remote dev server reachable on this machine's port",
+                            })`Forwarded to :${{ port: forward.localPort }}`
                           : null,
                         server.terminal === null
                           ? gt({ context: "who started a dev server" })`Agent`

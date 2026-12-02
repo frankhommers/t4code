@@ -325,9 +325,7 @@ export function ProjectTodosSection(props: ProjectTodosSectionProps) {
                   type="button"
                   size="icon-sm"
                   variant={quickKind === "note" ? "secondary" : "outline"}
-                  aria-label={
-                    quickKind === "note" ? gt`Switch to todo` : gt`Switch to memory note`
-                  }
+                  aria-label={quickKind === "note" ? gt`Switch to todo` : gt`Switch to memory note`}
                   onClick={() => setQuickKind((prev) => (prev === "todo" ? "note" : "todo"))}
                 />
               }

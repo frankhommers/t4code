@@ -199,9 +199,7 @@ export function ThreadLineageWorkflowRow({
           variant="ghost"
           part="secondary"
           aria-expanded={expanded}
-          aria-label={
-            expanded ? gt`Collapse ${{ label }}` : gt`Expand ${{ label }}`
-          }
+          aria-label={expanded ? gt`Collapse ${{ label }}` : gt`Expand ${{ label }}`}
           onClick={() => setExpanded((value) => !value)}
         >
           <ChevronDownIcon

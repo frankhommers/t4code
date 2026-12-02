@@ -253,9 +253,7 @@ export function buildThreadActionMenuItems(
       ? [
           {
             id: "settle-group" as const,
-            label: resolve(
-              msg`Settle group (${{ count: state.leadsLaunchGroup.settleCount }})`,
-            ),
+            label: resolve(msg`Settle group (${{ count: state.leadsLaunchGroup.settleCount }})`),
             icon: "circle-check",
           },
         ]

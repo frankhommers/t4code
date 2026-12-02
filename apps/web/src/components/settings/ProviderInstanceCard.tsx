@@ -608,7 +608,9 @@ export function ProviderEnvironmentSection(props: {
                     className="min-w-0 flex-1"
                     value={variable.valueRedacted ? "" : variable.value}
                     onCommit={(value) => updateVariable(variable.id, { value })}
-                    placeholder={gt({ context: "placeholder for an environment variable value" })`value`}
+                    placeholder={gt({
+                      context: "placeholder for an environment variable value",
+                    })`value`}
                     configured={variable.valueRedacted === true}
                     spellCheck={false}
                     aria-label={gt`Environment variable value ${{ number: index + 1 }}`}
@@ -632,7 +634,9 @@ export function ProviderEnvironmentSection(props: {
                       }
                       onCommit={(value) => updateVariable(variable.id, { value })}
                       autoComplete="off"
-                      placeholder={gt({ context: "placeholder for an environment variable value" })`value`}
+                      placeholder={gt({
+                        context: "placeholder for an environment variable value",
+                      })`value`}
                       spellCheck={false}
                       aria-label={gt`Environment variable value ${{ number: index + 1 }}`}
                     />,

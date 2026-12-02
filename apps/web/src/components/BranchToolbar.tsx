@@ -269,9 +269,7 @@ const RunContextSelector = memo(function RunContextSelector({
           />
         )}
       </TooltipTrigger>
-      <TooltipPopup>
-        {autoEnvironmentLabel ?? activeEnvironment?.label ?? gt`Run on`}
-      </TooltipPopup>
+      <TooltipPopup>{autoEnvironmentLabel ?? activeEnvironment?.label ?? gt`Run on`}</TooltipPopup>
     </Tooltip>
   );
   const icon = showEnvironmentIndicator ? environmentIcon : workspaceIcon;
@@ -298,9 +296,11 @@ const RunContextSelector = memo(function RunContextSelector({
         onContextMenu={handleContextMenu}
         aria-label={
           isPanel
-            ? gt`Run context: ${{ context: [autoEnvironmentLabel ?? activeEnvironment?.label, workspaceLabel]
+            ? gt`Run context: ${{
+                context: [autoEnvironmentLabel ?? activeEnvironment?.label, workspaceLabel]
                   .filter(Boolean)
-                  .join(", ") }}`
+                  .join(", "),
+              }}`
             : undefined
         }
         data-composer-context-control
@@ -325,9 +325,11 @@ const RunContextSelector = memo(function RunContextSelector({
         }
         aria-label={
           isPanel
-            ? gt`Run context: ${{ context: [autoEnvironmentLabel ?? activeEnvironment?.label, workspaceLabel]
+            ? gt`Run context: ${{
+                context: [autoEnvironmentLabel ?? activeEnvironment?.label, workspaceLabel]
                   .filter(Boolean)
-                  .join(", ") }}`
+                  .join(", "),
+              }}`
             : undefined
         }
         data-composer-context-control

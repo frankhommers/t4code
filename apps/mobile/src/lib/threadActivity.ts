@@ -1450,9 +1450,7 @@ function deriveThreadFeedRunFolds(
           entries,
           label:
             segmentMs !== null
-              ? resolve(
-                  msg`Continued for ${{ duration: formatDuration(segmentMs, resolve) }}`,
-                )
+              ? resolve(msg`Continued for ${{ duration: formatDuration(segmentMs, resolve) }}`)
               : resolve(msg("Continued")),
         };
       }),

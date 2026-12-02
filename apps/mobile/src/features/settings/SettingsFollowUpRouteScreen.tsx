@@ -157,9 +157,7 @@ export function SettingsFollowUpRouteScreen() {
         </View>
         <View className="gap-2 border-t border-border px-4 py-3">
           <View className="gap-0.5">
-            <Text className="text-base font-t3-medium text-foreground">
-              {gt`Workspace files`}
-            </Text>
+            <Text className="text-base font-t3-medium text-foreground">{gt`Workspace files`}</Text>
             <Text className="text-xs text-foreground-muted">
               {gt`Off hides files completely and skips workspace file scans.`}
             </Text>

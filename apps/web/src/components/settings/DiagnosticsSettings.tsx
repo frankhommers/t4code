@@ -472,9 +472,7 @@ function ResourceHistoryProcessNameCell({
       className="grid min-w-0 grid-cols-[1.25rem_0.375rem_minmax(0,1fr)] items-center gap-2"
       style={{ paddingLeft: `${Math.min(visualDepth, 6) * 10}px` }}
       aria-label={
-        process.isServerRoot
-          ? gt`Root process ${{ name }}`
-          : gt`Child process ${{ name }}`
+        process.isServerRoot ? gt`Root process ${{ name }}` : gt`Child process ${{ name }}`
       }
     >
       <span className="size-5 shrink-0" aria-hidden="true" />
@@ -1283,9 +1281,7 @@ function DiagnosticsSettingsBody() {
             ))}
           </DiagnosticsTable>
         ) : (
-          <EmptyRows
-            label={isInitialLoading ? gt`Loading slow spans...` : gt`No spans found.`}
-          />
+          <EmptyRows label={isInitialLoading ? gt`Loading slow spans...` : gt`No spans found.`} />
         )}
       </SettingsSection>
 
@@ -1359,9 +1355,7 @@ function DiagnosticsSettingsBody() {
           </ScrollArea>
         ) : (
           <EmptyRows
-            label={
-              isInitialLoading ? gt`Loading recent logs...` : gt`No warnings or errors found.`
-            }
+            label={isInitialLoading ? gt`Loading recent logs...` : gt`No warnings or errors found.`}
           />
         )}
       </SettingsSection>
@@ -1394,9 +1388,7 @@ function DiagnosticsSettingsBody() {
             ))}
           </DiagnosticsTable>
         ) : (
-          <EmptyRows
-            label={isInitialLoading ? gt`Loading span names...` : gt`No spans found.`}
-          />
+          <EmptyRows label={isInitialLoading ? gt`Loading span names...` : gt`No spans found.`} />
         )}
       </SettingsSection>
     </SettingsPageContainer>

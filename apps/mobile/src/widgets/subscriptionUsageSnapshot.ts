@@ -275,18 +275,14 @@ function subscriptionUsageText(
     asOf: resolve(msg`As of ${{ time: "{time}" }}`),
     tapToConnect: resolve(msg`Tap to connect in ${{ app: "T4" }}`),
     shortWeekly: resolve(msg({ context: "ultra-short weekly badge in compact widget row" })`W`),
-    shortSession: resolve(
-      msg({ context: "ultra-short 5-hour badge in compact widget row" })`5h`,
-    ),
+    shortSession: resolve(msg({ context: "ultra-short 5-hour badge in compact widget row" })`5h`),
     weeklyLabel: resolve(msg({ context: "short widget label for weekly quota" })`Weekly`),
     sessionLabel: resolve(msg({ context: "short widget label for 5-hour quota" })`5-hour`),
     weeklyQuotaLabel: resolve(
       msg({ context: "short widget caption for single weekly quota" })`Weekly`,
     ),
     unitDay: resolve(msg({ context: "compact countdown day unit, e.g. 6d" })`d`),
-    unitDayHour: resolve(
-      msg({ context: "compact countdown hour unit after days, e.g. 6d 9h" })`h`,
-    ),
+    unitDayHour: resolve(msg({ context: "compact countdown hour unit after days, e.g. 6d 9h" })`h`),
     paceTitle: resolve(msg({ context: "compact widget footer label for usage pace" })`Pace`),
     paceAhead: resolve(msg({ context: "short usage pace: ahead of pace" })`Fast`),
     paceOn: resolve(msg({ context: "short usage pace: on pace" })`Steady`),

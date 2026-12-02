@@ -531,9 +531,7 @@ export function ProjectTodosTimelineView(props: ProjectTodosTimelineViewProps) {
                 {gt`Created ${{ date: createdDateLabel }}`}
               </Badge>
             ) : (
-              <span>
-                {gt`Created ${{ date: createdDateLabel }} ${{ time: createdTimeLabel }}`}
-              </span>
+              <span>{gt`Created ${{ date: createdDateLabel }} ${{ time: createdTimeLabel }}`}</span>
             )}
 
             {completedDateLabel !== null ? (

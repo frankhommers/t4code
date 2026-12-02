@@ -109,9 +109,7 @@ export function savedBackendStatus(
         return { text: error ?? resolve(msg("Waiting for approval")), tone: "muted" };
       }
       return {
-        text: error
-          ? resolve(msg`Reconnecting: ${{ error }}`)
-          : resolve(msg("Reconnecting")),
+        text: error ? resolve(msg`Reconnecting: ${{ error }}`) : resolve(msg("Reconnecting")),
         tone: "error",
       };
     case "unsupported":
@@ -393,7 +391,9 @@ export function SavedBackendListRow({
       serverUpdateState.status !== "running" ? (
         <OutdatedServerUpdateAction
           environmentId={environmentId}
-          serverLabel={gt({ context: "names a T3 server inside sentences such as {serverLabel} updated" })`${{ label: environment.label }} server`}
+          serverLabel={gt({
+            context: "names a T3 server inside sentences such as {serverLabel} updated",
+          })`${{ label: environment.label }} server`}
           fromVersion={lastDescriptor?.serverVersion}
           targetVersion={APP_VERSION}
           label={serverUpdateState.status === "failed" ? gt`Retry update` : gt`Update`}
@@ -402,7 +402,9 @@ export function SavedBackendListRow({
       {showUpdateAction ? (
         <ServerUpdateAction
           environmentId={environmentId}
-          serverLabel={gt({ context: "names a T3 server inside sentences such as {serverLabel} updated" })`${{ label: environment.label }} server`}
+          serverLabel={gt({
+            context: "names a T3 server inside sentences such as {serverLabel} updated",
+          })`${{ label: environment.label }} server`}
           selfUpdate={resolveServerSelfUpdateCapability(environment.serverConfig)}
           installation={environment.serverConfig?.environment.capabilities.serverInstallation}
           desktopAppUpdate={supportsDesktopAppUpdate(environment.serverConfig)}

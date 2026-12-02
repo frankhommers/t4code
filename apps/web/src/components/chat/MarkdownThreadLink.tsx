@@ -116,16 +116,18 @@ export function MarkdownThreadLink(props: {
                 />
               }
               aria-label={gt`Thread, ${{ title }}`}
-              data-markdown-copy={formatHostedThreadLink(writtenRef, title, configuredHostedAppUrl())}
+              data-markdown-copy={formatHostedThreadLink(
+                writtenRef,
+                title,
+                configuredHostedAppUrl(),
+              )}
             >
               <MessagesSquareIcon />
               <ContextChipLabel>{title}</ContextChipLabel>
             </ContextChip>
           }
         />
-        <TooltipPopup side="top">
-          {gt`Read the thread on ${{ label: linkedLabel }}`}
-        </TooltipPopup>
+        <TooltipPopup side="top">{gt`Read the thread on ${{ label: linkedLabel }}`}</TooltipPopup>
       </Tooltip>
     );
   }

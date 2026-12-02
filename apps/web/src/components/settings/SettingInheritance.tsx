@@ -79,7 +79,9 @@ function formatValue(
   }
   if (typeof value === "number") {
     return key === "sidebarAutoSettleAfterDays"
-      ? resolve(msg`${plural({ count: value }, { one: part`${{ count: value }} day`, other: part`${{ count: value }} days` })}`)
+      ? resolve(
+          msg`${plural({ count: value }, { one: part`${{ count: value }} day`, other: part`${{ count: value }} days` })}`,
+        )
       : String(value);
   }
   if (typeof value === "string") {

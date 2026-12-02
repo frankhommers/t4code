@@ -736,9 +736,7 @@ export function TaskBoardPage() {
                             <PinIcon className="size-3" />
                           )}
                         </TooltipTrigger>
-                        <TooltipPopup>
-                          {isPinned ? gt`Unpin thread` : gt`Pin thread`}
-                        </TooltipPopup>
+                        <TooltipPopup>{isPinned ? gt`Unpin thread` : gt`Pin thread`}</TooltipPopup>
                       </Tooltip>
 
                       <Tooltip>

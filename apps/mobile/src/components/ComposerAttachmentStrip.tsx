@@ -205,7 +205,11 @@ function ComposerAttachmentContent(props: ComposerAttachmentThumbnailProps) {
     );
   }
   const onPressVideo = props.onPressVideo;
-  if (onPressVideo && isFileBackedComposerAttachment(attachment) && videoMimeType(attachment) !== null) {
+  if (
+    onPressVideo &&
+    isFileBackedComposerAttachment(attachment) &&
+    videoMimeType(attachment) !== null
+  ) {
     return (
       <ComposerVideoAttachment {...props} attachment={attachment} onPressVideo={onPressVideo} />
     );

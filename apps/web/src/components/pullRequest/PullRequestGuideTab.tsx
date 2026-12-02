@@ -157,9 +157,7 @@ export function PullRequestGuideTab({
             </>
           )}
         </AlertDescription>
-        {!running && canWrite ? (
-          <AlertAction>{writeButton(gt`Rewrite`, "xs")}</AlertAction>
-        ) : null}
+        {!running && canWrite ? <AlertAction>{writeButton(gt`Rewrite`, "xs")}</AlertAction> : null}
       </Alert>
     ) : null;
 

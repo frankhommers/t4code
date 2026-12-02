@@ -534,9 +534,7 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
               ? gt`Next send keeps all ${{ tokens: compactTokens }} tokens.`
               : gt`Next send compacts ${{ tokens: compactTokens }} tokens first.`}
           </div>
-          <div>
-            {keepFullHistory ? gt`Click to compact first` : gt`Click to keep full history`}
-          </div>
+          <div>{keepFullHistory ? gt`Click to compact first` : gt`Click to keep full history`}</div>
         </TooltipPopup>
       </Tooltip>
       {children}

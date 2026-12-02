@@ -545,7 +545,9 @@ export function StackedPhotoDeck(props: {
     <View className="flex-row items-center justify-end gap-3">
       <Animated.View style={[{ zIndex: 1 }, expandPillStyle]}>
         <DeckActionPill
-          label={gt({ context: "verb with photo count, expands a stacked deck of photos into a grid" })`Expand ${{ count: props.count }}`}
+          label={gt({
+            context: "verb with photo count, expands a stacked deck of photos into a grid",
+          })`Expand ${{ count: props.count }}`}
           onPress={() =>
             setDeckState({
               messageId: props.messageId,

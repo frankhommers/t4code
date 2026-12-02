@@ -198,9 +198,7 @@ function LimitRow({
             </span>
           ) : null}
           {sourceLabel ? (
-            <span className="text-muted-foreground">
-              {gt`From ${{ sources: sourceLabel }}`}
-            </span>
+            <span className="text-muted-foreground">{gt`From ${{ sources: sourceLabel }}`}</span>
           ) : null}
         </>
       }

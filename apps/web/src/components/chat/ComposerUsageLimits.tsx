@@ -106,13 +106,15 @@ export function modelFallbackBannerItem(
     ),
     description: resetsAt
       ? resolve(
-          msg`${{ provider: defaultProviderName }} is out of usage · resets ${{ time: formatUpcomingTimestamp(
+          msg`${{ provider: defaultProviderName }} is out of usage · resets ${{
+            time: formatUpcomingTimestamp(
               resetsAt,
               timestampFormat,
               Date.now(),
               undefined,
               resolve,
-            ) }}`,
+            ),
+          }}`,
         )
       : resolve(msg`${{ provider: defaultProviderName }} is out of usage`),
     actions: (

@@ -479,9 +479,7 @@ export function useComposerMenuItems({
         ? gt`No pull request matches ${{ query: composerTrigger.query }}.`
         : gt`No pull requests found in this repository.`;
     }
-    return composerTriggerKind === "path"
-      ? gt`No matching mentions.`
-      : gt`No matching command.`;
+    return composerTriggerKind === "path" ? gt`No matching mentions.` : gt`No matching command.`;
   })();
 
   return { items, isLoading, emptyState };

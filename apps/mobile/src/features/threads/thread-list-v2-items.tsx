@@ -418,9 +418,7 @@ export const ThreadListV2StatusSectionHeader = memo(
     const gt = useGT();
     const m = useMessages();
     const label = m(THREAD_LIST_SECTION_META[props.section].dividerLabel);
-    const displayLabel = props.expanded
-      ? label
-      : gt`${{ label }} (${{ count: props.count }})`;
+    const displayLabel = props.expanded ? label : gt`${{ label }} (${{ count: props.count }})`;
     return (
       <ThreadListV2Section
         label={displayLabel}

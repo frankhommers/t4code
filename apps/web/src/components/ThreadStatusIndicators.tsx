@@ -1049,9 +1049,7 @@ export function ThreadRowTrailingStatus({ thread }: { thread: SidebarThreadSumma
           <TooltipTrigger
             render={
               <span
-                aria-label={
-                  threadEnvironmentLabel ?? gt({ context: "machine location" })`Remote`
-                }
+                aria-label={threadEnvironmentLabel ?? gt({ context: "machine location" })`Remote`}
                 className="inline-flex items-center justify-center"
               />
             }

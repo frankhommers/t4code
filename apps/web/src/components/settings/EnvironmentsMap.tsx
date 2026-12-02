@@ -930,13 +930,17 @@ function FleetCanvas({
             ? null
             : matchIds.length === 0
               ? gt`No machine by that name`
-              : gt({ context: "how many machines a search by name found" })`${plural({ count: matchIds.length }, { one: part`${n} match`, other: part`${n} matches` })}`}
+              : gt({
+                  context: "how many machines a search by name found",
+                })`${plural({ count: matchIds.length }, { one: part`${n} match`, other: part`${n} matches` })}`}
         </p>
         <div className="ml-auto flex items-center gap-2">
           {selected.size > 0 ? (
             <span className="flex items-center gap-1 text-2xs text-foreground">
               <span role="status" className="tabular-nums">
-                {gt({ context: "how many machines are selected on a map" })`${plural({ count: selected.size }, { one: part`${n} selected`, other: part`${n} selected` })}`}
+                {gt({
+                  context: "how many machines are selected on a map",
+                })`${plural({ count: selected.size }, { one: part`${n} selected`, other: part`${n} selected` })}`}
               </span>
               <Button size="xs" variant="ghost-muted" onClick={onClearTicked}>
                 {gt({ context: "clears the selection of machines" })`Clear`}
@@ -973,7 +977,9 @@ function FleetCanvas({
               <MenuPopup align="end">
                 {sources.map((node) => (
                   <MenuItem key={node.id} onClick={() => onLinkSeveral(node.id)}>
-                    {gt({ context: "menu item: link several machines from this environment" })`From ${{ source: node.label }}`}
+                    {gt({
+                      context: "menu item: link several machines from this environment",
+                    })`From ${{ source: node.label }}`}
                   </MenuItem>
                 ))}
               </MenuPopup>
@@ -1319,14 +1325,10 @@ function actionText(action: FleetLinkAction | null, target: string, gt: GT): str
   const { offer } = action;
   if (offer === null) return gt`Cannot link to this`;
   if (offer.path === "code-less") {
-    return offer.renews
-      ? gt`Renew link to ${{ target }}`
-      : gt`Link to ${{ target }}`;
+    return offer.renews ? gt`Renew link to ${{ target }}` : gt`Link to ${{ target }}`;
   }
   if (offer.path === "through-link") {
-    return offer.renews
-      ? gt`Renew link to ${{ target }}`
-      : gt`Link to ${{ target }}`;
+    return offer.renews ? gt`Renew link to ${{ target }}` : gt`Link to ${{ target }}`;
   }
   return offer.renews
     ? gt`Renew link to ${{ target }} with a pairing code`
@@ -1340,7 +1342,9 @@ function foldGroupLabel(group: FleetFoldGroup, gt: GT): string {
     case "off":
       return gt({ context: "environments the user has switched off in this app" })`Switched off`;
     case "update":
-      return gt({ context: "environments running a version this app cannot talk to" })`Need an update`;
+      return gt({
+        context: "environments running a version this app cannot talk to",
+      })`Need an update`;
     case "not-added":
       return gt`Not added`;
   }
@@ -1844,9 +1848,11 @@ const FleetScene = memo(function FleetScene({
         const spoken =
           group !== null
             ? gt`${{ group }}: ${{ count }} environments with no links, ${{ range }}`
-            : gt`${{ range }}, ${{ count }} machines linked from ${{ sources: stack.sources
+            : gt`${{ range }}, ${{ count }} machines linked from ${{
+                sources: stack.sources
                   .map((source) => nodeById.get(source.sourceId)?.label ?? "")
-                  .join(", ") }}. ${{ summary }}`;
+                  .join(", "),
+              }}. ${{ summary }}`;
         const partial = fleetStackPartial(stack);
         // The room the card adds below its name when some machines do not answer.
         const partialBand = partial ? 20 : 0;
@@ -1926,7 +1932,10 @@ const FleetScene = memo(function FleetScene({
                 >
                   <TriangleAlertIcon aria-hidden className="size-3 shrink-0 text-warning" />
                   <span className="shrink-0 whitespace-nowrap tabular-nums">
-                    {gt({ context: "on a card for a group of linked machines: how many of them answer right now" })`${plural({ reachable: stack.reachable }, { "=0": "None reachable", other: part`${n} reachable` })}`}
+                    {gt({
+                      context:
+                        "on a card for a group of linked machines: how many of them answer right now",
+                    })`${plural({ reachable: stack.reachable }, { "=0": "None reachable", other: part`${n} reachable` })}`}
                   </span>
                   <span className="h-1 min-w-0 flex-1 overflow-clip rounded-full bg-warning/25 forced-colors:hidden">
                     <span
@@ -1974,7 +1983,9 @@ const FleetScene = memo(function FleetScene({
                 onFocus={() => setRoving(fleetMoreNodeId(stack.id))}
               >
                 <span className="truncate">
-                  {gt({ context: "a card standing for the machines of a group that are not drawn" })`and ${{ count: hidden }} more`}
+                  {gt({
+                    context: "a card standing for the machines of a group that are not drawn",
+                  })`and ${{ count: hidden }} more`}
                 </span>
               </button>
             )}
@@ -2019,8 +2030,9 @@ const FleetScene = memo(function FleetScene({
                 [
                   node.label,
                   gt`known only through a link`,
-                  ...incoming.map((edge) =>
-                    gt`from ${{ source: nodeById.get(edge.from)?.label ?? "" }}: ${{ summary: linkSummary(edge, gt, m) }}`,
+                  ...incoming.map(
+                    (edge) =>
+                      gt`from ${{ source: nodeById.get(edge.from)?.label ?? "" }}: ${{ summary: linkSummary(edge, gt, m) }}`,
                   ),
                 ].join(", "),
               )}
@@ -2053,7 +2065,10 @@ const FleetScene = memo(function FleetScene({
                     )}
                   >
                     {shown === undefined
-                      ? gt({ context: "how many machines hold a link to this machine; pairs with '# links out'" })`${plural({ count: incoming.length }, { one: part`${n} link in`, other: part`${n} links in` })}`
+                      ? gt({
+                          context:
+                            "how many machines hold a link to this machine; pairs with '# links out'",
+                        })`${plural({ count: incoming.length }, { one: part`${n} link in`, other: part`${n} links in` })}`
                       : first.health.kind === "reachable" && first.health.expiresInDays === null
                         ? m(accessConfig[first.link.access].label)
                         : `${m(accessConfig[first.link.access].label)} · ${healthLabel(first.health, gt)}`}

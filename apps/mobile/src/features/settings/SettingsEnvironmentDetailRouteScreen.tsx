@@ -342,9 +342,7 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
           input: { instanceId: provider.instanceId },
         });
         if (AsyncResult.isFailure(result)) throw squashAtomCommandFailure(result);
-        setNotice(
-          gt`Updating ${{ provider: provider.displayName ?? provider.driver }}…`,
-        );
+        setNotice(gt`Updating ${{ provider: provider.displayName ?? provider.driver }}…`);
         return;
       }
       const result = await updateProvider({
