@@ -68,7 +68,10 @@ import {
   COMPOSER_CONTEXT_CLIPBOARD_MIME,
   decodeComposerContextFragment,
 } from "@t3tools/shared/composerContextClipboard";
-import { collectComposerContextReferences } from "@t3tools/shared/composerContextReferences";
+import {
+  collectComposerContextReferences,
+  formatComposerContextReference,
+} from "@t3tools/shared/composerContextReferences";
 
 const environmentQuery = vi.hoisted(() => ({
   error: "Pull request not found" as string | null,
@@ -1365,6 +1368,48 @@ describe("MessagesTimeline messages", () => {
     }
   });
 
+  it("dismisses the minimap preview card on Escape while keeping focus on the jump button", async () => {
+    await using screen = await renderTimeline(
+      [0, 1, 2].flatMap((i) => [
+        message(`Question ${i}`, {}, `user-${i}`),
+        message(`Answer ${i}`, { role: "assistant" }, `assistant-${i}`),
+      ]),
+    );
+    const minimap = screen.getByTestId("timeline-minimap");
+    const jumpButton = minimap.getByRole("button", { name: /^Jump to message:/ });
+    await expect.element(jumpButton).toBeVisible();
+
+    const escapes: Array<{ target: "pane" | "window"; defaultPrevented: boolean }> = [];
+    const listeners = new AbortController();
+    using _cleanup = { [Symbol.dispose]: () => listeners.abort() };
+    const onEscape = (target: "pane" | "window") => (e: KeyboardEvent) => {
+      if (e.key === "Escape") escapes.push({ target, defaultPrevented: e.defaultPrevented });
+    };
+    const opts = { signal: listeners.signal };
+    minimap.element().parentElement!.addEventListener("keydown", onEscape("pane"), opts);
+    window.addEventListener("keydown", onEscape("window"), opts);
+
+    await act(() => {
+      (jumpButton.element() as HTMLElement).focus();
+    });
+    await expect.element(jumpButton).toHaveFocus();
+    const previewCard = jumpButton.getByText(/^Question \d$/);
+    await expect.element(previewCard).toBeVisible();
+
+    await userEvent.keyboard("{Escape}");
+    await expect.element(previewCard).not.toBeInTheDocument();
+    await expect.element(jumpButton).toHaveFocus();
+    await vi.waitFor(() => expect(escapes).toEqual([]));
+
+    await userEvent.keyboard("{Escape}");
+    await vi.waitFor(() =>
+      expect(escapes).toEqual([
+        { target: "pane", defaultPrevented: false },
+        { target: "window", defaultPrevented: false },
+      ]),
+    );
+  });
+
   it("preserves XML-like tags and comparisons in user messages as text", async () => {
     const source = [
       'Without reading a file, do you have <global-agent-instructions scope="workspace">',
@@ -1845,6 +1890,46 @@ describe("MessagesTimeline citations", () => {
     expect(highlighted()).toBeNull();
   });
 
+  it("keeps the citation highlight when Escape closes Find in Thread", async () => {
+    const props = baseProps();
+    const entries = [
+      message("A question", {}, "question"),
+      message("the cited answer", { role: "assistant" }, "cited"),
+    ];
+    const renderWithFind = (findOpen: boolean) => (
+      <>
+        <div data-side-chat-pane="side">
+          <div data-thread-find-bar />
+        </div>
+        {findOpen ? (
+          <div data-thread-find-bar>
+            <input type="search" aria-label="Find in thread" />
+          </div>
+        ) : null}
+        <MessagesTimeline
+          {...props}
+          timelineEntries={entries}
+          citationRequest={CITATION_REQUEST}
+          citationHistory={{ _tag: "found" }}
+        />
+      </>
+    );
+    await using screen = await renderElement(renderWithFind(true));
+    const highlighted = () => document.querySelector("[data-citation-highlighted]");
+    await vi.waitFor(() => expect(highlighted()).not.toBeNull());
+
+    const findInput = screen
+      .getByRole("searchbox", { name: "Find in thread" })
+      .element() as HTMLInputElement;
+    findInput.focus();
+    await userEvent.keyboard("{Escape}");
+    expect(highlighted()).not.toBeNull();
+
+    await screen.rerender(renderWithFind(false));
+    await userEvent.keyboard("{Escape}");
+    expect(highlighted()).toBeNull();
+  });
+
   it("opens the superseded attempt that folds the cited response", async () => {
     const runId = RunId.make("run-steered");
     const attempt = (id: string, ordinal: number, status: "superseded" | "running") => ({
@@ -2088,6 +2173,126 @@ describe("MessagesTimeline agent messages", () => {
 });
 
 describe("MessagesTimeline attachments", () => {
+  const annotation = {
+    version: 1 as const,
+    kind: "preview-annotation" as const,
+    contextId: ComposerContextId.make("preview-annotation_sidebar"),
+    label: "Sidebar feedback",
+    annotationId: "sidebar",
+    pageUrl: "https://example.com/",
+    pageTitle: "Example",
+    comment: "Leave more space by the sidebar",
+    targetSummary: "1 marked region",
+    styleChanges: [],
+    regionCount: 1,
+  };
+  it("shows an attached image whose file name starts with preview-annotation-", async () => {
+    const name = "preview-annotation-1.png";
+    const src =
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+    await using screen = await renderTimeline([
+      message("", {
+        attachments: [
+          {
+            type: "image",
+            id: "shot",
+            name,
+            mimeType: "image/png",
+            sizeBytes: 70,
+            previewUrl: src,
+          },
+        ],
+      }),
+    ]);
+    await expect.element(screen.getByRole("img", { name })).toBeVisible();
+  });
+
+  const legacyAnnotationText = [
+    "Review this sidebar",
+    "",
+    "<preview_annotation>",
+    "Preview annotation:",
+    "Id: sidebar",
+    "Page: Example",
+    "Comment: Leave more space by the sidebar",
+    "Targets: 1 marked region",
+    "The attached screenshot is the annotated preview crop.",
+    "</preview_annotation>",
+  ].join("\n");
+  it.each([
+    {
+      label: "shows the screenshot its record names inside the annotation",
+      screenshotContextId: "image_shot",
+      name: "shot.png",
+      legacy: false,
+      inAnnotation: true,
+    },
+    {
+      label: "shows a legacy message's screenshot named after the annotation inside the annotation",
+      screenshotContextId: undefined,
+      name: "preview-annotation-sidebar.png",
+      legacy: true,
+      inAnnotation: true,
+    },
+    {
+      label: "keeps a preview-annotation- upload beside a screenshotless annotation in the gallery",
+      screenshotContextId: undefined,
+      name: "preview-annotation-mockup.png",
+      legacy: false,
+      inAnnotation: false,
+    },
+    {
+      label: "keeps an upload named after a screenshotless annotation in the gallery",
+      screenshotContextId: undefined,
+      name: "preview-annotation-sidebar.png",
+      legacy: false,
+      inAnnotation: false,
+    },
+  ])("$label", async ({ screenshotContextId, name, legacy, inAnnotation }) => {
+    const image = {
+      version: 1 as const,
+      kind: "image" as const,
+      contextId: ComposerContextId.make("image_shot"),
+      label: name,
+      attachmentId: "shot",
+      name,
+      mimeType: "image/png",
+      sizeBytes: 70,
+    };
+    const record = screenshotContextId
+      ? { ...annotation, screenshotContextId: ComposerContextId.make(screenshotContextId) }
+      : annotation;
+    await using screen = await renderTimeline([
+      message(
+        legacy
+          ? legacyAnnotationText
+          : `Review this sidebar\n\n${formatComposerContextReference(annotation)}`,
+        {
+          attachments: [
+            {
+              type: "image",
+              id: "shot",
+              name,
+              mimeType: "image/png",
+              sizeBytes: 70,
+              previewUrl:
+                "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+            },
+          ],
+          ...(legacy ? {} : { context: { version: 1, records: [record, image] } }),
+        },
+      ),
+    ]);
+    await click(screen.button(/^Preview annotation,/));
+    if (inAnnotation) {
+      await expect.element(page.getByRole("dialog").getByRole("img")).toBeVisible();
+      expect(screen.buttons(`Preview ${name}`)).toHaveLength(0);
+    } else {
+      await expect.element(page.getByText("Screenshot unavailable")).toBeVisible();
+      expect(screen.buttons(`Preview ${name}`)).toHaveLength(1);
+    }
+  });
+
   it.each(["image", "file"] as const)(
     "copies only matching context records for a wordless %s attachment",
     async (kind) => {
