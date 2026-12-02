@@ -566,11 +566,14 @@ Each entry uses `<!-- t4-lock: <id> -->` and explicit path prefixes/files so `sc
   - `apps/mobile/deps/react-native-enriched-markdown-1.2.0-t3.19-t4quote1.tgz`
   - `apps/mobile/src/native/EnrichedMarkdownText.tsx`
   - `apps/mobile/src/native/HighlightedCodeBlock.tsx`
+  - `apps/mobile/src/features/threads/UserMessageCitationCard.tsx`
+  - `apps/mobile/src/features/threads/userMessageCitationSegments.ts`
   - `apps/mobile/src/lib/appLinking.ts`
   - `apps/mobile/src/widgets/AgentActivity.tsx`
   - `apps/mobile/src/widgets/AgentActivityWidget.tsx`
 - **Non-Negotiable Invariants**:
   - Long-pressing any assistant Markdown block on mobile—blockquotes & admonitions, native code blocks, fallback `HighlightedCodeBlock` fences, tables, display math (`$$`), and fenced `math` blocks—shows **Cite / 引用** (`quote.bubble`) as the **first** context-menu item ahead of `Copy` and `Copy as Markdown` whenever `onCiteText` is provided, cleanly mapping the whole block back into the composer citation selector without adding `Cite` to non-citable surfaces (user messages or file previews).
+  - Sent user messages on mobile (`UserMessageMarkdownContent` + `UserMessageCitationCard`) render each assistant citation like Desktop's `AssistantCitationEmbed`—a compact tappable rounded quote card showing up to 2 lines of the quoted assistant passage (opening `AssistantCitationSheet` on tap) followed directly below by the user's full untruncated manual `comment` in normal selectable bubble typography—instead of collapsing citations into single-line truncated pills.
   - Live Activity (`AgentActivity` / `AgentActivityWidget`) and app link routing (`normalizeAppLinkPath` in `appLinking.ts`) guarantee canonical `t4code://threads/<environmentId>/<threadId>` URLs across all Dynamic Island / Lock Screen banner regions (including `bannerSmall` and `expandedLeading`), rewrite legacy `/<envUuid>/<threadId>` links to `/threads/<envUuid>/<threadId>`, and include the active `threadId` in initial local arming cards so tapping from Notification Center or Dynamic Island never lands on `NotFound`.
 
 ### 31. Selection Toolbar Smart Side-Chat Quote (`Ask in side chat` / `Add to side chat`)
