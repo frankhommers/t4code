@@ -18,6 +18,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { Command, Flag } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { auditT4Worktrees, formatWorktreeAuditReport } from "./check-t4-worktrees.ts";
 
 const DEFAULT_RELEASE_REPOSITORY = "imetn/t4code";
 const SEMVER_PATTERN = /^\d+\.\d+\.\d+-t4\.\d+$/u;
@@ -59,6 +60,15 @@ class DirtyWorktreeError extends Schema.TaggedError<DirtyWorktreeError>()("Dirty
 }) {
   override get message(): string {
     return `Refusing to publish from a dirty git worktree:\n${this.status}`;
+  }
+}
+
+class PendingWorktreesError extends Schema.TaggedError<PendingWorktreesError>()(
+  "PendingWorktreesError",
+  { report: Schema.String },
+) {
+  override get message(): string {
+    return `Refusing to publish while other worktrees or branches have uncommitted/unmerged changes:\n${this.report}\nMerge or clean them first, or re-run with --allow-pending-worktrees after confirming they should be excluded.`;
   }
 }
 
@@ -251,6 +261,7 @@ const releaseT4 = Effect.fn("release-t4.run")(function* (input: {
   readonly verbose: boolean;
   readonly publish: boolean;
   readonly draft: boolean;
+  readonly allowPendingWorktrees: boolean;
   readonly notesFile: Option.Option<string>;
 }) {
   const normalizedVersion = input.version.trim().replace(/^v/u, "");
@@ -268,6 +279,19 @@ const releaseT4 = Effect.fn("release-t4.run")(function* (input: {
   const path = yield* Path.Path;
   const repoRoot = yield* RepoRoot;
   const outputDir = path.resolve(repoRoot, input.outputDir);
+
+  const worktreeReport = yield* Effect.sync(() => auditT4Worktrees(repoRoot));
+  const formattedWorktreeReport = formatWorktreeAuditReport(worktreeReport);
+  yield* Effect.log(formattedWorktreeReport);
+  if (
+    input.publish &&
+    !input.allowPendingWorktrees &&
+    (worktreeReport.dirtyWorktrees.length > 0 ||
+      worktreeReport.aheadWorktrees.length > 0 ||
+      worktreeReport.unmergedBranches.length > 0)
+  ) {
+    return yield* new PendingWorktreesError({ report: formattedWorktreeReport });
+  }
 
   const repository = yield* Config.String("T3CODE_DESKTOP_UPDATE_REPOSITORY").pipe(
     Config.withDefault(DEFAULT_RELEASE_REPOSITORY),
@@ -429,6 +453,12 @@ const command = Command.make(
     draft: Flag.Boolean("draft").pipe(
       Flag.withDefault(false),
       Flag.withDescription("When publishing, create the GitHub Release as a draft."),
+    ),
+    allowPendingWorktrees: Flag.Boolean("allow-pending-worktrees").pipe(
+      Flag.withDefault(false),
+      Flag.withDescription(
+        "Allow publishing even when other git worktrees or local branches have uncommitted/unmerged changes.",
+      ),
     ),
     notesFile: Flag.String("notes-file").pipe(
       Flag.optional,

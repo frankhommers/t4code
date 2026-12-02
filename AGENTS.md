@@ -9,7 +9,7 @@
 >   - Track upstream sync state in [.t4-upstream-sync.json](.t4-upstream-sync.json) and audit new upstream commits with `vp run check:t4-upstream-audit`. Default to porting non-redline upstream fixes (skip only telemetry/analytics, marketing/website, branding-only, or lock-conflicting regressions) so unlocked modules do not accumulate context drift.
 >   - When porting upstream commits, strip `*/i18n/translations/*.json` from raw patches and run `vp run sync:t4-i18n` followed by `vp run i18n:check` and `vp run check:t4-branding` to auto-merge translations and normalize T4 branding cleanly.
 > - If an upstream change looks genuinely better than a locked T4 customization, **stop and ask the user with a clear comparison before replacing our implementation**.
-> - **Release rule:** Always cut macOS Desktop and Mobile releases from the latest `main` branch after all user-confirmed changes are landed and verified on `main`.
+> - **Release rule:** Always cut macOS Desktop and Mobile releases from the latest `main` branch after all user-confirmed changes are landed and verified on `main`. Run `vp run check:t4-worktrees` before cutting any release to confirm no other worktree has uncommitted (`dirty`) or unmerged (`ahead`) feature work that would be accidentally omitted.
 > - **GPT delegation routing:** When delegating tasks to GPT (`codex`), choose dynamically by complexity—default to **`gpt-6.2-astra`** for most tasks (upstream PR porting, conflict resolution, pre-merge blind reviews, complex debugging/refactors), and use **`gpt-6.2-sol`** for lighter/routine tasks.
 > - Whenever a new T4 custom feature or UI redesign is finalized by the user, record it in [T4_CUSTOMIZATIONS.md](T4_CUSTOMIZATIONS.md) in the same commit.
 
