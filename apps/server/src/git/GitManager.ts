@@ -606,6 +606,23 @@ function shortenSha(sha: string | undefined): string | null {
   return sha.slice(0, SHORT_SHA_LENGTH);
 }
 
+const textGraphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
+// Cut at a grapheme boundary: never a mark off its letter, half a flag or a joined emoji.
+function cutText(value: string, end: number): string {
+  const boundaries = [0];
+  for (const { index, segment } of textGraphemes.segment(value)) {
+    if (index + segment.length > end) break;
+    boundaries.push(index + segment.length);
+  }
+  // Segmenter splits some dependent vowel signs (Myanmar ါ) off their letter; drop the letter too.
+  let cut = boundaries.pop() ?? 0;
+  while (cut > 0 && /^\p{M}/u.test(value.slice(cut, cut + 2))) {
+    cut = boundaries.pop() ?? 0;
+  }
+  return value.slice(0, cut);
+}
+
 function truncateText(
   value: string | undefined,
   maxLength = TOAST_DESCRIPTION_MAX,
@@ -613,10 +630,7 @@ function truncateText(
   if (!value) return undefined;
   if (value.length <= maxLength) return value;
   if (maxLength <= 3) return "...".slice(0, maxLength);
-  return `${value
-    .slice(0, Math.max(0, maxLength - 3))
-    .replace(/[\uD800-\uDBFF]$/u, "")
-    .trimEnd()}...`;
+  return `${cutText(value, Math.max(0, maxLength - 3)).trimEnd()}...`;
 }
 
 function withDescription(title: string, description: string | undefined) {
