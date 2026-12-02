@@ -120,4 +120,15 @@ describe("narrowPullRequestReferences", () => {
     expect(narrowed("!", "CRASH")).toEqual(["!12"]);
     expect(narrowed("#", "")).toEqual(["#12", "#3", "#120"]);
   });
+
+  it("matches dotted capital I with a plain lowercase i", () => {
+    const authors = [{ login: "iyilmaz", name: "İsmail Yılmaz" }];
+    const references = [{ reference: "#12", number: 12, title: "istanbul fix" }];
+    expect(narrowPullRequestMentions(authors, "ism", 5).map((u) => u.login)).toEqual(["iyilmaz"]);
+    expect(
+      narrowPullRequestReferences(references, { sigil: "#", query: "İst" }, 5).map(
+        (c) => c.reference,
+      ),
+    ).toEqual(["#12"]);
+  });
 });

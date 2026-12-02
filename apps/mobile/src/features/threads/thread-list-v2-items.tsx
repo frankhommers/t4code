@@ -33,6 +33,7 @@ import { toServerClock } from "@t3tools/client-runtime/clock";
 import type { SnoozePresetSetting } from "@t3tools/contracts/settings";
 import { canSnooze, type SnoozePreset } from "@t3tools/client-runtime/state/thread-settled";
 import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
+import { threadCanStartHandoff } from "@t3tools/client-runtime/state/peerLinks";
 import type { MenuAction } from "@react-native-menu/menu";
 import { useNavigation } from "@react-navigation/native";
 import { msg, T, useGT, useMessages, part, plural, type Msg } from "gt-react-native";
@@ -75,6 +76,7 @@ import { useThreadPr } from "../../state/use-thread-pr";
 import { useSwipeRowDormant } from "../home/swipe-row-activation";
 import { ThreadSwipeable } from "../home/thread-swipe-actions";
 import { buildThreadTitleRegenerationMenuItems } from "./thread-title-regeneration-menu";
+import { useCanMoveThreadWorkspace } from "./useThreadWorkspace";
 import { canTurnThreadIntoProject, turnThreadIntoProject } from "./turnThreadIntoProject";
 import { threadCanArchive } from "../home/threadArchive";
 import { threadHandoffMenuAction } from "./ThreadGitControls.logic";
@@ -1106,6 +1108,11 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     props.canMoveThreads,
     gt`Continue on another machine`,
   );
+  const canMoveWorkspace =
+    useCanMoveThreadWorkspace(thread.environmentId) &&
+    thread.lineage.relationshipToParent !== "subagent" &&
+    threadCanStartHandoff(thread.handoff) &&
+    thread.archivedAt === null;
   const navigation = useNavigation();
   const handleRegenerateTitle = useCallback(
     () => onRegenerateThreadTitle(thread),
@@ -1310,6 +1317,16 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       ...(canShareWithGuest
         ? [{ id: "share-guest", title: gt`Share with guest`, image: "person.badge.plus" }]
         : []),
+      ...(canMoveWorkspace
+        ? [
+            {
+              id: "move-workspace",
+              title: gt`Move to project…`,
+              image: "folder",
+              attributes: { disabled: !threadCanArchive(thread.runtime) },
+            } satisfies MenuAction,
+          ]
+        : []),
       ...(moveAction ? [moveAction] : []),
     ];
     direct.splice(Math.min(1, direct.length), 0, {
@@ -1397,6 +1414,8 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     autoSettleMenuItems,
     canShareWithGuest,
     moveAction,
+    canMoveWorkspace,
+    thread.runtime,
     canUnsettle,
     groupMenuItems,
     hasUnsentDraft,
@@ -1460,6 +1479,13 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         navigation.navigate("ThreadGuestShare", {
           environmentId: thread.environmentId,
           threadId: thread.id,
+        });
+      }
+      if (nativeEvent.event === "move-workspace") {
+        navigation.navigate("ThreadWorkspace", {
+          environmentId: thread.environmentId,
+          threadId: thread.id,
+          mode: "project",
         });
       }
       if (nativeEvent.event === "continue-elsewhere") {

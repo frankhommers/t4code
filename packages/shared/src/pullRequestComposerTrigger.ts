@@ -88,17 +88,29 @@ export function debouncedPullRequestCompletionSearch(
     : undefined;
 }
 
+/**
+ * Case-folds completion text into NFC so decomposed accents match precomposed ones; final sigma
+ * "ς" lowercases apart from "σ", so it is merged, and the dot lowercasing "İ" adds is dropped.
+ */
+export function foldPullRequestCompletionSearch(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/(?<=i)\u0307/g, "")
+    .normalize("NFC")
+    .replace(/ς/g, "σ");
+}
+
 export function narrowPullRequestMentions<A extends { login: string; name: string | null }>(
   users: ReadonlyArray<A>,
   typed: string,
   limit: number,
 ): A[] {
-  const needle = typed.toLowerCase();
+  const needle = foldPullRequestCompletionSearch(typed);
   return users
     .filter(
       (user) =>
-        user.login.toLowerCase().includes(needle) ||
-        (user.name?.toLowerCase().includes(needle) ?? false),
+        foldPullRequestCompletionSearch(user.login).includes(needle) ||
+        (user.name !== null && foldPullRequestCompletionSearch(user.name).includes(needle)),
     )
     .slice(0, limit);
 }
@@ -111,13 +123,13 @@ export function narrowPullRequestReferences<
   trigger: Pick<PullRequestComposerTrigger, "sigil" | "query">,
   limit: number,
 ): A[] {
-  const needle = trigger.query.toLowerCase();
+  const needle = foldPullRequestCompletionSearch(trigger.query);
   return candidates
     .filter(
       (candidate) =>
         candidate.reference.startsWith(trigger.sigil) &&
         (String(candidate.number).startsWith(needle) ||
-          candidate.title.toLowerCase().includes(needle)),
+          foldPullRequestCompletionSearch(candidate.title).includes(needle)),
     )
     .slice(0, limit);
 }

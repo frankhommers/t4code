@@ -195,6 +195,8 @@ async function imageData(archive: JSZip, path: string | null): Promise<string> {
   return `data:image/${mime};base64,${await entry.async("base64")}`;
 }
 let markupBytes = 0;
+// Impress saves a slide number field in a slide shape as the placeholder "<number>".
+let odfSlide = 0;
 function reserveMarkup(size: number) {
   markupBytes += size;
   if (markupBytes > 16 * 1024 * 1024) throw new PreviewError({ code: "rendered-too-large" });
@@ -276,7 +278,9 @@ async function odfHtml(
   imageAlt = "",
   inRepeatedRow = false,
 ): Promise<string> {
-  if (node.name === "#text") return pipe(text(node), escape, boundedMarkup);
+  const slideNumber = node.name === "text:page-number" && odfSlide && text(node) === "<number>";
+  if (node.name === "#text" || slideNumber)
+    return pipe(slideNumber ? String(odfSlide) : text(node), escape, boundedMarkup);
   if (node.name === "text:s" || node.name === "text:tab")
     return boundedMarkup(
       `<span data-odf-whitespace>${node.name === "text:tab" ? "&#9;" : " ".repeat(repeat(node.attrs["text:c"], 100))}</span>`,
@@ -440,6 +444,7 @@ export async function openDocument(
   if (!pages.length || pages.length > 500) throw new PreviewError({ code: "odf-page-count" });
   const rendered = [];
   for (const page of pages) {
+    odfSlide = kind === "odp" ? rendered.length + 1 : 0;
     rendered.push({
       title: page.attrs["draw:name"] || undefined,
       html: await odfHtml(page, archive),

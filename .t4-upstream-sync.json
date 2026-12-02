@@ -1,7 +1,7 @@
 {
   "upstreamRemote": "upstream",
   "upstreamBranch": "main",
-  "lastSyncedUpstreamCommit": "1e6e7d745a",
+  "lastSyncedUpstreamCommit": "7538a0f53a",
   "lastSyncedAt": "2026-12-02",
   "redlinePathPatterns": [
     "^apps/server/src/telemetry/",
@@ -35,14 +35,14 @@
   ],
   "deferredPrs": [
     {
-      "sha": "b4b58d231c",
-      "pr": 46460,
-      "reason": "General Translation v12 upgrade (1,170 files; removes apps/desktop/scripts/i18n-generate.mjs and re-keys catalogs). Port in a dedicated PR alongside sync-t4-i18n desktop generator & allowlist hash updates."
-    },
-    {
       "sha": "d2d4a5623e",
       "pr": 46267,
       "reason": "HostResources CPU overload warning fix; previously misclassified by broad 'telemetry' redline pattern and has ~415 lines of drift in HostResources.ts — port in a dedicated server host-monitoring sync."
+    },
+    {
+      "sha": "25570095d6",
+      "pr": 47163,
+      "reason": "Depends on unported Workflows subject column & WorkflowRunsAbout UI; port together with the workflow-subjects feature."
     }
   ],
   "history": [
@@ -57,6 +57,12 @@
       "range": "772e3d4d694..1e6e7d745a",
       "portedPrs": 286,
       "notes": "Wave 1A pure-drift alignment (48) + Wave 1B unlocked fixes (92) + Wave 2A server/mobile/providers (56) + Wave 2B Web UI (62) + Wave 2C cross-layer (26) + Opus blind-review completions (#35046, #44982) + auto i18n sync (sync:t4-i18n). Deferred #46460 (GT v12) and #46267 (HostResources) in structured deferredPrs."
+    },
+    {
+      "date": "2026-12-02",
+      "range": "1e6e7d745a..7538a0f53a",
+      "portedPrs": 29,
+      "notes": "Completed General Translation v12 upgrade (#46460, b4b58d231c) with zero dropped T4 translations + updated sync-t4-i18n desktop generator, v11->v12 simple-ICU carry-over, and GT v12 branding allowlist hashes; ported prerequisite #45341 (open-popups) and 27 of 28 post-GT12 upstream commits (including #47115 bounded command projection reads, #47234 move threads between projects & recover missing workspace folders, #47202 Antigravity Argon pricing, #43800 OpenCode 64-char MCP tool names, #47239 GitHub HTTPS->SSH clone fallback). Deferred #47163 (depends on unported workflow-subjects)."
     }
   ]
 }
