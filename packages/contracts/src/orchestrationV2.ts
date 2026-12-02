@@ -527,12 +527,14 @@ export const OrchestrationV2FallbackOrigin = Schema.Struct({
 export type OrchestrationV2FallbackOrigin = typeof OrchestrationV2FallbackOrigin.Type;
 
 /**
- * `score` is an open count that halves every two weeks, as of `openedAt`.
+ * `openedAt` is the latest open time for recency sorting.
+ * `score` is an open count that halves every two weeks, as of `scoredAt ?? openedAt`.
  * `picks` stores lowercase palette queries, newest first.
  * Times are epoch milliseconds for ranking arithmetic.
  */
 export const OrchestrationV2ThreadOpens = Schema.Struct({
   openedAt: Schema.Finite,
+  scoredAt: Schema.optional(Schema.Finite),
   score: Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0)),
   picks: Schema.Array(
     Schema.Struct({ query: Schema.String.check(Schema.isMaxLength(32)), at: Schema.Finite }),

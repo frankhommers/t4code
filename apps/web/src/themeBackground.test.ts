@@ -144,6 +144,18 @@ describe("theme backgrounds", () => {
     expect(t.properties.get(BACKGROUND)).toBe(shown);
   });
 
+  it("shows no background under a draft of a theme without one", async () => {
+    using t = setup();
+    t.fetchBackground.mockImplementation(loaded);
+    applyThemeBackground("nightfall");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(t.properties.get(BACKGROUND)).toMatch(/^url\("blob:/);
+
+    const [plain] = BUILT_IN_THEMES;
+    applyThemeColorPreview(plain!.colors, plain!.appearance, plain!.syntax);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(t.properties.has(BACKGROUND)).toBe(false);
+  });
   it.each(["theme change", "disposal"])("stops retrying after %s", async (reason) => {
     using t = setup();
     applyThemeBackground("nightfall");
