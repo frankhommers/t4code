@@ -162,7 +162,7 @@ function AccountInstanceLabel({ value }: { readonly value: string }) {
     <Pressable
       className="shrink active:opacity-60"
       accessibilityRole="button"
-      accessibilityLabel={revealed ? gt("Hide account label") : gt("Reveal account label")}
+      accessibilityLabel={revealed ? gt`Hide account label` : gt`Reveal account label`}
       onPress={() => setRevealed((current) => !current)}
     >
       <Text className="text-xs text-foreground-tertiary" numberOfLines={1}>
@@ -309,10 +309,10 @@ export function ResetCredits(props: {
             </Text>
             {choice.availableCount > 0 ? (
               <HoldToResetButton
-                label={gt("Hold to {action}", { action: choice.actionLabel })}
-                holdingLabel={gt("Keep holding to confirm…")}
-                tapHintLabel={gt("Press and hold to use a reset credit")}
-                busyLabel={gt("Using…", { $context: "reset credit is being used" })}
+                label={gt`Hold to ${{ action: choice.actionLabel }}`}
+                holdingLabel={gt`Keep holding to confirm…`}
+                tapHintLabel={gt`Press and hold to use a reset credit`}
+                busyLabel={gt({ context: "reset credit is being used" })`Using…`}
                 disabled={!canManageProviders}
                 busy={busy}
                 accentColor={accentColor}
@@ -355,9 +355,7 @@ export function ResetCredits(props: {
                     : "text-sm font-t3-medium text-foreground"
                 }
               >
-                {busy
-                  ? gt("Using…", { $context: "reset credit is being used" })
-                  : choice.actionLabel}
+                {busy ? gt({ context: "reset credit is being used" })`Using…` : choice.actionLabel}
               </Text>
             </Pressable>
           ) : null}
@@ -442,7 +440,7 @@ export function resetLabels(
   const countdown = resetCountdown(window, now);
   if (countdown === null) return null;
   if (countdown.kind === "now") {
-    const full = resolve(msg("resets now", { $context: "usage limit" }));
+    const full = resolve(msg({ context: "usage limit" })`resets now`);
     return { full, compact: full };
   }
   if (countdown.kind === "momentarily") {
@@ -450,7 +448,7 @@ export function resetLabels(
     return { full: momentarily, compact: momentarily };
   }
   const duration = formatDuration(countdown.ms, resolve);
-  return { full: resolve(msg("resets in {duration}", { duration })), compact: duration };
+  return { full: resolve(msg`resets in ${{ duration }}`), compact: duration };
 }
 
 export function refillLabel(
@@ -462,16 +460,14 @@ export function refillLabel(
   const countdown = resetCountdown(window, now);
   if (countdown === null) return null;
   if (countdown.kind === "now") {
-    return resolve(msg("↻ +{percent}% now", { percent, $context: "usage limit refill" }));
+    return resolve(msg({ context: "usage limit refill" })`↻ +${{ percent }}% now`);
   }
   if (countdown.kind === "momentarily") {
-    return resolve(msg("↻ +{percent}% Resets momentarily", { percent }));
+    return resolve(msg`↻ +${{ percent }}% Resets momentarily`);
   }
   return resolve(
-    msg("↻ +{percent}% in {duration}", {
-      percent,
-      duration: formatDuration(countdown.ms, resolve),
-      $context: "usage limit refill",
-    }),
+    msg({
+      context: "usage limit refill",
+    })`↻ +${{ percent }}% in ${{ duration: formatDuration(countdown.ms, resolve) }}`,
   );
 }

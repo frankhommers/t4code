@@ -78,10 +78,10 @@ function ConfiguredSettingsAuthRouteScreen() {
       ) : authLoadState === "error" || slowLoading ? (
         <View className="flex-1 items-center justify-center gap-4 px-6">
           <Text className="text-center text-sm text-foreground-muted">
-            {gt("T4 Connect sign-in did not load. Check your connection, then try again.")}
+            {gt`T4 Connect sign-in did not load. Check your connection, then try again.`}
           </Text>
           <Button
-            label={gt("Retry T4 Connect")}
+            label={gt`Retry T4 Connect`}
             icon="arrow.clockwise"
             onPress={() => {
               void retryMobileClerkLoad();

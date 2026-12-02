@@ -101,8 +101,8 @@ export function EnvironmentIconMenu({
                 {kind === detected ? (
                   <span className="shrink-0 text-xs text-muted-foreground">
                     {serverConfig?.environment.platform.machine
-                      ? gt("detected", { $context: "machine kind detected automatically" })
-                      : gt("default", { $context: "machine kind used when none is detected" })}
+                      ? gt({ context: "machine kind detected automatically" })`detected`
+                      : gt({ context: "machine kind used when none is detected" })`default`}
                   </span>
                 ) : null}
               </span>
@@ -180,8 +180,8 @@ export function EnvironmentRenameDialog({
           </DialogTitle>
           <DialogDescription>
             {systemLabel
-              ? gt("Leave empty to use the system name ({systemLabel}).", { systemLabel })
-              : gt("Set a custom display name for this computer.")}
+              ? gt`Leave empty to use the system name (${{ systemLabel }}).`
+              : gt`Set a custom display name for this computer.`}
           </DialogDescription>
         </DialogHeader>
         <DialogPanel>
@@ -196,8 +196,8 @@ export function EnvironmentRenameDialog({
               autoFocus
               value={draft}
               onChange={(event) => setDraft(event.target.value)}
-              placeholder={systemLabel || gt("Computer name")}
-              aria-label={gt("Environment name")}
+              placeholder={systemLabel || gt`Computer name`}
+              aria-label={gt`Environment name`}
             />
           </form>
         </DialogPanel>

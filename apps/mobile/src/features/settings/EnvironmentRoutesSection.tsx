@@ -131,12 +131,12 @@ export function EnvironmentRoutesSection({
   };
   const confirmRemove = (route: ConnectionRoute) =>
     Dialog.alert(
-      gt("Remove {route}?", { route: connectionRouteLabelText(route, messages) }),
+      gt`Remove ${{ route: connectionRouteLabelText(route, messages) }}?`,
       connectionRouteAddress(route) ?? undefined,
       [
-        { text: gt("Cancel"), style: "cancel" },
+        { text: gt`Cancel`, style: "cancel" },
         {
-          text: gt("Remove"),
+          text: gt`Remove`,
           style: "destructive",
           onPress: () =>
             void removeRoute({ environmentId, routeId: connectionRouteId(route.target) }),
@@ -156,20 +156,17 @@ export function EnvironmentRoutesSection({
     : 0;
   const permissionsSummary = permissionsAuthenticated
     ? grantedScopeCount === AUTH_SCOPE_OPTIONS.length
-      ? gt("Full access")
-      : gt("{granted}/{total}", {
-          granted: grantedScopeCount,
-          total: AUTH_SCOPE_OPTIONS.length,
-        })
+      ? gt`Full access`
+      : gt`${{ granted: grantedScopeCount }}/${{ total: AUTH_SCOPE_OPTIONS.length }}`
     : null;
 
   return (
     <SettingsSection
-      title={gt("Routes")}
+      title={gt`Routes`}
       trailing={
         routes.length > 1 ? (
           <Button
-            label={editing ? gt("Done") : gt("Edit")}
+            label={editing ? gt`Done` : gt`Edit`}
             tone="text"
             onPress={() => setEditing((value) => !value)}
           />
@@ -231,7 +228,7 @@ export function EnvironmentRoutesSection({
         {routes.length > 0 || hint !== null ? <ListDivider inset="tile" /> : null}
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={gt("Your permissions")}
+          accessibilityLabel={gt`Your permissions`}
           accessibilityState={{ expanded: permissionsOpen }}
           className="min-h-[52px] flex-row items-center gap-3.5 px-4 py-3 active:opacity-70"
           onPress={() => setPermissionsOpen((open) => !open)}
@@ -294,7 +291,7 @@ export function EnvironmentRoutesSection({
                               granted ? "text-success-foreground" : "text-foreground-muted",
                             )}
                           >
-                            {granted ? gt("Allowed") : gt("Not granted")}
+                            {granted ? gt`Allowed` : gt`Not granted`}
                           </Text>
                         </View>
                       );
@@ -325,7 +322,7 @@ export function EnvironmentRoutesSection({
         icon="plus"
         iconTileTone="neutral"
         tone="primary"
-        label={gt("Add route")}
+        label={gt`Add route`}
         onPress={onAddRoute}
       />
     </SettingsSection>
@@ -357,12 +354,12 @@ function RouteRow(props: {
   const address = connectionRouteAddress(route);
   const refusedHint =
     props.refused && address !== null
-      ? gt("The host refused this device's sign-in. Pair this address again with Add route.")
+      ? gt`The host refused this device's sign-in. Pair this address again with Add route.`
       : null;
   const status = props.inUse
-    ? gt("In use")
+    ? gt`In use`
     : props.refused
-      ? gt("Sign-in refused")
+      ? gt`Sign-in refused`
       : props.unused
         ? messages(UNUSED_WITH_TAILNET_SIGN_IN)
         : props.outcome
@@ -387,7 +384,7 @@ function RouteRow(props: {
       {props.editing && props.onRemove ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={gt("Remove {route} route", { route: label })}
+          accessibilityLabel={gt`Remove ${{ route: label }} route`}
           hitSlop={8}
           onPress={props.onRemove}
           className="active:opacity-70"
@@ -407,9 +404,9 @@ function RouteRow(props: {
         accessibilityLabel={[
           label,
           address,
-          isLearned(route) ? gt("Found automatically") : null,
+          isLearned(route) ? gt`Found automatically` : null,
           status,
-          gt("Route {position} of {count}", { position: props.position, count: props.count }),
+          gt`Route ${{ position: props.position }} of ${{ count: props.count }}`,
           refusedHint,
         ]
           .filter((part) => part !== null)
@@ -431,7 +428,7 @@ function RouteRow(props: {
           </Text>
           {address !== null ? (
             <Text textRole="footnote" numberOfLines={1} className="text-foreground-muted">
-              {isLearned(route) ? gt("{address} · found automatically", { address }) : address}
+              {isLearned(route) ? gt`${{ address }} · found automatically` : address}
             </Text>
           ) : null}
           {refusedHint !== null ? (
@@ -443,11 +440,11 @@ function RouteRow(props: {
         {props.inUse ? (
           <View className="shrink-0 flex-row items-center gap-1.5">
             <View className="size-1.5 rounded-full bg-success-foreground" />
-            <Text className="text-sm font-t3-medium text-success-foreground">{gt("In use")}</Text>
+            <Text className="text-sm font-t3-medium text-success-foreground">{gt`In use`}</Text>
           </View>
         ) : props.refused ? (
           <Text className="shrink-0 text-sm font-t3-medium text-danger-foreground">
-            {gt("Sign-in refused")}
+            {gt`Sign-in refused`}
           </Text>
         ) : props.unused ? (
           <Text

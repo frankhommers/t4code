@@ -273,8 +273,8 @@ export function ComposerControlsBar(props: {
       providerInstanceEntries.find((entry) => entry.instanceId === target.instanceId)?.models ?? [];
     const effortLabel = formatModelSelectionEffort(target, targetModels);
     const label = effortLabel
-      ? gt("Back to {model} · {effort}", { model: modelName, effort: effortLabel })
-      : gt("Back to {model}", { model: modelName });
+      ? gt`Back to ${{ model: modelName }} · ${{ effort: effortLabel }}`
+      : gt`Back to ${{ model: modelName }}`;
     return (
       <Tooltip>
         <TooltipTrigger
@@ -293,7 +293,7 @@ export function ComposerControlsBar(props: {
         <TooltipPopup side="top" className="max-w-64">
           {label}
           <div className="text-muted-foreground text-xs">
-            {gt("The last turn ran on it, so its prompt cache still applies.")}
+            {gt`The last turn ran on it, so its prompt cache still applies.`}
           </div>
         </TooltipPopup>
       </Tooltip>
@@ -312,7 +312,7 @@ export function ComposerControlsBar(props: {
       className="shrink-0"
     >
       <CircleAlertIcon className="size-4" />
-      {providerSetupInstanceId ? gt("Open provider settings") : gt("No provider available")}
+      {providerSetupInstanceId ? gt`Open provider settings` : gt`No provider available`}
     </ComposerControl>
   ) : compactIconOnly ? (
     composerModelPicker

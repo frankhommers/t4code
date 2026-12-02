@@ -1,4 +1,4 @@
-import { msg, useGT, useMessages } from "gt-react-native";
+import { msg, useGT, useMessages, type Msg } from "gt-react-native";
 import { ListChoiceRow } from "../../components/ui/ListChoiceRow";
 import * as Dialog from "../../components/ui/Dialog";
 import { useAtomValue } from "@effect/atom-react";
@@ -24,12 +24,12 @@ import { SettingsSection } from "../settings/components/SettingsSection";
 
 const options: ReadonlyArray<{
   value: PullRequestRoutingPermission;
-  label: string;
+  label: string | Msg;
   description: string;
 }> = [
   {
     value: "off",
-    label: msg("Off", { $context: "pull request routing permission" }),
+    label: msg({ context: "pull request routing permission" })`Off`,
     description: msg("Keep source control requests on this environment."),
   },
   {
@@ -59,10 +59,8 @@ export function PullRequestRoutingSettings() {
 
   return (
     <SettingsSection
-      title={gt("Pull request routing")}
-      footer={gt(
-        "Choose environments you trust to share PR data and use each other's source control access. Enable both environments. This applies only to this client.",
-      )}
+      title={gt`Pull request routing`}
+      footer={gt`Choose environments you trust to share PR data and use each other's source control access. Enable both environments. This applies only to this client.`}
     >
       {[...catalog.entries.values()].map((entry, index) => {
         const environmentId = entry.target.environmentId;
@@ -76,9 +74,7 @@ export function PullRequestRoutingSettings() {
             {index > 0 ? <ListDivider inset="tile" /> : null}
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={gt("{environment} pull request routing", {
-                environment: label,
-              })}
+              accessibilityLabel={gt`${{ environment: label }} pull request routing`}
               accessibilityState={{ expanded: expanded === environmentId }}
               className="min-h-[56px] flex-row items-center gap-3.5 px-4 py-3 active:opacity-70"
               onPress={() => setExpanded(expanded === environmentId ? null : environmentId)}
@@ -124,8 +120,8 @@ export function PullRequestRoutingSettings() {
                           setSaving(false);
                           if (result._tag === "Failure")
                             Dialog.alert(
-                              gt("Could not save pull request routing permission"),
-                              gt("Try again before leaving this screen."),
+                              gt`Could not save pull request routing permission`,
+                              gt`Try again before leaving this screen.`,
                             );
                         });
                       }}

@@ -532,6 +532,7 @@ describe("sidebar render isolation", () => {
       {
         // The sidebar needs real route params for each navigation.
         router: false,
+        locale: false,
       },
     );
     const row = (index: number) =>

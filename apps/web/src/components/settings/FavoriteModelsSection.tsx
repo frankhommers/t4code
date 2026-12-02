@@ -24,7 +24,7 @@ import {
 } from "@t3tools/contracts";
 import type { UnifiedSettings } from "@t3tools/contracts/settings";
 import { modelFavoriteListsEqual, reorderModelFavorites } from "@t3tools/shared/serverSettings";
-import { T, useGT } from "gt-react";
+import { T, useGT, part, plural } from "gt-react";
 import { ArrowDownIcon, ArrowUpIcon, GripVerticalIcon, StarIcon } from "lucide-react";
 import { useState } from "react";
 
@@ -95,7 +95,7 @@ function SortableFavoriteModelSettingRow({
           type="button"
           {...attributes}
           {...listeners}
-          aria-label={gt("Drag to reorder {name}", { name: item.modelName })}
+          aria-label={gt`Drag to reorder ${{ name: item.modelName }}`}
           className="flex size-6 shrink-0 cursor-grab touch-none items-center justify-center rounded text-muted-foreground/50 transition-colors hover:bg-muted/60 hover:text-foreground active:cursor-grabbing focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
         >
           <GripVerticalIcon className="size-3.5" aria-hidden="true" />
@@ -144,7 +144,7 @@ function SortableFavoriteModelSettingRow({
                     variant="ghost-muted"
                     disabled={!canMoveUp}
                     onClick={() => onMove(-1)}
-                    aria-label={gt("Move {name} up", { name: item.modelName })}
+                    aria-label={gt`Move ${{ name: item.modelName }} up`}
                   />
                 }
               >
@@ -163,7 +163,7 @@ function SortableFavoriteModelSettingRow({
                     variant="ghost-muted"
                     disabled={!canMoveDown}
                     onClick={() => onMove(1)}
-                    aria-label={gt("Move {name} down", { name: item.modelName })}
+                    aria-label={gt`Move ${{ name: item.modelName }} down`}
                   />
                 }
               >
@@ -185,7 +185,7 @@ function SortableFavoriteModelSettingRow({
                 variant="ghost-muted"
                 disabled={!canWrite}
                 onClick={onRemove}
-                aria-label={gt("Remove {name} from favorites", { name: item.modelName })}
+                aria-label={gt`Remove ${{ name: item.modelName }} from favorites`}
               />
             }
           >
@@ -285,23 +285,19 @@ export function FavoriteModelsSection({
 
   return (
     <SettingsSection
-      title={gt("Favorite models")}
+      title={gt`Favorite models`}
       headerAction={
         rows.length > 0 ? (
           <span className="text-xs text-muted-foreground">
-            {gt("{count, plural, one {{count} favorite} other {{count} favorites}}", {
-              count: rows.length,
-            })}
+            {gt`${plural({ count: rows.length }, { one: part`${{ count: rows.length }} favorite`, other: part`${{ count: rows.length }} favorites` })}`}
           </span>
         ) : null
       }
     >
       {rows.length === 0 ? (
         <SettingsRow
-          title={gt("No favorites yet")}
-          description={gt(
-            "Star models in a provider's model list or the model picker to pin and reorder them here.",
-          )}
+          title={gt`No favorites yet`}
+          description={gt`Star models in a provider's model list or the model picker to pin and reorder them here.`}
         />
       ) : (
         <div className="divide-y divide-border/50">
@@ -318,7 +314,7 @@ export function FavoriteModelsSection({
             onDragEnd={handleDragEnd}
           >
             <SortableContext items={keys} strategy={verticalListSortingStrategy}>
-              <ol aria-label={gt("Favorite models")} className="divide-y divide-border/50">
+              <ol aria-label={gt`Favorite models`} className="divide-y divide-border/50">
                 {rows.map((row, index) => (
                   <SortableFavoriteModelSettingRow
                     key={row.key}

@@ -49,34 +49,25 @@ export function TailscaleDirectRow({
   const confirmMessageFor = (next: boolean) => {
     if (next) {
       return willRestartBackend
-        ? gt(
-            "Turn on Tailscale direct access?\n{app} will start a certificate-pinned TLS listener for Tailscale connections from linked environments while keeping the local app off your LAN. Your firewall may ask to allow incoming connections, and {app} will restart.",
-            { app: APP_DISPLAY_NAME },
-          )
-        : gt(
-            "Turn on Tailscale direct access?\n{app} will keep its certificate-pinned Tailscale direct listener running for linked environments even if Network access or Tailscale sign-in is turned off later.",
-            { app: APP_DISPLAY_NAME },
-          );
+        ? gt`Turn on Tailscale direct access?
+${{ app: APP_DISPLAY_NAME }} will start a certificate-pinned TLS listener for Tailscale connections from linked environments while keeping the local app off your LAN. Your firewall may ask to allow incoming connections, and ${{ app: APP_DISPLAY_NAME }} will restart.`
+        : gt`Turn on Tailscale direct access?
+${{ app: APP_DISPLAY_NAME }} will keep its certificate-pinned Tailscale direct listener running for linked environments even if Network access or Tailscale sign-in is turned off later.`;
     }
     if (willRestartBackend) {
-      return gt(
-        "Turn off Tailscale direct access?\nLinked environments will fall back to your tunnel or HTTPS address, and {app} will restart.",
-        { app: APP_DISPLAY_NAME },
-      );
+      return gt`Turn off Tailscale direct access?
+Linked environments will fall back to your tunnel or HTTPS address, and ${{ app: APP_DISPLAY_NAME }} will restart.`;
     }
     if (networkAccessOn && signInOn) {
-      return gt(
-        "Turn off Tailscale direct access?\nNetwork access and Tailscale sign-in are still on, so linked environments can keep using Tailscale direct until both are turned off.",
-      );
+      return gt`Turn off Tailscale direct access?
+Network access and Tailscale sign-in are still on, so linked environments can keep using Tailscale direct until both are turned off.`;
     }
     if (networkAccessOn) {
-      return gt(
-        "Turn off Tailscale direct access?\nNetwork access is still on, so linked environments can keep using Tailscale direct until Network access is turned off.",
-      );
+      return gt`Turn off Tailscale direct access?
+Network access is still on, so linked environments can keep using Tailscale direct until Network access is turned off.`;
     }
-    return gt(
-      "Turn off Tailscale direct access?\nTailscale sign-in is still on, so linked environments can keep using Tailscale direct until Tailscale sign-in is turned off.",
-    );
+    return gt`Turn off Tailscale direct access?
+Tailscale sign-in is still on, so linked environments can keep using Tailscale direct until Tailscale sign-in is turned off.`;
   };
 
   const handleChange = async (next: boolean) => {
@@ -95,8 +86,8 @@ export function TailscaleDirectRow({
       toastManager.add(
         stackedThreadToast({
           type: "error",
-          title: gt("Could not change Tailscale direct access"),
-          description: error instanceof Error ? error.message : gt("The setting was not saved."),
+          title: gt`Could not change Tailscale direct access`,
+          description: error instanceof Error ? error.message : gt`The setting was not saved.`,
         }),
       );
     }
@@ -108,16 +99,14 @@ export function TailscaleDirectRow({
     if (listenerActive === false) {
       return (
         <span className="block text-warning">
-          {gt("Tailscale direct listener failed to start on this machine. Check the server log.")}
+          {gt`Tailscale direct listener failed to start on this machine. Check the server log.`}
         </span>
       );
     }
     if (tailscaleStatus?.state === "not_installed" || tailscaleStatus?.state === "unreadable") {
       return (
         <span className="block text-warning">
-          {gt(
-            "Tailscale CLI is unavailable on this machine. Install or enable the Tailscale CLI so linked environments can verify tailnet routes.",
-          )}
+          {gt`Tailscale CLI is unavailable on this machine. Install or enable the Tailscale CLI so linked environments can verify tailnet routes.`}
         </span>
       );
     }
@@ -128,16 +117,14 @@ export function TailscaleDirectRow({
     ) {
       return (
         <span className="block text-muted-foreground">
-          {gt(
-            "Tailscale is not connected right now. Linked environments will fall back to your tunnel or HTTPS address until Tailscale is running.",
-          )}
+          {gt`Tailscale is not connected right now. Linked environments will fall back to your tunnel or HTTPS address until Tailscale is running.`}
         </span>
       );
     }
     if (listenerActive === true && tailscaleStatus?.state === "running") {
       return (
         <span className="block text-muted-foreground">
-          {gt("Listening for certificate-pinned Tailscale direct peer links.")}
+          {gt`Listening for certificate-pinned Tailscale direct peer links.`}
         </span>
       );
     }
@@ -146,24 +133,16 @@ export function TailscaleDirectRow({
 
   const description = (() => {
     if (wslOnly) {
-      return gt("Not available while WSL only is on. Turn off WSL only to use it.");
+      return gt`Not available while WSL only is on. Turn off WSL only to use it.`;
     }
     if (enabled) {
       return networkAccessOn
-        ? gt(
-            "Accepts certificate-pinned TLS connections from linked environments over Tailscale IPv4 alongside Network access.",
-          )
-        : gt(
-            "Accepts certificate-pinned TLS connections from linked environments over Tailscale IPv4 while keeping the local app off your LAN.",
-          );
+        ? gt`Accepts certificate-pinned TLS connections from linked environments over Tailscale IPv4 alongside Network access.`
+        : gt`Accepts certificate-pinned TLS connections from linked environments over Tailscale IPv4 while keeping the local app off your LAN.`;
     }
     return networkAccessOn || signInOn
-      ? gt(
-          "Keep certificate-pinned Tailscale IPv4 connections open for linked environments even if Network access or Tailscale sign-in is turned off.",
-        )
-      : gt(
-          "Let linked environments connect directly over Tailscale IPv4 using certificate-pinned TLS without exposing this machine to your LAN.",
-        );
+      ? gt`Keep certificate-pinned Tailscale IPv4 connections open for linked environments even if Network access or Tailscale sign-in is turned off.`
+      : gt`Let linked environments connect directly over Tailscale IPv4 using certificate-pinned TLS without exposing this machine to your LAN.`;
   })();
 
   return (
@@ -176,7 +155,7 @@ export function TailscaleDirectRow({
           checked={enabled}
           disabled={isUpdating || state === null || wslOnly}
           onCheckedChange={(checked) => void handleChange(checked)}
-          aria-label={gt("Enable Tailscale direct access")}
+          aria-label={gt`Enable Tailscale direct access`}
         />
       }
       managed={enabled ? undefined : managed}

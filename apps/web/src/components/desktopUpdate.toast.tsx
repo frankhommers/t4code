@@ -55,7 +55,7 @@ export function showDesktopUpdateDownloadedToast(
   toastManager.add({
     type: "success",
     title: downloadedVersion
-      ? m(msg("Update {version} downloaded", { version: downloadedVersion }))
+      ? m(msg`Update ${{ version: downloadedVersion }} downloaded`)
       : m(msg("Update downloaded")),
     description: (
       <>

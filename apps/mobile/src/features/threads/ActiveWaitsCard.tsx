@@ -9,7 +9,7 @@ import {
   summarizeThreadActiveWaits,
 } from "@t3tools/client-runtime/t4/active-waits";
 import type { EnvironmentId, T4ActiveWait, T4ActiveWaitUnwatchInput } from "@t3tools/contracts";
-import { useGT, useMessages } from "gt-react-native";
+import { useGT, useMessages, part, plural } from "gt-react-native";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 
@@ -77,7 +77,7 @@ function ActiveWaitRow(props: {
       </Pressable>
       {props.canUnwatch ? (
         <Button
-          label={gt("Unwatch")}
+          label={gt`Unwatch`}
           size="compact"
           tone="text"
           disabled={props.busy}
@@ -108,8 +108,8 @@ export function ActiveWaitsCard({ thread }: { readonly thread: EnvironmentThread
     if (result._tag !== "Failure" || isAtomCommandInterrupted(result)) return;
     const failure = squashAtomCommandFailure(result);
     Dialog.alert(
-      gt("Could not stop watching"),
-      failure instanceof Error ? failure.message : gt("Try again."),
+      gt`Could not stop watching`,
+      failure instanceof Error ? failure.message : gt`Try again.`,
     );
   };
 
@@ -123,9 +123,9 @@ export function ActiveWaitsCard({ thread }: { readonly thread: EnvironmentThread
 
   const confirmUnwatch = (wait: T4ActiveWait) =>
     Dialog.confirm({
-      title: gt("Stop watching?"),
-      message: gt("This thread will no longer wake automatically when it finishes."),
-      confirmText: gt("Unwatch"),
+      title: gt`Stop watching?`,
+      message: gt`This thread will no longer wake automatically when it finishes.`,
+      confirmText: gt`Unwatch`,
       destructive: true,
       onConfirm: () =>
         void run({ subscriberThreadId: thread.id, kind: wait.kind, watchId: wait.id }),
@@ -133,9 +133,9 @@ export function ActiveWaitsCard({ thread }: { readonly thread: EnvironmentThread
 
   const confirmUnwatchAll = () =>
     Dialog.confirm({
-      title: gt("Stop watching all active waits?"),
-      message: gt("This thread will no longer wake automatically when they finish."),
-      confirmText: gt("Unwatch all"),
+      title: gt`Stop watching all active waits?`,
+      message: gt`This thread will no longer wake automatically when they finish.`,
+      confirmText: gt`Unwatch all`,
       destructive: true,
       onConfirm: () => void run({ subscriberThreadId: thread.id, all: true }),
     });
@@ -161,10 +161,8 @@ export function ActiveWaitsCard({ thread }: { readonly thread: EnvironmentThread
             <Button
               label={
                 expanded
-                  ? gt("Show less")
-                  : gt("{count, plural, one {Show {count} more} other {Show {count} more}}", {
-                      count: hidden,
-                    })
+                  ? gt`Show less`
+                  : gt`${plural({ count: hidden }, { one: part`Show ${{ count: hidden }} more`, other: part`Show ${{ count: hidden }} more` })}`
               }
               size="compact"
               tone="text"
@@ -173,7 +171,7 @@ export function ActiveWaitsCard({ thread }: { readonly thread: EnvironmentThread
           ) : null}
           {waits.length > 1 && canUnwatch ? (
             <Button
-              label={gt("Unwatch all")}
+              label={gt`Unwatch all`}
               size="compact"
               tone="text"
               disabled={busy}

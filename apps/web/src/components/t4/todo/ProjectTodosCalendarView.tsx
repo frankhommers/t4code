@@ -293,7 +293,7 @@ export function ProjectTodosCalendarView(props: ProjectTodosCalendarViewProps) {
     if (result._tag === "Failure") {
       toastManager.add({
         type: "error",
-        title: gt("Update failed"),
+        title: gt`Update failed`,
         description: formatEnvironmentQueryError(result.cause),
       });
     }
@@ -314,7 +314,7 @@ export function ProjectTodosCalendarView(props: ProjectTodosCalendarViewProps) {
     if (result._tag === "Failure") {
       toastManager.add({
         type: "error",
-        title: gt("Update failed"),
+        title: gt`Update failed`,
         description: formatEnvironmentQueryError(result.cause),
       });
     }
@@ -354,13 +354,13 @@ export function ProjectTodosCalendarView(props: ProjectTodosCalendarViewProps) {
     setIsCreating(false);
     if (result._tag === "Success") {
       setQuickTitle("");
-      toastManager.add({ type: "success", title: gt("Todo added") });
+      toastManager.add({ type: "success", title: gt`Todo added` });
       reviewQuery.refresh();
       return;
     }
     toastManager.add({
       type: "error",
-      title: gt("Could not save item"),
+      title: gt`Could not save item`,
       description: formatEnvironmentQueryError(result.cause),
     });
   };
@@ -384,7 +384,7 @@ export function ProjectTodosCalendarView(props: ProjectTodosCalendarViewProps) {
               type="button"
               size="icon-xs"
               variant="ghost"
-              aria-label={gt("Previous month")}
+              aria-label={gt`Previous month`}
               onClick={() =>
                 setVisibleMonth((prev) => shiftLocalCalendarMonth(prev.year, prev.month, -1))
               }
@@ -403,7 +403,7 @@ export function ProjectTodosCalendarView(props: ProjectTodosCalendarViewProps) {
               type="button"
               size="icon-xs"
               variant="ghost"
-              aria-label={gt("Next month")}
+              aria-label={gt`Next month`}
               onClick={() =>
                 setVisibleMonth((prev) => shiftLocalCalendarMonth(prev.year, prev.month, 1))
               }
@@ -413,10 +413,7 @@ export function ProjectTodosCalendarView(props: ProjectTodosCalendarViewProps) {
           </div>
 
           <span className="hidden text-xs text-muted-foreground sm:inline">
-            {gt("{open} unfinished · {done} completed", {
-              open: monthUnfinishedCount,
-              done: monthCompletedCount,
-            })}
+            {gt`${{ open: monthUnfinishedCount }} unfinished · ${{ done: monthCompletedCount }} completed`}
           </span>
 
           {reviewQuery.calendarTruncated ? (
@@ -430,7 +427,7 @@ export function ProjectTodosCalendarView(props: ProjectTodosCalendarViewProps) {
           type="button"
           size="icon-xs"
           variant="ghost"
-          aria-label={gt("Refresh project todos")}
+          aria-label={gt`Refresh project todos`}
           onClick={() => reviewQuery.refresh()}
         >
           <RefreshCwIcon className="size-3.5" />
@@ -502,7 +499,7 @@ export function ProjectTodosCalendarView(props: ProjectTodosCalendarViewProps) {
                   <div className="flex items-center gap-1">
                     {unfinished.length > 0 ? (
                       <span
-                        aria-label={gt("{count} unfinished", { count: unfinished.length })}
+                        aria-label={gt`${{ count: unfinished.length }} unfinished`}
                         className="inline-flex items-center gap-0.5 rounded-full bg-warning/15 px-1.5 py-0.5 text-3xs font-medium text-warning"
                       >
                         <CircleIcon className="size-2.5" />
@@ -511,7 +508,7 @@ export function ProjectTodosCalendarView(props: ProjectTodosCalendarViewProps) {
                     ) : null}
                     {completed.length > 0 ? (
                       <span
-                        aria-label={gt("{count} completed", { count: completed.length })}
+                        aria-label={gt`${{ count: completed.length }} completed`}
                         className="inline-flex items-center gap-0.5 rounded-full bg-success/15 px-1.5 py-0.5 text-3xs font-medium text-success"
                       >
                         <CheckCircle2Icon className="size-2.5" />
@@ -521,7 +518,7 @@ export function ProjectTodosCalendarView(props: ProjectTodosCalendarViewProps) {
                     {canOperateAny && props.onRequestNewTodo !== undefined ? (
                       <button
                         type="button"
-                        aria-label={gt("Add todo on {date}", { date: cell.key })}
+                        aria-label={gt`Add todo on ${{ date: cell.key }}`}
                         onClick={(event) => {
                           event.stopPropagation();
                           props.onRequestNewTodo?.(
@@ -564,7 +561,7 @@ export function ProjectTodosCalendarView(props: ProjectTodosCalendarViewProps) {
                         {canOperateEntry ? (
                           <button
                             type="button"
-                            aria-label={isCompleted ? gt("Mark as open") : gt("Mark as completed")}
+                            aria-label={isCompleted ? gt`Mark as open` : gt`Mark as completed`}
                             onClick={() => void handleToggleCompleted(entry)}
                             className="shrink-0 text-muted-foreground transition-colors hover:text-foreground"
                           >
@@ -619,7 +616,7 @@ export function ProjectTodosCalendarView(props: ProjectTodosCalendarViewProps) {
                       }}
                       className="px-1 text-left text-3xs font-medium text-muted-foreground hover:text-foreground"
                     >
-                      {gt("+{count} more", { count: overflowCount })}
+                      {gt`+${{ count: overflowCount }} more`}
                     </button>
                   ) : null}
                 </div>
@@ -659,7 +656,7 @@ export function ProjectTodosCalendarView(props: ProjectTodosCalendarViewProps) {
               >
                 {props.projectId === null && operableProjects.length > 1 ? (
                   <select
-                    aria-label={gt("Project")}
+                    aria-label={gt`Project`}
                     value={scopedProjectKey(
                       scopeProjectRef(
                         preferredQuickProject.environmentId,
@@ -688,7 +685,7 @@ export function ProjectTodosCalendarView(props: ProjectTodosCalendarViewProps) {
                   <Input
                     value={quickTitle}
                     onChange={(event) => setQuickTitle(event.currentTarget.value)}
-                    placeholder={gt("Capture idea or todo, press Enter...")}
+                    placeholder={gt`Capture idea or todo, press Enter...`}
                     size="sm"
                     className="min-w-0 flex-1"
                     disabled={isCreating}
@@ -755,7 +752,7 @@ export function ProjectTodosCalendarView(props: ProjectTodosCalendarViewProps) {
                             {canOperateEntry ? (
                               <button
                                 type="button"
-                                aria-label={gt("Mark as completed")}
+                                aria-label={gt`Mark as completed`}
                                 onClick={() => void handleToggleCompleted(entry)}
                                 className="mt-0.5 shrink-0 text-warning transition-colors hover:text-success"
                               >
@@ -803,7 +800,7 @@ export function ProjectTodosCalendarView(props: ProjectTodosCalendarViewProps) {
                                 >
                                   <ExternalLinkIcon className="size-3" />
                                   <span className="max-w-28 truncate">
-                                    {linkedThread ? linkedThread.title : gt("Linked thread")}
+                                    {linkedThread ? linkedThread.title : gt`Linked thread`}
                                   </span>
                                 </Button>
                               ) : null}
@@ -836,7 +833,7 @@ export function ProjectTodosCalendarView(props: ProjectTodosCalendarViewProps) {
                                   type="button"
                                   size="icon-xs"
                                   variant="ghost"
-                                  aria-label={gt("Edit item")}
+                                  aria-label={gt`Edit item`}
                                   onClick={() => setEditingEntry(entry)}
                                 >
                                   <PencilIcon className="size-3" />
@@ -847,7 +844,7 @@ export function ProjectTodosCalendarView(props: ProjectTodosCalendarViewProps) {
                                   type="button"
                                   size="icon-xs"
                                   variant="ghost"
-                                  aria-label={gt("Archive item")}
+                                  aria-label={gt`Archive item`}
                                   onClick={() => void handleArchive(entry)}
                                 >
                                   <ArchiveIcon className="size-3" />
@@ -897,7 +894,7 @@ export function ProjectTodosCalendarView(props: ProjectTodosCalendarViewProps) {
                             {canOperateEntry ? (
                               <button
                                 type="button"
-                                aria-label={gt("Mark as open")}
+                                aria-label={gt`Mark as open`}
                                 onClick={() => void handleToggleCompleted(entry)}
                                 className="mt-0.5 shrink-0 text-success transition-colors hover:text-muted-foreground"
                               >
@@ -937,7 +934,7 @@ export function ProjectTodosCalendarView(props: ProjectTodosCalendarViewProps) {
                                 type="button"
                                 size="icon-xs"
                                 variant="ghost"
-                                aria-label={gt("Edit item")}
+                                aria-label={gt`Edit item`}
                                 onClick={() => setEditingEntry(entry)}
                               >
                                 <PencilIcon className="size-3" />
@@ -946,7 +943,7 @@ export function ProjectTodosCalendarView(props: ProjectTodosCalendarViewProps) {
                                 type="button"
                                 size="icon-xs"
                                 variant="ghost"
-                                aria-label={gt("Archive item")}
+                                aria-label={gt`Archive item`}
                                 onClick={() => void handleArchive(entry)}
                               >
                                 <ArchiveIcon className="size-3" />

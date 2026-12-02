@@ -146,13 +146,13 @@ export const make = Effect.gen(function* () {
   const buildMenuTemplate = (state: DesktopTrayState): Electron.MenuItemConstructorOptions[] => {
     const statusSummary =
       state.workingCount === 0 && state.attentionCount === 0
-        ? m(msg("{appName}: Idle"), { appName: environment.displayName })
+        ? m(msg`${{ appName: environment.displayName }}: Idle`)
         : [
             state.workingCount > 0
-              ? m(msg("{count} working"), { count: String(state.workingCount) })
+              ? m(msg`${{ count: String(state.workingCount) }} working`)
               : null,
             state.attentionCount > 0
-              ? m(msg("{count} waiting"), { count: String(state.attentionCount) })
+              ? m(msg`${{ count: String(state.attentionCount) }} waiting`)
               : null,
           ]
             .filter((part): part is string => part !== null)
@@ -188,7 +188,7 @@ export const make = Effect.gen(function* () {
     menuTemplate.push(
       { type: "separator" },
       {
-        label: m(msg("Open {appName}"), { appName: environment.displayName }),
+        label: m(msg`Open ${{ appName: environment.displayName }}`),
         click: activateApp,
       },
       {
@@ -209,7 +209,7 @@ export const make = Effect.gen(function* () {
       },
       { type: "separator" },
       {
-        label: m(msg("Quit {appName}"), { appName: environment.displayName }),
+        label: m(msg`Quit ${{ appName: environment.displayName }}`),
         click: quitApp,
       },
     );

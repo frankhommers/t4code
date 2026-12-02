@@ -15,7 +15,7 @@ import type {
   ThreadId,
 } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
-import { msg, useGT, useMessages } from "gt-react";
+import { msg, useGT, useMessages, part, plural } from "gt-react";
 import { ClockIcon, GitBranchIcon, ShieldAlertIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
@@ -69,7 +69,7 @@ function WaitActions(props: {
     <>
       {canOpen(wait) ? (
         <Button size="xs" variant="ghost" onClick={() => input.onOpen(wait)}>
-          {resolve(msg("Open", { $context: "verb, opens the thread or CI run being waited on" }))}
+          {resolve(msg({ context: "verb, opens the thread or CI run being waited on" })`Open`)}
         </Button>
       ) : null}
       {input.canUnwatch ? (
@@ -146,9 +146,7 @@ export function activeWaitsBannerItem(
   return {
     ...base,
     title: resolve(
-      msg("{count, plural, one {Waiting on {count} task} other {Waiting on {count} tasks}}", {
-        count: waits.length,
-      }),
+      msg`${plural({ count: waits.length }, { one: part`Waiting on ${{ count: waits.length }} task`, other: part`Waiting on ${{ count: waits.length }} tasks` })}`,
     ),
     actions: (
       <>
@@ -223,7 +221,7 @@ export function useActiveWaitsBannerItem(
     toastManager.add(
       stackedThreadToast({
         type: "error",
-        title: gt("Could not stop watching"),
+        title: gt`Could not stop watching`,
         ...(error instanceof Error ? { description: error.message } : {}),
       }),
     );

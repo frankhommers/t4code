@@ -51,7 +51,7 @@ export function RemoveT3ConnectEnvironmentDialog({
       <T>T4 Connect settings</T>
     </InlineButton>
   ) : (
-    gt("T4 Connect settings")
+    gt`T4 Connect settings`
   );
 
   return (
@@ -79,7 +79,7 @@ export function RemoveT3ConnectEnvironmentDialog({
                   <Var>{accountPageLink}</Var> to free it.
                 </T>
               ) : shown.registration === "unregistered" ? (
-                gt("It's no longer on your T4 Connect account.")
+                gt`It's no longer on your T4 Connect account.`
               ) : (
                 <T>
                   This doesn't change your T4 Connect account. To deregister it there, use{" "}

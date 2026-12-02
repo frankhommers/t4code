@@ -103,11 +103,11 @@ export function SettingsEnvironmentsRouteScreen() {
 
   return (
     <SettingsScreen
-      title={gt("Environments")}
+      title={gt`Environments`}
       refresh={
         relaySession
           ? {
-              accessibilityLabel: gt("Refresh cloud environments"),
+              accessibilityLabel: gt`Refresh cloud environments`,
               disabled: isRefreshingCloud,
               onPress: () => void refreshCloudEnvironments(),
             }
@@ -115,7 +115,7 @@ export function SettingsEnvironmentsRouteScreen() {
       }
       actions={[
         {
-          accessibilityLabel: gt("Add environment"),
+          accessibilityLabel: gt`Add environment`,
           icon: "plus",
           tintColor: headerIconColor,
           onPress: () => navigation.navigate("SettingsEnvironmentNew"),
@@ -145,8 +145,8 @@ export function SettingsEnvironmentsRouteScreen() {
         <View className={viewMode === "map" ? "px-4" : undefined}>
           <SegmentedControl
             options={[
-              { value: "list", label: gt("List") },
-              { value: "map", label: gt("Connection map") },
+              { value: "list", label: gt`List` },
+              { value: "map", label: gt`Connection map` },
             ]}
             selected={viewMode}
             onSelect={(next) => {

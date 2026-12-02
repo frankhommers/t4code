@@ -87,7 +87,7 @@ export function SettingsListScreen(props: {
     <SettingsSidebarContext value={props.sidebar ? { selected: props.selected } : null}>
       <View className={props.sidebar ? "flex-1 bg-drawer" : "flex-1 bg-sheet"}>
         <SettingsScreen
-          title={gt("Settings")}
+          title={gt`Settings`}
           workspaceRoot={props.sidebar}
           menus={[environmentMenu]}
           search={
@@ -96,7 +96,7 @@ export function SettingsListScreen(props: {
                   value: workspace.state.tabs.settings.query,
                   onChangeText: (query) =>
                     workspace.dispatch({ type: "query", tab: "settings", query }),
-                  placeholder: gt("Search settings"),
+                  placeholder: gt`Search settings`,
                 }
               : undefined
           }
@@ -122,10 +122,10 @@ function ConfiguredSettingsRouteScreen() {
   const { user } = useUser();
   const { savedConnectionsById } = useSavedRemoteConnections();
   const accountLabel = !isLoaded
-    ? gt("Checking")
+    ? gt`Checking`
     : !isSignedIn
-      ? gt("Sign in")
-      : (user?.primaryEmailAddress?.emailAddress ?? gt("Signed in"));
+      ? gt`Sign in`
+      : (user?.primaryEmailAddress?.emailAddress ?? gt`Signed in`);
 
   return (
     <SettingsList
@@ -134,20 +134,20 @@ function ConfiguredSettingsRouteScreen() {
           id: "account",
           icon: "person.crop.circle",
           iconTileTone: "blue",
-          label: gt("T4 Account"),
+          label: gt`T4 Account`,
           value: accountLabel,
           disabled: !isLoaded,
           onPress: () => navigation.navigate("SettingsAuth"),
         },
-        environmentsRow(gt("Environments"), Object.keys(savedConnectionsById).length),
+        environmentsRow(gt`Environments`, Object.keys(savedConnectionsById).length),
         ...(Platform.OS === "ios"
           ? [
               {
                 id: "SettingsICloudBackup",
                 icon: "cloud" as const,
                 iconTileTone: "blue" as const,
-                label: gt("iCloud Backup"),
-                value: icloudBackup.readConfig().enabled ? gt("On") : gt("Off"),
+                label: gt`iCloud Backup`,
+                value: icloudBackup.readConfig().enabled ? gt`On` : gt`Off`,
                 target: "SettingsICloudBackup" as const,
               },
             ]
@@ -156,7 +156,7 @@ function ConfiguredSettingsRouteScreen() {
           id: "SettingsNotifications",
           icon: "bell.badge",
           iconTileTone: "red",
-          label: gt("Notifications"),
+          label: gt`Notifications`,
           target: "SettingsNotifications",
         },
       ]}
@@ -170,15 +170,15 @@ function LocalSettingsRouteScreen() {
   return (
     <SettingsList
       connections={[
-        environmentsRow(gt("Environments"), Object.keys(savedConnectionsById).length),
+        environmentsRow(gt`Environments`, Object.keys(savedConnectionsById).length),
         ...(Platform.OS === "ios"
           ? [
               {
                 id: "SettingsICloudBackup",
                 icon: "cloud" as const,
                 iconTileTone: "blue" as const,
-                label: gt("iCloud Backup"),
-                value: icloudBackup.readConfig().enabled ? gt("On") : gt("Off"),
+                label: gt`iCloud Backup`,
+                value: icloudBackup.readConfig().enabled ? gt`On` : gt`Off`,
                 target: "SettingsICloudBackup" as const,
               },
             ]
@@ -253,8 +253,8 @@ function SettingsList(props: { readonly connections: readonly SettingsListRow[] 
         ) : (
           <EmptyState
             variant="plain"
-            title={gt("No results")}
-            detail={gt("No settings match “{query}”.", { query: query.trim() })}
+            title={gt`No results`}
+            detail={gt`No settings match “${{ query: query.trim() }}”.`}
           />
         )}
       </ScrollView>
@@ -268,7 +268,7 @@ function useSettingsIndexSections(): SettingsListSection[] {
   const appVersion =
     Application.nativeApplicationVersion ?? Constants.expoConfig?.version ?? undefined;
   const appearanceLabel =
-    themeMode === "dark" ? gt("Dark") : themeMode === "light" ? gt("Light") : gt("System");
+    themeMode === "dark" ? gt`Dark` : themeMode === "light" ? gt`Light` : gt`System`;
   const { selectedTargets, projectGroups, selectedProjectKey } = useSettingsEnvironmentFilter();
   const noServerTargets = selectedTargets.length === 0;
   const selectedProject = projectGroups.find((group) => group.key === selectedProjectKey);
@@ -285,7 +285,7 @@ function useSettingsIndexSections(): SettingsListSection[] {
           representative: scopedProjectMembers[0]!,
           members: scopedProjectMembers,
         })
-      : (selectedProject?.label ?? gt("Unavailable project"));
+      : (selectedProject?.label ?? gt`Unavailable project`);
   const page = (
     target: SettingsPageTarget,
     icon: SettingsListRow["icon"],
@@ -303,48 +303,48 @@ function useSettingsIndexSections(): SettingsListSection[] {
   return [
     {
       rows: [
-        page("SettingsOrganization", "gearshape", "slate", gt("General")),
-        page("SettingsAppearance", "paintbrush", "blue", gt("Appearance"), {
+        page("SettingsOrganization", "gearshape", "slate", gt`General`),
+        page("SettingsAppearance", "paintbrush", "blue", gt`Appearance`, {
           value: appearanceLabel,
         }),
-        page("SettingsFollowUp", "bubble.left.and.bubble.right", "green", gt("Chat")),
+        page("SettingsFollowUp", "bubble.left.and.bubble.right", "green", gt`Chat`),
         ...(navigationCustomizationAvailable()
-          ? [page("SettingsNavigation", "line.3.horizontal", "indigo", gt("Navigation tabs"))]
+          ? [page("SettingsNavigation", "line.3.horizontal", "indigo", gt`Navigation tabs`)]
           : []),
       ],
     },
     {
       rows: [
-        page("SettingsKeyboard", "keyboard", "light", gt("Keyboard")),
-        page("SettingsVoice", "mic", "orange", gt("Voice")),
+        page("SettingsKeyboard", "keyboard", "light", gt`Keyboard`),
+        page("SettingsVoice", "mic", "orange", gt`Voice`),
       ],
     },
     {
       rows: [
-        serverPage("SettingsProviderAccounts", "person.crop.circle", "indigo", gt("Providers")),
-        serverPage("SettingsThreads", "text.bubble", "blue", gt("Threads")),
-        page("SettingsScheduledTasks", "clock", "orange", gt("Scheduled tasks")),
+        serverPage("SettingsProviderAccounts", "person.crop.circle", "indigo", gt`Providers`),
+        serverPage("SettingsThreads", "text.bubble", "blue", gt`Threads`),
+        page("SettingsScheduledTasks", "clock", "orange", gt`Scheduled tasks`),
         page(
           "SettingsProjectOverview",
           "folder",
           "blue",
-          gt("Projects"),
+          gt`Projects`,
           selectedProjectKey !== null ? { value: projectLabel } : undefined,
         ),
         serverPage(
           "SettingsEnvironmentSourceControl",
           "arrow.triangle.branch",
           "teal",
-          gt("Source control & issues"),
+          gt`Source control & issues`,
         ),
-        serverPage("SettingsWorktrees", "square.on.square", "green", gt("Worktrees")),
+        serverPage("SettingsWorktrees", "square.on.square", "green", gt`Worktrees`),
       ],
     },
     {
       rows: [
-        serverPage("SettingsEnvironmentMaintenance", "arrow.clockwise", "dark", gt("Maintenance")),
-        page("SettingsLabs", "flask", "purple", gt("Labs")),
-        page("SettingsArchive", "archivebox", "slate", gt("Archive")),
+        serverPage("SettingsEnvironmentMaintenance", "arrow.clockwise", "dark", gt`Maintenance`),
+        page("SettingsLabs", "flask", "purple", gt`Labs`),
+        page("SettingsArchive", "archivebox", "slate", gt`Archive`),
       ],
     },
     {
@@ -353,7 +353,7 @@ function useSettingsIndexSections(): SettingsListSection[] {
           "SettingsAbout",
           "info.circle",
           "slate",
-          gt("About"),
+          gt`About`,
           appVersion ? { value: appVersion } : undefined,
         ),
       ],

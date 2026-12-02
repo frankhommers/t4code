@@ -37,18 +37,18 @@ export function DesktopAutoUpdateCoordinator() {
     const description =
       autoUpdateMode === "auto"
         ? autoTime !== null
-          ? gt("Installs automatically when idle or by {time}.", { time: autoTime })
-          : gt("Installs automatically when idle, locked, or after 2 hours.")
-        : gt("Restart T4 Code to finish installing.");
+          ? gt`Installs automatically when idle or by ${{ time: autoTime }}.`
+          : gt`Installs automatically when idle, locked, or after 2 hours.`
+        : gt`Restart T4 Code to finish installing.`;
     const toastId = toastManager.add(
       stackedThreadToast({
         type: "info",
-        title: gt("Update {version} downloaded", { version }),
+        title: gt`Update ${{ version }} downloaded`,
         description,
         ...(bridge
           ? {
               actionProps: {
-                children: gt("Install now"),
+                children: gt`Install now`,
                 onClick: () => {
                   toastManager.close(toastId);
                   void installLocalUpdate(bridge, undefined, version);
@@ -65,12 +65,12 @@ export function DesktopAutoUpdateCoordinator() {
     const toastId = toastManager.add(
       stackedThreadToast({
         type: "info",
-        title: gt("Update {version} is available.", { version }),
-        description: gt("Download the latest version of T4 Code."),
+        title: gt`Update ${{ version }} is available.`,
+        description: gt`Download the latest version of T4 Code.`,
         ...(bridge
           ? {
               actionProps: {
-                children: gt("Download"),
+                children: gt`Download`,
                 onClick: () => {
                   toastManager.close(toastId);
                   void downloadLocalUpdate(bridge, { notifyDownloaded: false });
@@ -87,12 +87,12 @@ export function DesktopAutoUpdateCoordinator() {
     const toastId = toastManager.add(
       stackedThreadToast({
         type: "warning",
-        title: gt("Restarting in 1 minute to install {version}", { version }),
-        description: gt("T4 Code will restart automatically to apply the update."),
+        title: gt`Restarting in 1 minute to install ${{ version }}`,
+        description: gt`T4 Code will restart automatically to apply the update.`,
         ...(bridge
           ? {
               actionProps: {
-                children: gt("Install now"),
+                children: gt`Install now`,
                 onClick: () => {
                   toastManager.close(toastId);
                   void installLocalUpdate(bridge, undefined, version);

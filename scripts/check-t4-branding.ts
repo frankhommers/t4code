@@ -104,9 +104,9 @@ export const SOURCE_ALLOWLIST: readonly AllowlistRule[] = [
 
 // i18n keys whose English source intentionally references a verified compat name.
 export const I18N_ALLOWLIST_KEYS = new Set<string>([
-  "34ccbdf619b83be3", // Revoke "T3 Code · …"
-  "badde72b8abcf6f1", // Enable T3 Code SnapShots
-  "ccf65aac5ca40975", // Check T3 Code SnapShots
+  "17acf807aa38a29a", // Revoke "T3 Code · …"
+  "d68983a388835743", // Enable T3 Code SnapShots
+  "b699ae86604091ff", // Check T3 Code SnapShots
 ]);
 
 const BRAND_PATTERN = /\bT3(?:[\s-]|%20)(?:Code|Connect)\b/u;
@@ -364,7 +364,12 @@ export function stripJsCommentsPreservingLines(source: string): string {
 }
 
 function stripContextHints(line: string): string {
-  return line.replace(/\$context:\s*(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')/gu, "");
+  return line
+    .replace(/\$context:\s*(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')/gu, "")
+    .replace(
+      /\b(?:gt|msg)\(\s*\{\s*context:\s*(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')\s*,?\s*\}\s*\)/gu,
+      "gt()",
+    );
 }
 
 function isAllowedSourceLine(

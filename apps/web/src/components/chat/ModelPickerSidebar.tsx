@@ -19,7 +19,7 @@ function describeUnavailableInstance(
 ): string {
   const label = entry.displayName;
   if ((!entry.enabled && entry.isAvailable) || entry.status === "disabled") {
-    return resolve(msg("{label}: Disabled in settings.", { label }));
+    return resolve(msg`${{ label }}: Disabled in settings.`);
   }
   if (entry.status === "ready" && entry.isAvailable) {
     return label;
@@ -28,18 +28,18 @@ function describeUnavailableInstance(
   if (message) {
     return resolve(
       entry.status === "error"
-        ? msg("{label}: Unavailable. {message}", { label, message })
+        ? msg`${{ label }}: Unavailable. ${{ message }}`
         : entry.status === "warning"
-          ? msg("{label}: Limited. {message}", { label, message })
-          : msg("{label}: Not ready. {message}", { label, message }),
+          ? msg`${{ label }}: Limited. ${{ message }}`
+          : msg`${{ label }}: Not ready. ${{ message }}`,
     );
   }
   return resolve(
     entry.status === "error"
-      ? msg("{label}: Unavailable.", { label })
+      ? msg`${{ label }}: Unavailable.`
       : entry.status === "warning"
-        ? msg("{label}: Limited.", { label })
-        : msg("{label}: Not ready.", { label }),
+        ? msg`${{ label }}: Limited.`
+        : msg`${{ label }}: Not ready.`,
   );
 }
 

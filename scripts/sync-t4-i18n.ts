@@ -13,15 +13,50 @@ export type Catalog = Record<string, unknown>;
 const GENERATE: Record<string, readonly [string, ...string[]]> = {
   "apps/web": [process.execPath, "node_modules/gt/bin/main.js", "generate"],
   "apps/mobile": [process.execPath, "node_modules/gt/bin/main.js", "generate"],
-  "apps/desktop": [process.execPath, "scripts/i18n-generate.mjs"],
+  "apps/desktop": [process.execPath, "node_modules/gt/bin/main.js", "generate"],
 };
 
 // Keep in sync with scripts/check-t4-branding.ts I18N_ALLOWLIST_KEYS.
 export const I18N_BRAND_ALLOWLIST_KEYS = new Set<string>([
-  "34ccbdf619b83be3", // Revoke "T3 Code · …"
-  "badde72b8abcf6f1", // Enable T3 Code SnapShots
-  "ccf65aac5ca40975", // Check T3 Code SnapShots
+  "17acf807aa38a29a", // Revoke "T3 Code · …"
+  "d68983a388835743", // Enable T3 Code SnapShots
+  "b699ae86604091ff", // Check T3 Code SnapShots
 ]);
+
+const SIMPLE_ICU_VAR_REGEX = /\{([A-Za-z0-9_$-]+)\}/gu;
+
+/**
+ * Converts a simple GT v11 ICU interpolation string (e.g. `"Hello {name}!"`) into a GT v12 AST
+ * array (`["Hello ", ["name"], "!"]`). Returns null for plain strings, non-strings, or complex
+ * ICU plural/select syntax.
+ */
+export function convertV11SimpleIcuToV12Ast(value: unknown): readonly unknown[] | null {
+  if (typeof value !== "string" || !value.includes("{")) return null;
+  if (/\{[^}]*[,{]/u.test(value)) return null;
+  const parts: unknown[] = [];
+  let lastIndex = 0;
+  let varCount = 0;
+  for (const match of value.matchAll(SIMPLE_ICU_VAR_REGEX)) {
+    const start = match.index ?? 0;
+    if (start > lastIndex) parts.push(value.slice(lastIndex, start));
+    parts.push([match[1]!]);
+    lastIndex = start + match[0].length;
+    varCount++;
+  }
+  if (varCount === 0) return null;
+  if (lastIndex < value.length) parts.push(value.slice(lastIndex));
+  return parts;
+}
+
+function astVariableSignature(ast: readonly unknown[]): string {
+  const names = new Set<string>();
+  for (const part of ast) {
+    if (Array.isArray(part) && part.length === 1 && typeof part[0] === "string") {
+      names.add(part[0]);
+    }
+  }
+  return [...names].sort().join(",");
+}
 
 const T3_TO_T4_BRAND_REGEX = /\bT3([\s-]|%20)(Code|Connect)\b/gu;
 const T4_TO_T3_BRAND_REGEX = /\bT4([\s-]|%20)(Code|Connect)\b/gu;
@@ -128,6 +163,31 @@ export function mergeLocaleCatalog(params: {
     (_key, raw) => raw,
   );
 
+  // One-time v11 ICU -> v12 AST carry-over index for simple `{var}` strings whose placeholders match.
+  const v11SimpleCarryIndex = new Map<string, IndexEntry>();
+  if (params.previousEn) {
+    for (const [oldKey, oldEnVal] of Object.entries(params.previousEn)) {
+      if (!Object.hasOwn(params.existingLocale, oldKey)) continue;
+      const enAst = convertV11SimpleIcuToV12Ast(oldEnVal);
+      if (!enAst) continue;
+      const locAst = convertV11SimpleIcuToV12Ast(params.existingLocale[oldKey]);
+      if (!locAst || astVariableSignature(locAst) !== astVariableSignature(enAst)) continue;
+      const lookupKey = JSON.stringify(enAst);
+      const serialized = JSON.stringify(locAst);
+      const prev = v11SimpleCarryIndex.get(lookupKey);
+      if (!prev) {
+        v11SimpleCarryIndex.set(lookupKey, {
+          status: "unique",
+          key: oldKey,
+          value: locAst,
+          serialized,
+        });
+      } else if (prev.status === "unique" && prev.serialized !== serialized) {
+        v11SimpleCarryIndex.set(lookupKey, { status: "ambiguous" });
+      }
+    }
+  }
+
   // Unambiguous index of upstream translations by brand-normalized English value.
   const upstreamBrandIndex = buildUnambiguousIndex(
     params.upstreamEn,
@@ -207,6 +267,20 @@ export function mergeLocaleCatalog(params: {
         continue;
       }
       if (matched?.status === "ambiguous") {
+        ambiguousKeys.push(key);
+        stillMissing.push(key);
+        continue;
+      }
+    }
+
+    if (v11SimpleCarryIndex.size > 0) {
+      const v11Carry = v11SimpleCarryIndex.get(JSON.stringify(enVal));
+      if (v11Carry?.status === "unique") {
+        nextCatalog[key] = v11Carry.value;
+        carriedOverFromLocal++;
+        continue;
+      }
+      if (v11Carry?.status === "ambiguous") {
         ambiguousKeys.push(key);
         stillMissing.push(key);
         continue;

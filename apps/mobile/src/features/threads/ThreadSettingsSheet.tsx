@@ -4,7 +4,7 @@ import {
   isReasoningControl,
 } from "@t3tools/client-runtime/model-traits";
 import type { MenuAction } from "@react-native-menu/menu";
-import { useGT, useLocale, useMessages } from "gt-react-native";
+import { useGT, useLocale, useMessages, part, plural } from "gt-react-native";
 import * as Dialog from "../../components/ui/Dialog";
 import { DEFAULT_SERVER_SETTINGS, ProviderInstanceId } from "@t3tools/contracts";
 import {
@@ -214,10 +214,7 @@ function SubProviderSectionHeader(props: {
   if (props.collapsible) {
     return (
       <Pressable
-        accessibilityLabel={gt(
-          "{provider}, {count, plural, one {{count} model} other {{count} models}}",
-          { provider: props.label, count: props.modelCount },
-        )}
+        accessibilityLabel={gt`${{ provider: props.label }}, ${plural({ count: props.modelCount }, { one: part`${{ count: props.modelCount }} model`, other: part`${{ count: props.modelCount }} models` })}`}
         accessibilityRole="button"
         accessibilityState={{ expanded: !props.collapsed }}
         className="mx-4 mt-1 flex-row items-center gap-2 rounded-xl px-1 pt-2 active:opacity-60"
@@ -907,7 +904,7 @@ function ThreadSettingsTopBar(props: {
       ? [
           {
             id: "show-legacy",
-            title: gt("Show legacy models"),
+            title: gt`Show legacy models`,
             image: Platform.OS === "ios" ? "clock.arrow.circlepath" : undefined,
             state: session.showLegacy ? ("on" as const) : ("off" as const),
           },
@@ -915,7 +912,7 @@ function ThreadSettingsTopBar(props: {
       : []),
     {
       id: "manage-hidden",
-      title: gt("Manage hidden models"),
+      title: gt`Manage hidden models`,
       image: Platform.OS === "ios" ? "eye.slash" : undefined,
       state: session.manageHidden ? ("on" as const) : ("off" as const),
     },
@@ -923,7 +920,7 @@ function ThreadSettingsTopBar(props: {
       ? [
           {
             id: "refresh-models",
-            title: gt("Refresh models"),
+            title: gt`Refresh models`,
             image: Platform.OS === "ios" ? "arrow.clockwise" : undefined,
           },
         ]
@@ -1013,7 +1010,7 @@ function ThreadSettingsTopBar(props: {
               autoCapitalize="none"
               autoCorrect={false}
               returnKeyType="search"
-              placeholder={gt("Find a model")}
+              placeholder={gt`Find a model`}
               placeholderTextColorClassName="accent-placeholder"
               className="min-w-0 flex-1 py-0.5 font-sans text-sm text-foreground"
               value={session.searchQuery}
@@ -1021,7 +1018,7 @@ function ThreadSettingsTopBar(props: {
             />
             {session.searchQuery.length > 0 ? (
               <Pressable
-                accessibilityLabel={gt("Clear model search")}
+                accessibilityLabel={gt`Clear model search`}
                 accessibilityRole="button"
                 hitSlop={8}
                 onPress={() => {
@@ -1046,7 +1043,7 @@ function ThreadSettingsTopBar(props: {
               props.onCloseSearch();
             }}
           >
-            <Text className="text-sm font-t3-medium text-foreground-muted">{gt("Cancel")}</Text>
+            <Text className="text-sm font-t3-medium text-foreground-muted">{gt`Cancel`}</Text>
           </Pressable>
         </View>
       </View>
@@ -1065,11 +1062,11 @@ function ThreadSettingsTopBar(props: {
       {/* Row 1: Aligned Title + Bare Action Icons (exact 34pt row height) */}
       <View className="mb-2.5 h-[34px] flex-row items-center justify-between gap-2">
         <Text className="text-[17px] leading-[22px] font-t3-bold text-foreground" numberOfLines={1}>
-          {gt("Choose model")}
+          {gt`Choose model`}
         </Text>
         <View className="flex-row items-center gap-0.5">
           <Pressable
-            accessibilityLabel={gt("Find a model")}
+            accessibilityLabel={gt`Find a model`}
             accessibilityRole="button"
             hitSlop={4}
             onPress={() => {
@@ -1090,7 +1087,7 @@ function ThreadSettingsTopBar(props: {
           {moreActions.length > 0 ? (
             <Menu actions={moreActions} onPressAction={handleMoreAction}>
               <Pressable
-                accessibilityLabel={gt("Model options")}
+                accessibilityLabel={gt`Model options`}
                 accessibilityRole="button"
                 hitSlop={4}
                 className="size-[34px] items-center justify-center rounded-full active:opacity-60"
@@ -1108,7 +1105,7 @@ function ThreadSettingsTopBar(props: {
 
           {Platform.OS === "android" ? (
             <Pressable
-              accessibilityLabel={gt("Close")}
+              accessibilityLabel={gt`Close`}
               accessibilityRole="button"
               hitSlop={4}
               onPress={props.onClose}
@@ -1167,7 +1164,7 @@ function ThreadSettingsTopBar(props: {
         </Animated.View>
 
         <Pressable
-          accessibilityLabel={gt("Favorites")}
+          accessibilityLabel={gt`Favorites`}
           accessibilityRole="tab"
           accessibilityState={{ selected: favoritesActive }}
           onLayout={(event) => {
@@ -1197,7 +1194,7 @@ function ThreadSettingsTopBar(props: {
             type="monochrome"
           />
           {favoritesActive ? (
-            <Text className="text-[13px] font-t3-semibold text-foreground">{gt("Favorites")}</Text>
+            <Text className="text-[13px] font-t3-semibold text-foreground">{gt`Favorites`}</Text>
           ) : null}
         </Pressable>
 
@@ -1365,8 +1362,8 @@ function MobileSpeedSwitcher(props: {
                 renderPill({
                   key: String(value),
                   label: value
-                    ? gt("Fast", { $context: "response speed" })
-                    : gt("Standard", { $context: "response speed" }),
+                    ? gt({ context: "response speed" })`Fast`
+                    : gt({ context: "response speed" })`Standard`,
                   speed: value ? "Fast" : "Standard",
                   checked: (fastToggle.currentValue === true) === value,
                   onPress: () => session.applyOptionChange(fastToggle.id, value),
@@ -1405,8 +1402,8 @@ function ThreadSettingsThumbDeck() {
         }))
       : reasoning?.kind === "boolean"
         ? [
-            { id: "false", label: gt("Off", { $context: "option state" }) },
-            { id: "true", label: gt("On", { $context: "option state" }) },
+            { id: "false", label: gt({ context: "option state" })`Off` },
+            { id: "true", label: gt({ context: "option state" })`On` },
           ]
         : [];
 
@@ -1436,7 +1433,7 @@ function ThreadSettingsThumbDeck() {
 
   const currentRuntimeLabel = (() => {
     const found = session.runtimeModeChoices.find((choice) => choice.mode === session.runtimeMode);
-    return found ? m(found.label) : gt("Runtime", { $context: "agent permission mode setting" });
+    return found ? m(found.label) : gt({ context: "agent permission mode setting" })`Runtime`;
   })();
 
   const runtimeMenuActions: MenuAction[] = session.runtimeModeChoices.map((choice) => ({
@@ -1457,7 +1454,7 @@ function ThreadSettingsThumbDeck() {
 
   const heading =
     reasoning?.descriptor.label ??
-    (hasSpeed ? gt("Speed", { $context: "heading for model speed control" }) : null);
+    (hasSpeed ? gt({ context: "heading for model speed control" })`Speed` : null);
   const reasoningIndex = Math.max(
     0,
     reasoningChoices.findIndex((choice) => choice.id === reasoningSelectedId),
@@ -1509,9 +1506,7 @@ function ThreadSettingsThumbDeck() {
         <View className="mb-1.5">
           {reasoningLocked ? (
             <Text className="mb-1 text-2xs text-foreground-muted">
-              {gt(
-                'Your prompt contains "ultrathink" in the text. Remove it to change this option.',
-              )}
+              {gt`Your prompt contains "ultrathink" in the text. Remove it to change this option.`}
             </Text>
           ) : null}
           <MobileReasoningPowerSlider
@@ -1527,10 +1522,8 @@ function ThreadSettingsThumbDeck() {
               }
               if (reasoningLocked) {
                 Dialog.alert(
-                  gt("Reasoning controlled by prompt"),
-                  gt(
-                    'Your prompt contains "ultrathink" in the text. Remove it to change this option.',
-                  ),
+                  gt`Reasoning controlled by prompt`,
+                  gt`Your prompt contains "ultrathink" in the text. Remove it to change this option.`,
                 );
                 return;
               }
@@ -1572,8 +1565,8 @@ function ThreadSettingsThumbDeck() {
                       </Text>
                       <Text className="text-[12px] font-t3-semibold text-foreground">
                         {checked
-                          ? gt("On", { $context: "option state" })
-                          : gt("Off", { $context: "option state" })}
+                          ? gt({ context: "option state" })`On`
+                          : gt({ context: "option state" })`Off`}
                       </Text>
                     </Pressable>
                   </NativeGlassCapsule>
@@ -1652,13 +1645,13 @@ function ThreadSettingsThumbDeck() {
               type="monochrome"
             />
             <Text className="text-[12.5px] font-t3-medium text-foreground/90" numberOfLines={1}>
-              {gt("Runtime", { $context: "agent permission mode setting" })}
+              {gt({ context: "agent permission mode setting" })`Runtime`}
             </Text>
           </View>
         )}
 
         <Menu
-          title={gt("Runtime", { $context: "agent permission mode setting" })}
+          title={gt({ context: "agent permission mode setting" })`Runtime`}
           actions={runtimeMenuActions}
           onPressAction={({ nativeEvent }) => {
             const match = session.runtimeModeChoices.find(
@@ -1676,7 +1669,7 @@ function ThreadSettingsThumbDeck() {
           >
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={gt("Runtime: {mode}", { mode: currentRuntimeLabel })}
+              accessibilityLabel={gt`Runtime: ${{ mode: currentRuntimeLabel }}`}
               className="h-[30px] shrink-0 flex-row items-center gap-1.5 rounded-full px-3 active:opacity-70"
             >
               {others.length > 0 ? (
@@ -1781,7 +1774,7 @@ function ThreadSettingsSheetBody(props: { readonly onClose: () => void }) {
       .then((result) => {
         setIsRefreshingProviders(false);
         const error = providerCatalogRefreshError(result);
-        if (error) Dialog.alert(gt("Could not refresh models"), error);
+        if (error) Dialog.alert(gt`Could not refresh models`, error);
       });
   };
 
@@ -1885,10 +1878,10 @@ function ThreadSettingsSheetBody(props: { readonly onClose: () => void }) {
         <View className="items-center px-8 py-14">
           <Text className="text-center text-sm text-foreground-muted">
             {!isSearching && item.key === "empty:favorites"
-              ? gt("No favorite models")
+              ? gt`No favorite models`
               : isSearching
-                ? gt("No matching models")
-                : gt("No available models")}
+                ? gt`No matching models`
+                : gt`No available models`}
           </Text>
         </View>
       );

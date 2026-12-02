@@ -29,11 +29,11 @@ export function PendingApprovalCard(props: PendingApprovalCardProps) {
   const gt = useGT();
   const m = useMessages();
   const options: ReadonlyArray<ProviderApprovalOption> = props.approval.options ?? [
-    { decision: "accept", label: gt("Allow once") },
-    { decision: "acceptForSession", label: gt("Allow session") },
+    { decision: "accept", label: gt`Allow once` },
+    { decision: "acceptForSession", label: gt`Allow session` },
     {
       decision: "decline",
-      label: gt("Decline", { $context: "verb, rejects the approval request" }),
+      label: gt({ context: "verb, rejects the approval request" })`Decline`,
     },
   ];
   const warning = options.find((option) => option.warning)?.warning;

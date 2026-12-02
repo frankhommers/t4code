@@ -77,7 +77,7 @@ export function buildHomeListFilterMenuItems(
   const items: AppBarMenuItem[] = [
     {
       id: "environment",
-      title: resolve(msg("Environment", { $context: "filter menu heading" })),
+      title: resolve(msg({ context: "filter menu heading" })`Environment`),
       icon: "server.rack",
       items: [
         {
@@ -104,7 +104,7 @@ export function buildHomeListFilterMenuItems(
   if (props.projects.length > 0) {
     items.push({
       id: "project",
-      title: resolve(msg("Project", { $context: "filter menu heading" })),
+      title: resolve(msg({ context: "filter menu heading" })`Project`),
       icon: "folder",
       items: [
         {
@@ -130,7 +130,7 @@ export function buildHomeListFilterMenuItems(
     const sort = props.sort;
     items.push({
       id: "sort",
-      title: resolve(msg("Sort by", { $context: "chat list sort menu heading" })),
+      title: resolve(msg({ context: "chat list sort menu heading" })`Sort by`),
       icon: "arrow.up.arrow.down",
       items: THREAD_LIST_SORT_OPTIONS.map((option) => ({
         id: `sort:${option.order}`,
@@ -142,7 +142,7 @@ export function buildHomeListFilterMenuItems(
     if (sort.workingShelfEnabled && sort.sortOrder !== "manual") {
       items.push({
         id: "section-order",
-        title: resolve(msg("Group order", { $context: "chat list status group order heading" })),
+        title: resolve(msg({ context: "chat list status group order heading" })`Group order`),
         icon: "rectangle.3.group",
         items: [
           ...THREAD_LIST_SECTION_PRESETS.map((preset) => ({

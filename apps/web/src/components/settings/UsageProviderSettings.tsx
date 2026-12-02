@@ -67,20 +67,20 @@ export function UsageProviderSettings({
         }
       >
         {entries.length === 0 ? (
-          <SettingsRow title={gt("No usage sources configured.")} />
+          <SettingsRow title={gt`No usage sources configured.`} />
         ) : (
           entries.map(([id, source]) => {
             const kindLabel =
               source.kind === "magpie"
                 ? MAGPIE_NAME
                 : source.kind === "http"
-                  ? gt("HTTP quota source")
+                  ? gt`HTTP quota source`
                   : CLI_PROXY_NAME;
             const isAutoMagpie =
               source.kind === "magpie" && source.url.trim().toLowerCase() === "auto";
             const label = source.label?.trim() || (isAutoMagpie ? MAGPIE_NAME : source.url);
             const endpointSummary = isAutoMagpie
-              ? gt("Auto-detect local gateway")
+              ? gt`Auto-detect local gateway`
               : label !== source.url
                 ? source.url
                 : null;
@@ -90,7 +90,7 @@ export function UsageProviderSettings({
                 title={label}
                 description={
                   <span className="break-all">
-                    {source.enabled ? kindLabel : gt("{name} · Disabled", { name: kindLabel })}
+                    {source.enabled ? kindLabel : gt`${{ name: kindLabel }} · Disabled`}
                     {endpointSummary ? ` · ${endpointSummary}` : ""}
                   </span>
                 }
@@ -98,7 +98,7 @@ export function UsageProviderSettings({
                   !readOnly ? (
                     <div className="flex items-center gap-2">
                       <Switch
-                        aria-label={gt("Enable {label}", { label })}
+                        aria-label={gt`Enable ${{ label }}`}
                         checked={source.enabled}
                         onCheckedChange={(enabled) =>
                           updateSettings({

@@ -5,6 +5,7 @@ import * as NodePath from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   assertSafePrune,
+  convertV11SimpleIcuToV12Ast,
   mergeLocaleCatalog,
   readGitJson,
   resolveGitCommit,
@@ -34,7 +35,7 @@ describe("sync-t4-i18n", () => {
         keepExisting: "Existing T4 feature",
         directFromUpstream: "Open in browser",
         brandRenamedT4Key: "Sign in to T4 Code",
-        "34ccbdf619b83be3": 'Revoke "T3 Code · …"',
+        "17acf807aa38a29a": ['Revoke "T3 Code · …" in ', ["label"], "."],
         brandNewT4Only: "Only exists in T4",
       },
       existingLocale: {
@@ -44,12 +45,12 @@ describe("sync-t4-i18n", () => {
       upstreamEn: {
         directFromUpstream: "Open in browser",
         upstreamT3Hash: "Sign in to T3 Code",
-        "34ccbdf619b83be3": 'Revoke "T3 Code · …"',
+        "17acf807aa38a29a": ['Revoke "T3 Code · …" in ', ["label"], "."],
       },
       upstreamLocale: {
         directFromUpstream: "在浏览器中打开",
         upstreamT3Hash: "登录 T3 Code",
-        "34ccbdf619b83be3": '撤销 "T3 Code · …"',
+        "17acf807aa38a29a": ['在 ', ["label"], ' 中撤销 "T3 Code · …"。'],
       },
     });
 
@@ -57,7 +58,7 @@ describe("sync-t4-i18n", () => {
       keepExisting: "现有 T4 功能",
       directFromUpstream: "在浏览器中打开",
       brandRenamedT4Key: "登录 T4 Code",
-      "34ccbdf619b83be3": '撤销 "T3 Code · …"',
+      "17acf807aa38a29a": ['在 ', ["label"], ' 中撤销 "T3 Code · …"。'],
     });
     expect(result.addedFromUpstreamDirect).toBe(2);
     expect(result.addedFromUpstreamBrandMatch).toBe(1);
@@ -105,6 +106,34 @@ describe("sync-t4-i18n", () => {
     expect(result.carriedOverFromLocal).toBe(2);
     expect(result.addedFromUpstreamDirect).toBe(1);
     expect(result.stillMissing).toEqual([]);
+  });
+
+  it("carries over simple GT v11 ICU variable strings into GT v12 AST format when placeholders match", () => {
+    expect(convertV11SimpleIcuToV12Ast("Open {appName}")).toEqual(["Open ", ["appName"]]);
+    expect(convertV11SimpleIcuToV12Ast("{count, plural, one {# item} other {# items}}")).toBeNull();
+
+    const result = mergeLocaleCatalog({
+      sourceEn: {
+        v12_open: ["Open ", ["appName"]],
+        v12_mismatch: ["On ", ["host"]],
+      },
+      previousEn: {
+        v11_open: "Open {appName}",
+        v11_mismatch: "On {host}",
+      },
+      existingLocale: {
+        v11_open: "打开 {appName}",
+        v11_mismatch: "在 {wrongVar} 上",
+      },
+      upstreamEn: null,
+      upstreamLocale: null,
+    });
+
+    expect(result.nextCatalog).toEqual({
+      v12_open: ["打开 ", ["appName"]],
+    });
+    expect(result.carriedOverFromLocal).toBe(1);
+    expect(result.stillMissing).toEqual(["v12_mismatch"]);
   });
 
   it("applies three-way merge for upstream corrections while preserving T4-customized wording", () => {

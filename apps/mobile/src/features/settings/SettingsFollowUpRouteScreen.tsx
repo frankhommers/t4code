@@ -1,4 +1,4 @@
-import { msg, T, useGT, useMessages, Var } from "gt-react-native";
+import { msg, T, useGT, useMessages, Var, type Msg } from "gt-react-native";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import { useAtomValue } from "@effect/atom-react";
 import { AsyncResult } from "effect/reactivity";
@@ -22,17 +22,17 @@ import { SettingsScreen } from "./components/SettingsScreen";
 
 const FOLLOW_UP_OPTIONS: ReadonlyArray<{
   readonly behavior: FollowUpBehavior;
-  readonly label: string;
+  readonly label: string | Msg;
   readonly description: string;
 }> = [
   {
     behavior: "queue",
-    label: msg("Queue", { $context: "verb, follow-up behavior" }),
+    label: msg({ context: "verb, follow-up behavior" })`Queue`,
     description: msg("Your message waits and runs after the current turn finishes."),
   },
   {
     behavior: "steer",
-    label: msg("Steer", { $context: "verb, follow-up behavior" }),
+    label: msg({ context: "verb, follow-up behavior" })`Steer`,
     description: msg("Your message reaches the agent right away, changing what it is working on."),
   },
 ];
@@ -90,7 +90,7 @@ export function SettingsFollowUpRouteScreen() {
       contentContainerClassName="gap-3 px-5 pt-4"
       contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
     >
-      <SettingsSection title={gt("While the agent is running")}>
+      <SettingsSection title={gt`While the agent is running`}>
         {FOLLOW_UP_OPTIONS.map((option, index) => (
           <SettingsChoiceRow
             key={option.behavior}
@@ -112,12 +112,12 @@ export function SettingsFollowUpRouteScreen() {
         </T>
       </Text>
 
-      <SettingsSection title={gt("@ mention menu")}>
+      <SettingsSection title={gt`@ mention menu`}>
         <View className="gap-2 px-4 py-3">
           <View className="gap-0.5">
-            <Text className="text-base font-t3-medium text-foreground">{gt("Threads")}</Text>
+            <Text className="text-base font-t3-medium text-foreground">{gt`Threads`}</Text>
             <Text className="text-xs text-foreground-muted">
-              {gt("Always lists recent active threads when you type @.")}
+              {gt`Always lists recent active threads when you type @.`}
             </Text>
           </View>
           <SegmentedControl
@@ -129,9 +129,9 @@ export function SettingsFollowUpRouteScreen() {
         </View>
         <View className="gap-2 border-t border-border px-4 py-3">
           <View className="gap-0.5">
-            <Text className="text-base font-t3-medium text-foreground">{gt("Machines")}</Text>
+            <Text className="text-base font-t3-medium text-foreground">{gt`Machines`}</Text>
             <Text className="text-xs text-foreground-muted">
-              {gt("Show paired and linked machines when mentioning with @.")}
+              {gt`Show paired and linked machines when mentioning with @.`}
             </Text>
           </View>
           <SegmentedControl
@@ -143,11 +143,9 @@ export function SettingsFollowUpRouteScreen() {
         </View>
         <View className="gap-2 border-t border-border px-4 py-3">
           <View className="gap-0.5">
-            <Text className="text-base font-t3-medium text-foreground">{gt("Models")}</Text>
+            <Text className="text-base font-t3-medium text-foreground">{gt`Models`}</Text>
             <Text className="text-xs text-foreground-muted">
-              {gt(
-                "Typing a query always searches all available models with favorites first, unless set to Off.",
-              )}
+              {gt`Typing a query always searches all available models with favorites first, unless set to Off.`}
             </Text>
           </View>
           <SegmentedControl
@@ -160,10 +158,10 @@ export function SettingsFollowUpRouteScreen() {
         <View className="gap-2 border-t border-border px-4 py-3">
           <View className="gap-0.5">
             <Text className="text-base font-t3-medium text-foreground">
-              {gt("Workspace files")}
+              {gt`Workspace files`}
             </Text>
             <Text className="text-xs text-foreground-muted">
-              {gt("Off hides files completely and skips workspace file scans.")}
+              {gt`Off hides files completely and skips workspace file scans.`}
             </Text>
           </View>
           <SegmentedControl
@@ -177,5 +175,5 @@ export function SettingsFollowUpRouteScreen() {
     </ScrollView>
   );
 
-  return <SettingsScreen title={gt("Chat")}>{content}</SettingsScreen>;
+  return <SettingsScreen title={gt`Chat`}>{content}</SettingsScreen>;
 }

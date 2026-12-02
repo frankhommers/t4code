@@ -18,7 +18,7 @@ import * as Stream from "effect/Stream";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
 
 import { mFallback, msg } from "gt-i18n";
-import type { MFunctionType } from "gt-i18n/types";
+import type { M } from "gt-i18n";
 
 import type { EnvironmentRegistry } from "../connection/registry.ts";
 import {
@@ -458,7 +458,7 @@ export interface ThreadHandoffNotice {
 
 export function threadHandoffNotice(
   handoff: OrchestrationV2ThreadHandoff | null | undefined,
-  resolve: MFunctionType = mFallback,
+  resolve: M = mFallback,
 ): ThreadHandoffNotice | null {
   if (!handoff) return null;
   const label = handoff.label || handoff.environmentId;
@@ -466,7 +466,7 @@ export function threadHandoffNotice(
     case "pending":
       return {
         tone: "info",
-        title: resolve(msg("Moving to {label} when this turn ends", { label })),
+        title: resolve(msg`Moving to ${{ label }} when this turn ends`),
         detail: resolve(msg("Send a message to keep it here instead.")),
         blocksSend: false,
         canCancel: true,
@@ -475,7 +475,7 @@ export function threadHandoffNotice(
     case "departing":
       return {
         tone: "info",
-        title: resolve(msg("Moving to {label}…", { label })),
+        title: resolve(msg`Moving to ${{ label }}…`),
         detail: null,
         blocksSend: true,
         canCancel: false,
@@ -484,7 +484,7 @@ export function threadHandoffNotice(
     case "departed":
       return {
         tone: "info",
-        title: resolve(msg("This thread continues on {label}", { label })),
+        title: resolve(msg`This thread continues on ${{ label }}`),
         detail: resolve(msg("This copy is read-only.")),
         blocksSend: true,
         canCancel: false,
@@ -493,7 +493,7 @@ export function threadHandoffNotice(
     case "failed":
       return {
         tone: "error",
-        title: resolve(msg("Could not move to {label}", { label })),
+        title: resolve(msg`Could not move to ${{ label }}`),
         detail: handoff.lastError,
         blocksSend: false,
         canCancel: true,

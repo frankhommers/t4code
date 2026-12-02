@@ -35,8 +35,8 @@ export function TailnetDiscoveryCoordinator() {
     for (const machine of result.value.added) {
       toastManager.add({
         type: "success",
-        title: gt("Added {machine}", { machine: machine.label }),
-        description: gt("Found on your tailnet. Remove it in Settings to stop adding it."),
+        title: gt`Added ${{ machine: machine.label }}`,
+        description: gt`Found on your tailnet. Remove it in Settings to stop adding it.`,
       });
     }
     for (const conflict of result.value.conflicts) {
@@ -45,11 +45,8 @@ export function TailnetDiscoveryCoordinator() {
       warned.current.add(key);
       toastManager.add({
         type: "warning",
-        title: gt("{machine} answered at a new address", { machine: conflict.label }),
-        description: gt(
-          "{address} is not one of its saved routes, so it was not added. Make sure that address is really this machine before you add it as a route.",
-          { address: conflict.address },
-        ),
+        title: gt`${{ machine: conflict.label }} answered at a new address`,
+        description: gt`${{ address: conflict.address }} is not one of its saved routes, so it was not added. Make sure that address is really this machine before you add it as a route.`,
       });
     }
   });

@@ -62,7 +62,7 @@ export function ThreadListFilters(props: {
       ? [
           {
             id: "section-order",
-            title: gt("Group order", { $context: "chat list status group order heading" }),
+            title: gt({ context: "chat list status group order heading" })`Group order`,
             displayInline: true,
             subactions: THREAD_LIST_SECTION_PRESETS.map((preset) => ({
               id: `preset:${preset.id}`,
@@ -78,7 +78,7 @@ export function ThreadListFilters(props: {
       ? [
           {
             id: "sort:settings",
-            title: gt("Go to Settings"),
+            title: gt`Go to Settings`,
             image: Platform.OS === "ios" ? "gearshape" : undefined,
           },
         ]
@@ -93,7 +93,7 @@ export function ThreadListFilters(props: {
     >
       <ListFilterMenu
         label={m(activeSortOption.shortLabel)}
-        accessibilityLabel={gt("Sort threads")}
+        accessibilityLabel={gt`Sort threads`}
         active={sortCustomized}
         actions={sortActions}
         onSelect={(id) => {
@@ -116,13 +116,13 @@ export function ThreadListFilters(props: {
         }}
       />
       <ListFilterMenu
-        label={selectedEnvironment?.label ?? gt("All environments")}
-        accessibilityLabel={gt("Filter threads by environment")}
+        label={selectedEnvironment?.label ?? gt`All environments`}
+        accessibilityLabel={gt`Filter threads by environment`}
         active={selectedEnvironment !== undefined}
         actions={[
           {
             id: "all",
-            title: gt("All environments"),
+            title: gt`All environments`,
             image: "square.stack",
             state: props.selectedEnvironmentId === null ? "on" : "off",
           },
@@ -149,13 +149,13 @@ export function ThreadListFilters(props: {
         }}
       />
       <ListFilterMenu
-        label={selectedProject?.label ?? gt("All projects")}
-        accessibilityLabel={gt("Filter threads by project")}
+        label={selectedProject?.label ?? gt`All projects`}
+        accessibilityLabel={gt`Filter threads by project`}
         active={selectedProject !== undefined}
         actions={[
           {
             id: "all",
-            title: gt("All projects"),
+            title: gt`All projects`,
             image: "folder",
             state: props.selectedProjectKey === null ? "on" : "off",
           },
@@ -179,7 +179,7 @@ export function ThreadListFilters(props: {
       {props.selectedEnvironmentId !== null || props.selectedProjectKey !== null ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={gt("Reset thread filters")}
+          accessibilityLabel={gt`Reset thread filters`}
           className="h-8 w-8 items-center justify-center"
           onPress={() => {
             props.onEnvironmentChange(null);

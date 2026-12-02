@@ -95,8 +95,8 @@ function formatDateKeyHeading(
     day: "numeric",
     weekday: "short",
   }).format(date);
-  if (dateKey === todayKey) return gt("Today ({date})", { date: formatted });
-  if (dateKey === yesterdayKey) return gt("Yesterday ({date})", { date: formatted });
+  if (dateKey === todayKey) return gt`Today (${{ date: formatted }})`;
+  if (dateKey === yesterdayKey) return gt`Yesterday (${{ date: formatted }})`;
   return formatted;
 }
 
@@ -308,32 +308,32 @@ export function ProjectTodosTimelineView(props: ProjectTodosTimelineViewProps) {
   }> = [
     {
       key: "unfinished",
-      title: gt("Unfinished"),
-      emptyText: gt("No unfinished todos in this range."),
+      title: gt`Unfinished`,
+      emptyText: gt`No unfinished todos in this range.`,
       badgeVariant: "warning",
       icon: <CircleIcon className="size-3.5 text-warning" />,
       items: statusUnfinished,
     },
     {
       key: "in-progress",
-      title: gt("Linked in progress"),
-      emptyText: gt("No open todos linked to active threads."),
+      title: gt`Linked in progress`,
+      emptyText: gt`No open todos linked to active threads.`,
       badgeVariant: "info",
       icon: <Link2Icon className="size-3.5 text-info" />,
       items: statusInProgress,
     },
     {
       key: "completed",
-      title: gt("Completed"),
-      emptyText: gt("No completed todos in this range."),
+      title: gt`Completed`,
+      emptyText: gt`No completed todos in this range.`,
       badgeVariant: "success",
       icon: <CheckCircle2Icon className="size-3.5 text-success" />,
       items: statusCompleted,
     },
     {
       key: "notes",
-      title: gt("Project memory notes"),
-      emptyText: gt("No active project memory notes."),
+      title: gt`Project memory notes`,
+      emptyText: gt`No active project memory notes.`,
       badgeVariant: "secondary",
       icon: <PinIcon className="size-3.5 text-primary" />,
       items: statusNotes,
@@ -354,7 +354,7 @@ export function ProjectTodosTimelineView(props: ProjectTodosTimelineViewProps) {
     if (result._tag === "Failure") {
       toastManager.add({
         type: "error",
-        title: gt("Update failed"),
+        title: gt`Update failed`,
         description: formatEnvironmentQueryError(result.cause),
       });
     }
@@ -375,7 +375,7 @@ export function ProjectTodosTimelineView(props: ProjectTodosTimelineViewProps) {
     if (result._tag === "Failure") {
       toastManager.add({
         type: "error",
-        title: gt("Update failed"),
+        title: gt`Update failed`,
         description: formatEnvironmentQueryError(result.cause),
       });
     }
@@ -436,7 +436,7 @@ export function ProjectTodosTimelineView(props: ProjectTodosTimelineViewProps) {
           {canOperateEntry ? (
             <button
               type="button"
-              aria-label={isCompleted ? gt("Mark as open") : gt("Mark as completed")}
+              aria-label={isCompleted ? gt`Mark as open` : gt`Mark as completed`}
               onClick={() => void handleToggleCompleted(entry)}
               className="mt-0.5 shrink-0 text-muted-foreground transition-colors hover:text-foreground"
             >
@@ -528,20 +528,17 @@ export function ProjectTodosTimelineView(props: ProjectTodosTimelineViewProps) {
 
             {showFullDateBadge ? (
               <Badge size="sm" variant="outline">
-                {gt("Created {date}", { date: createdDateLabel })}
+                {gt`Created ${{ date: createdDateLabel }}`}
               </Badge>
             ) : (
               <span>
-                {gt("Created {date} {time}", {
-                  date: createdDateLabel,
-                  time: createdTimeLabel,
-                })}
+                {gt`Created ${{ date: createdDateLabel }} ${{ time: createdTimeLabel }}`}
               </span>
             )}
 
             {completedDateLabel !== null ? (
               <Badge size="sm" variant="success">
-                {gt("Completed {date}", { date: completedDateLabel })}
+                {gt`Completed ${{ date: completedDateLabel }}`}
               </Badge>
             ) : null}
 
@@ -554,7 +551,7 @@ export function ProjectTodosTimelineView(props: ProjectTodosTimelineViewProps) {
               >
                 <ExternalLinkIcon className="size-3" />
                 <span className="max-w-32 truncate">
-                  {linkedThread ? linkedThread.title : gt("Linked thread")}
+                  {linkedThread ? linkedThread.title : gt`Linked thread`}
                 </span>
               </Button>
             ) : null}
@@ -589,7 +586,7 @@ export function ProjectTodosTimelineView(props: ProjectTodosTimelineViewProps) {
                 type="button"
                 size="icon-xs"
                 variant="ghost"
-                aria-label={gt("Edit item")}
+                aria-label={gt`Edit item`}
                 onClick={() => setEditingEntry(entry)}
               >
                 <PencilIcon className="size-3" />
@@ -600,7 +597,7 @@ export function ProjectTodosTimelineView(props: ProjectTodosTimelineViewProps) {
                 type="button"
                 size="icon-xs"
                 variant="ghost"
-                aria-label={gt("Archive item")}
+                aria-label={gt`Archive item`}
                 onClick={() => void handleArchive(entry)}
               >
                 <ArchiveIcon className="size-3" />
@@ -614,10 +611,10 @@ export function ProjectTodosTimelineView(props: ProjectTodosTimelineViewProps) {
 
   const statusFilterLabel =
     statusFilter === "unfinished"
-      ? gt("Unfinished")
+      ? gt`Unfinished`
       : statusFilter === "completed"
-        ? gt("Completed")
-        : gt("All", { $context: "todo filter" });
+        ? gt`Completed`
+        : gt({ context: "todo filter" })`All`;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -653,7 +650,7 @@ export function ProjectTodosTimelineView(props: ProjectTodosTimelineViewProps) {
               type="button"
               size="icon-xs"
               variant="ghost"
-              aria-label={gt("Previous month")}
+              aria-label={gt`Previous month`}
               onClick={() =>
                 setVisibleMonth((prev) => shiftLocalCalendarMonth(prev.year, prev.month, -1))
               }
@@ -667,7 +664,7 @@ export function ProjectTodosTimelineView(props: ProjectTodosTimelineViewProps) {
               type="button"
               size="icon-xs"
               variant="ghost"
-              aria-label={gt("Next month")}
+              aria-label={gt`Next month`}
               onClick={() =>
                 setVisibleMonth((prev) => shiftLocalCalendarMonth(prev.year, prev.month, 1))
               }
@@ -720,8 +717,8 @@ export function ProjectTodosTimelineView(props: ProjectTodosTimelineViewProps) {
             <InputGroupInput
               value={searchText}
               onChange={(event) => setSearchText(event.currentTarget.value)}
-              placeholder={gt("Search todos & notes...")}
-              aria-label={gt("Search project todos")}
+              placeholder={gt`Search todos & notes...`}
+              aria-label={gt`Search project todos`}
               size="sm"
             />
             {searchText.length > 0 ? (
@@ -730,7 +727,7 @@ export function ProjectTodosTimelineView(props: ProjectTodosTimelineViewProps) {
                   type="button"
                   size="icon-xs"
                   variant="ghost"
-                  aria-label={gt("Clear search")}
+                  aria-label={gt`Clear search`}
                   onClick={() => setSearchText("")}
                 >
                   <XIcon className="size-3" />
@@ -743,7 +740,7 @@ export function ProjectTodosTimelineView(props: ProjectTodosTimelineViewProps) {
             type="button"
             size="icon-xs"
             variant="ghost"
-            aria-label={gt("Refresh project todos")}
+            aria-label={gt`Refresh project todos`}
             onClick={() => reviewQuery.refresh()}
           >
             <RefreshCwIcon className="size-3.5" />
@@ -798,12 +795,12 @@ export function ProjectTodosTimelineView(props: ProjectTodosTimelineViewProps) {
                       <div className="flex items-center gap-1.5">
                         {openCount > 0 ? (
                           <Badge size="sm" variant="warning">
-                            {gt("{count} unfinished", { count: openCount })}
+                            {gt`${{ count: openCount }} unfinished`}
                           </Badge>
                         ) : null}
                         {doneCount > 0 ? (
                           <Badge size="sm" variant="success">
-                            {gt("{count} completed", { count: doneCount })}
+                            {gt`${{ count: doneCount }} completed`}
                           </Badge>
                         ) : null}
                       </div>

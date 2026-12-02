@@ -63,7 +63,7 @@ export function TaskBoardThreadPane({
   });
   const projection = useQuietThreadProjection(threadRef)?.projection;
   const thread = shell ?? projection?.thread ?? null;
-  const title = thread?.title || gt("Untitled thread");
+  const title = thread?.title || gt`Untitled thread`;
 
   const boardHeaderLeading = (
     <span className="shrink-0 md:hidden">
@@ -71,7 +71,7 @@ export function TaskBoardThreadPane({
         type="button"
         variant="ghost"
         size="icon-xs"
-        aria-label={gt("Back to board")}
+        aria-label={gt`Back to board`}
         onClick={onClose}
       >
         <ArrowLeftIcon className="size-3.5" />
@@ -102,7 +102,7 @@ export function TaskBoardThreadPane({
               type="button"
               variant="ghost"
               size="icon-xs"
-              aria-label={gt("Open full thread view")}
+              aria-label={gt`Open full thread view`}
               onClick={onOpenFullView}
             />
           }
@@ -120,7 +120,7 @@ export function TaskBoardThreadPane({
               type="button"
               variant="ghost"
               size="icon-xs"
-              aria-label={gt("Back to board")}
+              aria-label={gt`Back to board`}
               onClick={onClose}
             />
           }
@@ -155,7 +155,7 @@ export function TaskBoardThreadPane({
               type="button"
               variant="ghost"
               size="icon-xs"
-              aria-label={gt("Back to board")}
+              aria-label={gt`Back to board`}
               onClick={onClose}
             >
               <XIcon className="size-3.5" />

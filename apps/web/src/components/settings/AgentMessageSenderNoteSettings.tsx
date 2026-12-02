@@ -76,13 +76,13 @@ export function AgentMessageSenderNoteSettings() {
       {...searchableSetting("agent-message-sender-note")}
       description={
         modeMixed
-          ? gt("The selected environments use different sender note modes.")
+          ? gt`The selected environments use different sender note modes.`
           : messages(SENDER_NOTE_MODE_DESCRIPTIONS[note.mode])
       }
       resetAction={
         isDefault ? null : (
           <SettingResetButton
-            ariaLabel={gt("Reset agent message sender note to default")}
+            ariaLabel={gt`Reset agent message sender note to default`}
             onClick={() => {
               edited.current = false;
               updateSettings({ agentMessageSenderNote: { ...defaults } });
@@ -111,11 +111,11 @@ export function AgentMessageSenderNoteSettings() {
           <SelectTrigger
             size="sm"
             className="w-full sm:w-56"
-            aria-label={gt("Agent message sender note")}
+            aria-label={gt`Agent message sender note`}
           >
             <SelectValue>
               {(value: AgentMessageSenderNoteMode | null) =>
-                value === null ? gt("Mixed") : messages(SENDER_NOTE_MODE_LABELS[value])
+                value === null ? gt`Mixed` : messages(SENDER_NOTE_MODE_LABELS[value])
               }
             </SelectValue>
           </SelectTrigger>
@@ -134,7 +134,7 @@ export function AgentMessageSenderNoteSettings() {
           <Textarea
             key={`${scopeKey}:${customPrefixMixed}:${note.customPrefix}`}
             ref={customPrefixRef}
-            aria-label={gt("Custom agent message prefix")}
+            aria-label={gt`Custom agent message prefix`}
             maxLength={AGENT_MESSAGE_SENDER_NOTE_MAX_CHARS}
             rows={3}
             onChange={() => {
@@ -143,8 +143,8 @@ export function AgentMessageSenderNoteSettings() {
             defaultValue={customPrefixMixed ? "" : note.customPrefix}
             placeholder={
               customPrefixMixed
-                ? gt("Mixed. Enter a prefix to apply to all selected environments.")
-                : gt("[Automated message] Leave empty to send without a prefix.")
+                ? gt`Mixed. Enter a prefix to apply to all selected environments.`
+                : gt`[Automated message] Leave empty to send without a prefix.`
             }
             onBlur={(event) => {
               const customPrefix = event.target.value.trim();

@@ -188,10 +188,7 @@ export function AddUsageLimitSourceDialog({
                     {detection === null ? (
                       <T>Check whether Magpie is running on this host.</T>
                     ) : detection.found ? (
-                      gt("Found Magpie {version} at {url}", {
-                        version: detection.version ? `v${detection.version}` : "",
-                        url: detection.url ?? "",
-                      })
+                      gt`Found Magpie ${{ version: detection.version ? `v${detection.version}` : "" }} at ${{ url: detection.url ?? "" }}`
                     ) : (
                       <T>No local Magpie gateway responded.</T>
                     )}
@@ -238,10 +235,10 @@ export function AddUsageLimitSourceDialog({
                 id="usage-source-key"
                 aria-label={
                   magpie
-                    ? gt("Gateway key (optional, for remote Magpie)")
+                    ? gt`Gateway key (optional, for remote Magpie)`
                     : http
-                      ? gt("Bearer token (optional)")
-                      : gt("Management key")
+                      ? gt`Bearer token (optional)`
+                      : gt`Management key`
                 }
                 value={keyDraft}
                 sources={secretSources}
@@ -259,7 +256,7 @@ export function AddUsageLimitSourceDialog({
               <Input
                 id="usage-source-label"
                 placeholder={
-                  magpie ? gt("Defaults to Magpie") : gt("Defaults to the hub's host name")
+                  magpie ? gt`Defaults to Magpie` : gt`Defaults to the hub's host name`
                 }
                 value={label}
                 onChange={(event) => setLabel(event.target.value)}

@@ -37,20 +37,14 @@ export function installTailnetDiscovery(): () => void {
       const names = added.map((machine) => machine.label).join(", ");
       Dialog.alert(
         added.length === 1
-          ? m(msg("Added {machine}", { machine: added[0]!.label }))
-          : m(msg("Added {count} machines", { count: added.length })),
+          ? m(msg`Added ${{ machine: added[0]!.label }}`)
+          : m(msg`Added ${{ count: added.length }} machines`),
         added.length === 1
           ? m(
-              msg(
-                "{machine} was found on your tailnet. Remove a machine in Environments to stop adding it.",
-                { machine: names },
-              ),
+              msg`${{ machine: names }} was found on your tailnet. Remove a machine in Environments to stop adding it.`,
             )
           : m(
-              msg(
-                "{machines} were found on your tailnet. Remove a machine in Environments to stop adding it.",
-                { machines: names },
-              ),
+              msg`${{ machines: names }} were found on your tailnet. Remove a machine in Environments to stop adding it.`,
             ),
       );
     }
@@ -59,12 +53,9 @@ export function installTailnetDiscovery(): () => void {
       if (warned.has(key)) continue;
       warned.add(key);
       Dialog.alert(
-        m(msg("{machine} answered at a new address", { machine: conflict.label })),
+        m(msg`${{ machine: conflict.label }} answered at a new address`),
         m(
-          msg(
-            "{address} is not one of its saved routes, so it was not added. Make sure that address is really this machine.",
-            { address: conflict.address },
-          ),
+          msg`${{ address: conflict.address }} is not one of its saved routes, so it was not added. Make sure that address is really this machine.`,
         ),
       );
     }

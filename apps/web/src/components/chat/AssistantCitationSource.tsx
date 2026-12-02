@@ -477,11 +477,8 @@ function DraftCitationBadgeLayer({
     >
       {badges.map((badge) => {
         const label = badge.citation.comment
-          ? gt("Edit citation {index} comment: {comment}", {
-              index: badge.index,
-              comment: badge.citation.comment,
-            })
-          : gt("Edit citation {index} comment", { index: badge.index });
+          ? gt`Edit citation ${{ index: badge.index }} comment: ${{ comment: badge.citation.comment }}`
+          : gt`Edit citation ${{ index: badge.index }} comment`;
         return (
           <Tooltip key={badge.index}>
             <TooltipTrigger

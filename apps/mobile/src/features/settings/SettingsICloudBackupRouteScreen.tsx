@@ -77,17 +77,13 @@ export function SettingsICloudBackupRouteScreen() {
         refreshStatus();
         if (ok) {
           Dialog.alert(
-            gt("Backed up to iCloud"),
-            gt(
-              "Your settings, environments, and credentials are saved to iCloud Keychain and will restore automatically after reinstalling.",
-            ),
+            gt`Backed up to iCloud`,
+            gt`Your settings, environments, and credentials are saved to iCloud Keychain and will restore automatically after reinstalling.`,
           );
         } else {
           Dialog.alert(
-            gt("Nothing to back up"),
-            gt(
-              "Make sure iCloud Backup is turned on and iCloud Keychain is enabled in iOS Settings.",
-            ),
+            gt`Nothing to back up`,
+            gt`Make sure iCloud Backup is turned on and iCloud Keychain is enabled in iOS Settings.`,
           );
         }
       })
@@ -96,11 +92,9 @@ export function SettingsICloudBackupRouteScreen() {
 
   const handleRestoreNow = () => {
     Dialog.confirm({
-      title: gt("Restore from iCloud?"),
-      message: gt(
-        "This loads your latest settings, saved environments, and credentials from iCloud Keychain.",
-      ),
-      confirmText: gt("Restore"),
+      title: gt`Restore from iCloud?`,
+      message: gt`This loads your latest settings, saved environments, and credentials from iCloud Keychain.`,
+      confirmText: gt`Restore`,
       onConfirm: () => {
         setBusy("restore");
         void restoreNowFromICloud()
@@ -112,17 +106,15 @@ export function SettingsICloudBackupRouteScreen() {
               result.restoredCloudAuth
             ) {
               Dialog.alert(
-                gt("Restored from iCloud"),
+                gt`Restored from iCloud`,
                 result.restoredEnvironments || result.restoredCloudAuth
-                  ? gt(
-                      "Settings and environments were restored. Reopen T4 Code if any environment does not reconnect immediately.",
-                    )
-                  : gt("Your settings were restored from iCloud."),
+                  ? gt`Settings and environments were restored. Reopen T4 Code if any environment does not reconnect immediately.`
+                  : gt`Your settings were restored from iCloud.`,
               );
             } else {
               Dialog.alert(
-                gt("No iCloud backup found"),
-                gt("Back up from another device signed into the same Apple Account first."),
+                gt`No iCloud backup found`,
+                gt`Back up from another device signed into the same Apple Account first.`,
               );
             }
           })
@@ -133,11 +125,9 @@ export function SettingsICloudBackupRouteScreen() {
 
   const handleClearBackup = () => {
     Dialog.confirm({
-      title: gt("Delete iCloud backup?"),
-      message: gt(
-        "This removes your T4 Code backup from iCloud Keychain across your devices. Local data on this device stays untouched.",
-      ),
-      confirmText: gt("Delete Backup"),
+      title: gt`Delete iCloud backup?`,
+      message: gt`This removes your T4 Code backup from iCloud Keychain across your devices. Local data on this device stays untouched.`,
+      confirmText: gt`Delete Backup`,
       destructive: true,
       onConfirm: () => {
         setBusy("clear");
@@ -152,10 +142,10 @@ export function SettingsICloudBackupRouteScreen() {
   const manifest = status.manifest;
   const lastBackupValue = manifest
     ? `${formatBackupTime(manifest.updatedAt)} · ${manifest.deviceName}`
-    : gt("Never");
+    : gt`Never`;
 
   return (
-    <SettingsScreen title={gt("iCloud Backup")}>
+    <SettingsScreen title={gt`iCloud Backup`}>
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         showsVerticalScrollIndicator={false}
@@ -167,7 +157,7 @@ export function SettingsICloudBackupRouteScreen() {
           <ListToggleRow
             icon="cloud"
             iconTileTone="blue"
-            label={gt("iCloud Backup")}
+            label={gt`iCloud Backup`}
             value={isIOS && status.config.enabled}
             disabled={!isIOS || busy !== null}
             onValueChange={toggleEnabled}
@@ -176,29 +166,29 @@ export function SettingsICloudBackupRouteScreen() {
           <ListRowLayout
             icon="checkmark.circle"
             iconTileTone="green"
-            label={gt("iCloud status")}
+            label={gt`iCloud status`}
             detail={
               !isIOS
-                ? gt("Unavailable")
+                ? gt`Unavailable`
                 : status.icloudSignedIn
-                  ? gt("Signed in")
-                  : gt("Not signed in")
+                  ? gt`Signed in`
+                  : gt`Not signed in`
             }
           />
           <ListDivider inset="tile" />
           <ListRowLayout
             icon="clock"
             iconTileTone="slate"
-            label={gt("Last backup")}
+            label={gt`Last backup`}
             detail={lastBackupValue}
           />
         </SettingsSection>
 
-        <SettingsSection title={gt("Included in backup")}>
+        <SettingsSection title={gt`Included in backup`}>
           <ListToggleRow
             icon="slider.horizontal.3"
             iconTileTone="indigo"
-            label={gt("App settings")}
+            label={gt`App settings`}
             value={isIOS && status.config.includePreferences}
             disabled={!isIOS || !status.config.enabled || busy !== null}
             onValueChange={togglePreferences}
@@ -207,7 +197,7 @@ export function SettingsICloudBackupRouteScreen() {
           <ListToggleRow
             icon="desktopcomputer"
             iconTileTone="purple"
-            label={gt("Environments & credentials")}
+            label={gt`Environments & credentials`}
             value={isIOS && status.config.includeEnvironments}
             disabled={!isIOS || !status.config.enabled || busy !== null}
             onValueChange={toggleEnvironments}
@@ -219,14 +209,14 @@ export function SettingsICloudBackupRouteScreen() {
             <View>
               <ListActionRow
                 icon="arrow.clockwise"
-                label={busy === "backup" ? gt("Backing up…") : gt("Back up now")}
+                label={busy === "backup" ? gt`Backing up…` : gt`Back up now`}
                 disabled={!status.config.enabled || busy !== null}
                 onPress={handleBackupNow}
               />
               <ListDivider inset="none" />
               <ListActionRow
                 icon="arrow.down.circle"
-                label={busy === "restore" ? gt("Restoring…") : gt("Restore from iCloud")}
+                label={busy === "restore" ? gt`Restoring…` : gt`Restore from iCloud`}
                 disabled={!manifest || busy !== null}
                 onPress={handleRestoreNow}
               />
@@ -235,7 +225,7 @@ export function SettingsICloudBackupRouteScreen() {
                   <ListDivider inset="none" />
                   <ListActionRow
                     icon="trash"
-                    label={gt("Delete iCloud backup")}
+                    label={gt`Delete iCloud backup`}
                     tone="danger"
                     disabled={busy !== null}
                     onPress={handleClearBackup}

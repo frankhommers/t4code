@@ -22,7 +22,7 @@ import {
   sanitizeUsageAccountLabel,
   sortAccountUsageWindows,
 } from "@t3tools/shared/usageLimitsDisplay";
-import { msg } from "gt-react-native";
+import { msg, part, plural } from "gt-react-native";
 
 import { m, type MessageResolver } from "../i18n/messages";
 
@@ -173,7 +173,7 @@ function accountName(account: LimitAccount, resolve: MessageResolver) {
   if (account.displayName && !account.displayName.includes("@")) return account.displayName;
   const email = account.email ?? account.displayName;
   if (!email?.includes("@"))
-    return resolve(msg("Account", { $context: "an unnamed provider account" }));
+    return resolve(msg({ context: "an unnamed provider account" })`Account`);
   const [local = "", domain = ""] = email.split("@");
   return `${local[0] ?? ""}${domain[0] ?? ""}`.toUpperCase();
 }
@@ -260,59 +260,49 @@ function subscriptionUsageText(
   maxHiddenWindows: number,
 ): SubscriptionUsageText {
   return {
-    refresh: resolve(msg("Open {app} to refresh", { app: "T4" })),
+    refresh: resolve(msg`Open ${{ app: "T4" }} to refresh`),
     noSessionLimit: resolve(msg("No session limit reported")),
     noWeeklyLimit: resolve(msg("No weekly limit reported")),
     subscriptionRemaining: resolve(msg("Subscription remaining")),
-    percentLeft: resolve(msg("{remaining}% left", { remaining: "{remaining}" })),
+    percentLeft: resolve(msg`${{ remaining: "{remaining}" }}% left`),
     windowPercentLeft: resolve(
-      msg("{window} · {remaining}% left", { window: "{window}", remaining: "{remaining}" }),
+      msg`${{ window: "{window}" }} · ${{ remaining: "{remaining}" }}% left`,
     ),
-    left: resolve(msg("left", { $context: "follows a bold percentage, as in 40% left" })),
-    notApplicable: resolve(msg("N/A", { $context: "no usage limit for the chosen period" })),
-    openApp: resolve(msg("Open {app}", { app: "T4" })),
+    left: resolve(msg({ context: "follows a bold percentage, as in 40% left" })`left`),
+    notApplicable: resolve(msg({ context: "no usage limit for the chosen period" })`N/A`),
+    openApp: resolve(msg`Open ${{ app: "T4" }}`),
     noLimits: resolve(msg("No subscription limits available.")),
-    asOf: resolve(msg("As of {time}", { time: "{time}" })),
-    tapToConnect: resolve(msg("Tap to connect in {app}", { app: "T4" })),
-    shortWeekly: resolve(msg("W", { $context: "ultra-short weekly badge in compact widget row" })),
+    asOf: resolve(msg`As of ${{ time: "{time}" }}`),
+    tapToConnect: resolve(msg`Tap to connect in ${{ app: "T4" }}`),
+    shortWeekly: resolve(msg({ context: "ultra-short weekly badge in compact widget row" })`W`),
     shortSession: resolve(
-      msg("5h", { $context: "ultra-short 5-hour badge in compact widget row" }),
+      msg({ context: "ultra-short 5-hour badge in compact widget row" })`5h`,
     ),
-    weeklyLabel: resolve(msg("Weekly", { $context: "short widget label for weekly quota" })),
-    sessionLabel: resolve(msg("5-hour", { $context: "short widget label for 5-hour quota" })),
+    weeklyLabel: resolve(msg({ context: "short widget label for weekly quota" })`Weekly`),
+    sessionLabel: resolve(msg({ context: "short widget label for 5-hour quota" })`5-hour`),
     weeklyQuotaLabel: resolve(
-      msg("Weekly", { $context: "short widget caption for single weekly quota" }),
+      msg({ context: "short widget caption for single weekly quota" })`Weekly`,
     ),
-    unitDay: resolve(msg("d", { $context: "compact countdown day unit, e.g. 6d" })),
+    unitDay: resolve(msg({ context: "compact countdown day unit, e.g. 6d" })`d`),
     unitDayHour: resolve(
-      msg("h", { $context: "compact countdown hour unit after days, e.g. 6d 9h" }),
+      msg({ context: "compact countdown hour unit after days, e.g. 6d 9h" })`h`,
     ),
-    paceTitle: resolve(msg("Pace", { $context: "compact widget footer label for usage pace" })),
-    paceAhead: resolve(msg("Fast", { $context: "short usage pace: ahead of pace" })),
-    paceOn: resolve(msg("Steady", { $context: "short usage pace: on pace" })),
-    paceUnder: resolve(msg("Slow", { $context: "short usage pace: under pace" })),
+    paceTitle: resolve(msg({ context: "compact widget footer label for usage pace" })`Pace`),
+    paceAhead: resolve(msg({ context: "short usage pace: ahead of pace" })`Fast`),
+    paceOn: resolve(msg({ context: "short usage pace: on pace" })`Steady`),
+    paceUnder: resolve(msg({ context: "short usage pace: under pace" })`Slow`),
     providerAccessibility: resolve(
       // oxlint-disable-next-line t3code/no-untranslated-copy -- placeholders the widget fills in
-      msg("{provider}. {detail}.", { provider: "{provider}", detail: "{detail}" }),
+      msg`${{ provider: "{provider}" }}. ${{ detail: "{detail}" }}.`,
     ),
     windowAccessibility: resolve(
-      msg("{provider}, {window}, {remaining} percent remaining. {reset}. {detail}.", {
-        provider: "{provider}",
-        window: "{window}",
-        remaining: "{remaining}",
-        reset: "{reset}",
-        // oxlint-disable-next-line t3code/no-untranslated-copy -- placeholders the widget fills in
-        detail: "{detail}",
-      }),
+      msg`${{ provider: "{provider}" }}, ${{ window: "{window}" }}, ${{ remaining: "{remaining}" }} percent remaining. ${{ reset: "{reset}" }}. ${{ detail: "{detail}" }}.`,
     ),
     moreInApp: Object.fromEntries(
       Array.from({ length: maxHiddenWindows }, (_, index) => [
         String(index + 1),
         resolve(
-          msg("{count, plural, one {{count} more in {app}} other {{count} more in {app}}}", {
-            count: index + 1,
-            app: "T4",
-          }),
+          msg`${plural({ count: index + 1 }, { one: part`${{ count: index + 1 }} more in ${{ app: "T4" }}`, other: part`${{ count: index + 1 }} more in ${{ app: "T4" }}` })}`,
         ),
       ]),
     ),
@@ -421,8 +411,8 @@ function subscriptionUsageProps(
           remaining: Math.round(window.remainingPercent),
           reset: firstReset
             ? upcoming
-              ? resolve(msg("Next reset {time}", { time: resetTime(firstReset.at) }))
-              : resolve(msg("Reset {time}", { time: resetTime(firstReset.at) }))
+              ? resolve(msg`Next reset ${{ time: resetTime(firstReset.at) }}`)
+              : resolve(msg`Reset ${{ time: resetTime(firstReset.at) }}`)
             : resolve(msg("Reset time unavailable")),
           ...(upcomingReset && {
             shortReset: clockLabel(upcomingReset.at, checkedAt),
@@ -441,12 +431,7 @@ function subscriptionUsageProps(
         detail:
           pool.accounts.length > 1
             ? resolve(
-                msg(
-                  "{count, plural, one {{count} account · pooled} other {{count} accounts · pooled}}",
-                  {
-                    count: pool.accounts.length,
-                  },
-                ),
+                msg`${plural({ count: pool.accounts.length }, { one: part`${{ count: pool.accounts.length }} account · pooled`, other: part`${{ count: pool.accounts.length }} accounts · pooled` })}`,
               )
             : resolve(msg("Subscription remaining")),
         expiresAt,

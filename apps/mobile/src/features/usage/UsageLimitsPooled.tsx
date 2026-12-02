@@ -37,7 +37,7 @@ import {
 } from "@t3tools/shared/usageLimitsDisplay";
 import { AsyncResult } from "effect/reactivity";
 import { collectLimitNotices, cursorUsageWindowDetails } from "@t3tools/shared/usageLimitsCopy";
-import { msg, T, useGT, useLocale, useMessages, Var } from "gt-react-native";
+import { msg, T, useGT, useLocale, useMessages, Var, part, plural } from "gt-react-native";
 import { Fragment, type ReactNode, useId, useState } from "react";
 import { Pressable, View } from "react-native";
 import { RefreshControl } from "../../components/ui/RefreshControl";
@@ -464,7 +464,7 @@ export function UsageLimitsSection({
         {opts.accountCount !== undefined && opts.accountCount > 1 ? (
           <View className="rounded-full bg-subtle px-1.5 py-0.5">
             <Text className="text-[10px] text-foreground-muted tabular-nums">
-              {gt("{count} accounts", { count: opts.accountCount })}
+              {gt`${{ count: opts.accountCount }} accounts`}
             </Text>
           </View>
         ) : null}
@@ -479,7 +479,7 @@ export function UsageLimitsSection({
           <Pressable
             accessibilityRole="switch"
             accessibilityState={{ checked: includeAntigravityThirdParty }}
-            accessibilityLabel={gt("Show Claude and GPT limits in Antigravity")}
+            accessibilityLabel={gt`Show Claude and GPT limits in Antigravity`}
             hitSlop={4}
             onPress={() =>
               void saveLocalPreferences({
@@ -498,7 +498,7 @@ export function UsageLimitsSection({
                 includeAntigravityThirdParty ? "text-foreground" : "text-foreground-muted"
               }`}
             >
-              {includeAntigravityThirdParty ? gt("All models") : gt("Gemini only")}
+              {includeAntigravityThirdParty ? gt`All models` : gt`Gemini only`}
             </Text>
           </Pressable>
         ) : null}
@@ -506,7 +506,7 @@ export function UsageLimitsSection({
           <>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={gt("Move {label} up", { label: opts.title })}
+              accessibilityLabel={gt`Move ${{ label: opts.title }} up`}
               disabled={opts.index === 0}
               hitSlop={6}
               onPress={() => handleMoveCard(opts.index, -1)}
@@ -524,7 +524,7 @@ export function UsageLimitsSection({
             </Pressable>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={gt("Move {label} down", { label: opts.title })}
+              accessibilityLabel={gt`Move ${{ label: opts.title }} down`}
               disabled={opts.index === visibleCards.length - 1}
               hitSlop={6}
               onPress={() => handleMoveCard(opts.index, 1)}
@@ -544,7 +544,7 @@ export function UsageLimitsSection({
         ) : null}
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={gt("Manage {label}", { label: opts.title })}
+          accessibilityLabel={gt`Manage ${{ label: opts.title }}`}
           hitSlop={6}
           onPress={() => openCardDetail(opts.cardKey)}
           className={`${
@@ -599,7 +599,7 @@ export function UsageLimitsSection({
           key={card.cardKey}
           accessibilityRole="button"
           accessibilityLabel={card.title}
-          accessibilityHint={gt("Open card settings and account details")}
+          accessibilityHint={gt`Open card settings and account details`}
           onPress={() => openCardDetail(card.cardKey)}
           className={`${cardShellClassName} active:opacity-85`}
         >
@@ -742,7 +742,7 @@ export function UsageLimitsSection({
           key={card.cardKey}
           accessibilityRole="button"
           accessibilityLabel={group.label}
-          accessibilityHint={gt("Open card settings and account details")}
+          accessibilityHint={gt`Open card settings and account details`}
           onPress={() => openCardDetail(card.cardKey)}
           className={`${cardShellClassName} active:opacity-85`}
         >
@@ -815,7 +815,7 @@ export function UsageLimitsSection({
         key={card.cardKey}
         accessibilityRole="button"
         accessibilityLabel={entry.label}
-        accessibilityHint={gt("Open card settings")}
+        accessibilityHint={gt`Open card settings`}
         onPress={() => openCardDetail(card.cardKey)}
         className={`${cardShellClassName} active:opacity-85`}
       >
@@ -870,8 +870,8 @@ export function UsageLimitsSection({
       httpQuotaSources.length === 0 ? (
         <Text className="py-12 text-center text-base text-foreground-muted">
           {selected.size === 0
-            ? gt("Select an environment to see limits.")
-            : gt("No provider on the selected environments reports subscription limits.")}
+            ? gt`Select an environment to see limits.`
+            : gt`No provider on the selected environments reports subscription limits.`}
         </Text>
       ) : null}
 
@@ -897,7 +897,7 @@ export function UsageLimitsSection({
               {visibleCards.length > 0 ? (
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={gt("Collapse hidden cards")}
+                  accessibilityLabel={gt`Collapse hidden cards`}
                   hitSlop={10}
                   onPress={() => setHiddenCardsExpanded(false)}
                   className="size-6 shrink-0 items-center justify-center rounded-full active:opacity-60"
@@ -945,10 +945,7 @@ export function UsageLimitsSection({
               type="monochrome"
             />
             <Text className="text-xs text-foreground-tertiary">
-              {gt(
-                "{count, plural, one {Show {count} hidden card} other {Show {count} hidden cards}}",
-                { count: hiddenCards.length },
-              )}
+              {gt`${plural({ count: hiddenCards.length }, { one: part`Show ${{ count: hiddenCards.length }} hidden card`, other: part`Show ${{ count: hiddenCards.length }} hidden cards` })}`}
             </Text>
             <SymbolView
               name="chevron.down"
@@ -990,7 +987,7 @@ export function UsageLimitsSection({
                   <View key={window.id} className="flex-row justify-between gap-3">
                     <Text className="shrink text-xs text-foreground-muted">{window.label}</Text>
                     <Text className="text-xs tabular-nums text-foreground-muted">
-                      {gt("{remaining}% left", { remaining: remainingPercent(window) })}
+                      {gt`${{ remaining: remainingPercent(window) }}% left`}
                       {reset ? ` · ${reset.compact}` : ""}
                     </Text>
                   </View>
@@ -1016,9 +1013,7 @@ export function UsageLimitsSection({
               type="monochrome"
             />
             <Text className="text-xs text-foreground-tertiary">
-              {gt("{count, plural, one {Show {count} notice} other {Show {count} notices}}", {
-                count: activeNoticeKeys.length,
-              })}
+              {gt`${plural({ count: activeNoticeKeys.length }, { one: part`Show ${{ count: activeNoticeKeys.length }} notice`, other: part`Show ${{ count: activeNoticeKeys.length }} notices` })}`}
             </Text>
             <SymbolView
               name="chevron.down"
@@ -1058,7 +1053,7 @@ export function UsageLimitsSection({
             </View>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={gt("Dismiss notices")}
+              accessibilityLabel={gt`Dismiss notices`}
               hitSlop={10}
               onPress={dismissNotices}
               className="size-6 shrink-0 items-center justify-center rounded-full active:opacity-60"
@@ -1183,7 +1178,7 @@ function AccountQuotaWindowCard({
         {resetInfo?.compact ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={gt("Refresh")}
+            accessibilityLabel={gt`Refresh`}
             hitSlop={6}
             onPress={onRefresh}
             className="mb-1 flex-row items-center gap-1 rounded-full bg-subtle px-2.5 py-1 active:opacity-60"
@@ -1325,10 +1320,10 @@ export function UsageLimitAccountScreen({ route }: AccountScreenProps) {
 
   return (
     <SettingsScreen
-      title={gt("Account", { $context: "screen title" })}
+      title={gt({ context: "screen title" })`Account`}
       actions={[
         {
-          accessibilityLabel: gt("Refresh"),
+          accessibilityLabel: gt`Refresh`,
           icon: "arrow.clockwise",
           loading: refreshing,
           disabled: refreshing,
@@ -1379,7 +1374,7 @@ export function UsageLimitAccountScreen({ route }: AccountScreenProps) {
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={
-                      revealed ? gt("Hide account email") : gt("Reveal account email")
+                      revealed ? gt`Hide account email` : gt`Reveal account email`
                     }
                     hitSlop={{ top: 10, bottom: 10, left: 6, right: 12 }}
                     onPress={() => setRevealed((value) => !value)}
@@ -1456,10 +1451,8 @@ export function UsageLimitAccountScreen({ route }: AccountScreenProps) {
               <View className="flex-row items-center justify-between gap-2">
                 <Text className="text-sm font-t3-semibold text-foreground-muted">
                   {account.environments.length
-                    ? gt("Signed in", {
-                        $context: "heading for environments signed in to the account",
-                      })
-                    : gt("Source", { $context: "heading for where account limits come from" })}
+                    ? gt({ context: "heading for environments signed in to the account" })`Signed in`
+                    : gt({ context: "heading for where account limits come from" })`Source`}
                 </Text>
                 {account.environments.length > 0 ? (
                   <Text className="text-xs tabular-nums text-foreground-tertiary">
@@ -1507,7 +1500,7 @@ export function UsageLimitAccountScreen({ route }: AccountScreenProps) {
                         type="monochrome"
                       />
                       <Text className="text-xs font-t3-semibold tabular-nums text-foreground">
-                        {gt("{count} available", { count: availableCredits })}
+                        {gt`${{ count: availableCredits }} available`}
                       </Text>
                     </View>
                   ) : null}

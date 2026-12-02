@@ -33,7 +33,7 @@ export function useThreadPullActions(input: {
     {
       id: "settle",
       icon: "checkmark",
-      label: gt("Settle", { $context: "verb, thread action" }),
+      label: gt({ context: "verb, thread action" })`Settle`,
       tone: "success",
       enabled: input.canSettle,
       run: () => {
@@ -44,7 +44,7 @@ export function useThreadPullActions(input: {
     {
       id: "new-thread",
       icon: "square.and.pencil",
-      label: gt("New", { $context: "short label under a button that starts a new thread" }),
+      label: gt({ context: "short label under a button that starts a new thread" })`New`,
       tone: "primary",
       enabled: true,
       run: () => startNewTaskInThreadProject({ environmentId, threadId }),
@@ -52,7 +52,7 @@ export function useThreadPullActions(input: {
     {
       id: "snooze",
       icon: "clock",
-      label: gt("Snooze", { $context: "verb, thread action" }),
+      label: gt({ context: "verb, thread action" })`Snooze`,
       tone: "warning",
       enabled: input.canSnooze && firstSnoozePreset(new Date(input.now)) !== undefined,
       run: () => {

@@ -1,5 +1,5 @@
 import type { AuthMcpClientAccess, EnvironmentId } from "@t3tools/contracts";
-import { T, useGT } from "gt-react-native";
+import { T, useGT, part, plural } from "gt-react-native";
 import { useState } from "react";
 import {
   Platform,
@@ -111,27 +111,25 @@ function accessDisplayLabel(
 ): string {
   switch (access) {
     case "full-access":
-      return gt("Full access");
+      return gt`Full access`;
     case "auto":
-      return gt("Auto");
+      return gt`Auto`;
     case "auto-accept-edits":
-      return gt("Auto-accept edits");
+      return gt`Auto-accept edits`;
     case "approval-required":
-      return gt("Ask before acting");
+      return gt`Ask before acting`;
     case "read-only":
     default:
-      return gt("Read only");
+      return gt`Read only`;
   }
 }
 
 function peerHealthSummary(edge: MobileMapPeerEdge, gt: ReturnType<typeof useGT>): string | null {
-  if (edge.health.kind === "expired") return gt("Expired");
-  if (edge.health.kind === "failing") return gt("Failing");
-  if (edge.health.kind === "unreachable") return gt("Unreachable");
+  if (edge.health.kind === "expired") return gt`Expired`;
+  if (edge.health.kind === "failing") return gt`Failing`;
+  if (edge.health.kind === "unreachable") return gt`Unreachable`;
   if (edge.health.expiresInDays !== null) {
-    return gt("{count, plural, one {Expires in {count}d} other {Expires in {count}d}}", {
-      count: edge.health.expiresInDays,
-    });
+    return gt`${plural({ count: edge.health.expiresInDays }, { one: part`Expires in ${{ count: edge.health.expiresInDays }}d`, other: part`Expires in ${{ count: edge.health.expiresInDays }}d` })}`;
   }
   return null;
 }
@@ -158,11 +156,11 @@ export function MobileEnvironmentMapView(props: {
   const clientTitle =
     Platform.OS === "ios"
       ? isTablet
-        ? gt("This iPad")
-        : gt("This iPhone")
+        ? gt`This iPad`
+        : gt`This iPhone`
       : isTablet
-        ? gt("This tablet")
-        : gt("This phone");
+        ? gt`This tablet`
+        : gt`This phone`;
 
   const visibleHosts =
     filterMode === "linked" ? model.hosts.filter((host) => host.peerCount > 0) : model.hosts;
@@ -317,16 +315,13 @@ function NarrowVerticalMapLayout({
           className="min-w-0 flex-1 text-xs font-t3-medium text-foreground-muted"
           numberOfLines={1}
         >
-          {gt("{online} online · {links} peer links", {
-            online: model.onlineCount,
-            links: model.peerLinkCount,
-          })}
+          {gt`${{ online: model.onlineCount }} online · ${{ links: model.peerLinkCount }} peer links`}
         </Text>
         <View className="flex-row items-center gap-1.5">
           {(
             [
-              ["all", gt("All")],
-              ["linked", gt("Linked")],
+              ["all", gt`All`],
+              ["linked", gt`Linked`],
             ] as const
           ).map(([mode, label]) => {
             const active = filterMode === mode;
@@ -838,7 +833,7 @@ function WideSplitMapLayout({
             (u * u * u + 3 * u * u * t) * clientCenterY + (3 * u * t * t + t * t * t) * targetY;
           const wireColor = routeColor(host.primaryRoute, host, palette);
           const label =
-            host.primaryRoute?.label ?? (host.isRelayManaged ? "T4 Connect" : gt("Direct"));
+            host.primaryRoute?.label ?? (host.isRelayManaged ? "T4 Connect" : gt`Direct`);
           return (
             <View
               key={`rpill:${host.environmentId}`}
@@ -942,12 +937,9 @@ function WideSplitMapLayout({
                 </View>
                 <Text className="text-2xs text-foreground-muted" numberOfLines={1}>
                   {host.peerCount > 0
-                    ? gt("{routes} routes · {peers} links", {
-                        routes: host.routes.length,
-                        peers: host.peerCount,
-                      })
+                    ? gt`${{ routes: host.routes.length }} routes · ${{ peers: host.peerCount }} links`
                     : (host.primaryRoute?.label ??
-                      (host.isRelayManaged ? "T4 Connect" : gt("Direct")))}
+                      (host.isRelayManaged ? "T4 Connect" : gt`Direct`))}
                 </Text>
               </View>
             </Pressable>
@@ -1047,7 +1039,7 @@ function WideSplitMapLayout({
           <View className="flex-row items-center gap-1 rounded-full border border-border bg-subtle px-2 py-1">
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={gt("Zoom out")}
+              accessibilityLabel={gt`Zoom out`}
               onPress={() => setZoomOverride(Math.max(0.55, Math.round((zoom - 0.15) * 100) / 100))}
               className="px-2 py-0.5 active:opacity-60"
             >
@@ -1058,7 +1050,7 @@ function WideSplitMapLayout({
             </Text>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={gt("Zoom in")}
+              accessibilityLabel={gt`Zoom in`}
               onPress={() => setZoomOverride(Math.min(1.4, Math.round((zoom + 0.15) * 100) / 100))}
               className="px-2 py-0.5 active:opacity-60"
             >
@@ -1147,12 +1139,12 @@ function HostTopologyCard({
             {showSystemName
               ? host.systemLabel
               : !host.enabled
-                ? gt("Off", { $context: "environment is switched off" })
+                ? gt({ context: "environment is switched off" })`Off`
                 : host.phase === "connected"
-                  ? gt("Connected")
+                  ? gt`Connected`
                   : host.phase === "connecting" || host.phase === "reconnecting"
-                    ? gt("Connecting…")
-                    : gt("Offline")}
+                    ? gt`Connecting…`
+                    : gt`Offline`}
           </Text>
         </View>
 
@@ -1212,7 +1204,7 @@ function HostTopologyCard({
                 >
                   {isInUse
                     ? `${route.label}${route.address && route.kind === "lan" ? ` · ${route.address}` : ""}`
-                    : `${route.label} · ${route.state === "standby" ? gt("Standby", { $context: "a network route that is saved but not carrying traffic" }) : route.state === "refused" ? gt("Refused") : gt("Idle")}`}
+                    : `${route.label} · ${route.state === "standby" ? gt({ context: "a network route that is saved but not carrying traffic" })`Standby` : route.state === "refused" ? gt`Refused` : gt`Idle`}`}
                 </Text>
               </View>
             );
@@ -1246,10 +1238,10 @@ function OfferedHostRow({
         </Text>
         <Text className="text-2xs text-foreground-muted" numberOfLines={1}>
           {offered.availability === "online"
-            ? gt("Online on T4 Connect")
+            ? gt`Online on T4 Connect`
             : offered.availability === "checking"
-              ? gt("Checking status…")
-              : gt("Offline on T4 Connect")}
+              ? gt`Checking status…`
+              : gt`Offline on T4 Connect`}
         </Text>
       </View>
       <Pressable
@@ -1287,13 +1279,13 @@ function HostInspectorCard({
     ? {
         pillClassName: "bg-subtle",
         textClassName: "text-foreground-muted",
-        label: gt("Off", { $context: "environment is switched off" }),
+        label: gt({ context: "environment is switched off" })`Off`,
       }
     : host.phase === "connected"
-      ? { ...connectionTone("connected"), label: gt("Connected") }
+      ? { ...connectionTone("connected"), label: gt`Connected` }
       : host.phase === "connecting" || host.phase === "reconnecting"
-        ? { ...connectionTone("connecting"), label: gt("Connecting") }
-        : { ...connectionTone("error"), label: gt("Offline") };
+        ? { ...connectionTone("connecting"), label: gt`Connecting` }
+        : { ...connectionTone("error"), label: gt`Offline` };
 
   const horizontal = layout === "horizontal";
 

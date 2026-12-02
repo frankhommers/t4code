@@ -105,10 +105,7 @@ function FavoriteModelSettingRow(props: {
       {props.canWrite ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={gt("Remove from favorites: {provider}, {model}", {
-            provider: props.item.providerLabel,
-            model: props.item.modelLabel,
-          })}
+          accessibilityLabel={gt`Remove from favorites: ${{ provider: props.item.providerLabel }}, ${{ model: props.item.modelLabel }}`}
           onPress={props.onRemove}
           hitSlop={8}
           className="h-10 w-10 items-center justify-center active:opacity-60"
@@ -251,10 +248,10 @@ export function FavoriteModelsSection({
 
   return (
     <SettingsSection
-      title={gt("Favorite models")}
+      title={gt`Favorite models`}
       footer={
         canReorder
-          ? gt("Drag handles to reorder favorite models across the model picker on every device.")
+          ? gt`Drag handles to reorder favorite models across the model picker on every device.`
           : undefined
       }
     >

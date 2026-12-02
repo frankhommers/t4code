@@ -1,4 +1,4 @@
-import { msg } from "gt-react-native";
+import { msg, type Msg } from "gt-react-native";
 
 export const THREAD_LIST_SORT_ORDERS = ["updated_at", "created_at", "manual"] as const;
 export type ThreadListSortOrder = (typeof THREAD_LIST_SORT_ORDERS)[number];
@@ -72,26 +72,26 @@ export function isWorkingSectionPromoted(order: readonly ThreadListSection[]): b
 
 export const THREAD_LIST_SORT_OPTIONS: ReadonlyArray<{
   readonly order: ThreadListSortOrder;
-  readonly label: string;
-  readonly shortLabel: string;
+  readonly label: string | Msg;
+  readonly shortLabel: string | Msg;
   readonly description: string;
 }> = [
   {
     order: "updated_at",
-    label: msg("Recent activity", { $context: "chat list sort order" }),
-    shortLabel: msg("Recent", { $context: "short chat list sort pill label" }),
+    label: msg({ context: "chat list sort order" })`Recent activity`,
+    shortLabel: msg({ context: "short chat list sort pill label" })`Recent`,
     description: msg("Order threads by their latest reply or update."),
   },
   {
     order: "created_at",
-    label: msg("Newest created", { $context: "chat list sort order" }),
-    shortLabel: msg("Created", { $context: "short chat list sort pill label" }),
+    label: msg({ context: "chat list sort order" })`Newest created`,
+    shortLabel: msg({ context: "short chat list sort pill label" })`Created`,
     description: msg("Order threads by when they were created."),
   },
   {
     order: "manual",
-    label: msg("Manual order", { $context: "chat list sort order" }),
-    shortLabel: msg("Manual", { $context: "short chat list sort pill label" }),
+    label: msg({ context: "chat list sort order" })`Manual order`,
+    shortLabel: msg({ context: "short chat list sort pill label" })`Manual`,
     description: msg("Drag or move active threads to arrange them yourself."),
   },
 ];
@@ -100,47 +100,47 @@ export const THREAD_LIST_SECTION_META: Readonly<
   Record<
     ThreadListSection,
     {
-      readonly label: string;
-      readonly dividerLabel: string;
+      readonly label: string | Msg;
+      readonly dividerLabel: string | Msg;
       readonly description: string;
     }
   >
 > = {
   completed: {
-    label: msg("Completed & attention", { $context: "chat list status group name" }),
-    dividerLabel: msg("Completed", { $context: "thread list section" }),
+    label: msg({ context: "chat list status group name" })`Completed & attention`,
+    dividerLabel: msg({ context: "thread list section" })`Completed`,
     description: msg("Finished runs, approvals, questions, and failures."),
   },
   working: {
-    label: msg("In progress", { $context: "chat list status group name" }),
-    dividerLabel: msg("Working", { $context: "thread list section" }),
+    label: msg({ context: "chat list status group name" })`In progress`,
+    dividerLabel: msg({ context: "thread list section" })`Working`,
     description: msg("Threads where an agent is currently running."),
   },
   idle: {
-    label: msg("Other active", { $context: "chat list status group name" }),
-    dividerLabel: msg("Other", { $context: "thread list section" }),
+    label: msg({ context: "chat list status group name" })`Other active`,
+    dividerLabel: msg({ context: "thread list section" })`Other`,
     description: msg("Already-read active threads."),
   },
 };
 
 export const THREAD_LIST_SECTION_PRESETS: ReadonlyArray<{
   readonly id: string;
-  readonly label: string;
+  readonly label: string | Msg;
   readonly order: readonly ThreadListSection[];
 }> = [
   {
     id: "completed-working-idle",
-    label: msg("Completed first", { $context: "chat list group order preset" }),
+    label: msg({ context: "chat list group order preset" })`Completed first`,
     order: ["completed", "working", "idle"],
   },
   {
     id: "working-completed-idle",
-    label: msg("In progress first", { $context: "chat list group order preset" }),
+    label: msg({ context: "chat list group order preset" })`In progress first`,
     order: ["working", "completed", "idle"],
   },
   {
     id: "completed-idle-working",
-    label: msg("In progress at bottom", { $context: "chat list group order preset" }),
+    label: msg({ context: "chat list group order preset" })`In progress at bottom`,
     order: ["completed", "idle", "working"],
   },
 ];

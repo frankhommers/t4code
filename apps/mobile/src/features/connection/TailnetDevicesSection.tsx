@@ -5,7 +5,7 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId, TailnetDevice } from "@t3tools/contracts";
-import { useGT } from "gt-react-native";
+import { useGT, part, plural } from "gt-react-native";
 import { useState } from "react";
 import { View } from "react-native";
 
@@ -61,7 +61,7 @@ export function TailnetDevicesSection(props: {
     setBusyId(null);
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
       Dialog.alert(
-        device.blockedAt === null ? gt("Could not block the device") : gt("Could not unblock it"),
+        device.blockedAt === null ? gt`Could not block the device` : gt`Could not unblock it`,
         failureMessage(result),
       );
     }
@@ -74,19 +74,13 @@ export function TailnetDevicesSection(props: {
       return;
     }
     const currentNote = device.current
-      ? gt(
-          "This is the device you are using, so it loses Tailscale access to {environment} until it is unblocked.",
-          { environment: props.environmentLabel },
-        )
+      ? gt`This is the device you are using, so it loses Tailscale access to ${{ environment: props.environmentLabel }} until it is unblocked.`
       : null;
-    const body = gt(
-      "Its Tailscale sessions on {environment} end now, and it cannot sign in through Tailscale until you unblock it. Sessions it made with a pairing code stay until you revoke them in Settings > Sharing & access on {environment}. A device that rejoins Tailscale gets a new ID, so block it again or remove it from your tailnet.",
-      { environment: props.environmentLabel },
-    );
+    const body = gt`Its Tailscale sessions on ${{ environment: props.environmentLabel }} end now, and it cannot sign in through Tailscale until you unblock it. Sessions it made with a pairing code stay until you revoke them in Settings > Sharing & access on ${{ environment: props.environmentLabel }}. A device that rejoins Tailscale gets a new ID, so block it again or remove it from your tailnet.`;
     Dialog.confirm({
-      title: gt("Block {name}?", { name }),
+      title: gt`Block ${{ name }}?`,
       message: `${currentNote ? `${currentNote} ` : ""}${body}`,
-      confirmText: gt("Block"),
+      confirmText: gt`Block`,
       destructive: true,
       onConfirm: () => void apply(device),
     });
@@ -95,7 +89,7 @@ export function TailnetDevicesSection(props: {
   return (
     <View className={props.className ?? "mt-5 gap-3"}>
       <SettingsSection
-        title={gt("Tailscale devices on {environment}", { environment: props.environmentLabel })}
+        title={gt`Tailscale devices on ${{ environment: props.environmentLabel }}`}
       >
         {devices.map((device) => (
           <ListActionRow
@@ -104,18 +98,13 @@ export function TailnetDevicesSection(props: {
             description={
               device.current
                 ? device.blockedAt !== null
-                  ? gt("This device · Blocked")
-                  : gt(
-                      "This device · {count, plural, one {{count} session} other {{count} sessions}}",
-                      { count: device.activeSessionCount },
-                    )
+                  ? gt`This device · Blocked`
+                  : gt`This device · ${plural({ count: device.activeSessionCount }, { one: part`${{ count: device.activeSessionCount }} session`, other: part`${{ count: device.activeSessionCount }} sessions` })}`
                 : device.blockedAt !== null
-                  ? gt("Blocked")
-                  : gt("{count, plural, one {{count} session} other {{count} sessions}}", {
-                      count: device.activeSessionCount,
-                    })
+                  ? gt`Blocked`
+                  : gt`${plural({ count: device.activeSessionCount }, { one: part`${{ count: device.activeSessionCount }} session`, other: part`${{ count: device.activeSessionCount }} sessions` })}`
             }
-            detail={device.blockedAt === null ? gt("Block") : gt("Unblock")}
+            detail={device.blockedAt === null ? gt`Block` : gt`Unblock`}
             loading={busyId === device.stableNodeId}
             onPress={() => toggle(device)}
           />

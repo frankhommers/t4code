@@ -179,7 +179,7 @@ export function getDesktopUpdateButtonTooltip(
   if (state.installing === true) {
     const version = getDesktopUpdateDownloadedVersion(state);
     return version
-      ? resolve(msg("Restarting to install update {version}…", { version }))
+      ? resolve(msg`Restarting to install update ${{ version }}…`)
       : resolve(msg("Restarting to install update…"));
   }
   if (
@@ -188,7 +188,7 @@ export function getDesktopUpdateButtonTooltip(
     getDesktopUpdateDownloadedVersion(state) === state.notAppliedVersion
   ) {
     return resolve(
-      msg("Update {version} did not apply. Click to retry.", { version: state.notAppliedVersion }),
+      msg`Update ${{ version: state.notAppliedVersion }} did not apply. Click to retry.`,
     );
   }
   if (
@@ -197,13 +197,13 @@ export function getDesktopUpdateButtonTooltip(
     state.availableVersion
   ) {
     return resolve(
-      msg("Download failed for {version}. Click to retry.", { version: state.availableVersion }),
+      msg`Download failed for ${{ version: state.availableVersion }}. Click to retry.`,
     );
   }
   if (state.status === "available") {
     return state.availableVersion === null
       ? resolve(msg("Update available ready to download"))
-      : resolve(msg("Update {version} ready to download", { version: state.availableVersion }));
+      : resolve(msg`Update ${{ version: state.availableVersion }} ready to download`);
   }
   if (state.status === "downloading") {
     const percent =
@@ -213,50 +213,41 @@ export function getDesktopUpdateButtonTooltip(
       if (percent !== null) {
         return speed !== null
           ? resolve(
-              msg("Downloading update {version} ({percent}% · {speed})", {
-                version: state.availableVersion,
-                percent,
-                speed,
-              }),
+              msg`Downloading update ${{ version: state.availableVersion }} (${{ percent }}% · ${{ speed }})`,
             )
           : resolve(
-              msg("Downloading update {version} ({percent}%)", {
-                version: state.availableVersion,
-                percent,
-              }),
+              msg`Downloading update ${{ version: state.availableVersion }} (${{ percent }}%)`,
             );
       }
-      return resolve(msg("Downloading update {version}", { version: state.availableVersion }));
+      return resolve(msg`Downloading update ${{ version: state.availableVersion }}`);
     }
     if (percent !== null) {
       return speed !== null
-        ? resolve(msg("Downloading update ({percent}% · {speed})", { percent, speed }))
-        : resolve(msg("Downloading update ({percent}%)", { percent }));
+        ? resolve(msg`Downloading update (${{ percent }}% · ${{ speed }})`)
+        : resolve(msg`Downloading update (${{ percent }}%)`);
     }
     return resolve(msg("Downloading update"));
   }
   if (state.status === "downloaded") {
     if (state.errorContext === "install" && state.downloadedVersion) {
       return resolve(
-        msg("Install failed for {version}. Click to retry.", { version: state.downloadedVersion }),
+        msg`Install failed for ${{ version: state.downloadedVersion }}. Click to retry.`,
       );
     }
     const version = state.downloadedVersion ?? state.availableVersion;
     return version === null
       ? resolve(msg("Update ready downloaded. Click to restart and install."))
-      : resolve(msg("Update {version} downloaded. Click to restart and install.", { version }));
+      : resolve(msg`Update ${{ version }} downloaded. Click to restart and install.`);
   }
   if (state.status === "error") {
     if (state.errorContext === "install" && state.downloadedVersion) {
       return resolve(
-        msg("Install failed for {version}. Click to retry.", { version: state.downloadedVersion }),
+        msg`Install failed for ${{ version: state.downloadedVersion }}. Click to retry.`,
       );
     }
     if (state.downloadedVersion) {
       return resolve(
-        msg("Update {version} downloaded. Click to restart and install.", {
-          version: state.downloadedVersion,
-        }),
+        msg`Update ${{ version: state.downloadedVersion }} downloaded. Click to restart and install.`,
       );
     }
     if (state.trackMismatch !== undefined) {
@@ -273,13 +264,7 @@ export function getDesktopUpdateButtonTooltip(
   const buildChannel = desktopUpdateChannelOf(state.currentVersion);
   if (state.status === "up-to-date" && buildChannel !== state.channel) {
     return resolve(
-      msg(
-        "This {build} build ignores {track} releases. Review the update track in Settings to finish the switch.",
-        {
-          build: channelSwitchLabel(buildChannel, resolve),
-          track: channelSwitchLabel(state.channel, resolve),
-        },
-      ),
+      msg`This ${{ build: channelSwitchLabel(buildChannel, resolve) }} build ignores ${{ track: channelSwitchLabel(state.channel, resolve) }} releases. Review the update track in Settings to finish the switch.`,
     );
   }
   return resolve(msg("Up to date"));
@@ -292,10 +277,9 @@ export function getDesktopUpdateInstallConfirmationMessage(
   const version = state.downloadedVersion ?? state.availableVersion;
   return version
     ? resolve(
-        msg(
-          "Install update {version} and restart T4 Code?\n\nAny running tasks will be interrupted. Make sure you're ready before continuing.",
-          { version },
-        ),
+        msg`Install update ${{ version }} and restart T4 Code?
+
+Any running tasks will be interrupted. Make sure you're ready before continuing.`,
       )
     : resolve(
         msg(
@@ -419,7 +403,7 @@ export function getDesktopUpdateAboutDescription(
   if (state.installing === true) {
     const version = getDesktopUpdateDownloadedVersion(state);
     return version
-      ? resolve(msg("Restarting to install update {version}…", { version }))
+      ? resolve(msg`Restarting to install update ${{ version }}…`)
       : resolve(msg("Restarting to install update…"));
   }
 
@@ -429,15 +413,12 @@ export function getDesktopUpdateAboutDescription(
     if (state.availableVersion) {
       return percent !== null
         ? resolve(
-            msg("Downloading update {version} ({percent}%)", {
-              version: state.availableVersion,
-              percent,
-            }),
+            msg`Downloading update ${{ version: state.availableVersion }} (${{ percent }}%)`,
           )
-        : resolve(msg("Downloading update {version}", { version: state.availableVersion }));
+        : resolve(msg`Downloading update ${{ version: state.availableVersion }}`);
     }
     return percent !== null
-      ? resolve(msg("Downloading update ({percent}%)", { percent }))
+      ? resolve(msg`Downloading update (${{ percent }}%)`)
       : resolve(msg("Downloading update"));
   }
 
@@ -447,14 +428,11 @@ export function getDesktopUpdateAboutDescription(
       const time = formatDesktopAutoInstallTime(state.autoInstallAt);
       if (time !== null) {
         return resolve(
-          msg(
-            "Update {version} is ready to install. Installs automatically when idle or by {time}.",
-            { version, time },
-          ),
+          msg`Update ${{ version }} is ready to install. Installs automatically when idle or by ${{ time }}.`,
         );
       }
     }
-    return resolve(msg("Update {version} is ready to install.", { version }));
+    return resolve(msg`Update ${{ version }} is ready to install.`);
   };
 
   const action = resolveDesktopUpdateButtonAction(state);
@@ -462,14 +440,12 @@ export function getDesktopUpdateAboutDescription(
     const version = getDesktopUpdateDownloadedVersion(state);
     if (state.errorContext === "install" && state.downloadedVersion) {
       return resolve(
-        msg("Install failed for {version}. Click to retry.", { version: state.downloadedVersion }),
+        msg`Install failed for ${{ version: state.downloadedVersion }}. Click to retry.`,
       );
     }
     if (state.notAppliedVersion !== undefined && version === state.notAppliedVersion) {
       return resolve(
-        msg("Update {version} did not apply. Click to retry.", {
-          version: state.notAppliedVersion,
-        }),
+        msg`Update ${{ version: state.notAppliedVersion }} did not apply. Click to retry.`,
       );
     }
     return formatReadyDescription(version);
@@ -481,18 +457,16 @@ export function getDesktopUpdateAboutDescription(
       state.availableVersion === state.notAppliedVersion
     ) {
       return resolve(
-        msg("Update {version} did not apply. Click to retry.", {
-          version: state.notAppliedVersion,
-        }),
+        msg`Update ${{ version: state.notAppliedVersion }} did not apply. Click to retry.`,
       );
     }
     if (state.errorContext === "download" && state.availableVersion) {
       return resolve(
-        msg("Download failed for {version}. Click to retry.", { version: state.availableVersion }),
+        msg`Download failed for ${{ version: state.availableVersion }}. Click to retry.`,
       );
     }
     return state.availableVersion
-      ? resolve(msg("Update {version} is available.", { version: state.availableVersion }))
+      ? resolve(msg`Update ${{ version: state.availableVersion }} is available.`)
       : resolve(msg("Update available."));
   }
 

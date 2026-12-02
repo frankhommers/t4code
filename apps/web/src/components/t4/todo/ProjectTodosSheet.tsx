@@ -56,7 +56,7 @@ export function ProjectTodosHeaderTrigger(props: ProjectTodosHeaderTriggerProps)
               type="button"
               size="icon-xs"
               variant="ghost"
-              aria-label={gt("Project todos & memory")}
+              aria-label={gt`Project todos & memory`}
               onClick={() => setOpen(true)}
             />
           }
@@ -156,8 +156,8 @@ export function QuickTodoCaptureDialog(props: QuickTodoCaptureDialogProps) {
             </DialogTitle>
             <DialogDescription>
               {selectedProject === null
-                ? gt("Add a project on a T4 Code host first to capture project todos.")
-                : gt("You do not have permission to create todos in this environment.")}
+                ? gt`Add a project on a T4 Code host first to capture project todos.`
+                : gt`You do not have permission to create todos in this environment.`}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

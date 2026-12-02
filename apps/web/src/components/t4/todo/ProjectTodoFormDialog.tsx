@@ -193,7 +193,7 @@ export function ProjectTodoFormDialog(props: ProjectTodoFormDialogProps) {
       if (result._tag === "Success") {
         toastManager.add({
           type: "success",
-          title: formState.kind === "note" ? gt("Project note saved") : gt("Project todo added"),
+          title: formState.kind === "note" ? gt`Project note saved` : gt`Project todo added`,
         });
         props.onSaved?.(result.value.item);
         props.onOpenChange(false);
@@ -225,7 +225,7 @@ export function ProjectTodoFormDialog(props: ProjectTodoFormDialogProps) {
     });
     setIsSubmitting(false);
     if (result._tag === "Success") {
-      toastManager.add({ type: "success", title: gt("Changes saved") });
+      toastManager.add({ type: "success", title: gt`Changes saved` });
       props.onSaved?.(result.value.item);
       props.onOpenChange(false);
       return;
@@ -251,7 +251,7 @@ export function ProjectTodoFormDialog(props: ProjectTodoFormDialogProps) {
     setIsSubmitting(false);
     setConfirmDeleteOpen(false);
     if (result._tag === "Success") {
-      toastManager.add({ type: "success", title: gt("Todo deleted") });
+      toastManager.add({ type: "success", title: gt`Todo deleted` });
       props.onDeleted?.();
       props.onOpenChange(false);
       return;
@@ -272,10 +272,8 @@ export function ProjectTodoFormDialog(props: ProjectTodoFormDialogProps) {
             </DialogTitle>
             <DialogDescription>
               {props.projectName
-                ? gt("Saved for {project} without starting a thread.", {
-                    project: props.projectName,
-                  })
-                : gt("Capture a follow-up idea or project memory note without starting a thread.")}
+                ? gt`Saved for ${{ project: props.projectName }} without starting a thread.`
+                : gt`Capture a follow-up idea or project memory note without starting a thread.`}
             </DialogDescription>
           </DialogHeader>
 
@@ -351,7 +349,7 @@ export function ProjectTodoFormDialog(props: ProjectTodoFormDialogProps) {
                     onClick={() => setFormState((prev) => ({ ...prev, pinned: !prev.pinned }))}
                   >
                     <PinIcon className="size-3.5" />
-                    <span>{formState.pinned ? gt("Pinned") : gt("Pin")}</span>
+                    <span>{formState.pinned ? gt`Pinned` : gt`Pin`}</span>
                   </Button>
                 </div>
               </div>
@@ -369,8 +367,8 @@ export function ProjectTodoFormDialog(props: ProjectTodoFormDialogProps) {
                   }}
                   placeholder={
                     formState.kind === "note"
-                      ? gt("Key decision, invariant, or pitfall...")
-                      : gt("Idea, refactor, or follow-up task...")
+                      ? gt`Key decision, invariant, or pitfall...`
+                      : gt`Idea, refactor, or follow-up task...`
                   }
                   maxLength={PROJECT_TODO_MAX_TITLE_LENGTH}
                   autoFocus
@@ -383,10 +381,7 @@ export function ProjectTodoFormDialog(props: ProjectTodoFormDialogProps) {
                     <T>Details (Markdown)</T>
                   </Label>
                   <Badge size="sm" variant={bodyOverLimit ? "error" : "secondary"}>
-                    {gt("{used} / {max} bytes", {
-                      used: bodyBytes,
-                      max: PROJECT_TODO_MAX_BODY_BYTES,
-                    })}
+                    {gt`${{ used: bodyBytes }} / ${{ max: PROJECT_TODO_MAX_BODY_BYTES }} bytes`}
                   </Badge>
                 </div>
                 <Textarea
@@ -398,7 +393,7 @@ export function ProjectTodoFormDialog(props: ProjectTodoFormDialogProps) {
                     const value = event.currentTarget.value;
                     setFormState((prev) => ({ ...prev, body: value }));
                   }}
-                  placeholder={gt("Optional context, edge cases, or acceptance notes...")}
+                  placeholder={gt`Optional context, edge cases, or acceptance notes...`}
                 />
               </div>
 
@@ -414,7 +409,7 @@ export function ProjectTodoFormDialog(props: ProjectTodoFormDialogProps) {
                     const value = event.currentTarget.value;
                     setFormState((prev) => ({ ...prev, fileRefsText: value }));
                   }}
-                  placeholder={gt("apps/web/src/components/board/TaskBoardPage.tsx")}
+                  placeholder={gt`apps/web/src/components/board/TaskBoardPage.tsx`}
                 />
               </div>
 
@@ -436,7 +431,7 @@ export function ProjectTodoFormDialog(props: ProjectTodoFormDialogProps) {
                   }}
                   className="h-8 w-full rounded-md border border-input bg-background px-2.5 text-xs text-foreground outline-none focus:ring-2 focus:ring-inset focus:ring-ring"
                 >
-                  <option value="">{gt("No linked thread")}</option>
+                  <option value="">{gt`No linked thread`}</option>
                   {sameProjectThreads.map((thread) => (
                     <option key={thread.id} value={thread.id}>
                       {thread.title}

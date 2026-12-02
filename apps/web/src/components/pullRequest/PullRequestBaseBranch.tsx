@@ -1,5 +1,5 @@
 import type { PullRequestUpdateMethod } from "@t3tools/contracts";
-import { T, useGT } from "gt-react";
+import { T, useGT, part, plural } from "gt-react";
 import { TriangleAlertIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
@@ -35,15 +35,8 @@ function PullRequestBaseFreshnessWarning({
   const gt = useGT();
   const summary =
     freshness.behindBy === null
-      ? gt("This branch is out-of-date with {baseBranch}.", { baseBranch })
-      : gt(
-          "{count, plural, one {This branch is out-of-date with {baseBranch} by {formatted} commit.} other {This branch is out-of-date with {baseBranch} by {formatted} commits.}}",
-          {
-            count: freshness.behindBy,
-            formatted: freshness.behindBy.toLocaleString(),
-            baseBranch,
-          },
-        );
+      ? gt`This branch is out-of-date with ${{ baseBranch }}.`
+      : gt`${plural({ count: freshness.behindBy }, { one: part`This branch is out-of-date with ${{ baseBranch }} by ${{ formatted: freshness.behindBy.toLocaleString() }} commit.`, other: part`This branch is out-of-date with ${{ baseBranch }} by ${{ formatted: freshness.behindBy.toLocaleString() }} commits.` })}`;
   return (
     <Popover>
       <PopoverTrigger
@@ -80,7 +73,7 @@ function PullRequestBaseFreshnessWarning({
                 onClick={() => onUpdate(method)}
               >
                 <PullRequestGlyph.merged aria-hidden className="size-3" />
-                {method === "rebase" ? gt("Update with rebase") : gt("Update branch")}
+                {method === "rebase" ? gt`Update with rebase` : gt`Update branch`}
               </Button>
             ))}
           </span>
@@ -111,7 +104,7 @@ export function PullRequestBaseBranch({
     <>
       {stacked ? (
         <PullRequestGlyph.stack
-          aria-label={gt("Stacked pull request")}
+          aria-label={gt`Stacked pull request`}
           className="size-3 shrink-0"
         />
       ) : null}
@@ -139,7 +132,7 @@ export function PullRequestBaseBranch({
       render={
         <span className="inline-flex min-w-0 max-w-[40%] shrink-0 items-center gap-1">{label}</span>
       }
-      label={stacked ? gt("Stacked on {baseBranch}", { baseBranch }) : baseBranch}
+      label={stacked ? gt`Stacked on ${{ baseBranch }}` : baseBranch}
     />
   );
 }

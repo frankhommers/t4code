@@ -134,10 +134,10 @@ export function MarkdownTable({ children, style, ...props }: ComponentProps<"tab
   const analysis = analyzeMarkdownTable(children);
   const activeView: TableViewMode = analysis.canUseCardView ? viewMode : "table";
 
-  const copyLabel = copied ? gt("Copied") : gt("Copy table");
-  const toggleViewLabel = activeView === "table" ? gt("Card view") : gt("Table view");
-  const expandLabel = gt("Expand table");
-  const dialogTitle = gt("Table");
+  const copyLabel = copied ? gt`Copied` : gt`Copy table`;
+  const toggleViewLabel = activeView === "table" ? gt`Card view` : gt`Table view`;
+  const expandLabel = gt`Expand table`;
+  const dialogTitle = gt`Table`;
 
   // Insecure origins (plain http over a LAN or tailnet) have no async clipboard for images.
   const canCopyPng =

@@ -6,7 +6,7 @@ import type {
   ThreadId,
 } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
-import { msg, T, useGT, useMessages } from "gt-react";
+import { msg, T, useGT, useMessages, part, plural } from "gt-react";
 import { ChevronDownIcon, PlugIcon, RefreshCwIcon } from "lucide-react";
 import { useState } from "react";
 
@@ -77,10 +77,10 @@ export function ThreadDetailsConnectors({
   const summaryBadge =
     summary.attentionCount > 0
       ? summary.failedCount > 0
-        ? gt("{count} to reconnect", { count: summary.attentionCount })
-        : gt("{count} needs sign-in", { count: summary.needsAuthCount })
+        ? gt`${{ count: summary.attentionCount }} to reconnect`
+        : gt`${{ count: summary.needsAuthCount }} needs sign-in`
       : summary.pendingCount > 0
-        ? gt("Connecting…")
+        ? gt`Connecting…`
         : String(summary.connected);
 
   const handleReconnect = async (server: string) => {
@@ -95,7 +95,7 @@ export function ThreadDetailsConnectors({
       toastManager.add(
         stackedThreadToast({
           type: "error",
-          title: gt("Couldn’t reconnect {server}", { server }),
+          title: gt`Couldn’t reconnect ${{ server }}`,
           description: formatEnvironmentQueryError(result.cause),
         }),
       );
@@ -104,7 +104,7 @@ export function ThreadDetailsConnectors({
     toastManager.add(
       stackedThreadToast({
         type: "success",
-        title: gt("Reconnected {server}", { server }),
+        title: gt`Reconnected ${{ server }}`,
       }),
     );
     onRefresh();
@@ -123,8 +123,8 @@ export function ThreadDetailsConnectors({
         stackedThreadToast({
           type: "error",
           title: enabled
-            ? gt("Couldn’t enable {server}", { server })
-            : gt("Couldn’t disable {server}", { server }),
+            ? gt`Couldn’t enable ${{ server }}`
+            : gt`Couldn’t disable ${{ server }}`,
           description: formatEnvironmentQueryError(result.cause),
         }),
       );
@@ -136,7 +136,7 @@ export function ThreadDetailsConnectors({
   return (
     <ThreadDetailsSection
       headingId="thread-details-connectors-heading"
-      title={gt("Connectors")}
+      title={gt`Connectors`}
       showHeading={false}
     >
       <div className="flex flex-col">
@@ -182,14 +182,11 @@ export function ThreadDetailsConnectors({
           >
             <div className="flex items-center justify-between px-0.5 text-3xs text-muted-foreground">
               <span>
-                {gt("{connected} of {total} connected", {
-                  connected: summary.connected,
-                  total: summary.total,
-                })}
+                {gt`${{ connected: summary.connected }} of ${{ total: summary.total }} connected`}
               </span>
               <button
                 type="button"
-                aria-label={gt("Refresh connectors")}
+                aria-label={gt`Refresh connectors`}
                 disabled={loading}
                 onClick={onRefresh}
                 className="inline-flex size-5 items-center justify-center rounded-md text-muted-foreground hover:bg-black/[0.04] hover:text-foreground disabled:opacity-50 dark:hover:bg-white/[0.08]"
@@ -234,9 +231,7 @@ export function ThreadDetailsConnectors({
                       </div>
                       <div className="truncate text-3xs text-muted-foreground">
                         {server.status === "connected"
-                          ? gt("{count, plural, one {{count} tool} other {{count} tools}}", {
-                              count: server.toolCount,
-                            })
+                          ? gt`${plural({ count: server.toolCount }, { one: part`${{ count: server.toolCount }} tool`, other: part`${{ count: server.toolCount }} tools` })}`
                           : statusText}
                       </div>
                     </div>
@@ -258,7 +253,7 @@ export function ThreadDetailsConnectors({
                             render={
                               <button
                                 type="button"
-                                aria-label={gt("Reconnect {server}", { server: server.name })}
+                                aria-label={gt`Reconnect ${{ server: server.name }}`}
                                 disabled={pendingServer !== null}
                                 onClick={() => void handleReconnect(server.name)}
                                 className="inline-flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-black/[0.05] hover:text-foreground disabled:opacity-50 dark:hover:bg-white/[0.1]"
@@ -280,7 +275,7 @@ export function ThreadDetailsConnectors({
                           size="sm"
                           checked={server.status !== "disabled"}
                           disabled={pendingServer !== null}
-                          aria-label={gt("Toggle {server}", { server: server.name })}
+                          aria-label={gt`Toggle ${{ server: server.name }}`}
                           onCheckedChange={(checked) =>
                             void handleToggle(server.name, Boolean(checked))
                           }

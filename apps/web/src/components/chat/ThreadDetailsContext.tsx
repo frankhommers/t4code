@@ -193,8 +193,8 @@ export function ThreadDetailsContext({
 
   const rowAriaLabel =
     view.usedPercent !== null
-      ? gt("Context: {used}% used", { used: view.usedPercent })
-      : gt("Context: {usedTokens} tokens used", { usedTokens: usedTokensText });
+      ? gt`Context: ${{ used: view.usedPercent }}% used`
+      : gt`Context: ${{ usedTokens: usedTokensText }} tokens used`;
 
   const percentLabel = (
     <span
@@ -214,7 +214,7 @@ export function ThreadDetailsContext({
   return (
     <ThreadDetailsSection
       headingId="thread-details-context-heading"
-      title={gt("Context window")}
+      title={gt`Context window`}
       showHeading={false}
     >
       <div className="flex flex-col">
@@ -253,7 +253,7 @@ export function ThreadDetailsContext({
                 THREAD_DETAILS_PANEL_LABEL_CLASS,
               )}
             >
-              {gt("Context", { $context: "context window row label" })}
+              {gt({ context: "context window row label" })`Context`}
             </span>
             {isExpanded ? null : (
               <span className="flex min-w-10 flex-1 items-center">
@@ -277,10 +277,7 @@ export function ThreadDetailsContext({
               <span className="text-foreground">{rowAriaLabel}</span>
               {view.maxTokens !== null ? (
                 <span className="text-muted-foreground">
-                  {gt("{used} of {max} tokens", {
-                    used: view.totalTokens.toLocaleString(locale),
-                    max: view.maxTokens.toLocaleString(locale),
-                  })}
+                  {gt`${{ used: view.totalTokens.toLocaleString(locale) }} of ${{ max: view.maxTokens.toLocaleString(locale) }} tokens`}
                 </span>
               ) : null}
               {view.autoCompactThreshold !== null && view.autoCompactThreshold > 0 ? (
@@ -291,8 +288,8 @@ export function ThreadDetailsContext({
               {hasExpandableDetails ? (
                 <span className="text-muted-foreground">
                   {isExpanded
-                    ? gt("Click to collapse breakdown")
-                    : gt("Click to inspect breakdown")}
+                    ? gt`Click to collapse breakdown`
+                    : gt`Click to inspect breakdown`}
                 </span>
               ) : null}
             </div>
@@ -316,12 +313,12 @@ export function ThreadDetailsContext({
                         : "text-foreground/80",
                   )}
                 >
-                  {gt("{value} tokens", { value: compactValue })}
+                  {gt`${{ value: compactValue }} tokens`}
                 </span>
                 {onRefresh ? (
                   <button
                     type="button"
-                    aria-label={gt("Refresh context breakdown")}
+                    aria-label={gt`Refresh context breakdown`}
                     disabled={loading}
                     onClick={onRefresh}
                     className="inline-flex size-5 items-center justify-center rounded-md text-muted-foreground hover:bg-black/[0.04] hover:text-foreground disabled:opacity-50 dark:hover:bg-white/[0.08]"
@@ -602,9 +599,7 @@ export function ThreadDetailsContext({
                           : "text-muted-foreground",
                     )}
                   >
-                    {gt("{tokens} until auto-compact", {
-                      tokens: formatContextWindowTokens(view.tokensUntilAutoCompact),
-                    })}
+                    {gt`${{ tokens: formatContextWindowTokens(view.tokensUntilAutoCompact) }} until auto-compact`}
                   </span>
                 ) : (
                   <span />

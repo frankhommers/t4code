@@ -96,7 +96,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { useGT, useMessages } from "gt-react-native";
+import { useGT, useMessages, part, plural } from "gt-react-native";
 import { m } from "../../i18n/messages";
 import {
   AppState,
@@ -626,20 +626,17 @@ function ThreadDetailBody(
     });
     setForceStoppingKey((current) => (current === threadKey ? null : current));
     if (result._tag === "Failure") {
-      if (!isAtomCommandInterrupted(result)) Dialog.alert(gt("Could not force stop the agent"));
+      if (!isAtomCommandInterrupted(result)) Dialog.alert(gt`Could not force stop the agent`);
       return;
     }
     const others = result.value.sharedWithThreadIds.length;
     if (result.value.outcome === "releasing") {
-      Dialog.alert(gt("Turn stopped; the agent is still shutting down"));
+      Dialog.alert(gt`Turn stopped; the agent is still shutting down`);
     }
     if (result.value.outcome === "shared") {
       Dialog.alert(
-        gt("Turn stopped; the agent process kept running"),
-        gt(
-          "{count, plural, =0 {It is shared with other working threads. Stop those to free it.} one {It is shared with {count} working thread. Stop that thread to free it.} other {It is shared with {count} working threads. Stop those to free it.}}",
-          { count: others },
-        ),
+        gt`Turn stopped; the agent process kept running`,
+        gt`${plural({ count: others }, { "=0": "It is shared with other working threads. Stop those to free it.", one: part`It is shared with ${{ count: others }} working thread. Stop that thread to free it.`, other: part`It is shared with ${{ count: others }} working threads. Stop those to free it.` })}`,
       );
     }
   };
@@ -760,8 +757,8 @@ function ThreadDetailBody(
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
       const error = squashAtomCommandFailure(result);
       Dialog.alert(
-        gt("Could not update thread"),
-        errorDisplayMessage(error, m) ?? gt("Try again."),
+        gt`Could not update thread`,
+        errorDisplayMessage(error, m) ?? gt`Try again.`,
       );
     }
   };
@@ -774,8 +771,8 @@ function ThreadDetailBody(
       await props.onSendCommand(command);
     } catch (error) {
       Dialog.alert(
-        gt("Could not update goal"),
-        error instanceof Error ? error.message : gt("Try again."),
+        gt`Could not update goal`,
+        error instanceof Error ? error.message : gt`Try again.`,
       );
     }
     setGoalCommandPending(false);
@@ -808,8 +805,8 @@ function ThreadDetailBody(
         });
       },
       action: {
-        label: statusPending ? gt("Stopping...") : gt("Stop", { $context: "verb, button" }),
-        accessibilityLabel: gt("Stop background work"),
+        label: statusPending ? gt`Stopping...` : gt({ context: "verb, button" })`Stop`,
+        accessibilityLabel: gt`Stop background work`,
         disabled: !props.canOperateThread || statusPending,
         onPress: () => void runStatusAction("stop"),
       },
@@ -818,10 +815,10 @@ function ThreadDetailBody(
   const lifecycleLine = ((): ThreadStatusLineModel | null => {
     if (contentPresentationKind !== "ready" || !(lifecycleSnoozed || settled || woke)) return null;
     const actionLabel = lifecycleSnoozed
-      ? gt("Wake now")
+      ? gt`Wake now`
       : settled
-        ? gt("Un-settle", { $context: "verb, thread action" })
-        : gt("Dismiss");
+        ? gt({ context: "verb, thread action" })`Un-settle`
+        : gt`Dismiss`;
     const wake =
       lifecycleSnoozed &&
       snoozedUntil !== null &&
@@ -834,18 +831,18 @@ function ThreadDetailBody(
       icon: settled && !lifecycleSnoozed ? "checkmark.circle" : "alarm",
       label: lifecycleSnoozed
         ? wake === null
-          ? gt("Snoozed", { $context: "thread state" })
-          : gt("Snoozed, {time} left", { time: wake })
+          ? gt({ context: "thread state" })`Snoozed`
+          : gt`Snoozed, ${{ time: wake }} left`
         : settled
-          ? gt("Settled", { $context: "thread state" })
-          : gt("Woke from snooze"),
+          ? gt({ context: "thread state" })`Settled`
+          : gt`Woke from snooze`,
       action: {
         label: statusPending
           ? lifecycleSnoozed
-            ? gt("Waking...")
+            ? gt`Waking...`
             : settled
-              ? gt("Un-settling...")
-              : gt("Dismissing...")
+              ? gt`Un-settling...`
+              : gt`Dismissing...`
           : actionLabel,
         accessibilityLabel: actionLabel,
         disabled:
@@ -876,23 +873,21 @@ function ThreadDetailBody(
       return {
         kind: "stop",
         unresponsive,
-        label: unresponsive ? gt("Not responding to Stop") : gt("Stopping…"),
+        label: unresponsive ? gt`Not responding to Stop` : gt`Stopping…`,
         action:
           unresponsive && canForceStop
             ? {
                 label:
                   forceStoppingKey === selectedThreadKey
-                    ? gt("Force stopping...")
-                    : gt("Force stop"),
-                accessibilityLabel: gt("Force stop the agent"),
+                    ? gt`Force stopping...`
+                    : gt`Force stop`,
+                accessibilityLabel: gt`Force stop the agent`,
                 disabled: forceStoppingKey === selectedThreadKey,
                 onPress: () =>
                   Dialog.confirm({
-                    title: gt("Force stop the agent?"),
-                    message: gt(
-                      "It has not answered Stop. Force stop ends the turn and kills the agent's processes, unless other working threads share them.",
-                    ),
-                    confirmText: gt("Force stop"),
+                    title: gt`Force stop the agent?`,
+                    message: gt`It has not answered Stop. Force stop ends the turn and kills the agent's processes, unless other working threads share them.`,
+                    confirmText: gt`Force stop`,
                     destructive: true,
                     onConfirm: () => void forceStop(runStop.runId),
                   }),
@@ -906,7 +901,7 @@ function ThreadDetailBody(
     if (props.creationState?.kind === "preparing") {
       // The feed shows worktree setup in place, so only a plain start needs the pill.
       if (props.worktreeSetup || props.creationState.preparingWorktree) return null;
-      return { kind: "preparing", label: gt("Starting…") };
+      return { kind: "preparing", label: gt`Starting…` };
     }
     if (props.creationState?.kind === "failed") {
       return null;
@@ -917,8 +912,8 @@ function ThreadDetailBody(
         kind: "child-input",
         label: childThreadInputsTitle(childThreadInputs, messages),
         accessibilityLabel: childInput.hasPendingApprovals
-          ? gt("Open approval from {title}", { title: childInput.title })
-          : gt("Open question from {title}", { title: childInput.title }),
+          ? gt`Open approval from ${{ title: childInput.title }}`
+          : gt`Open question from ${{ title: childInput.title }}`,
         onPress: () => {
           Keyboard.dismiss();
           openLinkedThread({ environmentId: childInput.environmentId, threadId: childInput.id });
@@ -947,9 +942,9 @@ function ThreadDetailBody(
           ? []
           : [
               ...(goal.canResume && goalDriver !== "claudeAgent" && !props.activeThreadBusy
-                ? [goalAction(gt("Resume"), gt("Resume goal"), "/goal resume")]
+                ? [goalAction(gt`Resume`, gt`Resume goal`, "/goal resume")]
                 : []),
-              goalAction(gt("Clear"), gt("Clear goal"), "/goal clear"),
+              goalAction(gt`Clear`, gt`Clear goal`, "/goal clear"),
             ];
       return {
         kind: "goal",
@@ -1368,8 +1363,8 @@ function ThreadDetailBody(
             if (feedbackTarget?.supportsFeedback) {
               if (hasAttachmentsOrContext) {
                 Dialog.alert(
-                  gt("Approval feedback"),
-                  gt("Send approval feedback without attachments or added context."),
+                  gt`Approval feedback`,
+                  gt`Send approval feedback without attachments or added context.`,
                 );
                 return false;
               }
@@ -1448,8 +1443,8 @@ function ThreadDetailBody(
     if (AsyncResult.isFailure(edited)) {
       const error = squashAtomCommandFailure(edited);
       Dialog.alert(
-        gt("Could not edit message"),
-        errorDisplayMessage(error, m) ?? gt("Please try again."),
+        gt`Could not edit message`,
+        errorDisplayMessage(error, m) ?? gt`Please try again.`,
       );
       return;
     }
@@ -1484,10 +1479,8 @@ function ThreadDetailBody(
     const text = target.text.slice(0, target.start) + value + target.text.slice(target.end);
     if (!assistantCitationDraftWithinLimit(text)) {
       Dialog.alert(
-        gt("Could not add quote"),
-        gt(
-          "This quote would make the message too long to send. Shorten the draft or select less text.",
-        ),
+        gt`Could not add quote`,
+        gt`This quote would make the message too long to send. Shorten the draft or select less text.`,
       );
       return;
     }
@@ -1596,7 +1589,7 @@ function ThreadDetailBody(
               renderFallback={(fallback) => (
                 <RenderFailureView
                   {...fallback}
-                  title={gt("The conversation couldn't be displayed")}
+                  title={gt`The conversation couldn't be displayed`}
                   bottomInset={estimatedOverlayHeight}
                 />
               )}
@@ -2009,9 +2002,9 @@ function ThreadDetailBody(
                           placeholder={
                             props.activePendingApproval
                               ? props.activePendingApproval.supportsFeedback
-                                ? gt("Send feedback to decline this request")
-                                : gt("Send a message to decline and redirect the agent")
-                              : gt("Ask anything")
+                                ? gt`Send feedback to decline this request`
+                                : gt`Send a message to decline and redirect the agent`
+                              : gt`Ask anything`
                           }
                           contentMaxWidth={contentMaxWidth}
                           draftControls={props.draftMode?.controls(draftViewportHeight)}
@@ -2052,7 +2045,7 @@ function ThreadDetailBody(
                               ? props.draftMode.sendBlockedReason
                               : props.creationState?.kind === "preparing" &&
                                   !props.creationState.serverOwned
-                                ? gt("Starting the task…")
+                                ? gt`Starting the task…`
                                 : null
                           }
                           interactionLocked={props.draftMode?.interactionLocked}

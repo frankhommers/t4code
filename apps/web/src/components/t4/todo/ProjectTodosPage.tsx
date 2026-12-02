@@ -165,11 +165,11 @@ export function ProjectTodosPage() {
 
   const currentProjectMenuLabel =
     viewMode === "by-project"
-      ? (backlogTargetProject?.title ?? gt("Project"))
+      ? (backlogTargetProject?.title ?? gt`Project`)
       : (selectedProject?.title ??
         (selectedEnvironmentId !== null
-          ? (environmentLabelById.get(selectedEnvironmentId) ?? gt("All projects"))
-          : gt("All projects")));
+          ? (environmentLabelById.get(selectedEnvironmentId) ?? gt`All projects`)
+          : gt`All projects`));
 
   const openCaptureForProject = (projectId?: ProjectId, environmentId?: EnvironmentId) => {
     const preferred =
@@ -189,7 +189,7 @@ export function ProjectTodosPage() {
   return (
     <SidebarInset className="flex h-dvh min-w-0 flex-1 flex-col overflow-hidden">
       <WorkspacePageHeader electron={isElectron} className="relative bg-background">
-        <WorkspaceBreadcrumb ariaLabel={gt("Project todos breadcrumb")}>
+        <WorkspaceBreadcrumb ariaLabel={gt`Project todos breadcrumb`}>
           <WorkspaceBreadcrumbItem current>
             <h1 className="truncate">
               <T>Project todos</T>

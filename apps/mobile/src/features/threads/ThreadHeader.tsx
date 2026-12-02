@@ -43,7 +43,7 @@ export function ThreadHeader(props: {
   const compactToolsMenu = deviceType !== "pad";
   const renameAction: AppBarAction | null = props.onRenameThread
     ? {
-        accessibilityLabel: gt("Rename thread"),
+        accessibilityLabel: gt`Rename thread`,
         icon: "pencil",
         disabled: props.canRenameThread === false,
         separateBackground: false,
@@ -52,7 +52,7 @@ export function ThreadHeader(props: {
     : null;
   const filesAction: AppBarAction | null = props.hasThreadCwd
     ? {
-        accessibilityLabel: filesVisible ? gt("Close files") : gt("Open files"),
+        accessibilityLabel: filesVisible ? gt`Close files` : gt`Open files`,
         icon: "folder",
         selected: filesVisible,
         disabled: !props.gitControls.canOpenFiles,
@@ -116,7 +116,7 @@ export function ThreadHeader(props: {
       unifiedItems.length > 0
         ? [
             {
-              title: gt("Workspace"),
+              title: gt`Workspace`,
               icon: "square.grid.2x2",
               separateBackground: true,
               items: unifiedItems,
@@ -139,7 +139,7 @@ export function ThreadHeader(props: {
       backInSplitView={
         props.onReturnToThread
           ? {
-              accessibilityLabel: gt("Return to chat"),
+              accessibilityLabel: gt`Return to chat`,
               icon: "chevron.left",
               onPress: props.onReturnToThread,
             }

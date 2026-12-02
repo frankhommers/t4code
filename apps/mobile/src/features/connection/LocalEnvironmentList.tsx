@@ -67,18 +67,18 @@ export function LocalEnvironmentList({
 
   return (
     <SettingsSection
-      title={canReorder ? gt("Direct connections") : undefined}
+      title={canReorder ? gt`Direct connections` : undefined}
       trailing={
         canReorder ? (
           <Button
-            label={isEditing ? gt("Done") : gt("Edit")}
+            label={isEditing ? gt`Done` : gt`Edit`}
             tone="text"
             onPress={() => setEditing((value) => !value)}
           />
         ) : undefined
       }
       footer={
-        isEditing ? gt("Drag handles to reorder environments across lists and filters.") : undefined
+        isEditing ? gt`Drag handles to reorder environments across lists and filters.` : undefined
       }
     >
       <ReorderableEnvironmentRows

@@ -5,7 +5,7 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId, TailnetDevice } from "@t3tools/contracts";
-import { useGT } from "gt-react";
+import { useGT, part, plural } from "gt-react";
 import { useState } from "react";
 
 import { requestConfirmDialog } from "~/confirmDialog";
@@ -52,25 +52,15 @@ export function TailnetDevicesSettings({
     if (device.blockedAt === null) {
       const currentNote = device.current
         ? environmentLabel === undefined
-          ? gt(
-              "This is the device you are using, so it loses Tailscale access here until it is unblocked.",
-            )
-          : gt(
-              "This is the device you are using, so it loses Tailscale access to {environment} until it is unblocked.",
-              { environment: environmentLabel },
-            )
+          ? gt`This is the device you are using, so it loses Tailscale access here until it is unblocked.`
+          : gt`This is the device you are using, so it loses Tailscale access to ${{ environment: environmentLabel }} until it is unblocked.`
         : null;
       const body =
         environmentLabel === undefined
-          ? gt(
-              "Its Tailscale sessions here end now, and it cannot sign in through Tailscale until you unblock it. Sessions it made with a pairing code stay until you revoke them in Settings > Sharing & access. A device that rejoins Tailscale gets a new ID, so block it again or remove it from your tailnet.",
-            )
-          : gt(
-              "Its Tailscale sessions on {environment} end now, and it cannot sign in through Tailscale until you unblock it. Sessions it made with a pairing code stay until you revoke them in Settings > Sharing & access on {environment}. A device that rejoins Tailscale gets a new ID, so block it again or remove it from your tailnet.",
-              { environment: environmentLabel },
-            );
+          ? gt`Its Tailscale sessions here end now, and it cannot sign in through Tailscale until you unblock it. Sessions it made with a pairing code stay until you revoke them in Settings > Sharing & access. A device that rejoins Tailscale gets a new ID, so block it again or remove it from your tailnet.`
+          : gt`Its Tailscale sessions on ${{ environment: environmentLabel }} end now, and it cannot sign in through Tailscale until you unblock it. Sessions it made with a pairing code stay until you revoke them in Settings > Sharing & access on ${{ environment: environmentLabel }}. A device that rejoins Tailscale gets a new ID, so block it again or remove it from your tailnet.`;
       const confirmed = await requestConfirmDialog(
-        `${gt("Block {name}?", { name })}\n${currentNote ? `${currentNote} ` : ""}${body}`,
+        `${gt`Block ${{ name }}?`}\n${currentNote ? `${currentNote} ` : ""}${body}`,
         { variant: "destructive" },
       );
       if (confirmed !== true) return;
@@ -85,8 +75,8 @@ export function TailnetDevicesSettings({
           type: "error",
           title:
             device.blockedAt === null
-              ? gt("Could not block the device")
-              : gt("Could not unblock it"),
+              ? gt`Could not block the device`
+              : gt`Could not unblock it`,
           description: failureMessage(result),
         }),
       );
@@ -98,14 +88,14 @@ export function TailnetDevicesSettings({
       {...(environmentLabel === undefined ? { id: "tailscale-devices" } : {})}
       title={
         environmentLabel === undefined
-          ? gt("Tailscale devices")
-          : gt("Tailscale devices on {environment}", { environment: environmentLabel })
+          ? gt`Tailscale devices`
+          : gt`Tailscale devices on ${{ environment: environmentLabel }}`
       }
     >
       {listed.error !== null ? (
-        <SettingsRow title={gt("Could not load Tailscale devices")} description={listed.error} />
+        <SettingsRow title={gt`Could not load Tailscale devices`} description={listed.error} />
       ) : devices === null ? (
-        <SettingsRow title={gt("Loading Tailscale devices…")} role="status" />
+        <SettingsRow title={gt`Loading Tailscale devices…`} role="status" />
       ) : (
         devices.map((device) => (
           <div key={device.stableNodeId} className={ITEM_ROW_CLASSNAME}>
@@ -117,16 +107,11 @@ export function TailnetDevicesSettings({
                 <p className="text-xs text-muted-foreground">
                   {device.current
                     ? device.blockedAt !== null
-                      ? gt("This device · Blocked")
-                      : gt(
-                          "This device · {count, plural, one {{count} session} other {{count} sessions}}",
-                          { count: device.activeSessionCount },
-                        )
+                      ? gt`This device · Blocked`
+                      : gt`This device · ${plural({ count: device.activeSessionCount }, { one: part`${{ count: device.activeSessionCount }} session`, other: part`${{ count: device.activeSessionCount }} sessions` })}`
                     : device.blockedAt !== null
-                      ? gt("Blocked")
-                      : gt("{count, plural, one {{count} session} other {{count} sessions}}", {
-                          count: device.activeSessionCount,
-                        })}
+                      ? gt`Blocked`
+                      : gt`${plural({ count: device.activeSessionCount }, { one: part`${{ count: device.activeSessionCount }} session`, other: part`${{ count: device.activeSessionCount }} sessions` })}`}
                 </p>
               </div>
               <Button
@@ -135,7 +120,7 @@ export function TailnetDevicesSettings({
                 disabled={busyId === device.stableNodeId}
                 onClick={() => void toggle(device)}
               >
-                {device.blockedAt === null ? gt("Block") : gt("Unblock")}
+                {device.blockedAt === null ? gt`Block` : gt`Unblock`}
               </Button>
             </div>
           </div>

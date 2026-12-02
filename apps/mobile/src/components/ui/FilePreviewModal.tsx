@@ -68,9 +68,7 @@ function NativeFilePreview(props: FilePreviewViewerProps) {
   const onQuoteImage = useContext(QuoteMediaContext);
   // Later URLs reach the native presentation through updateFile instead of presenting again.
   const [presented] = useState(props.source);
-  const quoteTitle = gt("Quote image", {
-    $context: "verb, context menu item that quotes an image in the composer",
-  });
+  const quoteTitle = gt({ context: "verb, context menu item that quotes an image in the composer" })`Quote image`;
   // Freeze quote availability at opening so a brief reconnect never dismisses the viewer.
   const [initialQuote] = useState(() => ({
     canQuote:
@@ -86,10 +84,7 @@ function NativeFilePreview(props: FilePreviewViewerProps) {
   const onOpenError = useEffectEvent((error: unknown) => {
     if (props.onOpenError) props.onOpenError(error);
     else
-      Dialog.alert(
-        gt("Could not open preview"),
-        gt("The file could not be loaded. Please try again."),
-      );
+      Dialog.alert(gt`Could not open preview`, gt`The file could not be loaded. Please try again.`);
   });
   const handleNativeQuote = useEffectEvent((uri: string, name: string) => {
     if (!onQuoteImage) {
@@ -99,8 +94,8 @@ function NativeFilePreview(props: FilePreviewViewerProps) {
     void onQuoteImage({ uri, name })
       .catch((error: unknown) => {
         Dialog.alert(
-          gt("Could not quote image"),
-          errorDisplayMessage(error, m) ?? gt("Try again."),
+          gt`Could not quote image`,
+          errorDisplayMessage(error, m) ?? gt`Try again.`,
         );
       })
       .finally(() => {
@@ -126,7 +121,7 @@ function NativeFilePreview(props: FilePreviewViewerProps) {
       presentation = NativeControls.presentFiles(
         images.map((image) => image.uri ?? null),
         images.map(
-          (image) => image.name ?? m(msg("Preview", { $context: "noun, preview window title" })),
+          (image) => image.name ?? m(msg({ context: "noun, preview window title" })`Preview`),
         ),
         selectedIndex,
         images.map((image) => image.sourceIdentifier ?? ""),
@@ -138,7 +133,7 @@ function NativeFilePreview(props: FilePreviewViewerProps) {
       const { uri, name, sourceIdentifier } = presented;
       presentation = NativeControls.presentFile(
         uri,
-        name ?? m(msg("Preview", { $context: "noun, preview window title" })),
+        name ?? m(msg({ context: "noun, preview window title" })`Preview`),
         sourceIdentifier ?? "",
         identifier,
       );

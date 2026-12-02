@@ -51,7 +51,7 @@ export function AssistantForkButton(props: {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={gt("Fork from this response")}
+      accessibilityLabel={gt`Fork from this response`}
       disabled={busy}
       onPress={() => {
         const isSourceCurrent = captureThreadNavigation();
@@ -64,7 +64,7 @@ export function AssistantForkButton(props: {
             sourceThreadId: props.projectedItem.sourceThreadId,
             targetThreadId,
             runId,
-            title: gt("{title} fork", { title: props.sourceTitle }),
+            title: gt`${{ title: props.sourceTitle }} fork`,
             creationSource: "mobile",
           },
         })
@@ -72,8 +72,8 @@ export function AssistantForkButton(props: {
             if (isAtomCommandInterrupted(result)) return;
             if (result._tag !== "Success") {
               Dialog.alert(
-                gt("Could not confirm fork"),
-                gt("Reconnect and check the thread list before trying again."),
+                gt`Could not confirm fork`,
+                gt`Reconnect and check the thread list before trying again.`,
               );
               return;
             }
@@ -82,10 +82,8 @@ export function AssistantForkButton(props: {
             );
             if (!targetThreadReady) {
               Dialog.alert(
-                gt("Fork created"),
-                gt(
-                  "Its thread data did not reach this client. Reconnect and try opening it from the thread list.",
-                ),
+                gt`Fork created`,
+                gt`Its thread data did not reach this client. Reconnect and try opening it from the thread list.`,
               );
               return;
             }

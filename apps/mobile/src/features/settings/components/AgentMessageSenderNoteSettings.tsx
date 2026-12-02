@@ -62,7 +62,7 @@ export function AgentMessageSenderNoteSettings(props: {
 
   return (
     <SettingsSection
-      title={gt("Agent message sender note")}
+      title={gt`Agent message sender note`}
       footer={props.footer}
       trailing={
         props.mode === null ? (
@@ -93,7 +93,7 @@ export function AgentMessageSenderNoteSettings(props: {
           </Text>
           <AppTextInput
             key={props.customPrefix}
-            accessibilityLabel={gt("Custom agent message prefix")}
+            accessibilityLabel={gt`Custom agent message prefix`}
             maxLength={AGENT_MESSAGE_SENDER_NOTE_MAX_CHARS}
             onChangeText={(text) => {
               draftRef.current = { text, over: props.customPrefix };
@@ -101,8 +101,8 @@ export function AgentMessageSenderNoteSettings(props: {
             defaultValue={props.customPrefix ?? ""}
             placeholder={
               props.customPrefix === null
-                ? gt("Mixed. Enter a prefix for all selected environments.")
-                : gt("[Automated message]")
+                ? gt`Mixed. Enter a prefix for all selected environments.`
+                : gt`[Automated message]`
             }
             editable={!props.disabled}
             multiline

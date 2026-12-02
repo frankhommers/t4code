@@ -35,12 +35,12 @@ export function ConnectionsRouteScreen() {
   return (
     <View collapsable={false} className={`flex-1 ${NATIVE_GLASS_SHEET_BG_CLASS}`}>
       <AppBar
-        title={gt("Environments")}
+        title={gt`Environments`}
         onClose={() => navigation.goBack()}
-        closeAccessibilityLabel={gt("Close environments")}
+        closeAccessibilityLabel={gt`Close environments`}
         actions={[
           {
-            accessibilityLabel: gt("Add environment"),
+            accessibilityLabel: gt`Add environment`,
             icon: "plus",
             onPress: () => navigation.navigate("ConnectionsNew"),
           },

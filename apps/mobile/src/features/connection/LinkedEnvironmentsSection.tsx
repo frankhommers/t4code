@@ -1,4 +1,4 @@
-import { useGT } from "gt-react-native";
+import { useGT, part, plural } from "gt-react-native";
 import { RegistryContext } from "@effect/atom-react";
 import { offersLinkedEnvironments } from "@t3tools/client-runtime/link-request";
 import { peerLinkHealth } from "@t3tools/client-runtime/state/peerLinks";
@@ -25,9 +25,9 @@ function peerLinkTransportLabel(
 ): string {
   switch (transport) {
     case "tailscale-direct":
-      return gt("Tailscale direct");
+      return gt`Tailscale direct`;
     case "tailscale-relay":
-      return gt("Tailscale relay");
+      return gt`Tailscale relay`;
     case "tailscale":
       return "Tailscale";
     case "lan":
@@ -36,9 +36,9 @@ function peerLinkTransportLabel(
       // oxlint-disable-next-line t3code/no-untranslated-copy -- product name
       return "Cloudflare Tunnel";
     case "loopback":
-      return gt("This device");
+      return gt`This device`;
     case "public":
-      return gt("Public", { $context: "kind of network route: a public internet address" });
+      return gt({ context: "kind of network route: a public internet address" })`Public`;
   }
 }
 
@@ -92,30 +92,27 @@ export function LinkedEnvironmentsSection(props: {
   return (
     <View className="mt-5 gap-3">
       <SettingsSection
-        title={gt("Linked from {environment}", { environment: props.environmentLabel })}
+        title={gt`Linked from ${{ environment: props.environmentLabel }}`}
       >
         {links.data.links.map((link) => {
           const health = peerLinkHealth(link, now);
           const status =
             health.kind === "expired"
-              ? gt("Expired. Link it again with a new pairing code.")
+              ? gt`Expired. Link it again with a new pairing code.`
               : health.kind === "unreachable"
-                ? (health.detail ?? gt("Not answering right now."))
+                ? (health.detail ?? gt`Not answering right now.`)
                 : health.kind === "failing"
                   ? health.detail
                   : health.expiresInDays !== null
-                    ? gt(
-                        "{count, plural, one {Expires in {count} day} other {Expires in {count} days}}",
-                        { count: health.expiresInDays },
-                      )
-                    : gt("Reachable");
+                    ? gt`${plural({ count: health.expiresInDays }, { one: part`Expires in ${{ count: health.expiresInDays }} day`, other: part`Expires in ${{ count: health.expiresInDays }} days` })}`
+                    : gt`Reachable`;
           const channelParts: string[] = [];
           if (health.kind === "reachable") {
             if (link.activeTransport != null) {
               channelParts.push(peerLinkTransportLabel(link.activeTransport, gt));
             }
             if (link.latencyMs != null) {
-              channelParts.push(gt("{ms} ms", { ms: link.latencyMs }));
+              channelParts.push(gt`${{ ms: link.latencyMs }} ms`);
             }
           }
           const subtitle =

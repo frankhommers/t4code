@@ -109,7 +109,7 @@ export function BranchPicker({
       {children}
       <ComboboxPopup {...popupProps}>
         <ComboboxSearchInput
-          placeholder={gt("Search refs...")}
+          placeholder={gt`Search refs...`}
           value={query}
           onChange={(event) => {
             onQueryChange(event.target.value);
@@ -178,7 +178,7 @@ export function BranchPicker({
                       id={startFromOriginSwitchId}
                       checked={originControl.checked}
                       size="sm"
-                      aria-label={gt("Start worktree from remote")}
+                      aria-label={gt`Start worktree from remote`}
                       onCheckedChange={(checked) => originControl.onCheckedChange(Boolean(checked))}
                     />
                   </label>
@@ -225,13 +225,13 @@ export function BranchPickerRefItem({
   const hasSecondaryWorktree =
     refName.worktreePath && activeProjectCwd && refName.worktreePath !== activeProjectCwd;
   const badge = refName.current
-    ? gt("current", { $context: "git ref badge, the checked-out branch" })
+    ? gt({ context: "git ref badge, the checked-out branch" })`current`
     : hasSecondaryWorktree
-      ? gt("worktree", { $context: "git ref badge, checked out in another worktree" })
+      ? gt({ context: "git ref badge, checked out in another worktree" })`worktree`
       : refName.isRemote
-        ? gt("remote", { $context: "git ref badge, a remote branch" })
+        ? gt({ context: "git ref badge, a remote branch" })`remote`
         : refName.isDefault
-          ? gt("default", { $context: "git ref badge, the default branch" })
+          ? gt({ context: "git ref badge, the default branch" })`default`
           : null;
   return (
     <div className="group relative">
@@ -259,7 +259,7 @@ export function BranchPickerRefItem({
           <Button
             variant="ghost-destructive"
             size="icon-micro"
-            aria-label={gt("Delete local branch {branch}", { branch: itemValue })}
+            aria-label={gt`Delete local branch ${{ branch: itemValue }}`}
             aria-haspopup="dialog"
             // Base UI redirects list focus to the search input and handles activation as selection.
             onFocus={(event) => event.stopPropagation()}

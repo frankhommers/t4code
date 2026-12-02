@@ -12,7 +12,7 @@ import type { EnvironmentProject, EnvironmentThreadShell } from "./state/models.
 import { threadSearchSubject, type ThreadSearchShell } from "./state/threadSearch.ts";
 import { getThreadSortTimestamp } from "./state/threadSort.ts";
 import { mFallback, msg } from "gt-i18n";
-import type { MFunctionType } from "gt-i18n/types";
+import type { M } from "gt-i18n";
 
 const COMPOSER_THREAD_RESULT_LIMIT = 8;
 
@@ -87,7 +87,7 @@ export function matchComposerThreadItems(
     /** Controls whether threads show on bare `@`, only on search, or never. */
     mode?: MentionCategoryMode;
   },
-  resolve: MFunctionType = mFallback,
+  resolve: M = mFallback,
 ): ComposerThreadItem[] {
   const mode = input.mode ?? "search-only";
   if (mode === "off") return [];
@@ -154,8 +154,8 @@ export function matchComposerThreadItems(
       description: isOwnSideChat(shell)
         ? resolve(msg("Side chat"))
         : machine === undefined
-          ? resolve(msg("Thread", { $context: "noun, search result type" }))
-          : resolve(msg("Thread on {machine}", { machine })),
+          ? resolve(msg({ context: "noun, search result type" })`Thread`)
+          : resolve(msg`Thread on ${{ machine }}`),
     };
   });
 }
@@ -190,7 +190,7 @@ export function matchComposerEnvironmentItems(
     /** Controls whether machines show on bare `@`, only on search, or never. */
     mode?: MentionCategoryMode;
   },
-  resolve: MFunctionType = mFallback,
+  resolve: M = mFallback,
 ): ComposerEnvironmentItem[] {
   const mode = input.mode ?? "search-only";
   if (mode === "off") return [];
@@ -214,6 +214,6 @@ export function matchComposerEnvironmentItems(
       environmentId: environment.environmentId,
       machine: environment.machine,
       label: environment.label,
-      description: resolve(msg("Machine", { $context: "noun, search result type" })),
+      description: resolve(msg({ context: "noun, search result type" })`Machine`),
     }));
 }

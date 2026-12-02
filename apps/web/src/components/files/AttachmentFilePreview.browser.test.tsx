@@ -79,7 +79,6 @@ import {
   updateClientSettings,
 } from "~/hooks/useSettings";
 import { I18nProvider } from "~/i18n/I18nProvider";
-import { initializeI18n } from "~/i18n/initializeI18n";
 import { startI18n, whenLocaleReady } from "~/i18n/runtime";
 import { ensureLocalApi } from "~/localApi";
 import { AttachmentFilePreview } from "./AttachmentFilePreview";
@@ -1502,14 +1501,13 @@ it("groups a truncated attachment's byte count in the app language, not the brow
           file={file}
         />
       </I18nProvider>,
+      { locale: false },
     );
     const byteCount = () => /Datei mit (\S+) Byte/.exec(screen.container.textContent ?? "")?.[1];
     await vi.waitFor(() => expect(byteCount()).toBe("2.345.678"), 10_000);
   } finally {
     await setLanguage("en");
     __resetClientSettingsPersistenceForTests();
-    // Restore the GT fallback locale for tests that render without an I18nProvider.
-    initializeI18n(() => {});
   }
 });
 

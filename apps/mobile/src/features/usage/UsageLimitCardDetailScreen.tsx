@@ -174,7 +174,7 @@ function AliasInputField({
         maxLength={80}
         returnKeyType="done"
         clearButtonMode="while-editing"
-        accessibilityLabel={gt("Account remark for {name}", { name: placeholder })}
+        accessibilityLabel={gt`Account remark for ${{ name: placeholder }}`}
         className="min-h-[36px] flex-1 rounded-xl border border-border-subtle/70 bg-subtle/60 px-3 py-1.5 text-sm text-foreground"
       />
     </View>
@@ -227,7 +227,7 @@ export function UsageLimitCardDetailScreen({ route }: UsageLimitCardDetailScreen
       ? magpieGroup.label
       : balanceEntry
         ? balanceEntry.entry.label
-        : gt("Card settings");
+        : gt`Card settings`;
 
   const accounts: readonly MobileDetailAccount[] = nativePool
     ? nativePool.accounts.map((account) => ({
@@ -363,7 +363,7 @@ export function UsageLimitCardDetailScreen({ route }: UsageLimitCardDetailScreen
         nativePool || magpieGroup || balanceEntry
           ? [
               {
-                accessibilityLabel: isCardHidden ? gt("Show card") : gt("Hide card"),
+                accessibilityLabel: isCardHidden ? gt`Show card` : gt`Hide card`,
                 icon: isCardHidden ? "eye" : "eye.slash",
                 onPress: toggleCardHidden,
               },
@@ -458,8 +458,8 @@ export function UsageLimitCardDetailScreen({ route }: UsageLimitCardDetailScreen
                           }`}
                         >
                           {choice === null
-                            ? gt("All ({count})", { count: ordered.length })
-                            : gt("Top {count}", { count: choice })}
+                            ? gt`All (${{ count: ordered.length }})`
+                            : gt`Top ${{ count: choice }}`}
                         </Text>
                       </Pressable>
                     );
@@ -532,7 +532,7 @@ export function UsageLimitCardDetailScreen({ route }: UsageLimitCardDetailScreen
                         <>
                           <Pressable
                             accessibilityRole="button"
-                            accessibilityLabel={gt("Move {name} up", { name: entry.displayLabel })}
+                            accessibilityLabel={gt`Move ${{ name: entry.displayLabel }} up`}
                             disabled={index === 0}
                             hitSlop={6}
                             onPress={() => handleMoveAccount(index, -1)}
@@ -548,9 +548,7 @@ export function UsageLimitCardDetailScreen({ route }: UsageLimitCardDetailScreen
                           </Pressable>
                           <Pressable
                             accessibilityRole="button"
-                            accessibilityLabel={gt("Move {name} down", {
-                              name: entry.displayLabel,
-                            })}
+                            accessibilityLabel={gt`Move ${{ name: entry.displayLabel }} down`}
                             disabled={index === ordered.length - 1}
                             hitSlop={6}
                             onPress={() => handleMoveAccount(index, 1)}

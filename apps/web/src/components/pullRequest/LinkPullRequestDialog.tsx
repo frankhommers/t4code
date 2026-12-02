@@ -133,9 +133,9 @@ function LinkPullRequestDialog({
   const validation = !dirty
     ? null
     : reference.trim().length === 0
-      ? gt("Paste a pull request URL or enter 123 / #123.")
+      ? gt`Paste a pull request URL or enter 123 / #123.`
       : resolved === null
-        ? gt("Use a pull request URL, 123, or #123.")
+        ? gt`Use a pull request URL, 123, or #123.`
         : "error" in resolved
           ? resolved.error
           : null;
@@ -157,7 +157,7 @@ function LinkPullRequestDialog({
         <DialogPanel>
           <Input
             ref={inputRef}
-            placeholder={gt("Pull request URL or #42")}
+            placeholder={gt`Pull request URL or #42`}
             value={reference}
             readOnly={pending}
             onChange={(event) => {
@@ -202,7 +202,7 @@ function LinkPullRequestDialog({
             onClick={() => void submit()}
             disabled={pending || resolved === null || "error" in resolved}
           >
-            {pending ? gt("Linking...") : gt("Link", { $context: "verb, button" })}
+            {pending ? gt`Linking...` : gt({ context: "verb, button" })`Link`}
           </Button>
         </DialogFooter>
       </DialogPopup>

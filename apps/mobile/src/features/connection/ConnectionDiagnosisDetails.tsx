@@ -119,9 +119,9 @@ export function ConnectionDiagnosisDetails(props: {
             )}
           >
             {hop.result === "failed"
-              ? gt("{mark}  {hop} · Failed", { mark: HOP_MARK[hop.result], hop: hop.label })
+              ? gt`${{ mark: HOP_MARK[hop.result] }}  ${{ hop: hop.label }} · Failed`
               : hop.result === "unchecked"
-                ? gt("{mark}  {hop} · Not checked", { mark: HOP_MARK[hop.result], hop: hop.label })
+                ? gt`${{ mark: HOP_MARK[hop.result] }}  ${{ hop: hop.label }} · Not checked`
                 : `${HOP_MARK[hop.result]}  ${hop.label}`}
           </Text>
         ))}
@@ -146,7 +146,7 @@ export function ConnectionDiagnosisDetails(props: {
       </Text>
       {authLoadState === "error" ? (
         <Button
-          label={gt("Retry T4 Connect")}
+          label={gt`Retry T4 Connect`}
           icon="arrow.clockwise"
           onPress={() => {
             void retryMobileClerkLoad();
@@ -154,7 +154,7 @@ export function ConnectionDiagnosisDetails(props: {
         />
       ) : null}
       <Button
-        label={gt("Copy diagnostics")}
+        label={gt`Copy diagnostics`}
         icon="doc.on.doc"
         onPress={() => {
           copyTextWithHaptic(connectionDiagnosisText(props.hostLabel, diagnosis), {
@@ -164,7 +164,7 @@ export function ConnectionDiagnosisDetails(props: {
       />
       {moreInfoUrl ? (
         <Button
-          label={gt("More info")}
+          label={gt`More info`}
           icon="safari"
           tone="secondary"
           onPress={() => void tryOpenExternalUrl(moreInfoUrl)}

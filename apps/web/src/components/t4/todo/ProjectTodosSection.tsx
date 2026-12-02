@@ -181,13 +181,13 @@ export function ProjectTodosSection(props: ProjectTodosSectionProps) {
       setExtraPages(null);
       toastManager.add({
         type: "success",
-        title: quickKind === "note" ? gt("Memory note saved") : gt("Todo added"),
+        title: quickKind === "note" ? gt`Memory note saved` : gt`Todo added`,
       });
       return;
     }
     toastManager.add({
       type: "error",
-      title: gt("Could not save item"),
+      title: gt`Could not save item`,
       description: formatEnvironmentQueryError(result.cause),
     });
   };
@@ -209,7 +209,7 @@ export function ProjectTodosSection(props: ProjectTodosSectionProps) {
     if (result._tag === "Failure") {
       toastManager.add({
         type: "error",
-        title: gt("Update failed"),
+        title: gt`Update failed`,
         description: formatEnvironmentQueryError(result.cause),
       });
       listQuery.refresh();
@@ -305,10 +305,10 @@ export function ProjectTodosSection(props: ProjectTodosSectionProps) {
     readonly value: ProjectTodoStateFilter;
     readonly label: string;
   }> = [
-    { value: "open", label: gt("Open", { $context: "todo filter" }) },
-    { value: "completed", label: gt("Done") },
-    { value: "archived", label: gt("Archived") },
-    { value: "all", label: gt("All", { $context: "todo filter" }) },
+    { value: "open", label: gt({ context: "todo filter" })`Open` },
+    { value: "completed", label: gt`Done` },
+    { value: "archived", label: gt`Archived` },
+    { value: "all", label: gt({ context: "todo filter" })`All` },
   ];
 
   return (
@@ -326,7 +326,7 @@ export function ProjectTodosSection(props: ProjectTodosSectionProps) {
                   size="icon-sm"
                   variant={quickKind === "note" ? "secondary" : "outline"}
                   aria-label={
-                    quickKind === "note" ? gt("Switch to todo") : gt("Switch to memory note")
+                    quickKind === "note" ? gt`Switch to todo` : gt`Switch to memory note`
                   }
                   onClick={() => setQuickKind((prev) => (prev === "todo" ? "note" : "todo"))}
                 />
@@ -340,8 +340,8 @@ export function ProjectTodosSection(props: ProjectTodosSectionProps) {
             </TooltipTrigger>
             <TooltipPopup side="bottom">
               {quickKind === "note"
-                ? gt("Capturing pinned memory note (click for todo)")
-                : gt("Capturing todo (click for memory note)")}
+                ? gt`Capturing pinned memory note (click for todo)`
+                : gt`Capturing todo (click for memory note)`}
             </TooltipPopup>
           </Tooltip>
 
@@ -350,8 +350,8 @@ export function ProjectTodosSection(props: ProjectTodosSectionProps) {
             onChange={(event) => setQuickTitle(event.currentTarget.value)}
             placeholder={
               quickKind === "note"
-                ? gt("Save project memory note...")
-                : gt("Capture idea or todo, press Enter...")
+                ? gt`Save project memory note...`
+                : gt`Capture idea or todo, press Enter...`
             }
             size="sm"
             className="min-w-0 flex-1"
@@ -365,7 +365,7 @@ export function ProjectTodosSection(props: ProjectTodosSectionProps) {
                   type="button"
                   size="icon-sm"
                   variant="outline"
-                  aria-label={gt("Add with details")}
+                  aria-label={gt`Add with details`}
                   onClick={() => setDialogState({ mode: "create" })}
                 />
               }
@@ -403,7 +403,7 @@ export function ProjectTodosSection(props: ProjectTodosSectionProps) {
                   type="button"
                   size="icon-xs"
                   variant={pinnedOnly ? "secondary" : "ghost"}
-                  aria-label={gt("Pinned")}
+                  aria-label={gt`Pinned`}
                   onClick={() => {
                     setPinnedOnly((prev) => !prev);
                     setExtraPages(null);
@@ -422,7 +422,7 @@ export function ProjectTodosSection(props: ProjectTodosSectionProps) {
             type="button"
             size="icon-xs"
             variant="ghost"
-            aria-label={gt("Refresh project todos")}
+            aria-label={gt`Refresh project todos`}
             onClick={() => {
               setExtraPages(null);
               listQuery.refresh();
@@ -444,8 +444,8 @@ export function ProjectTodosSection(props: ProjectTodosSectionProps) {
               setSearchText(event.currentTarget.value);
               setExtraPages(null);
             }}
-            placeholder={gt("Search todos & notes...")}
-            aria-label={gt("Search project todos")}
+            placeholder={gt`Search todos & notes...`}
+            aria-label={gt`Search project todos`}
             size="sm"
           />
           {searchText.length > 0 ? (
@@ -454,7 +454,7 @@ export function ProjectTodosSection(props: ProjectTodosSectionProps) {
                 type="button"
                 size="icon-xs"
                 variant="ghost"
-                aria-label={gt("Clear search")}
+                aria-label={gt`Clear search`}
                 onClick={() => {
                   setSearchText("");
                   setExtraPages(null);
@@ -508,7 +508,7 @@ export function ProjectTodosSection(props: ProjectTodosSectionProps) {
                     {canOperate ? (
                       <button
                         type="button"
-                        aria-label={isCompleted ? gt("Mark as open") : gt("Mark as completed")}
+                        aria-label={isCompleted ? gt`Mark as open` : gt`Mark as completed`}
                         onClick={() => void handleQuickToggle(item, { completed: !isCompleted })}
                         className="mt-0.5 shrink-0 text-muted-foreground transition-colors hover:text-foreground"
                       >
@@ -590,7 +590,7 @@ export function ProjectTodosSection(props: ProjectTodosSectionProps) {
                       >
                         <ExternalLinkIcon className="size-3" />
                         <span className="max-w-40 truncate">
-                          {linkedThread ? linkedThread.title : gt("Linked thread (status unknown)")}
+                          {linkedThread ? linkedThread.title : gt`Linked thread (status unknown)`}
                         </span>
                         {linkedWorking ? (
                           <Badge size="sm" variant="info">
@@ -640,7 +640,7 @@ export function ProjectTodosSection(props: ProjectTodosSectionProps) {
                                   type="button"
                                   size="icon-xs"
                                   variant="ghost"
-                                  aria-label={gt("Draft in new thread")}
+                                  aria-label={gt`Draft in new thread`}
                                   onClick={() => void handleDispatchDraft(item)}
                                 />
                               }
@@ -675,7 +675,7 @@ export function ProjectTodosSection(props: ProjectTodosSectionProps) {
                                   type="button"
                                   size="icon-xs"
                                   variant="ghost"
-                                  aria-label={item.pinned ? gt("Unpin") : gt("Pin")}
+                                  aria-label={item.pinned ? gt`Unpin` : gt`Pin`}
                                   onClick={() =>
                                     void handleQuickToggle(item, { pinned: !item.pinned })
                                   }
@@ -689,7 +689,7 @@ export function ProjectTodosSection(props: ProjectTodosSectionProps) {
                               )}
                             </TooltipTrigger>
                             <TooltipPopup side="top">
-                              {item.pinned ? gt("Unpin") : gt("Pin to project memory")}
+                              {item.pinned ? gt`Unpin` : gt`Pin to project memory`}
                             </TooltipPopup>
                           </Tooltip>
 
@@ -700,7 +700,7 @@ export function ProjectTodosSection(props: ProjectTodosSectionProps) {
                                   type="button"
                                   size="icon-xs"
                                   variant="ghost"
-                                  aria-label={gt("Edit item")}
+                                  aria-label={gt`Edit item`}
                                   onClick={() => setDialogState({ mode: "edit", item })}
                                 />
                               }
@@ -719,7 +719,7 @@ export function ProjectTodosSection(props: ProjectTodosSectionProps) {
                                   type="button"
                                   size="icon-xs"
                                   variant="ghost"
-                                  aria-label={isArchived ? gt("Restore item") : gt("Archive item")}
+                                  aria-label={isArchived ? gt`Restore item` : gt`Archive item`}
                                   onClick={() =>
                                     void handleQuickToggle(item, { archived: !isArchived })
                                   }
@@ -733,7 +733,7 @@ export function ProjectTodosSection(props: ProjectTodosSectionProps) {
                               )}
                             </TooltipTrigger>
                             <TooltipPopup side="top">
-                              {isArchived ? gt("Restore") : gt("Archive")}
+                              {isArchived ? gt`Restore` : gt`Archive`}
                             </TooltipPopup>
                           </Tooltip>
                         </>
@@ -753,7 +753,7 @@ export function ProjectTodosSection(props: ProjectTodosSectionProps) {
               disabled={loadingMore}
               onClick={() => void handleLoadMore()}
             >
-              {loadingMore ? gt("Loading...") : gt("Load more")}
+              {loadingMore ? gt`Loading...` : gt`Load more`}
             </Button>
           ) : null}
         </div>

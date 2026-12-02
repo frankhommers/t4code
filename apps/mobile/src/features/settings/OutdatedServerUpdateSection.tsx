@@ -58,15 +58,12 @@ export function OutdatedServerUpdateSection({
     const targetVersion = release?.targetVersion;
     if (busy || !release || !targetVersion) return;
     Dialog.alert(
-      gt("Update {environment}?", { environment: label }),
-      gt(
-        "Install {product} {version}. {product} restarts on that machine and reconnects. Running threads may be interrupted.",
-        { product: "T4 Code", version: targetVersion },
-      ),
+      gt`Update ${{ environment: label }}?`,
+      gt`Install ${{ product: "T4 Code" }} ${{ version: targetVersion }}. ${{ product: "T4 Code" }} restarts on that machine and reconnects. Running threads may be interrupted.`,
       [
-        { text: gt("Cancel"), style: "cancel" },
+        { text: gt`Cancel`, style: "cancel" },
         {
-          text: gt("Update", { $context: "verb, install an update" }),
+          text: gt({ context: "verb, install an update" })`Update`,
           onPress: () => {
             setCheckErrorDismissed(true);
             void update({
@@ -85,23 +82,21 @@ export function OutdatedServerUpdateSection({
       <View className="gap-1 px-4 py-3.5">
         <Text textRole="body" className="text-foreground">
           {release
-            ? gt("Version {version}", { version: release.fromVersion })
-            : gt("Update required")}
+            ? gt`Version ${{ version: release.fromVersion }}`
+            : gt`Update required`}
         </Text>
         <Text textRole="footnote" className="text-foreground-muted">
           {state.status === "running"
             ? state.stage === "resuming"
-              ? gt("Restarting and reconnecting…")
+              ? gt`Restarting and reconnecting…`
               : state.stage === "installing"
-                ? gt("Installing update…")
-                : gt("Downloading update…")
+                ? gt`Installing update…`
+                : gt`Downloading update…`
             : release
               ? release.targetVersion
-                ? gt("Version {version} is available.", { version: release.targetVersion })
-                : gt("No newer version is available yet.")
-              : gt("This app needs a newer version of {product} on this machine.", {
-                  product: "T4 Code",
-                })}
+                ? gt`Version ${{ version: release.targetVersion }} is available.`
+                : gt`No newer version is available yet.`
+              : gt`This app needs a newer version of ${{ product: "T4 Code" }} on this machine.`}
         </Text>
         {error || state.status === "failed" ? (
           <Text selectable accessibilityRole="alert" className="text-xs text-danger-foreground">
@@ -114,10 +109,10 @@ export function OutdatedServerUpdateSection({
         <SettingsActionRow
           label={
             state.stage === "resuming"
-              ? gt("Restarting and reconnecting…")
+              ? gt`Restarting and reconnecting…`
               : state.stage === "installing"
-                ? gt("Installing update…")
-                : gt("Downloading update…")
+                ? gt`Installing update…`
+                : gt`Downloading update…`
           }
           disabled
           loading
@@ -128,8 +123,8 @@ export function OutdatedServerUpdateSection({
           tone="primary"
           label={
             state.status === "failed"
-              ? gt("Retry update")
-              : gt("Update to {version}", { version: release.targetVersion })
+              ? gt`Retry update`
+              : gt`Update to ${{ version: release.targetVersion }}`
           }
           disabled={busy}
           onPress={requestUpdate}
@@ -137,7 +132,7 @@ export function OutdatedServerUpdateSection({
       ) : (
         <SettingsActionRow
           tone="primary"
-          label={gt("Check for updates")}
+          label={gt`Check for updates`}
           disabled={busy}
           loading={checking}
           onPress={check}

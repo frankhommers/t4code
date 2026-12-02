@@ -212,17 +212,17 @@ export function AssistantSelectionToolbar({
       });
   };
   if (onCiteToSideChat && !tooLong) {
-    const sideChatLabel = hasOpenSideChat ? gt("Add to side chat") : gt("Ask in side chat");
+    const sideChatLabel = hasOpenSideChat ? gt`Add to side chat` : gt`Ask in side chat`;
     const sideChatAriaLabel = hasOpenSideChat
-      ? gt("Add selection to open side chat")
-      : gt("Ask about selection in a new side chat");
+      ? gt`Add selection to open side chat`
+      : gt`Ask about selection in a new side chat`;
     return createPortal(
       <div
         ref={(node) => {
           toolbarRef.current = node;
         }}
         role="toolbar"
-        aria-label={gt("Selection actions")}
+        aria-label={gt`Selection actions`}
         data-assistant-selection-toolbar="true"
         className="surface-glass fixed z-50 inline-flex max-w-[calc(100vw-1rem)] items-center rounded-full border border-border/60 p-0.5 text-foreground shadow-sm before:rounded-full"
         style={{ left: selection.position.x, top: selection.position.y }}
@@ -238,12 +238,12 @@ export function AssistantSelectionToolbar({
         <button
           ref={primaryButtonRef}
           type="button"
-          aria-label={gt("Cite selection in composer")}
+          aria-label={gt`Cite selection in composer`}
           className="inline-flex h-6 cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           onClick={cite}
         >
           <QuoteIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />
-          <span>{gt("Cite", { $context: "verb, button that quotes the selected text" })}</span>
+          <span>{gt({ context: "verb, button that quotes the selected text" })`Cite`}</span>
         </button>
         <span aria-hidden="true" className="mx-0.5 h-3.5 w-px shrink-0 bg-border/70" />
         <button
@@ -269,7 +269,7 @@ export function AssistantSelectionToolbar({
       size="xs"
       variant="glass"
       disabled={tooLong}
-      aria-label={tooLong ? gt("Selection is too long to cite") : gt("Cite selection in composer")}
+      aria-label={tooLong ? gt`Selection is too long to cite` : gt`Cite selection in composer`}
       className="fixed z-50 max-w-[calc(100vw-1rem)]"
       style={{ left: selection.position.x, top: selection.position.y }}
       onPointerDown={(event) => event.preventDefault()}
@@ -284,8 +284,8 @@ export function AssistantSelectionToolbar({
     >
       <QuoteIcon aria-hidden="true" className="size-3.5" />
       {tooLong
-        ? gt("Shorten selection")
-        : gt("Cite", { $context: "verb, button that quotes the selected text" })}
+        ? gt`Shorten selection`
+        : gt({ context: "verb, button that quotes the selected text" })`Cite`}
     </Button>,
     document.body,
   );

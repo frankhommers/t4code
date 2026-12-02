@@ -224,8 +224,8 @@ export function describeComposerEffort(
       ? null
       : reasoning.type === "boolean"
         ? reasoning.currentValue === true
-          ? resolve(msg("{option} On", { option: reasoning.label }))
-          : resolve(msg("{option} Off", { option: reasoning.label }))
+          ? resolve(msg`${{ option: reasoning.label }} On`)
+          : resolve(msg`${{ option: reasoning.label }} Off`)
         : ultrathink
           ? "Ultrathink"
           : (getProviderOptionCurrentLabel(
@@ -439,8 +439,8 @@ function EffortSliderSection(props: {
   const { control, traits, locked } = props;
   if (control.kind === "boolean") {
     const choices: ReadonlyArray<SliderChoice> = [
-      { id: "false", label: gt("Off", { $context: "option state" }) },
-      { id: "true", label: gt("On", { $context: "option state" }) },
+      { id: "false", label: gt({ context: "option state" })`Off` },
+      { id: "true", label: gt({ context: "option state" })`On` },
     ];
     return (
       <ReasoningPowerSlider
@@ -561,7 +561,7 @@ function OptionMenuRow(props: {
                 </span>
                 {choice.isDefault ? (
                   <span className="text-xs text-muted-foreground/70">
-                    {gt("Default", { $context: "marks the default option" })}
+                    {gt({ context: "marks the default option" })`Default`}
                   </span>
                 ) : null}
                 <MenuRadioItemIndicator />
@@ -682,8 +682,8 @@ function SpeedControl(props: { traits: TraitsSelection }) {
                 speed={value ? "Fast" : "Standard"}
                 label={
                   value
-                    ? gt("Fast", { $context: "response speed" })
-                    : gt("Standard", { $context: "response speed" })
+                    ? gt({ context: "response speed" })`Fast`
+                    : gt({ context: "response speed" })`Standard`
                 }
                 onPick={() => traits.changeBoolean(fastToggle.id, value)}
               />
@@ -791,8 +791,8 @@ function EffortSectionContent(props: {
   const heading =
     effort?.descriptor.label ??
     (hasSpeed
-      ? gt("Speed", { $context: "heading for model speed control" })
-      : gt("Options", { $context: "heading for model options" }));
+      ? gt({ context: "heading for model speed control" })`Speed`
+      : gt({ context: "heading for model options" })`Options`);
 
   return (
     <div
@@ -879,7 +879,7 @@ function PermissionsMenu(props: {
             ref={triggerRef}
             type="button"
             data-composer-permissions-trigger
-            aria-label={gt("Permissions: {mode}", { mode: current.label })}
+            aria-label={gt`Permissions: ${{ mode: current.label }}`}
             className="ms-auto flex h-7 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md px-2 text-xs text-muted-foreground outline-none transition-colors hover:bg-foreground/8 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset data-popup-open:bg-foreground/8 data-popup-open:text-foreground"
           />
         }

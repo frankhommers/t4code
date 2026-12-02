@@ -43,18 +43,16 @@ export function SettingsNavigationRouteScreen() {
   const ready = customizable && AsyncResult.isSuccess(preferences) && !preferences.waiting;
   const save = useAtomCommand(saveMobilePreferences);
   return (
-    <SettingsScreen title={gt("Navigation tabs")}>
+    <SettingsScreen title={gt`Navigation tabs`}>
       <ScreenScrollView
         contentInsetAdjustmentBehavior="automatic"
         contentContainerClassName="gap-4 px-5 pt-4"
         contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
       >
         <Text className="px-2 text-sm text-foreground-muted">
-          {gt(
-            "Choose which sections appear in the navigation bar and their order. Pull requests and issues share one slot when both are shown. Settings always stays last. Saved on this device.",
-          )}
+          {gt`Choose which sections appear in the navigation bar and their order. Pull requests and issues share one slot when both are shown. Settings always stays last. Saved on this device.`}
         </Text>
-        <SettingsSection title={gt("Tab order")}>
+        <SettingsSection title={gt`Tab order`}>
           {order.map((tab, index) => {
             const isHidden = userHidden.includes(tab);
             const isSharedPartner = !isHidden && effectiveHidden.includes(tab);
@@ -70,22 +68,20 @@ export function SettingsNavigationRouteScreen() {
                   <Text>{m(WORKSPACE_TAB_LABELS[tab])}</Text>
                   <Text className="text-xs text-foreground-muted">
                     {isHidden
-                      ? gt("Hidden", { $context: "navigation tab visibility status" })
+                      ? gt({ context: "navigation tab visibility status" })`Hidden`
                       : isSharedPartner
-                        ? gt("Shared with {tab}", {
-                            tab: m(WORKSPACE_TAB_LABELS[sharedPartnerTab]),
-                          })
+                        ? gt`Shared with ${{ tab: m(WORKSPACE_TAB_LABELS[sharedPartnerTab]) }}`
                         : enabled.indexOf(tab) < capacity
-                          ? gt("Tab {position}", { position: enabled.indexOf(tab) + 1 })
-                          : gt("In Settings")}
+                          ? gt`Tab ${{ position: enabled.indexOf(tab) + 1 }}`
+                          : gt`In Settings`}
                   </Text>
                 </View>
                 <IconButton
                   icon={isHidden ? "eye.slash" : "eye"}
                   accessibilityLabel={
                     isHidden
-                      ? gt("Show {tab}", { tab: m(WORKSPACE_TAB_LABELS[tab]) })
-                      : gt("Hide {tab}", { tab: m(WORKSPACE_TAB_LABELS[tab]) })
+                      ? gt`Show ${{ tab: m(WORKSPACE_TAB_LABELS[tab]) }}`
+                      : gt`Hide ${{ tab: m(WORKSPACE_TAB_LABELS[tab]) }}`
                   }
                   disabled={!ready}
                   onPress={() => {
@@ -101,7 +97,7 @@ export function SettingsNavigationRouteScreen() {
                 />
                 <IconButton
                   icon="arrow.up"
-                  accessibilityLabel={gt("Move {tab} up", { tab: m(WORKSPACE_TAB_LABELS[tab]) })}
+                  accessibilityLabel={gt`Move ${{ tab: m(WORKSPACE_TAB_LABELS[tab]) }} up`}
                   disabled={!ready || index === 0}
                   onPress={() => {
                     void save({
@@ -117,7 +113,7 @@ export function SettingsNavigationRouteScreen() {
                 />
                 <IconButton
                   icon="arrow.down"
-                  accessibilityLabel={gt("Move {tab} down", { tab: m(WORKSPACE_TAB_LABELS[tab]) })}
+                  accessibilityLabel={gt`Move ${{ tab: m(WORKSPACE_TAB_LABELS[tab]) }} down`}
                   disabled={!ready || index === order.length - 1}
                   onPress={() => {
                     void save({
@@ -136,7 +132,7 @@ export function SettingsNavigationRouteScreen() {
           })}
         </SettingsSection>
         <Button
-          label={gt("Reset tabs")}
+          label={gt`Reset tabs`}
           tone="text"
           disabled={!ready}
           onPress={() => {

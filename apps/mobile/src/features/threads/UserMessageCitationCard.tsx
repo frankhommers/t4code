@@ -20,7 +20,7 @@ export const UserMessageCitationCard = memo(function UserMessageCitationCard(pro
   const gt = useGT();
   const { themeAppearance } = useAppearancePreferences();
   const isDark = themeAppearance === "dark";
-  const quotePreview = flattenQuotePreview(citation.text) || gt("Assistant quote");
+  const quotePreview = flattenQuotePreview(citation.text) || gt`Assistant quote`;
   const comment = citation.comment?.trim() ? citation.comment.trim() : undefined;
   const quoteFontSize = Math.max(12, Math.round(textStyle.fontSize * 0.86));
   const quoteLineHeight = Math.round(quoteFontSize * 1.38);
@@ -31,7 +31,7 @@ export const UserMessageCitationCard = memo(function UserMessageCitationCard(pro
     <View className="w-full">
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${gt("Open quote")}: ${quotePreview}`}
+        accessibilityLabel={`${gt`Open quote`}: ${quotePreview}`}
         onPress={() => onPress(citation)}
         style={({ pressed }) => ({
           flexDirection: "row",

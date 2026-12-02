@@ -134,7 +134,7 @@ function AliasInputRow({
             event.currentTarget.blur();
           }
         }}
-        aria-label={gt("Account remark for {name}", { name: placeholder })}
+        aria-label={gt`Account remark for ${{ name: placeholder }}`}
       />
     </div>
   );
@@ -304,8 +304,8 @@ export function UsageLimitCardDetailDialog({
                         onClick={() => setMaxVisible(choice)}
                       >
                         {choice === null
-                          ? gt("All ({count})", { count: ordered.length })
-                          : gt("Top {count}", { count: choice })}
+                          ? gt`All (${{ count: ordered.length }})`
+                          : gt`Top ${{ count: choice }}`}
                       </Button>
                     );
                   })}
@@ -365,7 +365,7 @@ export function UsageLimitCardDetailDialog({
                                 variant="ghost-muted"
                                 disabled={index === 0}
                                 onClick={() => handleMoveAccount(index, -1)}
-                                aria-label={gt("Move {name} up", { name: entry.displayLabel })}
+                                aria-label={gt`Move ${{ name: entry.displayLabel }} up`}
                               >
                                 <ArrowUpIcon className="size-3.5" aria-hidden="true" />
                               </Button>
@@ -375,7 +375,7 @@ export function UsageLimitCardDetailDialog({
                                 variant="ghost-muted"
                                 disabled={index === ordered.length - 1}
                                 onClick={() => handleMoveAccount(index, 1)}
-                                aria-label={gt("Move {name} down", { name: entry.displayLabel })}
+                                aria-label={gt`Move ${{ name: entry.displayLabel }} down`}
                               >
                                 <ArrowDownIcon className="size-3.5" aria-hidden="true" />
                               </Button>
@@ -386,7 +386,7 @@ export function UsageLimitCardDetailDialog({
                             onCheckedChange={(checked) =>
                               toggleAccountVisible(entry.key, entry.legacyKeys, entry.pref, checked)
                             }
-                            aria-label={gt("Show {name}", { name: entry.displayLabel })}
+                            aria-label={gt`Show ${{ name: entry.displayLabel }}`}
                           />
                         </div>
                       </div>

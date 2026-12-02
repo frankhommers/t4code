@@ -11,7 +11,7 @@ import {
   resolvePullRequestAnchorRange,
   resolvePullRequestReviewAnchor,
 } from "@t3tools/shared/pullRequestAnchor";
-import { T, useGT, useMessages, Var } from "gt-react-native";
+import { T, useGT, useMessages, Var, part, plural, select } from "gt-react-native";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { Chip } from "../../components/ui/Chip";
 import { pullRequestTabOffset } from "./pullRequestTabScroll";
@@ -237,15 +237,13 @@ function PullRequestIdentity(props: {
               size={12}
               tintColorClassName="accent-icon-muted"
             />
-            <Text className="text-xs font-t3-medium text-foreground-muted">{gt("Private")}</Text>
+            <Text className="text-xs font-t3-medium text-foreground-muted">{gt`Private`}</Text>
           </View>
         ) : null}
         <PullRequestDiffStats additions={pr.additions ?? 0} deletions={pr.deletions ?? 0} compact />
         {"changedFiles" in pr && pr.changedFiles !== undefined ? (
           <Text className="text-2xs text-foreground-muted">
-            {gt("{count, plural, one {{count} file} other {{count} files}}", {
-              count: pr.changedFiles,
-            })}
+            {gt`${plural({ count: pr.changedFiles }, { one: part`${{ count: pr.changedFiles }} file`, other: part`${{ count: pr.changedFiles }} files` })}`}
           </Text>
         ) : (
           <View className="h-3 w-12 rounded bg-subtle-strong" />
@@ -257,7 +255,7 @@ function PullRequestIdentity(props: {
       <View className="flex-row items-center gap-2">
         <PullRequestAvatar actor={pr.author ?? null} size={20} />
         <Text className="min-w-0 flex-1 text-xs font-t3-medium" numberOfLines={1}>
-          {pr.author?.login ?? gt("Unknown author")}
+          {pr.author?.login ?? gt`Unknown author`}
         </Text>
         <Text className="shrink text-right text-2xs text-foreground-muted" numberOfLines={1}>
           <T>
@@ -272,7 +270,7 @@ function PullRequestIdentity(props: {
       <View className="flex-row items-start gap-1.5">
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={gt("Copy base branch {branch}", { branch: pr.baseBranch })}
+          accessibilityLabel={gt`Copy base branch ${{ branch: pr.baseBranch }}`}
           onPress={() => void Clipboard.setStringAsync(pr.baseBranch)}
           className="min-w-0 shrink active:opacity-70"
           hitSlop={8}
@@ -284,7 +282,7 @@ function PullRequestIdentity(props: {
         </View>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={gt("Copy head branch {branch}", { branch: pr.headBranch })}
+          accessibilityLabel={gt`Copy head branch ${{ branch: pr.headBranch }}`}
           onPress={() => void Clipboard.setStringAsync(pr.headBranch)}
           className="min-w-0 shrink active:opacity-70"
           hitSlop={8}
@@ -336,12 +334,12 @@ function PullRequestLabels(props: {
         <Chip
           label={
             props.pr.labels.length
-              ? gt("Edit", { $context: "verb, edit labels" })
-              : gt("Add labels")
+              ? gt({ context: "verb, edit labels" })`Edit`
+              : gt`Add labels`
           }
           icon="tag"
           size="small"
-          accessibilityLabel={gt("Edit labels")}
+          accessibilityLabel={gt`Edit labels`}
           onPress={() => navigation.navigate("PullRequestLabels", props.params)}
         />
       ) : null}
@@ -572,10 +570,7 @@ export function PullRequestRouteScreen({ route }: StaticScreenProps<PullRequestP
     action.confirm(
       "delete-branch",
       pullRequestActionLabel("delete-branch", terminology, messages),
-      gt("Delete {branch} from {repository}? Local branches and worktrees are not changed.", {
-        branch: pr.headBranch,
-        repository: pr.headRepositoryNameWithOwner ?? pr.repository,
-      }),
+      gt`Delete ${{ branch: pr.headBranch }} from ${{ repository: pr.headRepositoryNameWithOwner ?? pr.repository }}? Local branches and worktrees are not changed.`,
     );
   const stack = usePullRequestStack(params, pr);
   const refreshActivity = useAtomRefresh(composerPullRequests.activity(requestTarget(params)));
@@ -615,17 +610,14 @@ export function PullRequestRouteScreen({ route }: StaticScreenProps<PullRequestP
   };
   const verticalControls = usePullRequestVerticalControls();
   const pullRequestMenu: AppBarMenu = {
-    title: gt(
-      "{term, select, mr {Merge request} cr {Change request} other {Pull request}} actions",
-      { term: changeRequestTermKind(terminology) },
-    ),
+    title: gt`${select({ term: changeRequestTermKind(terminology) }, { mr: "Merge request", cr: "Change request", other: "Pull request" })} actions`,
     icon: "ellipsis",
     items: [
       ...(permissions.verdicts.length
         ? [
             {
               id: "submit-review",
-              title: gt("Submit review"),
+              title: gt`Submit review`,
               icon: "text.bubble",
               onPress: () =>
                 navigation.navigate("PullRequestReview", {
@@ -640,7 +632,7 @@ export function PullRequestRouteScreen({ route }: StaticScreenProps<PullRequestP
         ? [
             {
               id: "add-comment",
-              title: gt("Add comment"),
+              title: gt`Add comment`,
               icon: "plus.bubble",
               onPress: () =>
                 navigation.navigate("PullRequestReview", { ...params, mode: "comment" }),
@@ -651,16 +643,16 @@ export function PullRequestRouteScreen({ route }: StaticScreenProps<PullRequestP
         ? [
             {
               id: "edit-title",
-              title: gt("Edit title"),
+              title: gt`Edit title`,
               icon: "pencil",
               onPress: () => navigation.navigate("PullRequestEdit", { ...params, field: "title" }),
             },
             {
               id: "edit-description",
-              title: gt("Edit description"),
+              title: gt`Edit description`,
               icon: "doc.text",
               disabled: description.pending,
-              subtitle: description.pending ? gt("Saving…") : undefined,
+              subtitle: description.pending ? gt`Saving…` : undefined,
               onPress: () => navigation.navigate("PullRequestEdit", { ...params, field: "body" }),
             },
           ]
@@ -669,7 +661,7 @@ export function PullRequestRouteScreen({ route }: StaticScreenProps<PullRequestP
         ? [
             {
               id: "maintainer-edits",
-              title: gt("Allow edits from maintainers"),
+              title: gt`Allow edits from maintainers`,
               icon: "pencil",
               selected: maintainerEdits.value,
               disabled: maintainerEdits.saving,
@@ -688,13 +680,13 @@ export function PullRequestRouteScreen({ route }: StaticScreenProps<PullRequestP
             },
             {
               id: "copy-link",
-              title: gt("Copy link"),
+              title: gt`Copy link`,
               icon: "link",
               onPress: () => copyPullRequestLink(identity),
             },
             {
               id: "share",
-              title: gt("Share…"),
+              title: gt`Share…`,
               icon: "square.and.arrow.up",
               onPress: () => sharePullRequestLink(identity),
             },
@@ -720,10 +712,10 @@ export function PullRequestRouteScreen({ route }: StaticScreenProps<PullRequestP
               destructive: true,
               disabled: !action.available("delete-branch"),
               subtitle: action.busy
-                ? gt("Deleting…")
+                ? gt`Deleting…`
                 : connected
                   ? pr.headBranch
-                  : gt("Reconnect to delete this branch."),
+                  : gt`Reconnect to delete this branch.`,
               onPress: confirmDeleteBranch,
             },
           ]
@@ -738,7 +730,7 @@ export function PullRequestRouteScreen({ route }: StaticScreenProps<PullRequestP
           subtitle={
             connected
               ? params.repository
-              : gt("{repository} · Offline", { repository: params.repository })
+              : gt`${{ repository: params.repository }} · Offline`
           }
           onBack={layout.usesSplitView ? undefined : returnToList}
           menus={verticalControls ? undefined : [pullRequestMenu]}
@@ -956,16 +948,16 @@ export function PullRequestRouteScreen({ route }: StaticScreenProps<PullRequestP
                           {Platform.OS !== "ios" || section === tab ? (
                             <SegmentedControl
                               options={[
-                                { value: "overview", label: gt("Overview") },
+                                { value: "overview", label: gt`Overview` },
                                 ...(guidesEnabled
                                   ? [
                                       {
                                         value: "guide" as const,
-                                        label: gt("Guide", { $context: "review guide tab" }),
+                                        label: gt({ context: "review guide tab" })`Guide`,
                                       },
                                     ]
                                   : []),
-                                { value: "activity", label: gt("Activity") },
+                                { value: "activity", label: gt`Activity` },
                               ]}
                               selected={section}
                               onSelect={selectSection}
@@ -1011,12 +1003,12 @@ export function PullRequestFileRouteScreen(props: PullRequestFileRouteProps) {
   const ready = usePullRequestDiffEntry(navigation);
   const gt = useGT();
   if (ready) return <PullRequestFileRouteContent {...props} />;
-  const title = props.route.params.commit ? gt("Commit changes") : gt("Changes");
+  const title = props.route.params.commit ? gt`Commit changes` : gt`Changes`;
   return (
     <View className="flex-1 bg-screen">
       <AppBar title={title} onBack={() => navigation.goBack()} />
       <View className="flex-1 items-center justify-center">
-        <AppActivityIndicator accessibilityLabel={gt("Loading changes")} />
+        <AppActivityIndicator accessibilityLabel={gt`Loading changes`} />
       </View>
     </View>
   );
@@ -1260,19 +1252,19 @@ function PullRequestFileRouteContent({ route }: PullRequestFileRouteProps) {
     setSelectedRowId(null);
     filter.toggle();
   };
-  const title = commit ? gt("Commit changes") : gt("Changes");
+  const title = commit ? gt`Commit changes` : gt`Changes`;
   const seekingFile = !targetFile && result.nextCursor !== null;
   const loadingDiff = (result.isPending && !data.rows.length) || (seekingFile && !result.error);
   const verticalControls = usePullRequestVerticalControls();
   const diffMenu: AppBarMenu = {
-    title: gt("Diff options"),
+    title: gt`Diff options`,
     icon: "ellipsis",
     items: [
       ...(permissions.verdicts.length
         ? [
             {
               id: "submit-review",
-              title: gt("Submit review"),
+              title: gt`Submit review`,
               icon: "text.bubble",
               onPress: () =>
                 navigation.navigate("PullRequestReview", {
@@ -1287,7 +1279,7 @@ function PullRequestFileRouteContent({ route }: PullRequestFileRouteProps) {
         ? [
             {
               id: "comment-on-pr",
-              title: gt("Add comment"),
+              title: gt`Add comment`,
               icon: "plus.bubble",
               onPress: () =>
                 navigation.navigate("PullRequestReview", {
@@ -1299,14 +1291,14 @@ function PullRequestFileRouteContent({ route }: PullRequestFileRouteProps) {
         : []),
       {
         id: "word-wrap",
-        title: gt("Word wrap"),
+        title: gt`Word wrap`,
         icon: "text.alignleft",
         selected: appearance.codeWordBreak,
         onPress: () => setCodeWordBreak(!appearance.codeWordBreak),
       },
       {
         id: "hide-tests",
-        title: gt("Hide test files"),
+        title: gt`Hide test files`,
         icon: "line.3.horizontal.decrease",
         selected: filter.hideTestFiles,
         onPress: toggleTestFiles,
@@ -1316,8 +1308,8 @@ function PullRequestFileRouteContent({ route }: PullRequestFileRouteProps) {
             {
               id: "comment",
               title: route.params.replacingDraftId
-                ? gt("Move draft to this line")
-                : gt("Add review comment"),
+                ? gt`Move draft to this line`
+                : gt`Add review comment`,
               icon: "bubble.left",
               onPress: () => commentOnLine(),
             },
@@ -1327,7 +1319,7 @@ function PullRequestFileRouteContent({ route }: PullRequestFileRouteProps) {
         ? [
             {
               id: "copy",
-              title: gt("Copy line"),
+              title: gt`Copy line`,
               icon: "document.on.document",
               onPress: () => void Clipboard.setStringAsync(selectedRow.content ?? ""),
             },
@@ -1339,14 +1331,9 @@ function PullRequestFileRouteContent({ route }: PullRequestFileRouteProps) {
     <View className="flex-1 android:bg-header ios:bg-screen">
       <AppBar
         title={title}
-        subtitle={`${commit ? commit.slice(0, 7) : `#${route.params.number}`} · ${gt(
-          "{count, plural, one {{count} file} other {{count} files}}",
-          { count: data.files.length },
-        )}${
+        subtitle={`${commit ? commit.slice(0, 7) : `#${route.params.number}`} · ${gt`${plural({ count: data.files.length }, { one: part`${{ count: data.files.length }} file`, other: part`${{ count: data.files.length }} files` })}`}${
           filter.hideTestFiles && filter.hiddenCount
-            ? ` · ${gt("{count, plural, one {{count} test hidden} other {{count} tests hidden}}", {
-                count: filter.hiddenCount,
-              })}`
+            ? ` · ${gt`${plural({ count: filter.hiddenCount }, { one: part`${{ count: filter.hiddenCount }} test hidden`, other: part`${{ count: filter.hiddenCount }} tests hidden` })}`}`
             : ""
         }`}
         onBack={() => navigation.goBack()}
@@ -1369,7 +1356,7 @@ function PullRequestFileRouteContent({ route }: PullRequestFileRouteProps) {
             <T>The branch changed. Reload before adding line comments.</T>
           </Text>
           <Button
-            label={gt("Reload changes")}
+            label={gt`Reload changes`}
             onPress={() => {
               result.refresh();
               setDiffHead({ scopeKey, sha: detail.data?.headSha ?? null });
@@ -1466,23 +1453,18 @@ function PullRequestFileRouteContent({ route }: PullRequestFileRouteProps) {
             !seekingFile ? (
             <View style={{ paddingTop: contentTopInset }}>
               <EmptyState
-                title={gt("Only test files changed")}
-                detail={gt("Test files are hidden from this review.")}
+                title={gt`Only test files changed`}
+                detail={gt`Test files are hidden from this review.`}
                 action={
-                  <Button label={gt("Show test files")} tone="contrast" onPress={filter.showAll} />
+                  <Button label={gt`Show test files`} tone="contrast" onPress={filter.showAll} />
                 }
                 variant="plain"
               />
             </View>
           ) : !result.isPending && !result.error && !seekingFile ? (
             <EmptyState
-              title={gt("Diff unavailable")}
-              detail={gt(
-                "Open this {term, select, mr {merge request} cr {change request} other {pull request}} on its provider to view the changes.",
-                {
-                  term: changeRequestTermKind(terminology),
-                },
-              )}
+              title={gt`Diff unavailable`}
+              detail={gt`Open this ${select({ term: changeRequestTermKind(terminology) }, { mr: "merge request", cr: "change request", other: "pull request" })} on its provider to view the changes.`}
               variant="plain"
             />
           ) : null}
@@ -1497,7 +1479,7 @@ function PullRequestFileRouteContent({ route }: PullRequestFileRouteProps) {
           {result.error && result.nextCursor ? (
             <View className="self-center">
               <Button
-                label={gt("Retry loading remaining files")}
+                label={gt`Retry loading remaining files`}
                 tone="text"
                 onPress={result.retry}
               />

@@ -361,7 +361,7 @@ it("Attach to chat works inside an embedded Task Board thread pane", async () =>
           </ToastProvider>
         </AppAtomRegistryProvider>
       </I18nProvider>,
-      { router: "/board" },
+      { router: "/board", locale: false },
     ),
   );
   await expect.element(page.getByTestId("task-board-thread-pane")).toBeVisible();

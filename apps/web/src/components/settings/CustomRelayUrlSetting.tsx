@@ -56,17 +56,17 @@ function probeFailureLabel(
 ): string {
   switch (result.reason) {
     case "timeout":
-      return gt("Timed out");
+      return gt`Timed out`;
     case "http-error":
       return result.status !== null
-        ? gt("HTTP {status}", { status: result.status })
-        : gt("Error response");
+        ? gt`HTTP ${{ status: result.status }}`
+        : gt`Error response`;
     case "invalid-response":
-      return gt("Not a T4 relay");
+      return gt`Not a T4 relay`;
     case "invalid-url":
-      return gt("Invalid URL");
+      return gt`Invalid URL`;
     case "unreachable":
-      return gt("Unreachable");
+      return gt`Unreachable`;
   }
 }
 
@@ -214,7 +214,7 @@ export function CustomRelayUrlSetting() {
       setError(
         cause instanceof Error
           ? (thrownErrorMessage(cause, m) ?? cause.message)
-          : gt("Couldn't update the custom relay configuration."),
+          : gt`Couldn't update the custom relay configuration.`,
       );
       setIsSaving(false);
     }
@@ -231,7 +231,7 @@ export function CustomRelayUrlSetting() {
     setIsUnlinking(false);
     if (result._tag === "Failure") {
       setUnlinkError(
-        gt("Couldn't unlink the previous relay. Try again or run `t3 connect unlink`."),
+        gt`Couldn't unlink the previous relay. Try again or run \`t3 connect unlink\`.`,
       );
       return;
     }
@@ -261,13 +261,7 @@ export function CustomRelayUrlSetting() {
         <span className="inline-flex items-center gap-1.5">
           <TriangleAlertIcon className="size-3.5 shrink-0 text-warning-foreground" />
           <span>
-            {gt(
-              "This machine is still linked to {linkedHost}. Unlink it before reconnecting to {activeHost}.",
-              {
-                linkedHost: verification.linkedHost ?? gt("another relay"),
-                activeHost: verification.activeHost ?? gt("your new relay"),
-              },
-            )}
+            {gt`This machine is still linked to ${{ linkedHost: verification.linkedHost ?? gt`another relay` }}. Unlink it before reconnecting to ${{ activeHost: verification.activeHost ?? gt`your new relay` }}.`}
           </span>
         </span>
         {cloudLinkState.target && canWriteRelay ? (
@@ -279,7 +273,7 @@ export function CustomRelayUrlSetting() {
             onClick={() => void handleUnlinkOldRelay()}
           >
             {isUnlinking ? <Spinner size="xs" /> : <Unlink2Icon className="size-3" />}
-            {isUnlinking ? gt("Unlinking…") : gt("Unlink old relay")}
+            {isUnlinking ? gt`Unlinking…` : gt`Unlink old relay`}
           </Button>
         ) : null}
       </span>
@@ -297,10 +291,7 @@ export function CustomRelayUrlSetting() {
       <span className="inline-flex items-start gap-1.5">
         <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0 text-warning-foreground" />
         <span>
-          {gt(
-            "Using {activeHost}, but this machine's T4 Connect link was revoked. Re-link in Sharing & access.",
-            { activeHost: verification.activeHost ?? "" },
-          )}
+          {gt`Using ${{ activeHost: verification.activeHost ?? "" }}, but this machine's T4 Connect link was revoked. Re-link in Sharing & access.`}
         </span>
       </span>
     ) : verification.isCustomRelay && verification.linkAlignment === "matched" ? (
@@ -322,16 +313,13 @@ export function CustomRelayUrlSetting() {
       <span className="inline-flex items-start gap-1.5">
         <InfoIcon className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
         <span>
-          {gt(
-            "Configured for {activeHost}. Turn on T4 Connect in Sharing & access to provision a tunnel on this relay.",
-            { activeHost: verification.activeHost ?? "" },
-          )}
+          {gt`Configured for ${{ activeHost: verification.activeHost ?? "" }}. Turn on T4 Connect in Sharing & access to provision a tunnel on this relay.`}
         </span>
       </span>
     ) : verification.activeRelayUrl === null ? (
-      gt("Enter your self-hosted relay URL and Clerk publishable key to enable T4 Connect.")
+      gt`Enter your self-hosted relay URL and Clerk publishable key to enable T4 Connect.`
     ) : (
-      gt("Route T4 Connect through your own relay and Clerk instance.")
+      gt`Route T4 Connect through your own relay and Clerk instance.`
     );
 
   const latencyReadout = isProbing ? (
@@ -346,7 +334,7 @@ export function CustomRelayUrlSetting() {
           latencyToneClassName(probeState.result.latencyMs),
         )}
       >
-        {gt("{ms} ms", { ms: probeState.result.latencyMs })}
+        {gt`${{ ms: probeState.result.latencyMs }} ms`}
       </span>
     ) : (
       <span className="shrink-0 text-xs font-normal text-destructive">
@@ -401,8 +389,8 @@ export function CustomRelayUrlSetting() {
             >
               {isProbing ? <Spinner size="xs" /> : <ActivityIcon className="size-3" />}
               {isProbing
-                ? gt("Testing…")
-                : gt("Test", { $context: "button: test relay reachability and latency" })}
+                ? gt`Testing…`
+                : gt({ context: "button: test relay reachability and latency" })`Test`}
             </Button>
             <Button
               type="button"
@@ -414,7 +402,7 @@ export function CustomRelayUrlSetting() {
                 setIsExpanded(!showFields);
               }}
             >
-              {showFields ? gt("Hide") : gt("Set up")}
+              {showFields ? gt`Hide` : gt`Set up`}
               <ChevronDownIcon
                 className={cn("size-3 transition-transform", showFields && "rotate-180")}
               />
@@ -431,12 +419,8 @@ export function CustomRelayUrlSetting() {
               </label>
               <p className="text-xs text-muted-foreground">
                 {defaultRelayUrl !== null
-                  ? gt("HTTPS origin for your T4 Connect relay. Leave empty to use {url}.", {
-                      url: defaultRelayUrl,
-                    })
-                  : gt(
-                      "HTTPS origin for your T4 Connect relay (for example, https://relay.example.com).",
-                    )}
+                  ? gt`HTTPS origin for your T4 Connect relay. Leave empty to use ${{ url: defaultRelayUrl }}.`
+                  : gt`HTTPS origin for your T4 Connect relay (for example, https://relay.example.com).`}
               </p>
             </div>
             <Input
@@ -448,7 +432,7 @@ export function CustomRelayUrlSetting() {
                 setError(null);
               }}
               placeholder="https://relay.example.com"
-              aria-label={gt("Relay URL")}
+              aria-label={gt`Relay URL`}
               aria-invalid={isRelayInvalid || undefined}
               disabled={isSaving}
               spellCheck={false}
@@ -468,7 +452,7 @@ export function CustomRelayUrlSetting() {
                   <T>Clerk publishable key</T>
                 </label>
                 <span className="text-xs text-muted-foreground">
-                  {clerkKeyRequired ? gt("Required") : gt("Optional")}
+                  {clerkKeyRequired ? gt`Required` : gt`Optional`}
                 </span>
               </div>
               <p className="text-xs text-muted-foreground">
@@ -483,8 +467,8 @@ export function CustomRelayUrlSetting() {
                 setClerkKeyDraft(event.currentTarget.value);
                 setError(null);
               }}
-              placeholder={gt("pk_live_… or pk_test_…")}
-              aria-label={gt("Clerk publishable key")}
+              placeholder={gt`pk_live_… or pk_test_…`}
+              aria-label={gt`Clerk publishable key`}
               aria-invalid={isClerkKeyInvalid || undefined}
               disabled={isSaving}
               spellCheck={false}
@@ -525,8 +509,8 @@ export function CustomRelayUrlSetting() {
                   setCliClientIdDraft(event.currentTarget.value);
                   setError(null);
                 }}
-                placeholder={gt("Clerk OAuth client ID")}
-                aria-label={gt("CLI OAuth client ID")}
+                placeholder={gt`Clerk OAuth client ID`}
+                aria-label={gt`CLI OAuth client ID`}
                 disabled={isSaving}
                 spellCheck={false}
                 autoComplete="off"
@@ -546,12 +530,12 @@ export function CustomRelayUrlSetting() {
               ) : hasChanges ? (
                 <p className="text-xs text-muted-foreground">
                   {isDesktop
-                    ? gt("T4 Code restarts to apply changes.")
-                    : gt("This page reloads to apply changes.")}
+                    ? gt`T4 Code restarts to apply changes.`
+                    : gt`This page reloads to apply changes.`}
                 </p>
               ) : verification.clerkHostname ? (
                 <p className="truncate font-mono text-xs text-muted-foreground">
-                  {gt("Clerk · {host}", { host: verification.clerkHostname })}
+                  {gt`Clerk · ${{ host: verification.clerkHostname }}`}
                 </p>
               ) : null}
             </div>

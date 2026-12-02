@@ -163,9 +163,7 @@ export function MediaActions({
         items.push({
           id: "quote-image",
           label: m(
-            msg("Quote image", {
-              $context: "verb, context menu item that quotes an image in the composer",
-            }),
+            msg({ context: "verb, context menu item that quotes an image in the composer" })`Quote image`,
           ),
           icon: "image-plus",
           disabled: unavailable,

@@ -46,7 +46,7 @@ import {
 } from "@t3tools/shared/usageLimitsCopy";
 import type { Popover as PopoverPrimitive } from "@base-ui/react/popover";
 import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
-import { T, Var, useGT, useMessages } from "gt-react";
+import { T, Var, useGT, useMessages, part, plural } from "gt-react";
 import {
   AlertTriangleIcon,
   ArrowDownIcon,
@@ -225,23 +225,23 @@ function SegmentPopover({
         {account.email ? (
           <RedactedSensitiveText
             value={account.email}
-            ariaLabel={gt("Toggle account email visibility")}
-            revealTooltip={gt("Click to reveal email")}
-            hideTooltip={gt("Click to hide email")}
+            ariaLabel={gt`Toggle account email visibility`}
+            revealTooltip={gt`Click to reveal email`}
+            hideTooltip={gt`Click to hide email`}
             className="w-fit"
           />
         ) : null}
       </div>
       <div className="flex flex-col gap-1 border-t border-border/60 pt-2.5">
         {account.plan ? (
-          <Row label={gt("Plan", { $context: "subscription plan" })}>{account.plan}</Row>
+          <Row label={gt({ context: "subscription plan" })`Plan`}>{account.plan}</Row>
         ) : null}
         {where ? (
           <Row
             label={
               account.environments.length > 0
-                ? gt("Signed in")
-                : gt("Via", { $context: "signed in through a source" })
+                ? gt`Signed in`
+                : gt({ context: "signed in through a source" })`Via`
             }
           >
             {where}
@@ -249,20 +249,20 @@ function SegmentPopover({
         ) : null}
       </div>
       <div className="flex flex-col gap-1 border-t border-border/60 pt-2.5">
-        <Row label={gt("Quota")}>
+        <Row label={gt`Quota`}>
           <T context="remaining usage percentage">
             <Var>{remaining}</Var>% left
           </T>
         </Row>
         {timeLeft !== null ? (
-          <Row label={gt("Even pace")}>
+          <Row label={gt`Even pace`}>
             <T context="even pace remaining percentage">
               <Var>{timeLeft}</Var>% left
             </T>
           </Row>
         ) : null}
         {resetsIn ? (
-          <Row label={gt("Resets")}>
+          <Row label={gt`Resets`}>
             <span className="flex flex-wrap gap-x-1.5">
               <span>{resetsIn}</span>
               {window.resetsAt ? (
@@ -393,16 +393,16 @@ function CompactPaceCurve({
     primaryDepletesAt !== null && primaryDepletesAt > now ? primaryDepletesAt - now : null;
   const statusText =
     primaryDepletesIn !== null
-      ? gt("Runs out in {duration}", { duration: formatDuration(primaryDepletesIn, m) })
+      ? gt`Runs out in ${{ duration: formatDuration(primaryDepletesIn, m) }}`
       : primary.model.resetsAtMs > now
-        ? gt("Lasts to reset")
-        : gt("Resetting");
+        ? gt`Lasts to reset`
+        : gt`Resetting`;
 
   return (
     <div className="flex flex-col gap-1 border-t border-border/50 pt-2.5">
       <div className="flex items-center justify-between gap-2 text-2xs">
         <span className="truncate font-medium text-muted-foreground">
-          {entries.length > 1 ? gt("{label} pace", { label: primary.label }) : gt("Pace curve")}
+          {entries.length > 1 ? gt`${{ label: primary.label }} pace` : gt`Pace curve`}
         </span>
         <span
           className={cn(
@@ -634,7 +634,7 @@ function RedeemableWindowMetricRow({
       />
       {redeem.busy || redeem.status ? (
         <span role="status" className="text-2xs text-muted-foreground">
-          {redeem.busy ? gt("Using reset credit…") : redeem.status}
+          {redeem.busy ? gt`Using reset credit…` : redeem.status}
         </span>
       ) : null}
     </>
@@ -684,7 +684,7 @@ function WindowMetricRowBody({
         <div className="flex min-w-0 items-baseline gap-1.5">
           <span className="truncate text-xs font-medium text-foreground/90">{label}</span>
           {pace === "ahead" ? (
-            <span className="shrink-0 text-2xs text-muted-foreground">{gt("Ahead of pace")}</span>
+            <span className="shrink-0 text-2xs text-muted-foreground">{gt`Ahead of pace`}</span>
           ) : standard && pace ? (
             <PaceIcon pace={pace} />
           ) : null}
@@ -704,11 +704,7 @@ function WindowMetricRowBody({
           render={
             <button
               type="button"
-              aria-label={gt("{account}, {window}, {remaining}% left", {
-                account: payload.displayLabel,
-                window: label,
-                remaining,
-              })}
+              aria-label={gt`${{ account: payload.displayLabel }}, ${{ window: label }}, ${{ remaining }}% left`}
               className="block w-full cursor-pointer rounded-md text-start outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
             />
           }
@@ -762,7 +758,7 @@ function CardHeader({
         <span className="truncate text-sm font-medium text-foreground">{label}</span>
         {accountCount !== undefined && accountCount > 1 ? (
           <span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-3xs font-normal text-muted-foreground tabular-nums">
-            {gt("{count} accounts", { count: accountCount })}
+            {gt`${{ count: accountCount }} accounts`}
           </span>
         ) : null}
         {sourceBadge ? (
@@ -785,7 +781,7 @@ function CardHeader({
               variant="ghost-muted"
               disabled={!canMoveUp}
               onClick={onMoveUp}
-              aria-label={gt("Move {label} up", { label })}
+              aria-label={gt`Move ${{ label }} up`}
             >
               <ArrowUpIcon className="size-3.5" aria-hidden="true" />
             </Button>
@@ -795,7 +791,7 @@ function CardHeader({
               variant="ghost-muted"
               disabled={!canMoveDown}
               onClick={onMoveDown}
-              aria-label={gt("Move {label} down", { label })}
+              aria-label={gt`Move ${{ label }} down`}
             >
               <ArrowDownIcon className="size-3.5" aria-hidden="true" />
             </Button>
@@ -806,7 +802,7 @@ function CardHeader({
           size="icon-xs"
           variant="ghost-muted"
           onClick={onOpenDetail}
-          aria-label={gt("Manage {label}", { label })}
+          aria-label={gt`Manage ${{ label }}`}
           className="relative"
         >
           <MoreHorizontalIcon className="size-3.5" aria-hidden="true" />
@@ -978,7 +974,7 @@ function UnifiedNativePoolCard({
                         {credits > 0 ? (
                           <span
                             className="inline-flex shrink-0 items-center gap-1 text-2xs text-muted-foreground tabular-nums"
-                            aria-label={gt("{count} reset credits", { count: credits })}
+                            aria-label={gt`${{ count: credits }} reset credits`}
                           >
                             <TicketIcon className="size-3" aria-hidden="true" />
                             {credits}
@@ -1579,7 +1575,7 @@ export function UsageLimitsPooled({
                 type="button"
                 size="icon-xs"
                 variant="ghost-muted"
-                aria-label={gt("Collapse hidden cards")}
+                aria-label={gt`Collapse hidden cards`}
                 className="ms-auto"
                 onClick={() => setHiddenCardsExpanded(false)}
               >
@@ -1596,10 +1592,7 @@ export function UsageLimitsPooled({
               onClick={() => setHiddenCardsExpanded(true)}
             >
               <EyeOffIcon className="size-3" aria-hidden="true" />
-              {gt(
-                "{count, plural, one {Show {count} hidden card} other {Show {count} hidden cards}}",
-                { count: hiddenCards.length },
-              )}
+              {gt`${plural({ count: hiddenCards.length }, { one: part`Show ${{ count: hiddenCards.length }} hidden card`, other: part`Show ${{ count: hiddenCards.length }} hidden cards` })}`}
               <ChevronDownIcon className="size-3" aria-hidden="true" />
             </Button>
           </div>
@@ -1621,7 +1614,7 @@ export function UsageLimitsPooled({
                   >
                     <span>{window.label}</span>
                     <span>
-                      {gt("{remaining}% left", { remaining: remainingPercent(window) })}
+                      {gt`${{ remaining: remainingPercent(window) }}% left`}
                       {reset ? ` · ${reset}` : ""}
                     </span>
                   </div>
@@ -1660,7 +1653,7 @@ export function UsageLimitsPooled({
             size="xs"
             onClick={() => void ensureLocalApi().shell.openExternal(link.url)}
           >
-            {gt("Manage usage")}
+            {gt`Manage usage`}
             <ExternalLinkIcon className="size-3.5" aria-hidden="true" />
           </Button>
         </section>
@@ -1687,9 +1680,7 @@ function LimitNotices({ notices }: { readonly notices: readonly string[] }) {
       <div className="flex justify-center">
         <Button type="button" size="xs" variant="ghost-muted" onClick={expand}>
           <AlertTriangleIcon className="size-3" aria-hidden="true" />
-          {gt("{count, plural, one {Show {count} notice} other {Show {count} notices}}", {
-            count: notices.length,
-          })}
+          {gt`${plural({ count: notices.length }, { one: part`Show ${{ count: notices.length }} notice`, other: part`Show ${{ count: notices.length }} notices` })}`}
           <ChevronDownIcon className="size-3" aria-hidden="true" />
         </Button>
       </div>
@@ -1708,7 +1699,7 @@ function LimitNotices({ notices }: { readonly notices: readonly string[] }) {
           type="button"
           size="icon-xs"
           variant="ghost-muted"
-          aria-label={gt("Dismiss notices")}
+          aria-label={gt`Dismiss notices`}
           onClick={dismiss}
         >
           <XIcon className="size-3.5" aria-hidden="true" />

@@ -134,17 +134,17 @@ function attentionReasonLabel(
 ): string | null {
   switch (reason) {
     case "approval":
-      return gt("Approval needed");
+      return gt`Approval needed`;
     case "input":
-      return gt("Waiting for input");
+      return gt`Waiting for input`;
     case "plan":
-      return gt("Plan ready");
+      return gt`Plan ready`;
     case "subagent":
-      return gt("Subagent waiting");
+      return gt`Subagent waiting`;
     case "guest":
-      return gt("Guest message");
+      return gt`Guest message`;
     case "failed":
-      return gt("Failed");
+      return gt`Failed`;
     case null:
       return null;
   }
@@ -541,7 +541,7 @@ export function TaskBoardPage() {
   const baseColumnDefs: ReadonlyArray<TaskBoardColumnDef> = [
     {
       id: "working",
-      title: gt("Working"),
+      title: gt`Working`,
       icon: <Loader2Icon className="size-3.5 text-info" />,
       accentClass: "border-info/25 bg-info/5",
       dockedTabActiveClass: "border-info/45 bg-info/12 text-foreground shadow-2xs",
@@ -553,7 +553,7 @@ export function TaskBoardPage() {
     },
     {
       id: "attention",
-      title: gt("Needs attention"),
+      title: gt`Needs attention`,
       icon: <AlertCircleIcon className="size-3.5 text-warning" />,
       accentClass: "border-warning/25 bg-warning/5",
       dockedTabActiveClass: "border-warning/45 bg-warning/12 text-foreground shadow-2xs",
@@ -565,7 +565,7 @@ export function TaskBoardPage() {
     },
     {
       id: "active",
-      title: gt("Active"),
+      title: gt`Active`,
       icon: <CircleDotIcon className="size-3.5 text-foreground/70" />,
       accentClass: "border-border/60 bg-muted/20",
       dockedTabActiveClass: "border-foreground/25 bg-accent/70 text-foreground shadow-2xs",
@@ -581,7 +581,7 @@ export function TaskBoardPage() {
       ? [
           {
             id: "settled" as const,
-            title: gt("Settled"),
+            title: gt`Settled`,
             icon: <CheckCircle2Icon className="size-3.5 text-success" />,
             accentClass: "border-success/20 bg-success/5",
             dockedTabActiveClass: "border-success/40 bg-success/12 text-foreground shadow-2xs",
@@ -703,7 +703,7 @@ export function TaskBoardPage() {
                         <ProjectFavicon project={project} className="size-3.5 shrink-0" />
                       ) : null}
                       <span className="truncate font-medium">
-                        {item.projectName || gt("No project")}
+                        {item.projectName || gt`No project`}
                       </span>
                       {showEnvironmentFilter && item.environmentLabel ? (
                         <Badge size="sm" variant="outline">
@@ -723,7 +723,7 @@ export function TaskBoardPage() {
                               type="button"
                               size="icon-xs"
                               variant="ghost"
-                              aria-label={isPinned ? gt("Unpin thread") : gt("Pin thread")}
+                              aria-label={isPinned ? gt`Unpin thread` : gt`Pin thread`}
                               onClick={() =>
                                 void (isPinned ? unpinThread(threadRef) : pinThread(threadRef))
                               }
@@ -737,7 +737,7 @@ export function TaskBoardPage() {
                           )}
                         </TooltipTrigger>
                         <TooltipPopup>
-                          {isPinned ? gt("Unpin thread") : gt("Pin thread")}
+                          {isPinned ? gt`Unpin thread` : gt`Pin thread`}
                         </TooltipPopup>
                       </Tooltip>
 
@@ -748,7 +748,7 @@ export function TaskBoardPage() {
                               type="button"
                               size="icon-xs"
                               variant="ghost"
-                              aria-label={isSettled ? gt("Reopen thread") : gt("Settle thread")}
+                              aria-label={isSettled ? gt`Reopen thread` : gt`Settle thread`}
                               onClick={() =>
                                 void (isSettled
                                   ? unsettleThread(threadRef)
@@ -764,7 +764,7 @@ export function TaskBoardPage() {
                           )}
                         </TooltipTrigger>
                         <TooltipPopup>
-                          {isSettled ? gt("Reopen thread") : gt("Settle thread")}
+                          {isSettled ? gt`Reopen thread` : gt`Settle thread`}
                         </TooltipPopup>
                       </Tooltip>
                     </div>
@@ -775,7 +775,7 @@ export function TaskBoardPage() {
                       <PinIcon className="mt-0.5 size-3 shrink-0 text-muted-foreground" />
                     ) : null}
                     <p className="line-clamp-2 text-sm font-medium leading-snug text-foreground">
-                      {item.thread.title || gt("Untitled thread")}
+                      {item.thread.title || gt`Untitled thread`}
                     </p>
                   </div>
 
@@ -821,9 +821,7 @@ export function TaskBoardPage() {
               className="w-full"
               onClick={() => setSettledLimit((limit) => limit + SETTLED_PAGE_SIZE)}
             >
-              {gt("Show more ({count})", {
-                count: columns.settled.length - settledLimit,
-              })}
+              {gt`Show more (${{ count: columns.settled.length - settledLimit }})`}
             </Button>
           ) : null}
         </div>
@@ -836,7 +834,7 @@ export function TaskBoardPage() {
           key={column.id}
           column={column}
           isDropTarget={isDropTarget}
-          dragHandleLabel={gt("Reorder {column} column", { column: column.title })}
+          dragHandleLabel={gt`Reorder ${{ column: column.title }} column`}
           onDragOver={(event) => handleColumnDragOver(event, column.id)}
           onDragLeave={() => {
             if (dragOverColumn === column.id) setDragOverColumn(null);
@@ -871,15 +869,15 @@ export function TaskBoardPage() {
 
   const currentFilterMenuLabel =
     selectedProjectScopedKey !== null
-      ? (projectNameByScopedKey.get(selectedProjectScopedKey) ?? gt("All projects"))
+      ? (projectNameByScopedKey.get(selectedProjectScopedKey) ?? gt`All projects`)
       : selectedEnvironmentId !== null
-        ? (environmentLabelById.get(selectedEnvironmentId) ?? gt("All environments"))
-        : gt("All projects");
+        ? (environmentLabelById.get(selectedEnvironmentId) ?? gt`All environments`)
+        : gt`All projects`;
 
   return (
     <SidebarInset className="flex h-dvh min-w-0 flex-1 flex-col overflow-hidden">
       <WorkspacePageHeader electron={isElectron} className="relative bg-background">
-        <WorkspaceBreadcrumb ariaLabel={gt("Task board breadcrumb")}>
+        <WorkspaceBreadcrumb ariaLabel={gt`Task board breadcrumb`}>
           <WorkspaceBreadcrumbItem current>
             <h1 className="truncate">
               <T>Task board</T>
@@ -903,14 +901,14 @@ export function TaskBoardPage() {
         ) : columns.working.length > 0 || columns.attention.length > 0 ? (
           <span className="hidden shrink-0 items-center gap-1.5 text-xs text-muted-foreground sm:inline-flex">
             {columns.working.length > 0 ? (
-              <span>{gt("{count} working", { count: columns.working.length })}</span>
+              <span>{gt`${{ count: columns.working.length }} working`}</span>
             ) : null}
             {columns.working.length > 0 && columns.attention.length > 0 ? (
               <span aria-hidden>·</span>
             ) : null}
             {columns.attention.length > 0 ? (
               <span className="text-warning">
-                {gt("{count} waiting", { count: columns.attention.length })}
+                {gt`${{ count: columns.attention.length }} waiting`}
               </span>
             ) : null}
           </span>
@@ -937,8 +935,8 @@ export function TaskBoardPage() {
                   setSearchQuery("");
                 }
               }}
-              placeholder={gt("Filter tasks...")}
-              aria-label={gt("Filter tasks")}
+              placeholder={gt`Filter tasks...`}
+              aria-label={gt`Filter tasks`}
               size="sm"
             />
             {searchQuery.length > 0 ? (
@@ -947,7 +945,7 @@ export function TaskBoardPage() {
                   type="button"
                   size="icon-xs"
                   variant="ghost"
-                  aria-label={gt("Clear filter")}
+                  aria-label={gt`Clear filter`}
                   onClick={() => setSearchQuery("")}
                 >
                   <XIcon className="size-3" />
@@ -1042,7 +1040,7 @@ export function TaskBoardPage() {
             variant={showSettled ? "secondary" : "ghost"}
             onClick={() => setShowSettled((prev) => !prev)}
           >
-            {showSettled ? gt("Hide settled") : gt("Show settled")}
+            {showSettled ? gt`Hide settled` : gt`Show settled`}
           </Button>
 
           <Button type="button" size="xs" onClick={handleCreateNewThread}>
@@ -1071,7 +1069,7 @@ export function TaskBoardPage() {
             >
               <div
                 role="tablist"
-                aria-label={gt("Task board columns")}
+                aria-label={gt`Task board columns`}
                 className={cn(
                   "grid shrink-0 gap-1",
                   columnDefs.length === 4 ? "grid-cols-4" : "grid-cols-3",

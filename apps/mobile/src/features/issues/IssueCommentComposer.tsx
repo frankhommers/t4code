@@ -109,7 +109,7 @@ export function IssueCommentComposer(props: {
   const sendButton = (
     <ComposerActionButton
       size={chrome.controlSize}
-      accessibilityLabel={posting ? gt("Posting comment") : gt("Post comment")}
+      accessibilityLabel={posting ? gt`Posting comment` : gt`Post comment`}
       icon="arrow.up"
       variant="primary"
       disabled={!canSend}
@@ -193,7 +193,7 @@ export function IssueCommentComposer(props: {
                         if (!locked) changeDraft(text);
                       }}
                       onSelectionChange={setSelection}
-                      placeholder={gt("Leave a comment")}
+                      placeholder={gt`Leave a comment`}
                       onFocus={() => {
                         setFocused(true);
                         props.onFocusChange(true);
@@ -203,7 +203,7 @@ export function IssueCommentComposer(props: {
                         props.onFocusChange(false);
                       }}
                       onSubmit={() => void send()}
-                      submitTitle={gt("Comment", { $context: "verb, posts the comment" })}
+                      submitTitle={gt({ context: "verb, posts the comment" })`Comment`}
                       {...compactEditor.editorProps}
                       textStyle={textStyle}
                     />

@@ -6,8 +6,8 @@ import {
 } from "@t3tools/contracts";
 import * as Stream from "effect/Stream";
 import type { Atom } from "effect/reactivity";
-import { mFallback, msg } from "gt-i18n";
-import type { MFunctionType } from "gt-i18n/types";
+import { mFallback, msg, part, plural } from "gt-i18n";
+import type { M } from "gt-i18n";
 
 import type { EnvironmentRegistry } from "../connection/registry.ts";
 import {
@@ -142,32 +142,30 @@ function activeWaitCiLabel(wait: Extract<T4ActiveWait, { kind: "ci_run" }>): str
 
 export function formatActiveWaitTitle(
   wait: T4ActiveWait,
-  resolve: MFunctionType = mFallback,
+  resolve: M = mFallback,
   liveTargetTitle?: string | null,
 ): string {
   if (wait.kind === "peer_thread") {
     const target = liveTargetTitle ?? wait.targetTitle ?? wait.targetThreadId;
     return wait.status === "blocked"
-      ? resolve(msg("Peer blocked: {target} · Round {round}", { target, round: wait.round }))
-      : resolve(msg("Waiting on {target} · Round {round}", { target, round: wait.round }));
+      ? resolve(msg`Peer blocked: ${{ target }} · Round ${{ round: wait.round }}`)
+      : resolve(msg`Waiting on ${{ target }} · Round ${{ round: wait.round }}`);
   }
   const label = activeWaitCiLabel(wait);
-  if (wait.status === "waiting") return resolve(msg("CI waiting for approval: {label}", { label }));
-  if (wait.status === "discovering") return resolve(msg("Looking for CI run: {label}", { label }));
-  return resolve(msg("Waiting on CI: {label}", { label }));
+  if (wait.status === "waiting") return resolve(msg`CI waiting for approval: ${{ label }}`);
+  if (wait.status === "discovering") return resolve(msg`Looking for CI run: ${{ label }}`);
+  return resolve(msg`Waiting on CI: ${{ label }}`);
 }
 
 export function formatActiveWaitBadge(
   summary: ThreadActiveWaitsSummary,
-  resolve: MFunctionType = mFallback,
+  resolve: M = mFallback,
 ): string {
   if (summary.attentionKind === "ci_approval") return resolve(msg("CI approval"));
   if (summary.attentionKind === "peer_blocked") return resolve(msg("Peer blocked"));
   if (summary.count === 1 && summary.ciCount === 1) return resolve(msg("Waiting on CI"));
   if (summary.count === 1 && summary.peerCount === 1) return resolve(msg("Waiting on peer"));
   return resolve(
-    msg("{count, plural, one {Waiting ({count})} other {Waiting ({count})}}", {
-      count: summary.count,
-    }),
+    msg`${plural({ count: summary.count }, { one: part`Waiting (${{ count: summary.count }})`, other: part`Waiting (${{ count: summary.count }})` })}`,
   );
 }

@@ -57,7 +57,7 @@ function activePhaseForThread(
   if (thread.hasPendingApprovals || thread.pendingSubagentRequest === "approval") {
     return {
       phase: "waiting_for_approval",
-      status: m(msg("Approval", { $context: "agent waits for an approval" })),
+      status: m(msg({ context: "agent waits for an approval" })`Approval`),
       priority: 0,
       isInProgress: true,
     };
@@ -65,7 +65,7 @@ function activePhaseForThread(
   if (thread.hasPendingUserInput || thread.pendingSubagentRequest === "user_input") {
     return {
       phase: "waiting_for_input",
-      status: m(msg("Input", { $context: "agent waits for user input" })),
+      status: m(msg({ context: "agent waits for user input" })`Input`),
       priority: 1,
       isInProgress: true,
     };
@@ -77,7 +77,7 @@ function activePhaseForThread(
     if (thread.latestRun?.status === "failed" && hasUnseenRunFailure(thread)) {
       return {
         phase: "failed",
-        status: m(msg("Failed", { $context: "agent work status" })),
+        status: m(msg({ context: "agent work status" })`Failed`),
         priority: 2,
         isInProgress: false,
       };
@@ -85,7 +85,7 @@ function activePhaseForThread(
     if (threadHasUnseenCompletion(thread)) {
       return {
         phase: "completed",
-        status: m(msg("Done", { $context: "agent work status" })),
+        status: m(msg({ context: "agent work status" })`Done`),
         priority: 3,
         isInProgress: false,
       };
@@ -94,7 +94,7 @@ function activePhaseForThread(
   if (isRunning) {
     return {
       phase: "running",
-      status: m(msg("Working", { $context: "agent status" })),
+      status: m(msg({ context: "agent status" })`Working`),
       priority: 4,
       isInProgress: true,
     };
