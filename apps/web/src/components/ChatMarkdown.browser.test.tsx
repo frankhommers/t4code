@@ -1402,3 +1402,22 @@ describe("ChatMarkdown host media", () => {
     expect(screen.container.textContent).not.toContain("Retry video");
   });
 });
+
+describe("ChatMarkdown inline code web URLs", () => {
+  it("renders standalone http(s) inline code URLs as clickable links without nesting existing links", async () => {
+    setup();
+    await using screen = await renderText(
+      "Tailscale: `https://home-mbp.betta-cat.ts.net:5173/` and [`https://wrapped.example.com`](https://wrapped.example.com) and `curl https://ignored.example.com`",
+    );
+    const links = [...screen.container.querySelectorAll("a")];
+    expect(links.map((a) => a.getAttribute("href"))).toEqual([
+      "https://home-mbp.betta-cat.ts.net:5173/",
+      "https://wrapped.example.com",
+    ]);
+    expect(links[0]!.querySelector("code")?.textContent).toBe(
+      "https://home-mbp.betta-cat.ts.net:5173/",
+    );
+    expect(links[1]!.querySelectorAll("a")).toHaveLength(0);
+    expect(screen.container.textContent).toContain("curl https://ignored.example.com");
+  });
+});

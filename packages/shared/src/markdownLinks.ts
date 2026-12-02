@@ -202,6 +202,29 @@ function looksLikeHostname(segment: string, hasPosition: boolean): boolean {
   return !hasPosition && COUNTRY_HOSTNAME_TLDS.has(lastLabel);
 }
 
+const INLINE_CODE_WEB_URL_SCHEME_PATTERN = /^https?:\/\//i;
+const INLINE_CODE_WEB_URL_DISALLOWED_PATTERN = /[\s`<>{}]/;
+
+export function inlineCodeWebUrlCandidate(codeText: string): string | null {
+  const trimmed = codeText.trim();
+  if (
+    trimmed.length === 0 ||
+    !INLINE_CODE_WEB_URL_SCHEME_PATTERN.test(trimmed) ||
+    INLINE_CODE_WEB_URL_DISALLOWED_PATTERN.test(trimmed) ||
+    trimmed.includes("${")
+  ) {
+    return null;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+    if (parsed.hostname.length === 0 || parsed.hostname.includes("*")) return null;
+    return trimmed;
+  } catch {
+    return null;
+  }
+}
+
 export function inlineCodeFilePathCandidate(codeText: string): string | null {
   const trimmed = codeText.trim();
   if (trimmed.length === 0 || trimmed.includes("`") || /[<>]/.test(trimmed)) return null;

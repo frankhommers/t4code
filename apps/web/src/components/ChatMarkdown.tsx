@@ -12,6 +12,7 @@ import {
   extractInlineCodeSpans,
   extractMarkdownLinkHrefs,
   inlineCodeFilePathCandidate,
+  inlineCodeWebUrlCandidate,
   parseMarkdownSandboxFileLink,
 } from "@t3tools/shared/markdownLinks";
 import { maskMarkdownFrontmatter } from "@t3tools/shared/markdownFrontmatter";
@@ -1397,11 +1398,14 @@ const CHAT_MARKDOWN_COMPONENTS = {
       const canOpenInPreview =
         canOperatePreview && Boolean(threadRef && isPreviewAvailableFor(threadRef.environmentId));
       const linkChildren = <MarkdownLinkContext value>{children}</MarkdownLinkContext>;
+      const explicitCopy = (props as Record<string, unknown>)["data-markdown-copy"];
       const link = (
         <a
           {...props}
           className={cn(props.className, pullRequestAutolink === "commit" && "font-mono")}
-          data-markdown-copy={pullRequestCopy}
+          data-markdown-copy={
+            pullRequestCopy ?? (typeof explicitCopy === "string" ? explicitCopy : undefined)
+          }
           data-markdown-image-link={!hasText || undefined}
           href={href}
           target={isSameDocumentLink ? undefined : "_blank"}
@@ -1640,6 +1644,7 @@ const CHAT_MARKDOWN_COMPONENTS = {
     const { cwd, imageBaseDir, inlineCodeFileLinkMetaByText, fileLinkChip } = use(
       ChatMarkdownRendererContext,
     );
+    const insideLink = use(MarkdownLinkContext);
     if (node?.properties?.dataInlineCode != null) {
       const codeText = nodeToPlainText(children);
       const fileLinkMeta =
@@ -1650,6 +1655,33 @@ const CHAT_MARKDOWN_COMPONENTS = {
           fileLinkMeta,
           `\`${codeText}\``,
           inlineCodeFilePathCandidate(codeText) ?? codeText.trim(),
+        );
+      }
+      const inlineWebUrl = insideLink ? null : inlineCodeWebUrlCandidate(codeText);
+      if (inlineWebUrl !== null) {
+        const LinkComponent = CHAT_MARKDOWN_COMPONENTS.a;
+        const syntheticLinkNode: HastElement = {
+          type: "element",
+          tagName: "a",
+          properties: { href: inlineWebUrl },
+          children: [node],
+        };
+        return (
+          <LinkComponent
+            node={syntheticLinkNode}
+            href={inlineWebUrl}
+            data-markdown-copy={`\`${codeText}\``}
+          >
+            <code
+              {...props}
+              className={cn(
+                className,
+                "cursor-pointer text-inherit underline decoration-current/35 underline-offset-2",
+              )}
+            >
+              {children}
+            </code>
+          </LinkComponent>
         );
       }
       return (
@@ -2110,6 +2142,7 @@ function markdownIslandOptions(state: ChatMarkdownComponentState): MarkdownIslan
           if (node.properties.dataInlineCode == null) return false;
           const codeText = hastPlainTextDeep(node);
           return (
+            inlineCodeWebUrlCandidate(codeText) !== null ||
             (inlineCodeFileLinkMetaByText.get(codeText.trim()) ??
               resolveInlineCodeFileLinkMeta(codeText, cwd, imageBaseDir ?? cwd)) != null
           );
