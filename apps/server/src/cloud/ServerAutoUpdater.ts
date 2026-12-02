@@ -1,10 +1,12 @@
 import {
   type ServerAutoUpdateSettings,
+  type ServerNpmReleaseError,
   type ServerSelfUpdateCapability,
   type ServerSelfUpdateError,
   type ServerSelfUpdateInput,
   type ServerSelfUpdateOutcome,
   type ServerSelfUpdateResult,
+  type ServerSettingsError,
 } from "@t3tools/contracts";
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import {
@@ -29,7 +31,7 @@ import * as Random from "effect/Random";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import { HttpClient, HttpClientResponse } from "effect/http";
+import { HttpClient, type HttpClientError, HttpClientResponse } from "effect/http";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import packageJson from "../../package.json" with { type: "json" };
@@ -139,14 +141,19 @@ export interface ServerAutoUpdateCandidate {
   readonly databaseMigration?: number | undefined;
 }
 
+export type ServerAutoUpdateCheckError =
+  | ServerNpmReleaseError
+  | HttpClientError.HttpClientError
+  | Cause.TimeoutError;
+
 export interface ServerAutoUpdaterDeps {
   readonly currentVersion: string;
   readonly capability: ServerSelfUpdateCapability | null;
-  readonly getSettings: Effect.Effect<ServerAutoUpdaterRuntimeSettings>;
+  readonly getSettings: Effect.Effect<ServerAutoUpdaterRuntimeSettings, ServerSettingsError>;
   readonly settingsChanges: Stream.Stream<ServerAutoUpdaterRuntimeSettings>;
   readonly checkLatestVersion: (
     channel: CliReleaseChannel,
-  ) => Effect.Effect<ServerAutoUpdateCandidate | null, unknown>;
+  ) => Effect.Effect<ServerAutoUpdateCandidate | null, ServerAutoUpdateCheckError>;
   readonly stageUpdate: (
     input: ServerSelfUpdateInput,
   ) => Effect.Effect<ServerSelfUpdateResult, ServerSelfUpdateError>;
@@ -183,6 +190,31 @@ function isRateLimitError(cause: unknown): boolean {
   return /rate limit/i.test(message);
 }
 
+export function resolveAutoUpdateReleaseSpec(
+  channel: CliReleaseChannel,
+): "latest" | "nightly" | null {
+  if (channel === "stable") return "latest";
+  if (channel === "nightly") return "nightly";
+  return null;
+}
+
+export const fetchNpmReleaseForAutoUpdate = Effect.fn(
+  "cloud.server_auto_updater.fetch_npm_release",
+)(function* (
+  npmRelease: NpmRelease.NpmRelease["Service"],
+  channel: CliReleaseChannel,
+): Effect.fn.Return<ServerAutoUpdateCandidate | null, ServerNpmReleaseError> {
+  const spec = resolveAutoUpdateReleaseSpec(channel);
+  if (spec === null) return null;
+  const release = yield* npmRelease.get({ spec });
+  return release === null
+    ? null
+    : {
+        version: release.version,
+        databaseMigration: release.databaseMigration,
+      };
+});
+
 export const runServerAutoUpdater = Effect.fn("cloud.server_auto_updater.run")(function* (
   deps: ServerAutoUpdaterDeps,
 ) {
@@ -206,7 +238,7 @@ export const runServerAutoUpdater = Effect.fn("cloud.server_auto_updater.run")(f
     Effect.catchCause(() => Effect.succeed(EMPTY_STATE)),
   );
   const initialOutcome = yield* deps.readInitialUpdateOutcome.pipe(
-    Effect.catchCause(() => Effect.succeed(undefined)),
+    Effect.catchCause(() => Effect.undefined),
   );
   if (
     initialOutcome?.status === "failed" &&
@@ -240,7 +272,9 @@ export const runServerAutoUpdater = Effect.fn("cloud.server_auto_updater.run")(f
   );
   const sleepOrWake = Effect.fnUntraced(function* (duration: Duration.Duration) {
     const currentWake = yield* Ref.get(wakeRef);
-    yield* Effect.raceFirst(Effect.sleep(duration), Deferred.await(currentWake));
+    yield* Deferred.await(currentWake).pipe(
+      Effect.timeoutOrElse({ duration, orElse: () => Effect.void }),
+    );
     const nextWake = yield* Deferred.make<void>();
     yield* Ref.set(wakeRef, nextWake);
   });
@@ -261,7 +295,7 @@ export const runServerAutoUpdater = Effect.fn("cloud.server_auto_updater.run")(f
     yield* sleepOrWake(Duration.millis(initialWaitMs));
   }
 
-  let staged: StagedCandidate | null = null;
+  let staged = null as StagedCandidate | null;
   let idleSinceMs: number | null = null;
   let lastCheckAtMs: number | null = null;
   let nextAllowedCheckAtMs = 0;
@@ -270,7 +304,16 @@ export const runServerAutoUpdater = Effect.fn("cloud.server_auto_updater.run")(f
   let loggedBlockedVersion: string | null = null;
 
   while (true) {
-    const runtimeSettings = yield* deps.getSettings;
+    const runtimeSettingsExit = yield* deps.getSettings.pipe(Effect.exit);
+    if (runtimeSettingsExit._tag === "Failure") {
+      if (Cause.hasInterruptsOnly(runtimeSettingsExit.cause)) return;
+      yield* Effect.logWarning("Failed to read server settings for auto-update.", {
+        cause: Cause.squash(runtimeSettingsExit.cause),
+      });
+      yield* sleepOrWake(idlePollInterval);
+      continue;
+    }
+    const runtimeSettings = runtimeSettingsExit.value;
     const settings = runtimeSettings.serverAutoUpdate;
 
     if (settings.mode === "off") {
@@ -602,16 +645,7 @@ export const layer = Layer.effectDiscard(
                 Effect.provideService(HostProcess.Platform, platform),
                 Effect.provideService(HostProcess.Architecture, arch),
               )
-            : npmRelease.get({ channel }).pipe(
-                Effect.map((release) =>
-                  release === null
-                    ? null
-                    : {
-                        version: release.version,
-                        databaseMigration: release.databaseMigration,
-                      },
-                ),
-              ),
+            : fetchNpmReleaseForAutoUpdate(npmRelease, channel),
         stageUpdate: (input) => serverSelfUpdate.update({ ...input, stageOnly: true }),
         applyUpdate: (input) => serverSelfUpdate.update(input),
         readActivity,

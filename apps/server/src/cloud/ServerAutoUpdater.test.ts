@@ -17,9 +17,13 @@ import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
+import { HttpClient, HttpClientResponse } from "effect/http";
 
+import * as NpmRelease from "./npmRelease.ts";
 import {
   evaluateAutoUpdateApply,
+  fetchNpmReleaseForAutoUpdate,
+  resolveAutoUpdateReleaseSpec,
   runServerAutoUpdater,
   type PersistedAutoUpdateState,
   type ServerAutoUpdateActivitySnapshot,
@@ -264,7 +268,7 @@ describe("runServerAutoUpdater", () => {
         stageUpdate: () => Effect.die("unexpected stage"),
         applyUpdate: () => Effect.die("unexpected apply"),
         readActivity: Effect.succeed(IDLE_ACTIVITY),
-        readInitialUpdateOutcome: Effect.succeed(undefined),
+        readInitialUpdateOutcome: Effect.undefined,
         isManagedUpdateRefused: () => undefined,
         readPersistedState: Effect.succeed({
           blockedVersion: null,
@@ -318,7 +322,7 @@ describe("runServerAutoUpdater", () => {
             };
           }).pipe(Effect.tap(() => Deferred.succeed(appliedSignal, undefined))),
         readActivity: Ref.get(activityRef),
-        readInitialUpdateOutcome: Effect.succeed(undefined),
+        readInitialUpdateOutcome: Effect.undefined,
         isManagedUpdateRefused: () => undefined,
         readPersistedState: Effect.succeed({
           blockedVersion: null,
@@ -375,9 +379,8 @@ describe("runServerAutoUpdater", () => {
       const failedOutcome: ServerSelfUpdateOutcome = {
         id: "upd-bad",
         status: "failed",
+        fromVersion: "0.1.13-t4.23",
         targetVersion: "0.1.13-t4.25",
-        previousVersion: "0.1.13-t4.23",
-        finishedAt: "2026-12-01T00:00:00.000Z",
         reason: "trial timed out",
       };
 
@@ -467,7 +470,7 @@ describe("runServerAutoUpdater", () => {
             updateId: "upd-wake",
           }).pipe(Effect.tap(() => Deferred.succeed(appliedSignal, undefined))),
         readActivity: Effect.succeed(IDLE_ACTIVITY),
-        readInitialUpdateOutcome: Effect.succeed(undefined),
+        readInitialUpdateOutcome: Effect.undefined,
         isManagedUpdateRefused: () => undefined,
         readPersistedState: Effect.succeed({
           blockedVersion: null,
@@ -525,7 +528,7 @@ describe("runServerAutoUpdater", () => {
           }),
         applyUpdate: () => Effect.die("should not apply failed stage"),
         readActivity: Effect.succeed(IDLE_ACTIVITY),
-        readInitialUpdateOutcome: Effect.succeed(undefined),
+        readInitialUpdateOutcome: Effect.undefined,
         isManagedUpdateRefused: () => undefined,
         readPersistedState: Effect.succeed({
           blockedVersion: null,
@@ -548,5 +551,101 @@ describe("runServerAutoUpdater", () => {
 
       yield* Fiber.interrupt(fiber);
     }),
+  );
+
+  it("maps release channels to valid ServerNpmReleaseInput specs", () => {
+    assert.equal(resolveAutoUpdateReleaseSpec("stable"), "latest");
+    assert.equal(resolveAutoUpdateReleaseSpec("nightly"), "nightly");
+    assert.equal(resolveAutoUpdateReleaseSpec("preview"), null);
+  });
+
+  it.effect(
+    "checks GitHub releases through NpmRelease using spec='latest' for stable and stages 0.1.13-t4.27",
+    () =>
+      Effect.gen(function* () {
+        const requestedUrls: Array<string> = [];
+        const npmRelease = yield* NpmRelease.make().pipe(
+          Effect.provideService(
+            HttpClient.HttpClient,
+            HttpClient.make((request) => {
+              requestedUrls.push(request.url);
+              const body = JSON.stringify([
+                {
+                  tag_name: "v0.1.13-t4.27",
+                  draft: false,
+                  body: "Release notes\nt3code-database-migration: 73\n",
+                },
+                {
+                  tag_name: "v0.1.13-nightly.20261202.1",
+                  draft: false,
+                  body: "Nightly notes",
+                },
+              ]);
+              return Effect.succeed(HttpClientResponse.fromWeb(request, new Response(body)));
+            }),
+          ),
+        );
+
+        assert.deepEqual(yield* fetchNpmReleaseForAutoUpdate(npmRelease, "stable"), {
+          version: "0.1.13-t4.27",
+          databaseMigration: 73,
+        });
+        assert.deepEqual(yield* fetchNpmReleaseForAutoUpdate(npmRelease, "nightly"), {
+          version: "0.1.13-nightly.20261202.1",
+          databaseMigration: undefined,
+        });
+        const urlsBeforePreview = requestedUrls.length;
+        assert.equal(yield* fetchNpmReleaseForAutoUpdate(npmRelease, "preview"), null);
+        assert.equal(requestedUrls.length, urlsBeforePreview);
+
+        const stagedInputs: Array<ServerSelfUpdateInput> = [];
+        const stagedSignal = yield* Deferred.make<void>();
+        const fiber = yield* runServerAutoUpdater({
+          currentVersion: "0.1.13-t4.26",
+          capability: "boot-service",
+          getSettings: Effect.succeed({
+            serverAutoUpdate: {
+              mode: "idle",
+              checkIntervalMinutes: 60,
+              idleDelayMinutes: 5,
+              deferWhileTerminalsActive: true,
+            },
+            continueThreadsAfterServerUpdate: true,
+          }),
+          settingsChanges: Stream.empty,
+          checkLatestVersion: (channel) => fetchNpmReleaseForAutoUpdate(npmRelease, channel),
+          stageUpdate: (input) =>
+            Effect.sync(() => {
+              stagedInputs.push(input);
+              return { targetVersion: input.targetVersion, method: "boot-service" as const };
+            }).pipe(Effect.tap(() => Deferred.succeed(stagedSignal, undefined))),
+          applyUpdate: () => Effect.die("should not apply while busy"),
+          readActivity: Effect.succeed({
+            hasActiveWork: true,
+            hasBlockingUserRequests: false,
+            hasActiveTerminalSubprocess: false,
+          }),
+          readInitialUpdateOutcome: Effect.undefined,
+          isManagedUpdateRefused: () => undefined,
+          readPersistedState: Effect.succeed({
+            blockedVersion: null,
+            blockedReason: null,
+            blockedAt: null,
+          }),
+          writePersistedState: () => Effect.void,
+          startupDelay: Duration.minutes(1),
+          startupJitterMs: 0,
+          idlePollInterval: Duration.minutes(1),
+        }).pipe(Effect.forkScoped);
+
+        yield* TestClock.adjust(Duration.minutes(1));
+        yield* Deferred.await(stagedSignal);
+        assert.equal(stagedInputs.length, 1);
+        assert.equal(stagedInputs[0]?.targetVersion, "0.1.13-t4.27");
+        assert.equal(stagedInputs[0]?.targetDatabaseMigration, 73);
+        assert.equal(stagedInputs[0]?.stageOnly, true);
+
+        yield* Fiber.interrupt(fiber);
+      }),
   );
 });
