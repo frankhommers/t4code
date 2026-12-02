@@ -6,6 +6,7 @@ import {
 import {
   fileMentionQuery,
   matchComposerEnvironmentItems,
+  matchComposerProjectItems,
   matchComposerThreadItems,
 } from "@t3tools/client-runtime/composerThreadItems";
 import { useAtomValue } from "@effect/atom-react";
@@ -41,7 +42,7 @@ import {
   getProviderSlashCommandsForSlashMenu,
 } from "@t3tools/client-runtime/providerSkills";
 import { searchProviderSkills } from "../../providerSkillSearch";
-import { useVisibleThreadShells } from "~/state/entities";
+import { useProjects, useVisibleThreadShells } from "~/state/entities";
 import { useEnvironmentIdentities, useEnvironmentMachines } from "~/state/environments";
 import { offersLinkedEnvironmentsAtom } from "~/state/peerLinks";
 import {
@@ -138,6 +139,7 @@ export function useComposerMenuItems({
   const fileQuery = fileMentionQuery(mentionMenu.files, isPathTrigger ? pathTriggerQuery : null);
   const shouldSearchFiles = fileQuery !== null;
   const environmentThreadShells = useVisibleThreadShells(shouldSearchThreads);
+  const projects = useProjects();
   // Mounts older settled threads matching the mention, here and on linked machines, which shells
   // may leave out.
   useThreadSearch(
@@ -260,6 +262,17 @@ export function useComposerMenuItems({
           mode: mentionMenu.models,
           favoriteOrderKeys: favoriteModelOrderKeys,
         }),
+        ...(shouldSearchFiles
+          ? matchComposerProjectItems({
+              projects,
+              environmentId,
+              query: fileQuery,
+            }).map((item) => ({
+              ...item,
+              pathKind: "directory" as const,
+              searchTarget: { environmentId, cwd: gitCwd, query: fileQuery.trim() },
+            }))
+          : []),
         ...(shouldSearchFiles
           ? workspaceEntries.entries.map((entry) => ({
               id: `path:${entry.kind}:${entry.path}`,

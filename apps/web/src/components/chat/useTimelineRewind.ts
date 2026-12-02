@@ -209,6 +209,7 @@ export function useTimelineRewind(input: TimelineRewindInput) {
   }) => {
     if (!activeThread || activeEnvironmentUnavailable) return;
     const location = router.latestLocation;
+    const sourcePathname = (router.state.resolvedLocation ?? router.state.location).pathname;
     const selectionToken = selectionTokenRef.current;
     const targetThreadId = newThreadId();
     const targetThreadRef = scopeThreadRef(environmentId, targetThreadId);
@@ -218,7 +219,7 @@ export function useTimelineRewind(input: TimelineRewindInput) {
         sourceThreadId: input.sourceThreadId,
         targetThreadId,
         runId: input.runId,
-        title: `${activeThread.title} fork`,
+        title: m(msg("{title} fork", { title: activeThread.title })),
       },
     });
     if (result._tag === "Failure") {
@@ -254,6 +255,7 @@ export function useTimelineRewind(input: TimelineRewindInput) {
     }
     if (
       router.latestLocation !== location ||
+      router.latestLocation.pathname !== sourcePathname ||
       selectionToken === null ||
       selectionTokenRef.current !== selectionToken
     ) {

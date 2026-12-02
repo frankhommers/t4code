@@ -25,6 +25,7 @@ import { useEnvironment, usePrimaryEnvironmentId } from "../state/environments";
 import { EnvironmentMachineIcon } from "./EnvironmentMachineIcon";
 import { useProject } from "../state/entities";
 import {
+  isThreadPullRequestDismissed,
   pullRequestListLines,
   resolveThreadCurrentPullRequestLink,
   resolveThreadPullRequestBadge,
@@ -692,6 +693,7 @@ export function resolveDisplayedThreadPr(input: {
   gitStatus: VcsStatusResult | null;
   linkedPullRequest?: ThreadLinkedPullRequest | null | undefined;
   linkedPullRequestStatus?: LinkedThreadPullRequestStatus | null | undefined;
+  pullRequests?: ReadonlyArray<ThreadPullRequestLink> | undefined;
 }): ThreadPr | null {
   const { threadBranch, gitStatus, linkedPullRequest, linkedPullRequestStatus } = input;
   if (linkedPullRequest != null) {
@@ -701,7 +703,8 @@ export function resolveDisplayedThreadPr(input: {
     threadBranch !== null &&
     gitStatus !== null &&
     gitStatus.refName === threadBranch &&
-    gitStatus.pr?.state === "open"
+    gitStatus.pr?.state === "open" &&
+    !isThreadPullRequestDismissed(input.pullRequests ?? [], gitStatus.pr.url)
   ) {
     return gitStatus.pr;
   }
@@ -934,6 +937,7 @@ export function ThreadRowLeadingStatus({ thread }: { thread: SidebarThreadSummar
     gitStatus: visibleGitStatus,
     linkedPullRequest: thread.linkedPullRequest,
     linkedPullRequestStatus: linkedPullRequest,
+    pullRequests: thread.pullRequests,
   };
   const pr = linkedPullRequest?.pr ?? resolveDisplayedThreadPr(displayedPrInput);
   const prStatus = prStatusIndicator(
