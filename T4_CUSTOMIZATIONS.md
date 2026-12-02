@@ -593,3 +593,17 @@ Each entry uses `<!-- t4-lock: <id> -->` and explicit path prefixes/files so `sc
   - When a side chat is already open and active in the right panel (`rightPanelOpen && activeRightPanelSurface.kind === "thread"` with `sideThreadKindOf === "side-chat"`), the action reads **Add to side chat** (`添加到侧边聊天`) and appends the citation on its own line into that open side chat's draft without forking a new tab, focusing the side chat composer at the end.
   - When no side chat is currently open/active, the action reads **Ask in side chat** (`在侧边聊天中提问`), forks a new side chat inheriting the parent thread's model and runtime mode, pre-fills the citation in the new side chat's composer, opens it in the right panel, and focuses its composer at the end.
   - Inside a side chat, subagent, or unsent draft thread, the toolbar stays single-action (`Cite` only) so side chats never nest.
+
+### 32. Remove Hosted `app.t3.codes` Prompt Link Copy Actions
+
+<!-- t4-lock: hide-hosted-prompt-link-copy -->
+
+- **Status**: `Locked`
+- **Surfaces**: Web, Desktop, Mobile
+- **Protected Paths**:
+  - `apps/web/src/components/chat/TimelineUserMessageRow.tsx`
+  - `apps/web/src/components/CommandPalette.tsx`
+  - `apps/mobile/src/features/threads/ThreadFeed.tsx`
+- **Non-Negotiable Invariants**:
+  - T4 Code does not expose **Copy prompt link** (or **Copy prompt link with repo and model**) actions that generate `https://app.t3.codes/new?prompt=...` URLs pointing to upstream's hosted web app—neither as link buttons beside user/automation message copy buttons on Web/Desktop, nor in the Web Command Palette, nor in the Mobile user-message copy long-press menu.
+  - Plain text message copying (`MessageCopyButton` / `CopyTextButton`) remains intact on all surfaces.
