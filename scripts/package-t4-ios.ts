@@ -355,6 +355,22 @@ export const verifyIpa = Effect.fn("ios-package.verifyIpa")(function* (
   }
   yield* ensure(expected.size === 0, "IPA 缺少预期的扩展");
   if (options.mode === "app-store") {
+    const forbiddenDylibs = (yield* capture("find", [
+      app,
+      "-type",
+      "f",
+      "(",
+      "-name",
+      "*.debug.dylib",
+      "-o",
+      "-name",
+      "__preview.dylib",
+      ")",
+    ])).out;
+    yield* ensure(
+      forbiddenDylibs.length === 0,
+      `App Store IPA 包含不允许的预览/调试动态库：\n${forbiddenDylibs}`,
+    );
     yield* ensure(
       seenBuildNumbers.size === 1 && seenBuildNumbers.has(options.expectedBuildNumber),
       `主 App 与扩展的 CFBundleVersion 不一致（期望 ${options.expectedBuildNumber}，实际 ${[...seenBuildNumbers].join(", ")}）`,
@@ -649,6 +665,26 @@ const command = Command.make(
     // `xcodebuild archive` wipes ArchiveIntermediates on every run, invalidating all 100+ Pods.
     // `xcodebuild build` preserves Products/Release-iphoneos for true incremental builds, then
     // we clone T4Code.app + dSYMs into a standard .xcarchive for official `-exportArchive` re-signing.
+    // Remove stale debug/preview dylibs left by earlier builds before compiling with ENABLE_DEBUG_DYLIB=NO.
+    if (yield* fs.exists(productsDir)) {
+      const staleDylibs = (yield* capture("find", [
+        productsDir,
+        "-maxdepth",
+        "4",
+        "-type",
+        "f",
+        "(",
+        "-name",
+        "*.debug.dylib",
+        "-o",
+        "-name",
+        "__preview.dylib",
+        ")",
+      ])).out;
+      for (const file of staleDylibs.split("\n").filter((line) => line.length > 0)) {
+        yield* fs.remove(file, { force: true }).pipe(Effect.ignore);
+      }
+    }
     const buildArgs = [
       "-quiet",
       "-showBuildTimingSummary",
@@ -667,6 +703,8 @@ const command = Command.make(
       "DEVELOPMENT_TEAM=" + team,
       "DEPLOYMENT_POSTPROCESSING=YES",
       "STRIP_INSTALLED_PRODUCT=YES",
+      "ENABLE_DEBUG_DYLIB=NO",
+      "ENABLE_PREVIEWS=NO",
       "build",
     ];
     // Retry once if a transient ExpoModulesMacros 5s scan timeout interrupts the final phase.
