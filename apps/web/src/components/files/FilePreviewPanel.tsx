@@ -126,6 +126,7 @@ import {
 } from "./fileSurfaceChrome";
 import SourceFilePreview from "./ReadOnlySourcePreview";
 import LargeFilePreview from "./LargeFilePreview";
+import { FileSelectionToolbar } from "./FileSelectionToolbar";
 import { FULL_TEXT_MAX_BYTES } from "./largeTextProtocol";
 import { resolveCenteredFileLineScrollTop } from "./fileLineReveal";
 import { DiffCommentAnnotation } from "../diffs/DiffCommentAnnotation";
@@ -171,6 +172,11 @@ interface FilePreviewPanelProps {
   onPendingChange: (relativePath: string, pending: boolean) => void;
   selectedFilePending: boolean;
   workspaceMutationId: string | null;
+  onCiteExcerpt?: ((excerpt: ReviewCommentContext) => boolean | void) | undefined;
+  onCiteExcerptToSideChat?:
+    | ((excerpt: ReviewCommentContext) => boolean | Promise<boolean>)
+    | undefined;
+  hasOpenSideChat?: boolean | undefined;
 }
 
 const MermaidFilePreview = lazy(() =>
@@ -1281,6 +1287,9 @@ export default function FilePreviewPanel({
   onPendingChange,
   selectedFilePending,
   workspaceMutationId,
+  onCiteExcerpt,
+  onCiteExcerptToSideChat,
+  hasOpenSideChat = false,
 }: FilePreviewPanelProps) {
   const relativePath =
     attachment === undefined ? resolveFilePreviewPath(requestedPath, cwd) : requestedPath;
@@ -1376,6 +1385,12 @@ export default function FilePreviewPanel({
   const [handledReveal, setHandledReveal] = useState<{ path: string; requestId: number } | null>(
     null,
   );
+  const [previewViewport, setPreviewViewport] = useState<HTMLDivElement | null>(null);
+  const handleCiteFileExcerpt = useStableCallback((excerpt: ReviewCommentContext) => {
+    if (onCiteExcerpt) return onCiteExcerpt(excerpt);
+    useComposerDraftStore.getState().addReviewComment(composerDraftTarget, excerpt);
+    return true;
+  });
   const breadcrumbRef = useRef<HTMLDivElement>(null);
   const isMarkdown = previewPath ? isMarkdownPreviewFile(previewPath) : false;
   const isMermaid = previewPath !== null && /\.(mmd|mermaid)$/i.test(previewPath);
@@ -1752,6 +1767,7 @@ export default function FilePreviewPanel({
       ) : null}
       <div className="flex min-h-0 flex-1 overflow-hidden">
         <div
+          ref={setPreviewViewport}
           className={cn("min-w-0 flex-1 flex-col overflow-hidden", previewPath ? "flex" : "hidden")}
         >
           {mayOpenEditor ? (
@@ -1947,6 +1963,21 @@ export default function FilePreviewPanel({
                 />
               </DiffWorkerPoolProvider>
             )
+          ) : null}
+          {previewPath && !isMedia && !renderMermaid && !renderBrowserFile ? (
+            <FileSelectionToolbar
+              viewport={previewViewport}
+              filePath={attachment ? attachment.name : previewPath}
+              fileContents={file.data?.contents ?? null}
+              editorRef={fileEditorRef}
+              onCite={handleCiteFileExcerpt}
+              {...(onCiteExcerptToSideChat
+                ? {
+                    onCiteToSideChat: onCiteExcerptToSideChat,
+                    hasOpenSideChat,
+                  }
+                : {})}
+            />
           ) : null}
         </div>
         {showExplorer ? (

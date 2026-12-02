@@ -238,6 +238,7 @@ import { shortcutLabelForCommand } from "../keybindings";
 import { cn } from "~/lib/utils";
 import { COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS } from "~/workspaceTitlebar";
 import { toastManager } from "./ui/toast";
+import type { ReviewCommentContext } from "~/reviewCommentContext";
 import { projectScriptIdFromCommand } from "~/projectScripts";
 import { newMessageId } from "~/lib/utils";
 import {
@@ -323,6 +324,7 @@ import {
   useThreadError,
   useThreadStatus,
   useThreadHistory,
+  readThreadShell,
   useQuietThreadShell,
   useThreadCheckpointSummaries,
 } from "../state/entities";
@@ -3266,6 +3268,20 @@ export default function ChatView(props: ChatViewProps) {
     activeRightPanelThreadRef && sideThreadKindOf(activeRightPanelThreadShell) === "side-chat"
       ? activeRightPanelThreadRef
       : null;
+  const openSideChatTabRef = (() => {
+    if (openSideChatRef) return openSideChatRef;
+    if (!rightPanelOpen) return null;
+    for (let index = rightPanelState.surfaces.length - 1; index >= 0; index -= 1) {
+      const surface = rightPanelState.surfaces[index];
+      if (!surface || surface.kind !== "thread") continue;
+      const candidateRef = scopeThreadRef(environmentId, surface.threadId);
+      const shell = readThreadShell(candidateRef);
+      if (shell !== null && sideThreadKindOf(shell) === "side-chat") {
+        return candidateRef;
+      }
+    }
+    return null;
+  })();
   const canCiteToSideChat = sideChat.available && sideChatDisabledReason === null;
   const citeAssistantTextToSideChatStable = useStableCallback(
     async (citation: AssistantCitation): Promise<boolean> => {
@@ -3283,6 +3299,22 @@ export default function ChatView(props: ChatViewProps) {
       return sideChat.open(undefined, {
         initialPrompt: appendAssistantCitationToPrompt("", citation),
       });
+    },
+  );
+  const citeFileExcerptToChatStable = useStableCallback((excerpt: ReviewCommentContext) => {
+    useComposerDraftStore.getState().addReviewComment(composerDraftTarget, excerpt);
+    composerRef.current?.focusAtEnd();
+    return true;
+  });
+  const citeFileExcerptToSideChatStable = useStableCallback(
+    async (excerpt: ReviewCommentContext): Promise<boolean> => {
+      if (openSideChatTabRef && activeThreadRef) {
+        useComposerDraftStore.getState().addReviewComment(openSideChatTabRef, excerpt);
+        useRightPanelStore.getState().openThread(activeThreadRef, openSideChatTabRef.threadId);
+        focusSideChatComposerAtEnd(openSideChatTabRef);
+        return true;
+      }
+      return sideChat.open(undefined, { initialReviewComment: excerpt });
     },
   );
   const { onConfirmRevertStable, onForkFromRunStable, onRevertTimelineTurnStable } =
@@ -3724,6 +3756,13 @@ export default function ChatView(props: ChatViewProps) {
         pendingSurfaceIds: pendingFileSurfaceIds,
         onOpenFile: openFileSurfaceStable,
         onPendingChange: handleFilePendingChangeStable,
+        onCiteExcerpt: citeFileExcerptToChatStable,
+        ...(canCiteToSideChat
+          ? {
+              onCiteExcerptToSideChat: citeFileExcerptToSideChatStable,
+              hasOpenSideChat: openSideChatTabRef !== null,
+            }
+          : {}),
       }}
     />
   ) : null;

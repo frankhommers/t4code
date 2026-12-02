@@ -15,6 +15,7 @@ import { lazy, Suspense } from "react";
 import { LinkedThreadPane } from "./LinkedThreadPane";
 import SideThreadPane from "./SideThreadPane";
 import type { ComposerImageAttachment, DraftId } from "../../composerDraftStore";
+import type { ReviewCommentContext } from "../../reviewCommentContext";
 import type { ShortcutMatchContext } from "../../keybindings";
 import type { SideChatParentPanel } from "../../lib/sideChatPane";
 import { type RightPanelSurface, useRightPanelStore } from "../../rightPanelStore";
@@ -61,6 +62,11 @@ interface RightPanelFileProps {
   readonly pendingSurfaceIds: ReadonlySet<string>;
   readonly onOpenFile: (relativePath: string) => void;
   readonly onPendingChange: (relativePath: string, pending: boolean) => void;
+  readonly onCiteExcerpt?: ((excerpt: ReviewCommentContext) => boolean | void) | undefined;
+  readonly onCiteExcerptToSideChat?:
+    | ((excerpt: ReviewCommentContext) => boolean | Promise<boolean>)
+    | undefined;
+  readonly hasOpenSideChat?: boolean | undefined;
 }
 
 export function RightPanelSurfaceContent(props: {
@@ -302,6 +308,9 @@ export function RightPanelSurfaceContent(props: {
             onPendingChange={files.onPendingChange}
             selectedFilePending={surface.kind === "file" && files.pendingSurfaceIds.has(surface.id)}
             workspaceMutationId={props.workspaceMutationId}
+            onCiteExcerpt={files.onCiteExcerpt}
+            onCiteExcerptToSideChat={files.onCiteExcerptToSideChat}
+            hasOpenSideChat={files.hasOpenSideChat}
           />
         </Suspense>
       );

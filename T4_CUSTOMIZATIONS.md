@@ -607,3 +607,20 @@ Each entry uses `<!-- t4-lock: <id> -->` and explicit path prefixes/files so `sc
 - **Non-Negotiable Invariants**:
   - T4 Code does not expose **Copy prompt link** (or **Copy prompt link with repo and model**) actions that generate `https://app.t3.codes/new?prompt=...` URLs pointing to upstream's hosted web app—neither as link buttons beside user/automation message copy buttons on Web/Desktop, nor in the Web Command Palette, nor in the Mobile user-message copy long-press menu.
   - Plain text message copying (`MessageCopyButton` / `CopyTextButton`) remains intact on all surfaces.
+
+### 33. Right-Panel File Preview Selection Quote (`Cite` & Smart Side-Chat)
+
+<!-- t4-lock: file-preview-selection-quote -->
+
+- **Status**: `Locked`
+- **Surfaces**: Web, Desktop, i18n
+- **Protected Paths**:
+  - `apps/web/src/components/files/fileSelectionQuote.ts`
+  - `apps/web/src/components/files/FileSelectionToolbar.tsx`
+  - `apps/web/src/components/files/FilePreviewPanel.tsx`
+  - `apps/web/src/components/chat/RightPanelSurfaceContent.tsx`
+  - `apps/web/src/components/ChatView.tsx`
+- **Non-Negotiable Invariants**:
+  - Selecting text in the right-panel file preview (rendered Markdown, editable code editor, read-only source preview, and other text/document previews) shows the unified frosted-glass dual-button capsule toolbar (`Cite` | smart side-chat action) matching Lock #31 (`AssistantSelectionToolbar`).
+  - Clicking **Cite** (`添加到对话`) inserts a compact `review-comment` context chip carrying the file path, inferred or exact line range (`Lstart–Lend` or `Selection`), and selected excerpt into the main chat composer draft and focuses the main composer at the end—without changing wire contracts or interfering with line-gutter inline review comments.
+  - Clicking the side-chat action inserts the same file excerpt chip into an already-open side-chat tab (`Add to side chat` / `添加到侧边聊天`, switching to that tab) or forks a new side chat (`Ask in side chat` / `在侧边聊天中提问`) when no side-chat tab is open, and focuses the side chat composer at the end.

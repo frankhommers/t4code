@@ -12,6 +12,7 @@ import {
 import { useRef } from "react";
 
 import { newMessageId, newThreadId } from "~/lib/utils";
+import type { ReviewCommentContext } from "~/reviewCommentContext";
 import { useComposerDraftStore } from "../../composerDraftStore";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { focusSideChatComposerAtEnd } from "../../lib/sideChatPane";
@@ -60,7 +61,10 @@ export function useSideChat(input: {
   const start = async (
     threadRef: ScopedThreadRef,
     message: SideChatMessage | undefined,
-    options?: { readonly initialPrompt?: string },
+    options?: {
+      readonly initialPrompt?: string;
+      readonly initialReviewComment?: ReviewCommentContext;
+    },
   ) => {
     const { runtimeMode, modelSelection } = input.readSettings();
     const targetThreadId = newThreadId();
@@ -129,16 +133,22 @@ export function useSideChat(input: {
       if (options?.initialPrompt) {
         useComposerDraftStore.getState().setPrompt(targetRef, options.initialPrompt);
       }
+      if (options?.initialReviewComment) {
+        useComposerDraftStore.getState().addReviewComment(targetRef, options.initialReviewComment);
+      }
     }
     useRightPanelStore.getState().openThread(threadRef, targetThreadId);
-    if (!message && options?.initialPrompt) {
+    if (!message && (options?.initialPrompt || options?.initialReviewComment)) {
       focusSideChatComposerAtEnd(targetRef);
     }
     return true;
   };
   const open = async (
     message?: SideChatMessage,
-    options?: { readonly initialPrompt?: string },
+    options?: {
+      readonly initialPrompt?: string;
+      readonly initialReviewComment?: ReviewCommentContext;
+    },
   ) => {
     const { threadRef } = input;
     if (!threadRef || pendingRef.current) return false;
