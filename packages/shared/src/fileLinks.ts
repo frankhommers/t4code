@@ -1,6 +1,7 @@
 import {
   fileBasename,
   isAbsolutePath,
+  isPosixAbsolutePath,
   isWindowsAbsolutePath,
   stripSlashPrefixedWindowsDrive,
 } from "./path.ts";
@@ -136,6 +137,10 @@ export function resolvePathLinkTarget(rawPath: string, cwd: string): string {
   return formatFilePathPosition({ ...position, path: resolvedPath });
 }
 
+function fileLinkPathKey(path: string): string {
+  return isPosixAbsolutePath(path) ? path : path.replaceAll("\\", "/");
+}
+
 /**
  * Every skill uses the same `SKILL.md` filename, so include the enclosing skill
  * folder (`<skill>/SKILL.md`) in the display name when a meaningful parent exists.
@@ -144,8 +149,8 @@ function fileLinkDisplayParts(filePath: string): {
   readonly displayName: string;
   readonly ancestorSegments: string[];
 } {
-  const normalized = filePath.replaceAll("\\", "/");
-  const segments = normalized.split("/").filter((segment) => segment.length > 0);
+  const pathKey = fileLinkPathKey(filePath);
+  const segments = pathKey.split("/").filter((segment) => segment.length > 0);
   const basename = segments[segments.length - 1] ?? "";
   const parents = segments.slice(0, -1);
   if (basename.toLowerCase() === "skill.md") {
@@ -173,11 +178,11 @@ export function buildFileLinkParentSuffixByPath(
 ): Map<string, string> {
   const groups = new Map<string, Set<string>>();
   for (const filePath of filePaths) {
-    const normalizedPath = filePath.replaceAll("\\", "/");
-    const { displayName } = fileLinkDisplayParts(normalizedPath);
+    const pathKey = fileLinkPathKey(filePath);
+    const { displayName } = fileLinkDisplayParts(pathKey);
     if (!displayName) continue;
     const group = groups.get(displayName) ?? new Set<string>();
-    group.add(normalizedPath);
+    group.add(pathKey);
     groups.set(displayName, group);
   }
 
@@ -220,7 +225,7 @@ export function fileLinkLabel(
   file: FilePathPosition,
   parentSuffixByPath: ReadonlyMap<string, string>,
 ): string {
-  const suffix = parentSuffixByPath.get(file.path.replaceAll("\\", "/"));
+  const suffix = parentSuffixByPath.get(fileLinkPathKey(file.path));
   const { displayName } = fileLinkDisplayParts(file.path);
   return (
     [

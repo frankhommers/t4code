@@ -64,6 +64,19 @@ describe("buildFileLinkParentSuffixByPath", () => {
         ["//two/share/src/index.ts", "two/share/src"],
       ],
     },
+    { paths: [String.raw`/C:/repo/src\index.ts`, "/C:/repo/src/index.ts"], suffixes: [] },
+    {
+      paths: [String.raw`//one/share/src\index.ts`, String.raw`\\one\share\src\index.ts`],
+      suffixes: [],
+    },
+    {
+      paths: [String.raw`/repo/D:\notes/report.md`, "/repo/D:/notes/report.md"],
+      suffixes: [
+        [String.raw`/repo/D:\notes/report.md`, String.raw`repo/D:\notes`],
+        ["/repo/D:/notes/report.md", "D:/notes"],
+      ],
+    },
+    { paths: [String.raw`/repo/a/build\log.txt`, "/repo/b/log.txt"], suffixes: [] },
   ])("preserves suffixes for $paths", ({ paths, suffixes }) => {
     expect([...buildFileLinkParentSuffixByPath(paths)]).toEqual(suffixes);
   });
@@ -249,5 +262,25 @@ describe("fileLinkLabel", () => {
     expect(fileLinkLabel({ path: repoB, line: 12 }, duplicateSuffixes)).toBe(
       "check/SKILL.md · repo-b/.agents/skills · L12",
     );
+  });
+
+  it("disambiguates POSIX parent folders with literal backslashes", () => {
+    const backslashParent = String.raw`/repo/D:\notes/report.md`;
+    const nestedParent = "/repo/D:/notes/report.md";
+    const suffixes = buildFileLinkParentSuffixByPath([backslashParent, nestedParent]);
+
+    expect(fileLinkLabel({ path: backslashParent }, suffixes)).toBe(
+      String.raw`report.md · repo/D:\notes`,
+    );
+    expect(fileLinkLabel({ path: nestedParent }, suffixes)).toBe("report.md · D:/notes");
+    expect(
+      fileLinkLabel(
+        { path: String.raw`C:\repo\src\index.ts` },
+        buildFileLinkParentSuffixByPath([
+          String.raw`C:\repo\src\index.ts`,
+          String.raw`D:\repo\src\index.ts`,
+        ]),
+      ),
+    ).toBe("index.ts · C:/repo/src");
   });
 });

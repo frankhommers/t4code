@@ -34,10 +34,16 @@ describe("projectMonogram", () => {
   });
 
   it("keeps Brahmic, Khmer, Myanmar, and Balinese conjuncts intact", () => {
+    expect(projectMonogram("ශ්\u200Dරී")).toBe("ශ්\u200Dරී");
+    expect(projectMonogram("ශ්\u200Dරී ලංකා")).toBe("ශ්\u200Dරීලං");
+    expect(projectMonogram("ප්\u200Dරොජෙක්ට්")).toBe("ප්\u200Dරොට්");
+    expect(projectMonogram("ක්\u200DAPI2")).toBe("ක්A");
     expect(projectMonogram("\u1000\u1039\u1000 Alpha")).toBe("\u1000\u1039\u1000A");
     expect(projectMonogram("\u1B13\u1B44\u1B31 Alpha")).toBe("\u1B13\u1B44\u1B31A");
     expect(projectMonogram("\u1000\u1039\u1000")).toBe("\u1000\u1039\u1000");
     expect(projectMonogram("\u1B05\u1B44")).toBe("\u1B05\u1B44\u1B05\u1B44");
+    expect(projectMonogram("\uA98F\uA9C0\uA9B1 Alpha")).toBe("\uA98F\uA9C0\uA9B1A");
+    expect(projectMonogram("\uA98F\uA9C0\uA9B1")).toBe("\uA98F\uA9C0\uA9B1");
   });
 
   it("falls back when the name has no letters or digits", () => {

@@ -1,14 +1,15 @@
 {
   "upstreamRemote": "upstream",
   "upstreamBranch": "main",
-  "lastSyncedUpstreamCommit": "7538a0f53a",
-  "lastSyncedAt": "2026-12-02",
+  "lastSyncedUpstreamCommit": "ae203ef62e",
+  "lastSyncedAt": "2026-12-03",
   "redlinePathPatterns": [
     "^apps/server/src/telemetry/",
     "^infra/relay/src/mobileTelemetry/",
     "^infra/task-cache/src/telemetry",
     "^packages/shared/src/telemetryId",
     "^apps/marketing/",
+    "^apps/docs/",
     "^apps/website/",
     "^apps/server/src/agentFeedback/",
     "^packages/contracts/src/agentFeedback\\.ts$",
@@ -21,6 +22,10 @@
       "reason": "Polish (pl) locale excluded from T4 gt.config.json; translations auto-synced via sync:t4-i18n"
     },
     {
+      "pr": 44630,
+      "reason": "Upstream Blume docs publishing site (apps/docs + apps/marketing for t3.codes/docs); not shipped in T4 fork"
+    },
+    {
       "pr": 46544,
       "reason": "Touches Lock #12 ThreadDetailsUsage.tsx with low-value screen-reader rewrite conflicting with T4 usage UI"
     },
@@ -31,6 +36,14 @@
     {
       "pr": 46919,
       "reason": "Polish (pl) locale excluded from T4 gt.config.json"
+    },
+    {
+      "pr": 47238,
+      "reason": "MCP tool analytics (withToolAnalytics); telemetry/analytics redline stripped in T4"
+    },
+    {
+      "pr": 47261,
+      "reason": "apps/marketing pricing/website update; marketing redline path"
     }
   ],
   "deferredPrs": [
@@ -40,9 +53,34 @@
       "reason": "HostResources CPU overload warning fix; previously misclassified by broad 'telemetry' redline pattern and has ~415 lines of drift in HostResources.ts — port in a dedicated server host-monitoring sync."
     },
     {
+      "sha": "bba81027ff",
+      "pr": 47067,
+      "reason": "Requires patches/@effect__platform-node-shared@4.1.6.patch; defer until Effect upgrade alongside #47767."
+    },
+    {
       "sha": "25570095d6",
       "pr": 47163,
       "reason": "Depends on unported Workflows subject column & WorkflowRunsAbout UI; port together with the workflow-subjects feature."
+    },
+    {
+      "sha": "a19b9187b3",
+      "pr": 47336,
+      "reason": "Depends on unported upstream documentTextWorker.ts notebook streaming refactor (notebookOutputGroups/takeRaw/documentTextWorker.test.ts)."
+    },
+    {
+      "sha": "a9ee66e158",
+      "pr": 47446,
+      "reason": "Test-only tweak for an unported citation comment browser test case in ComposerPromptEditorTiptap.citationDraft.browser.test.tsx."
+    },
+    {
+      "sha": "0353e276be",
+      "pr": 47492,
+      "reason": "Depends on unported upstream RTF footnote & whitespace preview implementation in extendedDocumentPreview.ts."
+    },
+    {
+      "sha": "42dbf4debc",
+      "pr": 47767,
+      "reason": "Effect 4.2.0 dependency upgrade (75 files + 3 Effect patches + lockfile); defer to a dedicated dependency upgrade PR."
     }
   ],
   "history": [
@@ -63,6 +101,12 @@
       "range": "1e6e7d745a..7538a0f53a",
       "portedPrs": 30,
       "notes": "Completed General Translation v12 upgrade (#46460, b4b58d231c) preserving T4-curated wording + updated sync-t4-i18n desktop generator, three-way v11->v12 simple-ICU carry-over, inflected brand matching (e.g. Swedish T3 Codes), and GT v12 branding allowlist hashes; ported prerequisites #45341 (open-popups) & #47034 (command palette trigger focus restoration) plus 27 of 28 post-GT12 upstream commits (including #47115 bounded command projection reads, #47234 move threads between projects & recover missing workspace folders, #47202 Antigravity Argon pricing, #43800 OpenCode 64-char MCP tool names, #47239 GitHub HTTPS->SSH clone fallback + user guide). Deferred #47163 (depends on unported workflow-subjects)."
+    },
+    {
+      "date": "2026-12-03",
+      "range": "7538a0f53a..ae203ef62e",
+      "portedPrs": 222,
+      "notes": "Ported 222 of 231 upstream commits across 133 clean unlocked + 12 clean lock-adjacent + 77 adapted commits across 3 disjoint buckets (Server/Git/Worktree/Migrations/MCP, Web UI/WorktreeSetup/Composer/CSV-RTF, Mobile/Shared/Client-Runtime) preserving all 37 T4 locks. Partial orthogonal grafts: #47750 (model-manifest >=1.5.22 + usageLimits tests only, keeping Lock #20 safe antigravityCliUsage probe & Lock #34) and #47655 (device.ts + environment.ts; session.ts absent). #47417 already absorbed by 807dd23a73. Permanently skipped #44630 (apps/docs Blume site), #47238 (MCP analytics), #47261 (marketing); deferred #47067, #47336, #47446, #47492, #47767."
     }
   ]
 }

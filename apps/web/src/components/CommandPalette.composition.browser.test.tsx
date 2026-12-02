@@ -38,7 +38,7 @@ const scopes = vi.hoisted(() => ({
   moveWorkspace: vi.fn().mockResolvedValue({ _tag: "Success" }),
   createNewProject: vi.fn<() => Promise<typeof createdProject>>(),
   openDraft: vi.fn<() => Promise<void>>(),
-  addProject: vi.fn<() => Promise<{ _tag: "Success"; value: { projectId: string } }>>(),
+  addProject: vi.fn<() => Promise<{ _tag: "Success"; value: Partial<EnvironmentProject> }>>(),
   waitForProject: vi.fn<() => Promise<EnvironmentProject | undefined>>(),
 }));
 const setup = (deniedScope?: string, sourceControl?: unknown, isBrowsePending = false) => {
@@ -52,7 +52,7 @@ const setup = (deniedScope?: string, sourceControl?: unknown, isBrowsePending = 
   scopes.openDraft.mockReset().mockResolvedValue(undefined);
   scopes.addProject.mockReset().mockResolvedValue({
     _tag: "Success",
-    value: { projectId: "project-cloned" },
+    value: { id: ProjectId.make("project-cloned") },
   });
   scopes.waitForProject.mockReset().mockResolvedValue(undefined);
 };
@@ -386,7 +386,7 @@ async function startLateProjectAdd(source: string, input: string, draftId?: Draf
   const finished = Promise.withResolvers<void>();
   scopes.addProject.mockImplementationOnce(async () => {
     await finished.promise;
-    return { _tag: "Success", value: { projectId: "project-added" } };
+    return { _tag: "Success", value: project("added") };
   });
   await submitProjectAdd(source, input, draftId);
   return async () => {
@@ -437,7 +437,6 @@ it.each([
     draftId,
   );
   store.setPrompt(draftId, "Keep this draft");
-  scopes.waitForProject.mockResolvedValue(project("added"));
   try {
     await using screen = await render(<CommandPalette>{null}</CommandPalette>);
     const finish = await startLateProjectAdd("Local folder", "/workspace/added", draftId);
@@ -475,8 +474,8 @@ it.each([
   );
   store.setPrompt(draftId, "Keep this draft");
   const pending = {
-    older: Promise.withResolvers<{ _tag: "Success"; value: { projectId: string } }>(),
-    newer: Promise.withResolvers<{ _tag: "Success"; value: { projectId: string } }>(),
+    older: Promise.withResolvers<{ _tag: "Success"; value: EnvironmentProject }>(),
+    newer: Promise.withResolvers<{ _tag: "Success"; value: EnvironmentProject }>(),
   };
   scopes.addProject
     .mockReturnValueOnce(pending.older.promise)
@@ -489,9 +488,8 @@ it.each([
       await expect.element(page.getByRole("combobox")).not.toBeInTheDocument();
     }
     for (const [index, name] of row.replyOrder.entries()) {
-      scopes.waitForProject.mockResolvedValue(project(name));
       await act(async () => {
-        pending[name].resolve({ _tag: "Success", value: { projectId: name } });
+        pending[name].resolve({ _tag: "Success", value: project(name) });
         await pending[name].promise;
       });
       expect(store.getDraftSession(draftId)?.projectId).toBe(row.assignments[index]);

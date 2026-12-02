@@ -14,6 +14,7 @@ import {
   threadTitleTextFromPrompt,
 } from "@t3tools/client-runtime/operations";
 import { splitsSurrogatePair } from "@t3tools/shared/assistantCitations";
+import { trimCutPrefix } from "@t3tools/shared/String";
 import { msg } from "gt-react-native";
 
 import { m } from "../i18n/messages";
@@ -98,5 +99,5 @@ export function deriveThreadTitleFromPrompt(value: string): string {
   const title = threadTitleTextFromPrompt(value, m) || m(msg("New thread"));
   if (title.length <= 72) return title;
   const end = splitsSurrogatePair(title, 69) ? 68 : 69;
-  return `${title.slice(0, end).trimEnd()}...`;
+  return `${trimCutPrefix(title.slice(0, end), title.slice(end))}...`;
 }

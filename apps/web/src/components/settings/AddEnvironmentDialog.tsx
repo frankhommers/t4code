@@ -196,6 +196,10 @@ export function AddEnvironmentDialog({
       return;
     }
 
+    if (session !== savedBackendSessionRef.current) {
+      setIsAddingSavedBackend(false);
+      return;
+    }
     handleOpenChange(false);
     toastManager.add({
       type: "success",
@@ -227,6 +231,7 @@ export function AddEnvironmentDialog({
 
     setIsAddingSavedBackend(true);
     onErrorChange(null);
+    const session = savedBackendSessionRef.current;
     // The desktop app signs in through Tailscale with no code when the machine offers it.
     if (
       desktopBridge !== undefined &&
@@ -237,6 +242,10 @@ export function AddEnvironmentDialog({
         address: savedBackendHost,
         ...(routeTarget ? { expectedEnvironmentId: routeTarget.environmentId } : {}),
       });
+      if (session !== savedBackendSessionRef.current) {
+        setIsAddingSavedBackend(false);
+        return;
+      }
       if (result._tag === "Success" && Option.isSome(result.value)) {
         finishSavedBackend();
         return;
@@ -305,6 +314,10 @@ export function AddEnvironmentDialog({
       return;
     }
 
+    if (session !== savedBackendSessionRef.current) {
+      setIsAddingSavedBackend(false);
+      return;
+    }
     finishSavedBackend();
   };
 

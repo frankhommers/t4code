@@ -271,9 +271,39 @@ describe("ExpandedImageDialog", () => {
     // The close button cancels the drawing and keeps the preview open.
     await userEvent.click(screen.getByRole("button", { name: "Cancel drawing" }));
     await expect.element(screen.getByRole("button", { name: "Done" })).not.toBeInTheDocument();
+    await expect.element(page.getByRole("button", { name: "Draw on image" })).toHaveFocus();
     expect(rects()).toEqual(before);
     expect(onClose).not.toHaveBeenCalled();
     expect(save).not.toHaveBeenCalled();
+  });
+
+  it("returns focus to Draw on image after saving a drawing", async () => {
+    const file = new File([await (await fetch(PIXEL)).blob()], "shot.png", { type: "image/png" });
+    const save = vi.fn(async () => ({ file, src: PIXEL }));
+    await using screen = await render(
+      <ExpandedImageDialog
+        preview={{
+          images: [
+            {
+              src: PIXEL,
+              name: "shot.png",
+              mimeType: "image/png",
+              edit: { file, name: "shot.png", mimeType: "image/png", save },
+            },
+          ],
+          index: 0,
+        }}
+        onClose={() => {}}
+      />,
+      { router: false },
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Draw on image" }));
+    const done = screen.getByRole("button", { name: "Done" });
+    await expect.element(done).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+    await expect.element(done).not.toBeInTheDocument();
+    await expect.element(page.getByRole("button", { name: "Draw on image" })).toHaveFocus();
   });
 
   it.each([
