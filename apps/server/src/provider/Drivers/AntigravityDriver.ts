@@ -57,6 +57,7 @@ import {
   buildAntigravityAcpSpawnInput,
   buildAntigravityCliUsageSpawnInput,
   prepareAntigravityCliUsageWorkspace,
+  prepareAntigravityHelperProfile,
   isAntigravitySignInRequiredError,
   prepareAntigravityProfile,
   resolveAntigravityInstanceDirectories,
@@ -400,6 +401,7 @@ export const AntigravityDriver: ProviderDriver<
     const prepareSpawn = Effect.fn("AntigravityDriver.prepareSpawn")(function* (
       cwd: string,
       baseEnv: NodeJS.ProcessEnv,
+      options?: { readonly isolateHelperProfile?: boolean },
     ): Effect.fn.Return<
       {
         readonly executable: AntigravityInstallation.AntigravityExecutable;
@@ -426,7 +428,7 @@ export const AntigravityDriver: ProviderDriver<
             }),
         ),
       );
-      const profile = yield* prepareAntigravityProfile({
+      const baseProfile = yield* prepareAntigravityProfile({
         profileDirectory,
         baseEnv: processEnvironment,
         auth,
@@ -446,6 +448,13 @@ export const AntigravityDriver: ProviderDriver<
             : cause,
         ),
       );
+      const profile =
+        options?.isolateHelperProfile === true
+          ? yield* prepareAntigravityHelperProfile({ profile: baseProfile }).pipe(
+              Effect.provideService(FileSystem.FileSystem, fileSystem),
+              Effect.provideService(Path.Path, path),
+            )
+          : baseProfile;
       return {
         executable,
         spawn: buildAntigravityAcpSpawnInput({
@@ -459,7 +468,7 @@ export const AntigravityDriver: ProviderDriver<
     });
 
     const makeRuntime = Effect.fn("AntigravityDriver.makeRuntime")(function* (
-      input: AntigravityAdapterV2RuntimeInput,
+      input: AntigravityAdapterV2RuntimeInput & { readonly isolateHelperProfile?: boolean },
     ): Effect.fn.Return<
       AcpSessionRuntime.AcpSessionRuntime["Service"],
       AcpErrors.AcpError | ProviderSetupError,
@@ -467,12 +476,17 @@ export const AntigravityDriver: ProviderDriver<
     > {
       // `buildAntigravityAcpSpawnInput` sets `extendEnv: false`, so thread variables only reach the
       // agent's shell through `baseEnv`.
-      const { processEnvironment: threadEnvironment, ...runtimeInput } = input;
+      const {
+        processEnvironment: threadEnvironment,
+        isolateHelperProfile,
+        ...runtimeInput
+      } = input;
       const { executable, spawn } = yield* prepareSpawn(
         runtimeInput.cwd,
         threadEnvironment === undefined
           ? agentEnvironment
           : { ...agentEnvironment, ...threadEnvironment },
+        isolateHelperProfile === true ? { isolateHelperProfile: true } : undefined,
       );
       const runtime = yield* makeAntigravityAcpRuntime({
         ...runtimeInput,
@@ -866,7 +880,9 @@ export const AntigravityDriver: ProviderDriver<
           Effect.catch(() => Effect.logWarning("Could not save Antigravity permission modes.")),
         ),
       ...(rememberedMetadata ? { rememberedMetadata } : {}),
-      supportsTextGeneration: isAntigravityTextGenerationAvailable(profileDirectory).pipe(
+      supportsTextGeneration: isAntigravityTextGenerationAvailable(profileDirectory, {
+        ignoreMcpConfig: true,
+      }).pipe(
         Effect.provideService(FileSystem.FileSystem, fileSystem),
         Effect.provideService(Path.Path, path),
         Effect.orElseSucceed(() => false),
@@ -885,6 +901,7 @@ export const AntigravityDriver: ProviderDriver<
     const defaultModel = currentCatalog.pipe(Effect.map((catalog) => catalog?.defaultChatModel));
     const isolatedHelperOptions = {
       profileDirectory,
+      ignoreProfileMcpConfig: true,
       defaultModel,
       withProcess: authFlow.withProcess,
       makeRuntime: Effect.fn("AntigravityDriver.makeHelperRuntime")(function* (cwd: string) {
@@ -899,6 +916,7 @@ export const AntigravityDriver: ProviderDriver<
         return yield* makeRuntime({
           cwd,
           mcpServers: [],
+          isolateHelperProfile: true,
         });
       }),
     };

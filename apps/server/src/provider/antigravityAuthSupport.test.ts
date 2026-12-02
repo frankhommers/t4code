@@ -29,10 +29,12 @@ import {
   buildAntigravityAcpSpawnInput,
   buildAntigravityCliUsageSpawnInput,
   isAntigravitySignInRequiredError,
+  isEmptyAntigravityMcpConfig,
   makeAntigravityStderrHandler,
   makeAntigravityStdoutTransform,
   antigravityLoginResponse,
   parseAntigravityAuthorizationUrl,
+  prepareAntigravityHelperProfile,
   prepareAntigravityProfile,
   resolveAntigravityInstanceDirectories,
 } from "./antigravityAuthSupport.ts";
@@ -885,6 +887,164 @@ it.layer(NodeServices.layer)("Antigravity profile preparation", (it) => {
       expect(yield* fs.readFileString(profileGemini)).toBe("profile's own rule");
       expect(yield* fs.exists(profileSkillsJson)).toBe(false);
     }),
+  );
+
+  it.effect.skipIf(!symlinksSupported)(
+    "links user mcp_config.json, smoothly replaces empty placeholders, and preserves profile overrides",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const temporaryDirectory = yield* fs.makeTempDirectoryScoped();
+        const userHome = path.join(temporaryDirectory, "home");
+        const profileDirectory = path.join(temporaryDirectory, "profile");
+        const userGemini = path.join(userHome, ".gemini");
+        const userMcpConfig = path.join(userGemini, "config", "mcp_config.json");
+        const legacyMcpConfig = path.join(userGemini, "antigravity", "mcp_config.json");
+        const profileMcpConfig = path.join(profileDirectory, "config", "mcp_config.json");
+        const userServers = JSON.stringify({
+          mcpServers: {
+            magpie: { serverUrl: "http://127.0.0.1:3100/mcp/magpie/hub/agy" },
+            figma: { serverUrl: "https://mcp.figma.com/mcp" },
+          },
+        });
+
+        expect(isEmptyAntigravityMcpConfig("")).toBe(true);
+        expect(isEmptyAntigravityMcpConfig("   \n")).toBe(true);
+        expect(isEmptyAntigravityMcpConfig("{}")).toBe(true);
+        expect(isEmptyAntigravityMcpConfig('{"mcpServers":{}}')).toBe(true);
+        expect(isEmptyAntigravityMcpConfig(userServers)).toBe(false);
+
+        // Existing 0-byte placeholder created by Agy CLI is smoothly replaced with a symlink.
+        yield* fs.makeDirectory(path.join(profileDirectory, "config"), { recursive: true });
+        yield* fs.writeFileString(profileMcpConfig, "");
+        yield* fs.makeDirectory(path.join(userGemini, "config"), { recursive: true });
+        yield* fs.writeFileString(userMcpConfig, userServers);
+
+        yield* prepareAntigravityProfile({ profileDirectory, userHome });
+        expect(yield* fs.readLink(profileMcpConfig)).toBe(userMcpConfig);
+
+        // Existing empty {"mcpServers":{}} placeholder is also smoothly replaced.
+        yield* fs.remove(profileMcpConfig);
+        yield* fs.writeFileString(profileMcpConfig, '{"mcpServers":{}}');
+        yield* prepareAntigravityProfile({ profileDirectory, userHome });
+        expect(yield* fs.readLink(profileMcpConfig)).toBe(userMcpConfig);
+
+        // Falls back to ~/.gemini/antigravity/mcp_config.json when config/mcp_config.json is absent.
+        yield* fs.remove(userMcpConfig);
+        yield* fs.makeDirectory(path.dirname(legacyMcpConfig), { recursive: true });
+        yield* fs.writeFileString(legacyMcpConfig, userServers);
+        yield* prepareAntigravityProfile({ profileDirectory, userHome });
+        expect(yield* fs.readLink(profileMcpConfig)).toBe(legacyMcpConfig);
+
+        // Removes dangling symlink once user deletes both global MCP config files.
+        yield* fs.remove(legacyMcpConfig);
+        yield* prepareAntigravityProfile({ profileDirectory, userHome });
+        expect(yield* fs.exists(profileMcpConfig)).toBe(false);
+
+        // Non-empty profile-local override is never clobbered.
+        const localOverride = JSON.stringify({
+          mcpServers: { localOnly: { serverUrl: "http://127.0.0.1:9999/mcp" } },
+        });
+        yield* fs.writeFileString(userMcpConfig, userServers);
+        yield* fs.writeFileString(profileMcpConfig, localOverride);
+        yield* prepareAntigravityProfile({ profileDirectory, userHome });
+        expect(yield* fs.readFileString(profileMcpConfig)).toBe(localOverride);
+      }),
+  );
+
+  it.effect(
+    "copies user mcp_config.json on Windows, replaces empty placeholders, and preserves local overrides",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const temporaryDirectory = yield* fs.makeTempDirectoryScoped();
+        const userHome = path.join(temporaryDirectory, "home");
+        const profileDirectory = path.join(temporaryDirectory, "profile");
+        const userGemini = path.join(userHome, ".gemini");
+        const userMcpConfig = path.join(userGemini, "config", "mcp_config.json");
+        const profileMcpConfig = path.join(profileDirectory, "config", "mcp_config.json");
+        const prepare = prepareAntigravityProfile({
+          profileDirectory,
+          userHome,
+          platform: "win32",
+        });
+        const firstServers = '{"mcpServers":{"magpie":{"serverUrl":"http://127.0.0.1:3100/mcp"}}}';
+        const secondServers = '{"mcpServers":{"figma":{"serverUrl":"https://mcp.figma.com/mcp"}}}';
+
+        yield* fs.makeDirectory(path.join(profileDirectory, "config"), { recursive: true });
+        yield* fs.writeFileString(profileMcpConfig, "");
+        yield* fs.makeDirectory(path.join(userGemini, "config"), { recursive: true });
+        yield* fs.writeFileString(userMcpConfig, firstServers);
+
+        yield* prepare;
+        expect(yield* fs.readFileString(profileMcpConfig)).toBe(firstServers);
+
+        yield* fs.writeFileString(userMcpConfig, secondServers);
+        yield* prepare;
+        expect(yield* fs.readFileString(profileMcpConfig)).toBe(secondServers);
+
+        const localOverride = '{"mcpServers":{"local":{"command":"local-mcp"}}}';
+        yield* fs.writeFileString(profileMcpConfig, localOverride);
+        yield* fs.writeFileString(userMcpConfig, firstServers);
+        yield* prepare;
+        expect(yield* fs.readFileString(profileMcpConfig)).toBe(localOverride);
+
+        yield* fs.writeFileString(profileMcpConfig, '{"mcpServers":{}}');
+        yield* prepare;
+        expect(yield* fs.readFileString(profileMcpConfig)).toBe(firstServers);
+
+        yield* fs.remove(userMcpConfig);
+        yield* prepare;
+        expect(yield* fs.exists(profileMcpConfig)).toBe(false);
+      }),
+  );
+
+  it.effect.skipIf(!symlinksSupported)(
+    "prepareAntigravityHelperProfile isolates MCP config while sharing antigravity-acp credentials",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const temporaryDirectory = yield* fs.makeTempDirectoryScoped();
+        const userHome = path.join(temporaryDirectory, "home");
+        const profileDirectory = path.join(temporaryDirectory, "profile");
+        const userMcpConfig = path.join(userHome, ".gemini", "config", "mcp_config.json");
+        yield* fs.makeDirectory(path.dirname(userMcpConfig), { recursive: true });
+        yield* fs.writeFileString(
+          userMcpConfig,
+          '{"mcpServers":{"magpie":{"serverUrl":"http://127.0.0.1:3100/mcp"}}}',
+        );
+
+        const profile = yield* prepareAntigravityProfile({
+          profileDirectory,
+          userHome,
+          skipBrowserPreflight: true,
+        });
+        yield* fs.writeFileString(profile.tokenPath, "synthetic-helper-token");
+
+        let helperHome = "";
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const helperProfile = yield* prepareAntigravityHelperProfile({ profile });
+            helperHome = helperProfile.geminiHome;
+            expect(helperHome).not.toBe(profile.geminiHome);
+            expect(yield* fs.readLink(path.join(helperHome, "antigravity-acp"))).toBe(
+              profile.acpDirectory,
+            );
+            expect(
+              yield* fs.readFileString(path.join(helperHome, "antigravity-acp", "acp_token.json")),
+            ).toBe("synthetic-helper-token");
+            expect(
+              yield* fs.readFileString(path.join(helperHome, "config", "mcp_config.json")),
+            ).toBe('{"mcpServers":{}}\n');
+          }),
+        );
+
+        expect(yield* fs.exists(helperHome)).toBe(false);
+        expect(yield* fs.readFileString(profile.tokenPath)).toBe("synthetic-helper-token");
+      }),
   );
 
   it.effect("rewrites the GCP block on every launch and never stores the API key", () =>

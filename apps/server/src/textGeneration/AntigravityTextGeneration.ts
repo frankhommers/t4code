@@ -71,6 +71,8 @@ type AntigravityTextRuntime = Pick<
 
 export interface AntigravityTextGenerationOptions {
   readonly profileDirectory: string;
+  /** True when `makeRuntime` isolates the helper in a clean GEMINI_HOME without profile MCP config. */
+  readonly ignoreProfileMcpConfig?: boolean;
   readonly defaultModel?: Effect.Effect<string | undefined>;
   readonly makeRuntime: (
     cwd: string,
@@ -84,10 +86,14 @@ export interface AntigravityTextGenerationOptions {
 /** Global hooks and MCP servers can run before a helper can deny a tool request. */
 export const isAntigravityTextGenerationAvailable = Effect.fn(
   "isAntigravityTextGenerationAvailable",
-)(function* (profileDirectory: string) {
+)(function* (profileDirectory: string, options?: { readonly ignoreMcpConfig?: boolean }) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  for (const name of ["hooks.json", "mcp_config.json"]) {
+  const files =
+    options?.ignoreMcpConfig === true
+      ? (["hooks.json"] as const)
+      : (["hooks.json", "mcp_config.json"] as const);
+  for (const name of files) {
     const configurationPath = path.join(profileDirectory, "config", name);
     if (!(yield* fs.exists(configurationPath))) {
       continue;
@@ -218,10 +224,10 @@ const makeAntigravityIsolatedRunner = Effect.fn("makeAntigravityIsolatedRunner")
     return true;
   });
 
-  const available = isAntigravityTextGenerationAvailable(options.profileDirectory).pipe(
-    Effect.provideService(FileSystem.FileSystem, fs),
-    Effect.provideService(Path.Path, path),
-  );
+  const available = isAntigravityTextGenerationAvailable(
+    options.profileDirectory,
+    options.ignoreProfileMcpConfig === true ? { ignoreMcpConfig: true } : undefined,
+  ).pipe(Effect.provideService(FileSystem.FileSystem, fs), Effect.provideService(Path.Path, path));
 
   return Effect.fn("AntigravityTextGeneration.runIsolatedPrompt")(
     function* (input: {

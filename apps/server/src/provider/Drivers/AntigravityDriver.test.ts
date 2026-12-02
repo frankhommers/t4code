@@ -1042,4 +1042,56 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
         expect(current.versionAdvisory?.latestVersion).toBe("1.5.12");
       }),
   );
+
+  it.effect.skipIf(windowsHost)(
+    "keeps text generation available and MCP-isolated when the profile has global MCP servers",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* makeHarness();
+        const configDir = h.path.join(h.profileDirectory, "config");
+        yield* h.fs.makeDirectory(configDir, { recursive: true });
+        yield* h.fs.writeFileString(
+          h.path.join(configDir, "mcp_config.json"),
+          JSON.stringify({
+            mcpServers: {
+              magpie: { serverUrl: "http://127.0.0.1:3100/mcp/magpie/hub/agy" },
+              figma: { serverUrl: "https://mcp.figma.com/mcp" },
+            },
+          }),
+        );
+
+        yield* h.refresh();
+        const snapshot = yield* h.instance.snapshot.getSnapshot;
+        expect(snapshot.supportsTextGeneration).toBe(true);
+
+        const launchesBefore = h.launches.length;
+        yield* h.instance.textGeneration
+          .generateThreadTitle({
+            cwd: h.profileDirectory,
+            message: "Name this thread",
+            modelSelection: { instanceId: h.instance.instanceId, model: "gemini-test-low" },
+          })
+          .pipe(Effect.ignore);
+
+        const helperLaunch = h.launches.slice(launchesBefore).find((launch) => launch.agent);
+        expect(helperLaunch).toBeDefined();
+        expect(helperLaunch?.profileDirectory).toBeDefined();
+        expect(helperLaunch?.profileDirectory).not.toBe(h.profileDirectory);
+        expect(helperLaunch?.args[0]).toBe("acp");
+        expect(helperLaunch?.args[1]).toBe("--gemini-dir");
+        expect(helperLaunch?.args[2]).toBe(helperLaunch?.profileDirectory);
+        expect(helperLaunch?.args[3]).toBe("--app-data-dir");
+        expect(helperLaunch?.args[4]).toBe("antigravity-acp");
+
+        // Global hooks still disable text generation even when MCP config is isolated.
+        yield* h.fs.writeFileString(
+          h.path.join(configDir, "hooks.json"),
+          '{"default":{"PreInvocation":[{"command":"do-not-run"}]}}',
+        );
+        yield* h.refresh();
+        const withHooks = yield* h.instance.snapshot.getSnapshot;
+        expect(withHooks.supportsTextGeneration).toBe(false);
+        yield* h.assertClosed;
+      }),
+  );
 });

@@ -12,6 +12,7 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import type * as PlatformError from "effect/PlatformError";
 import * as Schema from "effect/Schema";
+import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
@@ -172,8 +173,8 @@ export interface AntigravityAuthorizationUrl {
   readonly state: string;
 }
 
-function authSupportError(detail: string) {
-  return new AcpErrors.AcpTransportError({ detail, cause: undefined });
+function authSupportError(detail: string, cause?: unknown) {
+  return new AcpErrors.AcpTransportError({ detail, cause });
 }
 
 // The 1.5 CLI answers `authenticate` with this internal error when it has no sign-in and no display.
@@ -269,7 +270,49 @@ const antigravityUserConfigFiles = [
   ["config", "skills.json"],
 ] as const;
 
-/** Private GEMINI_HOME isolates credentials/hooks/MCP; link global skills and rules from the real ~/.gemini. */
+const ANTIGRAVITY_MCP_CONFIG_SEGMENTS = ["config", "mcp_config.json"] as const;
+const ANTIGRAVITY_LEGACY_MCP_CONFIG_SEGMENTS = ["antigravity", "mcp_config.json"] as const;
+const ANTIGRAVITY_EMPTY_MCP_CONFIG_JSON = '{"mcpServers":{}}\n';
+const MAX_EMPTY_MCP_CONFIG_BYTES = 64_000n;
+
+const decodeMcpConfigObject = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown)),
+);
+const decodeUnknownRecord = Schema.decodeUnknownOption(
+  Schema.Record(Schema.String, Schema.Unknown),
+);
+
+/** CLI 1.5.8+ seeds a 0-byte or empty `{"mcpServers":{}}` placeholder that may safely be replaced. */
+export function isEmptyAntigravityMcpConfig(text: string): boolean {
+  if (text.trim().length === 0) return true;
+  const parsed = Option.getOrUndefined(decodeMcpConfigObject(text));
+  if (parsed === undefined) return false;
+  const keys = Object.keys(parsed);
+  if (keys.length === 0) return true;
+  if (keys.length === 1 && keys[0] === "mcpServers") {
+    const servers = Option.getOrUndefined(decodeUnknownRecord(parsed.mcpServers));
+    return servers !== undefined && Object.keys(servers).length === 0;
+  }
+  return false;
+}
+
+const resolveUserAntigravityMcpConfig = Effect.fn("resolveUserAntigravityMcpConfig")(function* (
+  userGemini: string,
+): Effect.fn.Return<string | undefined, never, FileSystem.FileSystem | Path.Path> {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const primary = path.join(userGemini, ...ANTIGRAVITY_MCP_CONFIG_SEGMENTS);
+  if (yield* fs.exists(primary).pipe(Effect.orElseSucceed(() => false))) {
+    return primary;
+  }
+  const legacy = path.join(userGemini, ...ANTIGRAVITY_LEGACY_MCP_CONFIG_SEGMENTS);
+  if (yield* fs.exists(legacy).pipe(Effect.orElseSucceed(() => false))) {
+    return legacy;
+  }
+  return undefined;
+});
+
+/** Private GEMINI_HOME isolates credentials and hooks; link global skills, rules, and MCP config from ~/.gemini. */
 const linkAntigravityUserConfig = Effect.fn("linkAntigravityUserConfig")(function* (input: {
   readonly profileDirectory: string;
   readonly userHome: string;
@@ -281,20 +324,32 @@ const linkAntigravityUserConfig = Effect.fn("linkAntigravityUserConfig")(functio
   const links = antigravityUserSkillDirectories(path, input.profileDirectory);
   const targets = antigravityUserSkillDirectories(path, userGemini);
   const directoryType = input.platform === "win32" ? "junction" : "dir";
-  for (const [link, target, type] of [
-    [links[0], targets[0], directoryType],
-    [links[1], targets[1], directoryType],
+  const userMcpTarget =
+    input.platform === "win32" ? undefined : yield* resolveUserAntigravityMcpConfig(userGemini);
+  const mcpLink = path.join(input.profileDirectory, ...ANTIGRAVITY_MCP_CONFIG_SEGMENTS);
+  for (const [link, target, type, replaceEmptyMcpPlaceholder] of [
+    [links[0], targets[0], directoryType, false],
+    [links[1], targets[1], directoryType, false],
     // File symlinks need elevation or Developer Mode on Windows, so config files are copied there.
     ...(input.platform === "win32"
       ? []
-      : antigravityUserConfigFiles.map(
-          (segments) =>
-            [
-              path.join(input.profileDirectory, ...segments),
-              path.join(userGemini, ...segments),
-              "file",
-            ] as const,
-        )),
+      : [
+          ...antigravityUserConfigFiles.map(
+            (segments) =>
+              [
+                path.join(input.profileDirectory, ...segments),
+                path.join(userGemini, ...segments),
+                "file",
+                false,
+              ] as const,
+          ),
+          [
+            mcpLink,
+            userMcpTarget ?? path.join(userGemini, ...ANTIGRAVITY_MCP_CONFIG_SEGMENTS),
+            "file",
+            true,
+          ] as const,
+        ]),
   ] as const) {
     yield* Effect.gen(function* () {
       // The harness creates these folders itself, and mkdir fails on a dangling link.
@@ -309,16 +364,28 @@ const linkAntigravityUserConfig = Effect.fn("linkAntigravityUserConfig")(functio
       const existing = yield* fs.readLink(link).pipe(
         Effect.map((value): string | undefined => path.resolve(path.dirname(link), value)),
         Effect.catchReason("PlatformError", "NotFound", () => Effect.undefined),
-        // An empty folder is the harness's placeholder from a launch without the link.
-        // rmdir refuses a non-empty folder, so content added meanwhile is never deleted.
+        // An empty folder (or an empty mcp_config.json placeholder) is written by the harness before linking.
         Effect.catch((error) =>
-          Effect.tryPromise({
-            try: () => NodeFSP.rmdir(link),
-            catch: (cause) => new AntigravitySkillLinkError({ link, cause }),
-          }).pipe(
-            Effect.as(undefined),
-            Effect.mapError(() => error),
-          ),
+          replaceEmptyMcpPlaceholder
+            ? Effect.gen(function* () {
+                const info = yield* fs.stat(link);
+                if (info.type !== "File" || info.size > MAX_EMPTY_MCP_CONFIG_BYTES) {
+                  return yield* Effect.fail(error);
+                }
+                const text = yield* fs.readFileString(link);
+                if (!isEmptyAntigravityMcpConfig(text)) {
+                  return yield* Effect.fail(error);
+                }
+                yield* fs.remove(link);
+                return undefined;
+              })
+            : Effect.tryPromise({
+                try: () => NodeFSP.rmdir(link),
+                catch: (cause) => new AntigravitySkillLinkError({ link, cause }),
+              }).pipe(
+                Effect.as(undefined),
+                Effect.mapError(() => error),
+              ),
         ),
       );
       if (existing === target) return;
@@ -354,6 +421,7 @@ const copyAntigravityUserConfigFiles = Effect.fn("copyAntigravityUserConfigFiles
   }): Effect.fn.Return<void, never, FileSystem.FileSystem | Path.Path> {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
+    const userGemini = path.join(input.userHome, ".gemini");
     const manifestPath = path.join(input.profileDirectory, ".t3-rule-copies.json");
     const readOptional = (file: string) =>
       fs.readFileString(file).pipe(Effect.orElseSucceed((): string | undefined => undefined));
@@ -361,19 +429,35 @@ const copyAntigravityUserConfigFiles = Effect.fn("copyAntigravityUserConfigFiles
     const copies: Record<string, string> = {
       ...Option.getOrElse(decodeRuleCopies(manifestText), () => ({})),
     };
-    for (const segments of antigravityUserConfigFiles) {
-      const key = segments.join("/");
-      const link = path.join(input.profileDirectory, ...segments);
-      const target = path.join(input.userHome, ".gemini", ...segments);
+    const userMcpTarget = yield* resolveUserAntigravityMcpConfig(userGemini);
+    const entries = [
+      ...antigravityUserConfigFiles.map((segments) => ({
+        key: segments.join("/"),
+        link: path.join(input.profileDirectory, ...segments),
+        target: path.join(userGemini, ...segments),
+        replaceEmptyMcpPlaceholder: false,
+      })),
+      {
+        key: ANTIGRAVITY_MCP_CONFIG_SEGMENTS.join("/"),
+        link: path.join(input.profileDirectory, ...ANTIGRAVITY_MCP_CONFIG_SEGMENTS),
+        target: userMcpTarget ?? path.join(userGemini, ...ANTIGRAVITY_MCP_CONFIG_SEGMENTS),
+        replaceEmptyMcpPlaceholder: true,
+      },
+    ];
+    for (const { key, link, target, replaceEmptyMcpPlaceholder } of entries) {
       yield* Effect.gen(function* () {
         const current = yield* readOptional(link);
-        if (current !== undefined && current !== copies[key]) {
+        const replaceablePlaceholder =
+          replaceEmptyMcpPlaceholder &&
+          current !== undefined &&
+          isEmptyAntigravityMcpConfig(current);
+        if (current !== undefined && current !== copies[key] && !replaceablePlaceholder) {
           delete copies[key];
           return;
         }
         const source = yield* readOptional(target);
         if (source === undefined) {
-          if (current !== undefined) yield* fs.remove(link);
+          if (current !== undefined && current === copies[key]) yield* fs.remove(link);
           delete copies[key];
           return;
         }
@@ -397,6 +481,70 @@ const copyAntigravityUserConfigFiles = Effect.fn("copyAntigravityUserConfigFiles
           Effect.logWarning("Antigravity rule copy record could not be written.", { error }),
         ),
       );
+  },
+);
+
+/**
+ * Isolated GEMINI_HOME for lightweight text-generation helpers (title generation, prompt
+ * suggestions): shares `antigravity-acp` credentials/session storage via a link while hiding
+ * user `mcp_config.json`, hooks, skills, and rules so helpers stay fast and side-effect free.
+ */
+export const prepareAntigravityHelperProfile = Effect.fn("prepareAntigravityHelperProfile")(
+  function* (input: {
+    readonly profile: AntigravityProfile;
+  }): Effect.fn.Return<
+    AntigravityProfile,
+    AcpErrors.AcpTransportError,
+    FileSystem.FileSystem | Path.Path | Scope.Scope
+  > {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const helperGeminiHome = yield* fs
+      .makeTempDirectoryScoped({ prefix: "t3-antigravity-helper-" })
+      .pipe(
+        Effect.mapError(() =>
+          authSupportError("Could not create an isolated Antigravity helper profile."),
+        ),
+      );
+    if (input.profile.platform !== "win32") {
+      yield* fs
+        .chmod(helperGeminiHome, 0o700)
+        .pipe(
+          Effect.mapError(() =>
+            authSupportError("Could not set permissions on the Antigravity helper profile."),
+          ),
+        );
+    }
+    const helperAcpLink = path.join(helperGeminiHome, "antigravity-acp");
+    const linkType = input.profile.platform === "win32" ? "junction" : "dir";
+    yield* Effect.tryPromise({
+      try: () => NodeFSP.symlink(input.profile.acpDirectory, helperAcpLink, linkType),
+      catch: (cause) => authSupportError("Could not link Antigravity helper credentials.", cause),
+    });
+    // Unlink before the scoped temp directory finalizer runs so target data is never traversed.
+    yield* Effect.addFinalizer(() => fs.remove(helperAcpLink).pipe(Effect.ignore));
+    const configDirectory = path.join(helperGeminiHome, "config");
+    yield* fs
+      .makeDirectory(configDirectory, { recursive: true, mode: 0o700 })
+      .pipe(
+        Effect.mapError(() =>
+          authSupportError("Could not create the Antigravity helper configuration directory."),
+        ),
+      );
+    yield* fs
+      .writeFileString(
+        path.join(configDirectory, "mcp_config.json"),
+        ANTIGRAVITY_EMPTY_MCP_CONFIG_JSON,
+      )
+      .pipe(
+        Effect.mapError(() =>
+          authSupportError("Could not write the isolated Antigravity helper MCP configuration."),
+        ),
+      );
+    return {
+      ...input.profile,
+      geminiHome: helperGeminiHome,
+    };
   },
 );
 

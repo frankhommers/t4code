@@ -645,3 +645,17 @@ Each entry uses `<!-- t4-lock: <id> -->` and explicit path prefixes/files so `sc
   - Selecting text in the right-panel file preview (rendered Markdown, editable code editor, read-only source preview, and other text/document previews), right-panel Diff view (`DiffPanel`), or bottom/right-panel Terminal (`ThreadTerminalDrawer`) shows the unified frosted-glass dual-button capsule toolbar (`Cite` | smart side-chat action) via `SelectionActionCapsule` matching Lock #31 (`AssistantSelectionToolbar`).
   - Clicking **Cite** (`添加到对话`) inserts a compact `review-comment` chip (for files/diffs, with file path, line range, and selected excerpt) or `terminal` chip (for terminals, with terminal label, line range, and output) into the main chat composer draft and focuses the main composer—without changing wire contracts, stealing terminal focus while typing, or interfering with line-gutter inline review comments.
   - Clicking the side-chat action inserts the same chip into an already-open side-chat tab (`Add to side chat` / `添加到侧边聊天`, switching to that tab) or forks a new side chat (`Ask in side chat` / `在侧边聊天中提问`) when no side-chat tab is open, and focuses the side chat composer at the end.
+
+### 34. Antigravity Global User MCP Config Reuse with Isolated Helper Profile
+
+<!-- t4-lock: antigravity-user-mcp-config -->
+
+- **Status**: `Locked`
+- **Surfaces**: Server (Antigravity provider & text generation)
+- **Protected Paths**:
+  - `apps/server/src/provider/antigravityAuthSupport.ts`
+  - `apps/server/src/provider/Drivers/AntigravityDriver.ts`
+  - `apps/server/src/textGeneration/AntigravityTextGeneration.ts`
+- **Non-Negotiable Invariants**:
+  - Antigravity's private `GEMINI_HOME` links (Unix/macOS) or copies (Windows) the user's global `~/.gemini/config/mcp_config.json` (falling back to `~/.gemini/antigravity/mcp_config.json`) into `<profileDirectory>/config/mcp_config.json`, smoothly replacing 0-byte or empty `{"mcpServers":{}}` placeholders created by the Agy CLI while preserving any non-empty profile-local override and keeping T4's injected `t3-code` ACP MCP server intact.
+  - Lightweight Antigravity helpers (thread title generation and prompt suggestions) run inside a scoped isolated helper `GEMINI_HOME` (`prepareAntigravityHelperProfile`) that links only `antigravity-acp` credentials/sessions and writes an empty `{"mcpServers":{}}` `config/mcp_config.json`, so external user MCP servers never block or slow down helpers while `hooks.json` remains guarded.

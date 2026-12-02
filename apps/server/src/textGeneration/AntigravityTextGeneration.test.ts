@@ -331,6 +331,8 @@ const makeFixture = Effect.fn("makeAntigravityTextGenerationFixture")(function* 
     enteredPrompt,
     textGeneration,
     samplePromptSuggestion,
+    makeRuntime,
+    withProcess,
     titleInput,
     assertCleaned,
   };
@@ -645,6 +647,46 @@ it.layer(NodeServices.layer)("AntigravityTextGeneration", (it) => {
       expect(fixture.state.workspaces.length).toBe(available ? 1 : 0);
       yield* fixture.assertCleaned;
     }),
+  );
+
+  it.effect(
+    "allows profile mcp_config.json when helper runtime isolates GEMINI_HOME, while still blocking hooks.json",
+    () =>
+      Effect.gen(function* () {
+        const fixture = yield* makeFixture();
+        const configDirectory = fixture.path.join(fixture.profileDirectory, "config");
+        yield* fixture.fs.makeDirectory(configDirectory, { recursive: true });
+        yield* fixture.fs.writeFileString(
+          fixture.path.join(configDirectory, "mcp_config.json"),
+          '{"mcpServers":{"magpie":{"serverUrl":"http://127.0.0.1:3100/mcp/magpie/hub/agy"}}}',
+        );
+        expect(
+          yield* isAntigravityTextGenerationAvailable(fixture.profileDirectory, {
+            ignoreMcpConfig: true,
+          }),
+        ).toBe(true);
+
+        const isolatedTextGeneration = yield* makeAntigravityTextGeneration({
+          profileDirectory: fixture.profileDirectory,
+          ignoreProfileMcpConfig: true,
+          makeRuntime: fixture.makeRuntime,
+          withProcess: fixture.withProcess,
+        });
+        const title = yield* isolatedTextGeneration.generateThreadTitle(fixture.titleInput);
+        expect(title).toEqual({ title: "Repair login" });
+
+        // Global hooks still block lightweight helpers even when MCP config is isolated.
+        yield* fixture.fs.writeFileString(
+          fixture.path.join(configDirectory, "hooks.json"),
+          '{"default":{"PreInvocation":[{"command":"do-not-run"}]}}',
+        );
+        expect(
+          yield* isAntigravityTextGenerationAvailable(fixture.profileDirectory, {
+            ignoreMcpConfig: true,
+          }),
+        ).toBe(false);
+        yield* fixture.assertCleaned;
+      }),
   );
 
   it.effect("does not launch during sign-out or before sign-in", () =>
