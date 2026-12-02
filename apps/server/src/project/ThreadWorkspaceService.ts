@@ -17,10 +17,7 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
-import {
-  OrchestratorDispatchError,
-  threadHasUnfinishedWork,
-} from "../orchestration-v2/Orchestrator.ts";
+import { OrchestratorDispatchError } from "../orchestration-v2/Orchestrator.ts";
 import { userFacingDispatchErrorMessage } from "../orchestration-v2/UserFacingErrors.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
@@ -128,10 +125,10 @@ const make = Effect.gen(function* () {
     }
 
     for (const candidate of moveSet.values()) {
-      const records = yield* threads
-        .getThreadRecords(candidate.id, ["runs", "runtimeRequests"], { turnItemTypes: [] })
+      const busy = yield* threads
+        .hasUnfinishedWork(candidate.id)
         .pipe(Effect.mapError(fail(`Could not read "${candidate.title}".`)));
-      if (threadHasUnfinishedWork(records)) {
+      if (busy) {
         return yield* new ThreadWorkspaceError({
           reason: `"${candidate.title}" is still working. Finish or stop it first.`,
         });
@@ -206,12 +203,10 @@ const make = Effect.gen(function* () {
           reason: "This thread cannot change workspace.",
         });
       }
-      const records = yield* threads
-        .getThreadRecords(threadId, ["runs", "runtimeRequests"], {
-          turnItemTypes: [],
-        })
+      const busy = yield* threads
+        .hasUnfinishedWork(threadId)
         .pipe(Effect.mapError(fail("Could not read the thread's activity.")));
-      if (threadHasUnfinishedWork(records)) {
+      if (busy) {
         return yield* new ThreadWorkspaceError({
           reason: "Finish or stop the thread's current work before moving it.",
         });
@@ -266,24 +261,65 @@ const make = Effect.gen(function* () {
         );
         for (const candidate of rooted) {
           if (candidate.id === threadId) continue;
-          const candidateRecords = yield* threads
-            .getThreadRecords(candidate.id, ["runs", "runtimeRequests"], { turnItemTypes: [] })
+          const candidateBusy = yield* threads
+            .hasUnfinishedWork(candidate.id)
             .pipe(Effect.mapError(fail(`Could not read "${candidate.title}".`)));
-          if (threadHasUnfinishedWork(candidateRecords)) {
+          if (candidateBusy) {
             return yield* new ThreadWorkspaceError({
               reason: `"${candidate.title}" is still working in this project. Finish or stop it first.`,
             });
           }
         }
-        const repaired = yield* projects
-          .update({
-            commandId: CommandId.make(`repair-project-directory:${yield* randomId}`),
-            projectId,
-            workspaceRoot: directoryTarget.path,
-            expectedMissingWorkspaceRoot: project.workspaceRoot,
-          })
-          .pipe(Effect.mapError(workspaceFailure("Could not change the project folder.")));
-        for (const candidate of rooted) {
+        // If an earlier repair saved the new folder before a session detach failed, allow retrying
+        // the detach without re-running projects.update (which requires a missing workspaceRoot).
+        const targetRealPath = yield* realPath(directoryTarget.path);
+        const currentRootRealPath = yield* realPath(project.workspaceRoot);
+        let detachTargets = rooted;
+        let repairedRoot = project.workspaceRoot;
+        if (currentRootRealPath === targetRealPath) {
+          const staleCandidates: Array<OrchestrationV2ThreadShell> = [];
+          for (const candidate of rooted) {
+            const { providerSessions } = yield* threads
+              .getThreadRecords(candidate.id, ["providerSessions"], { turnItemTypes: [] })
+              .pipe(Effect.mapError(fail(`Could not read "${candidate.title}".`)));
+            let hasStaleSession = false;
+            for (const session of providerSessions) {
+              if (session.status === "stopped" || session.status === "error") continue;
+              if ((yield* realPath(session.cwd)) !== targetRealPath) {
+                hasStaleSession = true;
+                break;
+              }
+            }
+            if (hasStaleSession) {
+              staleCandidates.push(candidate);
+            }
+          }
+          if (staleCandidates.length > 0) {
+            detachTargets = staleCandidates;
+          } else {
+            const repaired = yield* projects
+              .update({
+                commandId: CommandId.make(`repair-project-directory:${yield* randomId}`),
+                projectId,
+                workspaceRoot: directoryTarget.path,
+                expectedMissingWorkspaceRoot: project.workspaceRoot,
+              })
+              .pipe(Effect.mapError(workspaceFailure("Could not change the project folder.")));
+            repairedRoot = repaired.workspaceRoot;
+          }
+        } else {
+          const repaired = yield* projects
+            .update({
+              commandId: CommandId.make(`repair-project-directory:${yield* randomId}`),
+              projectId,
+              workspaceRoot: directoryTarget.path,
+              expectedMissingWorkspaceRoot: project.workspaceRoot,
+            })
+            .pipe(Effect.mapError(workspaceFailure("Could not change the project folder.")));
+          repairedRoot = repaired.workspaceRoot;
+        }
+        let firstDetachFailure: unknown = null;
+        for (const candidate of detachTargets) {
           yield* threads
             .dispatch({
               type: "thread.workspace.move",
@@ -295,15 +331,21 @@ const make = Effect.gen(function* () {
               expectedWorktreePath: null,
             })
             .pipe(
-              Effect.catch((cause) =>
-                Effect.logWarning("thread-workspace.repair-session-detach-failed", {
+              Effect.catch((cause) => {
+                firstDetachFailure ??= cause;
+                return Effect.logWarning("thread-workspace.repair-session-detach-failed", {
                   threadId: candidate.id,
                   cause,
-                }),
-              ),
+                });
+              }),
             );
         }
-        return { projectId, cwd: repaired.workspaceRoot };
+        if (firstDetachFailure !== null) {
+          return yield* workspaceFailure(
+            "The project folder was updated, but some sessions could not be detached. Finish or stop active work and try again.",
+          )(firstDetachFailure);
+        }
+        return { projectId, cwd: repairedRoot };
       }
       const worktreePath = yield* Effect.gen(function* () {
         if (directoryTarget?.type === "directory") {

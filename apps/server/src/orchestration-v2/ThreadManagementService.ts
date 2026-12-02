@@ -454,6 +454,7 @@ export interface ThreadManagementServiceShape {
     readonly itemId: TurnItemId;
   }) => Effect.Effect<OrchestrationV2GetTurnItemResult, Orchestrator.OrchestratorV2Error>;
   readonly getThreadRecords: Orchestrator.OrchestratorV2["Service"]["getThreadRecords"];
+  readonly hasUnfinishedWork: Orchestrator.OrchestratorV2["Service"]["hasUnfinishedWork"];
   readonly getThreadProjection: (
     threadId: ThreadId,
   ) => Effect.Effect<OrchestrationV2ThreadProjection, Orchestrator.OrchestratorV2Error>;
@@ -2008,6 +2009,11 @@ const make = Effect.gen(function* () {
         );
       },
     ),
+    hasUnfinishedWork: Effect.fn("ThreadManagementService.hasUnfinishedWork")(function (threadId) {
+      return ensureProjectionTranscript(threadId).pipe(
+        Effect.andThen(orchestrator.hasUnfinishedWork(threadId)),
+      );
+    }),
     getThreadProjection,
     getCheckpointContext,
     getThreadSnapshot,

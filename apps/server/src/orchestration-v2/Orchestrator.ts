@@ -516,6 +516,7 @@ export interface OrchestratorV2Shape {
     fields: ReadonlyArray<K>,
     filter?: ProjectionRecordFilter,
   ) => Effect.Effect<ProjectionRecords<K>, OrchestratorV2Error>;
+  readonly hasUnfinishedWork: (threadId: ThreadId) => Effect.Effect<boolean, OrchestratorV2Error>;
   readonly listAppOwnedChildThreadIds: (
     threadId: ThreadId,
   ) => Effect.Effect<ReadonlyArray<ThreadId>, OrchestratorV2Error>;
@@ -18544,6 +18545,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           .pipe(Effect.mapError((cause) => new OrchestratorProjectionError({ threadId, cause })));
       },
     ),
+    hasUnfinishedWork: Effect.fn("OrchestratorV2.hasUnfinishedWork")(function* (threadId) {
+      const records = yield* projectionStore
+        .getThreadRecords(threadId, ["runs", "runtimeRequests"], { turnItemTypes: [] })
+        .pipe(Effect.mapError((cause) => new OrchestratorProjectionError({ threadId, cause })));
+      if (threadHasUnfinishedWork(records)) return true;
+      const latest = latestStartedRun(records.runs);
+      return latest !== undefined && (yield* awaitsCheckpointCapture(latest));
+    }),
     listAppOwnedChildThreadIds: Effect.fn("OrchestratorV2.listAppOwnedChildThreadIds")(
       function (threadId) {
         return projectionStore

@@ -176,6 +176,50 @@ describe("sync-t4-i18n", () => {
     expect(result.stillMissing).toEqual([]);
   });
 
+  it("preserves same-English different-context translations via rekeyMap and refuses silent text-only collapse without one", () => {
+    const baseParams = {
+      sourceEn: {
+        new_fast_generic: "Fast",
+        new_fast_pace: "Fast",
+      },
+      previousEn: {
+        old_fast_generic: "Fast",
+        old_fast_pace: "Fast",
+      },
+      existingLocale: {
+        old_fast_generic: "快速",
+        old_fast_pace: "偏快",
+      },
+      upstreamEn: {
+        up_fast_generic: "Fast",
+      },
+      upstreamLocale: {
+        up_fast_generic: "快速",
+      },
+    };
+
+    const withMap = mergeLocaleCatalog({
+      ...baseParams,
+      rekeyMap: new Map([
+        ["new_fast_generic", "old_fast_generic"],
+        ["new_fast_pace", "old_fast_pace"],
+      ]),
+    });
+    expect(withMap.nextCatalog).toEqual({
+      new_fast_generic: "快速",
+      new_fast_pace: "偏快",
+    });
+    expect(withMap.carriedOverFromLocal).toBe(2);
+    expect(withMap.ambiguousKeys).toEqual([]);
+    expect(withMap.stillMissing).toEqual([]);
+
+    // Without a context rekeyMap, neither T4-only context key may silently collapse onto upstream's generic "快速".
+    const withoutMap = mergeLocaleCatalog(baseParams);
+    expect(withoutMap.nextCatalog).toEqual({});
+    expect(withoutMap.ambiguousKeys).toEqual(["new_fast_generic", "new_fast_pace"]);
+    expect(withoutMap.stillMissing).toEqual(["new_fast_generic", "new_fast_pace"]);
+  });
+
   it("applies three-way merge for upstream corrections while preserving T4-customized wording", () => {
     const result = mergeLocaleCatalog({
       sourceEn: {

@@ -508,6 +508,7 @@ const layerProjectDeletionTest = Layer.mergeAll(
   RuntimeLayer.layer.pipe(Layer.provide(RuntimeLayer.layerProjectService)),
   RuntimeLayer.layerProjectService,
   RuntimeLayer.layerEventSink,
+  EffectOutbox.layer,
   ProjectionStore.layer,
   ThreadCommandExecutor.layer,
 ).pipe(
@@ -13684,6 +13685,190 @@ it.layer(layerScratchPromotionTest)("turning a No project thread into a project"
       const project = yield* projects.getById(projectId);
       assert.equal(Option.getOrUndefined(project)?.workspaceRoot, missing);
     }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "keeps a missing project folder while a checkpoint capture is still pending and allows retrying stale session detaches",
+    () =>
+      Effect.gen(function* () {
+        const workspace = yield* ThreadWorkspaceService.ThreadWorkspaceService;
+        const projects = yield* ProjectService.ProjectService;
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const eventSink = yield* EventSink.EventSinkV2;
+        const outbox = yield* EffectOutbox.EffectOutboxV2;
+        const fileSystem = yield* FileSystem.FileSystem;
+        const missing = yield* fileSystem.makeTempDirectoryScoped({
+          prefix: "t3-repair-capture-missing-",
+        });
+        const replacement = yield* fileSystem.makeTempDirectoryScoped({
+          prefix: "t3-repair-capture-replacement-",
+        });
+        const projectId = ProjectId.make("repair-capture-project");
+        yield* projects.create({
+          commandId: CommandId.make("repair-capture-project-create"),
+          projectId,
+          title: "Repair capture",
+          workspaceRoot: missing,
+        });
+        const threadId = ThreadId.make("repair-capture-thread");
+        yield* orchestrator.dispatch({
+          type: "thread.create",
+          createdBy: "user",
+          creationSource: "web",
+          commandId: CommandId.make("repair-capture-thread-create"),
+          threadId,
+          projectId,
+          title: "Repair capture thread",
+          modelSelection,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          branch: null,
+          worktreePath: null,
+        });
+        const now = yield* DateTime.now;
+        const runId = RunId.make("repair-capture-run");
+        const providerSessionId = ProviderSessionId.make("repair-capture-session");
+        yield* eventSink.write({
+          commandId: CommandId.make("repair-capture-seed"),
+          events: [
+            {
+              id: EventId.make("repair-capture-session-event"),
+              type: "provider-session.attached",
+              threadId,
+              driver,
+              occurredAt: now,
+              payload: {
+                id: providerSessionId,
+                driver,
+                providerInstanceId: modelSelection.instanceId,
+                status: "ready",
+                cwd: missing,
+                model: modelSelection.model,
+                capabilities: CodexProviderCapabilitiesV2,
+                createdAt: now,
+                updatedAt: now,
+                lastError: null,
+              },
+            },
+            {
+              id: EventId.make("repair-capture-run-event"),
+              type: "run.created",
+              threadId,
+              occurredAt: now,
+              payload: {
+                id: runId,
+                threadId,
+                ordinal: 1,
+                providerInstanceId: modelSelection.instanceId,
+                modelSelection,
+                providerThreadId: null,
+                userMessageId: MessageId.make("repair-capture-msg"),
+                rootNodeId: NodeId.make("repair-capture-node"),
+                activeAttemptId: null,
+                status: "completed",
+                requestedAt: now,
+                startedAt: now,
+                completedAt: now,
+                checkpointId: null,
+                contextHandoffId: null,
+              },
+            },
+          ],
+        });
+        const captureEffectId = `effect:checkpoint.capture:${runId}`;
+        yield* outbox.enqueue([
+          {
+            id: captureEffectId,
+            commandId: CommandId.make("repair-capture-enqueue"),
+            threadId,
+            request: {
+              type: "checkpoint.capture",
+              runId,
+              scopeId: "scope:repair-capture" as never,
+            },
+          },
+        ]);
+        yield* fileSystem.remove(missing, { recursive: true });
+
+        const blockedError = yield* workspace
+          .moveWorkspace({
+            threadId,
+            target: { type: "project-directory", path: replacement },
+          })
+          .pipe(Effect.flip);
+        assert.match(blockedError.message, /Finish or stop/);
+        assert.equal(
+          Option.getOrUndefined(yield* projects.getById(projectId))?.workspaceRoot,
+          missing,
+        );
+        assert.equal(
+          (yield* orchestrator.getThreadProjection(threadId)).providerSessions.find(
+            (session) => session.id === providerSessionId,
+          )?.status,
+          "ready",
+        );
+
+        // Once the checkpoint capture settles, repairing succeeds and detaches the stale session.
+        yield* outbox.cancelUnsettled({
+          threadId,
+          effectTypes: ["checkpoint.capture"],
+          reason: "capture settled",
+        });
+        const repaired = yield* workspace.moveWorkspace({
+          threadId,
+          target: { type: "project-directory", path: replacement },
+        });
+        assert.deepEqual(repaired, { projectId, cwd: replacement });
+        assert.equal(
+          Option.getOrUndefined(yield* projects.getById(projectId))?.workspaceRoot,
+          replacement,
+        );
+        assert.notEqual(
+          (yield* orchestrator.getThreadProjection(threadId)).providerSessions.find(
+            (session) => session.id === providerSessionId,
+          )?.status,
+          "ready",
+        );
+
+        // Simulate a partial earlier repair where workspaceRoot already points at replacement while
+        // a stale live session still points at the old folder: retrying must finish detaching it.
+        const staleSessionId = ProviderSessionId.make("repair-capture-stale-retry");
+        yield* eventSink.write({
+          commandId: CommandId.make("repair-capture-stale-seed"),
+          events: [
+            {
+              id: EventId.make("repair-capture-stale-event"),
+              type: "provider-session.attached",
+              threadId,
+              driver,
+              occurredAt: now,
+              payload: {
+                id: staleSessionId,
+                driver,
+                providerInstanceId: modelSelection.instanceId,
+                status: "ready",
+                cwd: missing,
+                model: modelSelection.model,
+                capabilities: CodexProviderCapabilitiesV2,
+                createdAt: now,
+                updatedAt: now,
+                lastError: null,
+              },
+            },
+          ],
+        });
+        const retried = yield* workspace.moveWorkspace({
+          threadId,
+          target: { type: "project-directory", path: replacement },
+        });
+        assert.deepEqual(retried, { projectId, cwd: replacement });
+        assert.notEqual(
+          (yield* orchestrator.getThreadProjection(threadId)).providerSessions.find(
+            (session) => session.id === staleSessionId,
+          )?.status,
+          "ready",
+        );
+      }).pipe(Effect.scoped),
   );
 
   it.effect("changes nothing while a thread in the folder is busy", () =>

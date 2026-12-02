@@ -40,14 +40,6 @@ vi.mock("react-native", () => ({
   Platform: { OS: "ios" },
 }));
 
-vi.mock("gt-react-native", () => ({
-  msg: (value: string) => value,
-}));
-
-vi.mock("../../i18n/messages", () => ({
-  m: (value: string) => value,
-}));
-
 vi.mock("../../state/atom-registry", () => ({
   appAtomRegistry: {
     get: (atom: unknown) => mockAtomValues.get(atom),

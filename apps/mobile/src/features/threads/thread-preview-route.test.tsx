@@ -36,7 +36,6 @@ vi.mock("react-native", () => ({
   ),
 }));
 vi.mock("expo-haptics", () => ({ selectionAsync: async () => undefined }));
-vi.mock("gt-react-native", () => ({ useGT: () => (text: string) => text }));
 vi.mock("../../components/ui/AppActivityIndicator", () => ({ AppActivityIndicator: () => null }));
 vi.mock("../../components/ui/AppSymbol", () => ({ SymbolView: () => null }));
 vi.mock("../../components/ui/Dialog", () => ({ alert: vi.fn() }));

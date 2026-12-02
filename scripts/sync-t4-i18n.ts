@@ -145,6 +145,8 @@ export function mergeLocaleCatalog(params: {
   readonly upstreamEn: Catalog | null;
   readonly upstreamLocale: Catalog | null;
   readonly allowlistKeys?: ReadonlySet<string>;
+  /** Optional explicit `newKey -> oldKey` map for context-disambiguated GT key migrations. */
+  readonly rekeyMap?: ReadonlyMap<string, string>;
 }): MergeLocaleResult {
   const allowlist = params.allowlistKeys ?? I18N_BRAND_ALLOWLIST_KEYS;
   const sourceKeys = Object.keys(params.sourceEn);
@@ -229,6 +231,46 @@ export function mergeLocaleCatalog(params: {
       continue;
     }
 
+    // Explicit context-aware rekey carry-over (preserves same-English different-context T4 wording).
+    const mappedOldKey = params.rekeyMap?.get(key);
+    if (mappedOldKey !== undefined && Object.hasOwn(params.existingLocale, mappedOldKey)) {
+      const oldLocVal = params.existingLocale[mappedOldKey];
+      const oldEnVal = params.previousEn?.[mappedOldKey];
+      let carriedVal: unknown = undefined;
+      if (oldEnVal !== undefined && JSON.stringify(oldEnVal) === JSON.stringify(enVal)) {
+        carriedVal = oldLocVal;
+      } else if (oldEnVal !== undefined) {
+        const oldEnAst = convertV11SimpleIcuToV12Ast(oldEnVal);
+        const oldLocAst = convertV11SimpleIcuToV12Ast(oldLocVal);
+        if (
+          oldEnAst &&
+          oldLocAst &&
+          JSON.stringify(oldEnAst) === JSON.stringify(enVal) &&
+          astVariableSignature(oldLocAst) === astVariableSignature(oldEnAst)
+        ) {
+          carriedVal = oldLocAst;
+        }
+      }
+      if (carriedVal !== undefined) {
+        if (
+          params.baseLocale &&
+          Object.hasOwn(params.baseLocale, mappedOldKey) &&
+          params.upstreamLocale &&
+          Object.hasOwn(params.upstreamLocale, key)
+        ) {
+          const baseNorm = normalizeUpstreamValue(mappedOldKey, params.baseLocale[mappedOldKey]);
+          if (JSON.stringify(oldLocVal) === JSON.stringify(baseNorm)) {
+            nextCatalog[key] = normalizeUpstreamValue(key, params.upstreamLocale[key]);
+            addedFromUpstreamDirect++;
+            continue;
+          }
+        }
+        nextCatalog[key] = carriedVal;
+        carriedOverFromLocal++;
+        continue;
+      }
+    }
+
     // Re-key carry-over from previous local catalog (preserves T4-only and T4-curated wording across GT hash changes).
     const localCarry = localCarryIndex.get(JSON.stringify(enVal));
     if (localCarry?.status === "unique") {
@@ -279,6 +321,14 @@ export function mergeLocaleCatalog(params: {
       continue;
     }
 
+    // When the same English string had multiple distinct local translations (different GT contexts),
+    // never let text-only upstreamBrandIndex silently collapse a T4-only context key onto one generic wording.
+    if (localCarry?.status === "ambiguous" || v11Carry?.status === "ambiguous") {
+      ambiguousKeys.push(key);
+      stillMissing.push(key);
+      continue;
+    }
+
     if (upstreamBrandIndex.size > 0) {
       const normalizedEn = normalizeBrandToUpstream(enVal);
       const matched = upstreamBrandIndex.get(normalizedEn);
@@ -296,11 +346,6 @@ export function mergeLocaleCatalog(params: {
       }
     }
 
-    if (v11Carry?.status === "ambiguous") {
-      ambiguousKeys.push(key);
-    } else if (localCarry?.status === "ambiguous") {
-      ambiguousKeys.push(key);
-    }
     stillMissing.push(key);
   }
 
