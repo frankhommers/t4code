@@ -69,7 +69,7 @@
   "09cb05c07588d12c": "Faller tillbaka på Windows-backend så att T4 Code kan öppnas. Aktivera WSL-backend igen i Inställningar > Delning och åtkomst när WSL-distributionen är åtgärdad.",
   "85d08f7399e57e45": "En annan T4 Code-server, till exempel bakgrundstjänsten, använder den här datakatalogen, eller så är en äldre bakgrundstjänst konfigurerad för den. Stoppa den servern eller prova `t3 update`. Om den äldre startaren inte kan uppdatera kör du `t3 service uninstall` och installerar eventuellt om med `t3 service install` från ett aktuellt CLI. Använd `npx t3@latest` om `t3` saknas eller är inaktuellt, och skicka med `--base-dir` med tjänstens T3-hemkatalog till varje kommando. Öppna sedan T4 Code igen. Du kan också ange en separat T3CODE_HOME och parkoppla med servern som körs.",
   "ba163348f2c01b5d": [
-    "T3 Codes bakgrundstjänst använder den här T3-hemkatalogen (PID ",
+    "T4 Codes bakgrundstjänst använder den här T3-hemkatalogen (PID ",
     [
       "pid"
     ],
@@ -84,7 +84,7 @@
     "). Stoppa den med `t3 service uninstall`, med `--base-dir` satt till den här T3-hemkatalogen, och öppna T4 Code igen. Du kan också ange en separat T3CODE_HOME och parkoppla med servern som körs."
   ],
   "af869bfdec6268ce": [
-    "T3 Codes bakgrundstjänst använder den här T3-hemkatalogen (PID ",
+    "T4 Codes bakgrundstjänst använder den här T3-hemkatalogen (PID ",
     [
       "pid"
     ],

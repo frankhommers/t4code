@@ -61,8 +61,8 @@
     {
       "date": "2026-12-02",
       "range": "1e6e7d745a..7538a0f53a",
-      "portedPrs": 29,
-      "notes": "Completed General Translation v12 upgrade (#46460, b4b58d231c) with zero dropped T4 translations + updated sync-t4-i18n desktop generator, v11->v12 simple-ICU carry-over, and GT v12 branding allowlist hashes; ported prerequisite #45341 (open-popups) and 27 of 28 post-GT12 upstream commits (including #47115 bounded command projection reads, #47234 move threads between projects & recover missing workspace folders, #47202 Antigravity Argon pricing, #43800 OpenCode 64-char MCP tool names, #47239 GitHub HTTPS->SSH clone fallback). Deferred #47163 (depends on unported workflow-subjects)."
+      "portedPrs": 30,
+      "notes": "Completed General Translation v12 upgrade (#46460, b4b58d231c) preserving T4-curated wording + updated sync-t4-i18n desktop generator, three-way v11->v12 simple-ICU carry-over, inflected brand matching (e.g. Swedish T3 Codes), and GT v12 branding allowlist hashes; ported prerequisites #45341 (open-popups) & #47034 (command palette trigger focus restoration) plus 27 of 28 post-GT12 upstream commits (including #47115 bounded command projection reads, #47234 move threads between projects & recover missing workspace folders, #47202 Antigravity Argon pricing, #43800 OpenCode 64-char MCP tool names, #47239 GitHub HTTPS->SSH clone fallback + user guide). Deferred #47163 (depends on unported workflow-subjects)."
     }
   ]
 }

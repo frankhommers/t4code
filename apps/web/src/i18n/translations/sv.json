@@ -27035,7 +27035,7 @@
     [
       "path"
     ],
-    " körs först i en ny terminal. Ta bort den för att använda T3 Codes."
+    " körs först i en ny terminal. Ta bort den för att använda T4 Codes."
   ],
   "7dd76b2ec5f3dcb1": "Kör T4 Codes CLI som `t3` från valfri terminal.",
   "497204e7b2dfae2d": [
@@ -28873,16 +28873,18 @@
     ]
   ],
   "77ed3a8ee4c895f3": [
-    "Flytta upp ",
+    "Flytta ",
     [
       "name"
-    ]
+    ],
+    " uppåt"
   ],
   "efea9381e4240de0": [
-    "Flytta ned ",
+    "Flytta ",
     [
       "name"
-    ]
+    ],
+    " nedåt"
   ],
   "703c4066fe412be9": [
     "Ta bort ",

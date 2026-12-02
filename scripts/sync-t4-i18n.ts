@@ -58,12 +58,12 @@ function astVariableSignature(ast: readonly unknown[]): string {
   return [...names].sort().join(",");
 }
 
-const T3_TO_T4_BRAND_REGEX = /\bT3([\s-]|%20)(Code|Connect)\b/gu;
-const T4_TO_T3_BRAND_REGEX = /\bT4([\s-]|%20)(Code|Connect)\b/gu;
+const T3_TO_T4_BRAND_REGEX = /\bT3([\s-]|%20)(Code|Connect)(s?)\b/gu;
+const T4_TO_T3_BRAND_REGEX = /\bT4([\s-]|%20)(Code|Connect)(s?)\b/gu;
 
 export function rewriteBrandToT4(value: unknown): unknown {
   if (typeof value === "string") {
-    return value.replace(T3_TO_T4_BRAND_REGEX, "T4$1$2");
+    return value.replace(T3_TO_T4_BRAND_REGEX, "T4$1$2$3");
   }
   if (Array.isArray(value)) {
     return value.map((item) => rewriteBrandToT4(item));
@@ -80,7 +80,7 @@ export function rewriteBrandToT4(value: unknown): unknown {
 
 export function normalizeBrandToUpstream(value: unknown): string {
   const rewrite = (v: unknown): unknown => {
-    if (typeof v === "string") return v.replace(T4_TO_T3_BRAND_REGEX, "T3$1$2");
+    if (typeof v === "string") return v.replace(T4_TO_T3_BRAND_REGEX, "T3$1$2$3");
     if (Array.isArray(v)) return v.map(rewrite);
     if (v !== null && typeof v === "object") {
       const out: Record<string, unknown> = {};
@@ -250,6 +250,28 @@ export function mergeLocaleCatalog(params: {
       continue;
     }
 
+    // v11 ICU -> v12 AST carry-over before upstream direct so T4-curated variable wording survives
+    // a format upgrade, while unmodified entries still adopt upstream's v12 value (three-way rule).
+    const v11Carry = v11SimpleCarryIndex.size > 0 ? v11SimpleCarryIndex.get(JSON.stringify(enVal)) : undefined;
+    if (v11Carry?.status === "unique") {
+      if (
+        params.baseLocale &&
+        Object.hasOwn(params.baseLocale, v11Carry.key) &&
+        params.upstreamLocale &&
+        Object.hasOwn(params.upstreamLocale, key)
+      ) {
+        const baseNorm = normalizeUpstreamValue(v11Carry.key, params.baseLocale[v11Carry.key]);
+        if (JSON.stringify(params.existingLocale[v11Carry.key]) === JSON.stringify(baseNorm)) {
+          nextCatalog[key] = normalizeUpstreamValue(key, params.upstreamLocale[key]);
+          addedFromUpstreamDirect++;
+          continue;
+        }
+      }
+      nextCatalog[key] = v11Carry.value;
+      carriedOverFromLocal++;
+      continue;
+    }
+
     if (params.upstreamLocale && Object.hasOwn(params.upstreamLocale, key)) {
       nextCatalog[key] = normalizeUpstreamValue(key, params.upstreamLocale[key]);
       addedFromUpstreamDirect++;
@@ -273,21 +295,9 @@ export function mergeLocaleCatalog(params: {
       }
     }
 
-    if (v11SimpleCarryIndex.size > 0) {
-      const v11Carry = v11SimpleCarryIndex.get(JSON.stringify(enVal));
-      if (v11Carry?.status === "unique") {
-        nextCatalog[key] = v11Carry.value;
-        carriedOverFromLocal++;
-        continue;
-      }
-      if (v11Carry?.status === "ambiguous") {
-        ambiguousKeys.push(key);
-        stillMissing.push(key);
-        continue;
-      }
-    }
-
-    if (localCarry?.status === "ambiguous") {
+    if (v11Carry?.status === "ambiguous") {
+      ambiguousKeys.push(key);
+    } else if (localCarry?.status === "ambiguous") {
       ambiguousKeys.push(key);
     }
     stillMissing.push(key);

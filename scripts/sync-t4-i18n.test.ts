@@ -17,6 +17,9 @@ describe("sync-t4-i18n", () => {
     expect(rewriteBrandToT4("Open T3 Code and T3 Connect now")).toBe(
       "Open T4 Code and T4 Connect now",
     );
+    expect(rewriteBrandToT4("T3 Codes bakgrundstjänst och T3 Connects anslutning")).toBe(
+      "T4 Codes bakgrundstjänst och T4 Connects anslutning",
+    );
     expect(rewriteBrandToT4("管理T3 Code更新与T3-Connect连接")).toBe(
       "管理T4 Code更新与T4-Connect连接",
     );
@@ -134,6 +137,43 @@ describe("sync-t4-i18n", () => {
     });
     expect(result.carriedOverFromLocal).toBe(1);
     expect(result.stillMissing).toEqual(["v12_mismatch"]);
+  });
+
+  it("prefers T4-curated v11 ICU variable wording over upstream v12 while adopting upstream for unmodified entries", () => {
+    const result = mergeLocaleCatalog({
+      sourceEn: {
+        v12_curated: [["action"], " (Enter)"],
+        v12_unmodified: ["Open on ", ["label"]],
+      },
+      previousEn: {
+        v11_curated: "{action} (Enter)",
+        v11_unmodified: "Open on {label}",
+      },
+      existingLocale: {
+        v11_curated: "{action}（回车）",
+        v11_unmodified: "在 {label} 上打开",
+      },
+      baseLocale: {
+        v11_curated: "{action} (Enter)",
+        v11_unmodified: "在 {label} 上打开",
+      },
+      upstreamEn: {
+        v12_curated: [["action"], " (Enter)"],
+        v12_unmodified: ["Open on ", ["label"]],
+      },
+      upstreamLocale: {
+        v12_curated: [["action"], " (Enter)"],
+        v12_unmodified: ["于 ", ["label"], " 打开"],
+      },
+    });
+
+    expect(result.nextCatalog).toEqual({
+      v12_curated: [["action"], "（回车）"],
+      v12_unmodified: ["于 ", ["label"], " 打开"],
+    });
+    expect(result.carriedOverFromLocal).toBe(1);
+    expect(result.addedFromUpstreamDirect).toBe(1);
+    expect(result.stillMissing).toEqual([]);
   });
 
   it("applies three-way merge for upstream corrections while preserving T4-customized wording", () => {

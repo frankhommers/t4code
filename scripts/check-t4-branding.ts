@@ -109,9 +109,9 @@ export const I18N_ALLOWLIST_KEYS = new Set<string>([
   "b699ae86604091ff", // Check T3 Code SnapShots
 ]);
 
-const BRAND_PATTERN = /\bT3(?:[\s-]|%20)(?:Code|Connect)\b/u;
-const JSX_SPLIT_BRAND_PATTERN = /\bT3\s*\{\s*["']\s+["']\s*\}\s*(?:Code|Connect)\b/u;
-const MULTILINE_BRAND_PATTERN = /\bT3[ \t]*\r?\n[ \t]*(?:Code|Connect)\b/gu;
+const BRAND_PATTERN = /\bT3(?:[\s-]|%20)(?:Code|Connect)s?\b/u;
+const JSX_SPLIT_BRAND_PATTERN = /\bT3\s*\{\s*["']\s+["']\s*\}\s*(?:Code|Connect)s?\b/u;
+const MULTILINE_BRAND_PATTERN = /\bT3[ \t]*\r?\n[ \t]*(?:Code|Connect)s?\b/gu;
 
 export interface BrandingFinding {
   readonly location: string;

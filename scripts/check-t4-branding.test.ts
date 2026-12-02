@@ -33,6 +33,22 @@ describe("check-t4-branding", () => {
     expect(findings.map((f) => f.location)).toEqual(["apps/web/src/sample.tsx:4"]);
   });
 
+  it("catches inflected T3 brand forms such as Swedish genitive T3 Codes", () => {
+    const sample = [
+      'const sv1 = "T3 Codes bakgrundstjänst";',
+      'const sv2 = "T3 Connects anslutning";',
+      'export const jsx = <span>T3{" "}Codes</span>;',
+      'const ok = "T4 Codes bakgrundstjänst";',
+    ].join("\n");
+
+    const findings = scanSourceText("apps/web/src/sample.tsx", sample, []);
+    expect(findings.map((f) => f.location)).toEqual([
+      "apps/web/src/sample.tsx:1",
+      "apps/web/src/sample.tsx:2",
+      "apps/web/src/sample.tsx:3",
+    ]);
+  });
+
   it("handles regex literals containing quotes inside template expressions without desyncing", () => {
     const sample = [
       "const quoted = `'${word.replace(/['\\u2018\\u2019]/g, \"$&$&\")}'`;",
