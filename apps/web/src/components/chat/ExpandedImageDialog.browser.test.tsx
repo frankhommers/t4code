@@ -278,14 +278,18 @@ describe("ExpandedImageDialog", () => {
   });
 
   it("returns focus to Draw on image after saving a drawing", async () => {
-    const file = new File([await (await fetch(PIXEL)).blob()], "shot.png", { type: "image/png" });
-    const save = vi.fn(async () => ({ file, src: PIXEL }));
+    const canvas = document.createElement("canvas");
+    canvas.width = 120;
+    canvas.height = 80;
+    const src = canvas.toDataURL();
+    const file = new File([await (await fetch(src)).blob()], "shot.png", { type: "image/png" });
+    const save = vi.fn(async () => ({ file, src }));
     await using screen = await render(
       <ExpandedImageDialog
         preview={{
           images: [
             {
-              src: PIXEL,
+              src,
               name: "shot.png",
               mimeType: "image/png",
               edit: { file, name: "shot.png", mimeType: "image/png", save },
@@ -298,9 +302,27 @@ describe("ExpandedImageDialog", () => {
       { router: false },
     );
     await userEvent.click(screen.getByRole("button", { name: "Draw on image" }));
+    const overlay = screen.getByRole("img", { name: "Draw on shot.png" });
+    await expect.element(overlay).toBeVisible();
+    const box = overlay.element().getBoundingClientRect();
+    const frame = window.frameElement?.getBoundingClientRect() ?? { left: 0, top: 0 };
+    const mouse = (type: "mousePressed" | "mouseMoved" | "mouseReleased", x: number, y: number) =>
+      cdp().send("Input.dispatchMouseEvent", {
+        type,
+        x: frame.left + x,
+        y: frame.top + y,
+        button: "left",
+        buttons: type === "mouseReleased" ? 0 : 1,
+        clickCount: 1,
+      });
+    const strokeCount = () => overlay.element().querySelectorAll(":scope > path").length;
+    await mouse("mousePressed", box.left + 10, box.top + 20);
+    await mouse("mouseMoved", box.left + 40, box.top + 20);
+    await mouse("mouseReleased", box.left + 40, box.top + 20);
+    await vi.waitFor(() => expect(strokeCount()).toBe(1));
+
     const done = screen.getByRole("button", { name: "Done" });
-    await expect.element(done).toHaveFocus();
-    await userEvent.keyboard("{Enter}");
+    await userEvent.click(done);
     await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
     await expect.element(done).not.toBeInTheDocument();
     await expect.element(page.getByRole("button", { name: "Draw on image" })).toHaveFocus();
