@@ -17,6 +17,7 @@ import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Latch from "effect/Latch";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schedule from "effect/Schedule";
@@ -28,11 +29,17 @@ import * as CommandReceipts from "../../orchestration-v2/CommandReceiptStore.ts"
 import { DispatchModeLimit } from "../../orchestration-v2/DispatchModeLimit.ts";
 import * as Orchestrator from "../../orchestration-v2/Orchestrator.ts";
 import * as ProjectionStore from "../../orchestration-v2/ProjectionStore.ts";
-import { isTerminalRunStatus } from "../../orchestration-v2/ThreadManagementService.ts";
 import { userFacingDispatchErrorMessage } from "../../orchestration-v2/UserFacingErrors.ts";
 import * as BuiltInDrivers from "../../sourceControl/builtInDrivers.ts";
 import * as ActiveWaitBus from "../activeWaits/ActiveWaitBus.ts";
 import * as T4Sqlite from "../persistence/T4Sqlite.ts";
+import {
+  isUndrainedWake,
+  settleWithdrawnWake,
+  UNDRAINED_REASONS,
+  WITHDRAW_WAKE,
+  WITHDRAWABLE_WAKE,
+} from "../wakes/WakeCancellation.ts";
 import {
   AUTH_FAILURE_LIMIT,
   DAY_MS,
@@ -192,6 +199,9 @@ const make = Effect.gen(function* () {
   const withdrawn = new Map<MessageId, string>();
   const inFlight = new Map<string, { valid: boolean }>();
 
+  // Opened by new work so an idle background loop returns to its 15s cadence at once.
+  const workArrived = Latch.makeUnsafe(false);
+
   let hydrated = false;
   let recoveredStops = false;
   let lastPrunedAtMs = 0;
@@ -207,6 +217,7 @@ const make = Effect.gen(function* () {
   const track = (subscriberThreadId: ThreadId, watchId: T4ExternalWatchId, active: boolean) => {
     const entries = bySubscriber.get(subscriberThreadId);
     if (active) {
+      workArrived.openUnsafe();
       if (entries) entries.add(watchId);
       else bySubscriber.set(subscriberThreadId, new Set([watchId]));
     } else if (entries) {
@@ -243,6 +254,7 @@ const make = Effect.gen(function* () {
     }>`SELECT coalesce(max(wake_seq),0)+1 AS n FROM t4_external_watch_wakes WHERE watch_id=${watchId}`;
     wakeSubscribers.add(subscriberThreadId);
     pendingWakeSubscribers.add(subscriberThreadId);
+    workArrived.openUnsafe();
     const n = seq!.n;
     const id = `${watchId}:s${n}`;
     const commandId = CommandId.make(`server:t4-extwatch-wake:${id}`);
@@ -252,46 +264,23 @@ const make = Effect.gen(function* () {
       VALUES (${id}, ${watchId}, ${subscriberThreadId}, ${n}, ${kind}, ${commandId}, ${messageId}, ${payload}, ${notification}, ${attempt}, 'pending', ${at}, ${at})`;
   });
 
-  const cancelRun = Effect.fn("ExternalWatchReactor.cancelRun")(function* (
+  const settleWake = Effect.fn("ExternalWatchReactor.settleWake")(function* (
     wake: ExternalWatchWakeRow,
-    interrupt: boolean,
-  ) {
-    const shell = yield* store.getThreadShell(wake.subscriber_thread_id);
-    if (!shell || shell.deletedAt) return;
-    const { messages, runs } = yield* store.getThreadRecords(
-      wake.subscriber_thread_id,
-      ["messages", "runs"],
-      { messageIds: [wake.message_id] },
-    );
-    const run = runs.find(
-      (r) => r.id === messages[0]?.runId && r.userMessageId === wake.message_id,
-    );
-    if (!run || isTerminalRunStatus(run.status)) return;
-    const type =
-      run.status === "queued" ? "queued-run.cancel" : interrupt ? "run.interrupt" : undefined;
-    if (!type) return;
-    yield* orch
-      .dispatch({
-        type,
-        threadId: wake.subscriber_thread_id,
-        runId: run.id,
-        commandId: CommandId.make(`${wake.command_id}:${type}`),
-      })
-      .pipe(Effect.provideService(DispatchModeLimit, undefined));
-  });
-
-  const drainVoided = Effect.fn("ExternalWatchReactor.drainVoided")(function* (
-    rows: readonly ExternalWatchWakeRow[],
   ) {
     const sql = yield* db.getClient;
+    const settled = yield* settleWithdrawnWake(store, orch, wake);
+    yield* sql`UPDATE t4_external_watch_wakes SET delivery_status=${settled.deliveryStatus}, error_reason=${settled.errorReason} WHERE id=${wake.id} AND delivery_status IN ('committed','voided') AND error_reason=${wake.error_reason}`;
+  });
+
+  const drainWithdrawn = Effect.fn("ExternalWatchReactor.drainWithdrawn")(function* (
+    rows: readonly ExternalWatchWakeRow[],
+  ) {
     yield* Effect.forEach(
       rows,
       (wake) =>
-        Effect.gen(function* () {
-          if (inFlight.has(wake.id) || wake.error_reason === null) return;
-          yield* cancelRun(wake, wake.error_reason === "interrupt_raced");
-          yield* sql`UPDATE t4_external_watch_wakes SET error_reason=NULL WHERE id=${wake.id} AND delivery_status='voided'`;
-        }).pipe(Effect.catch(observeError)),
+        Effect.suspend(() =>
+          inFlight.has(wake.id) || !isUndrainedWake(wake) ? Effect.void : settleWake(wake),
+        ).pipe(Effect.catch(observeError)),
       { discard: true },
     );
   });
@@ -324,11 +313,10 @@ const make = Effect.gen(function* () {
                 AND (${through ?? null} IS NULL OR created_at<=${through ?? null})`;
             const wakes = yield* sql<ExternalWatchWakeRow>`
               UPDATE t4_external_watch_wakes
-              SET delivery_status='voided',
-                  error_reason=CASE WHEN delivery_status='committed' THEN 'cancel_queued' ELSE NULL END,
+              SET ${sql.literal(WITHDRAW_WAKE)},
                   updated_at=${now}
               WHERE subscriber_thread_id=${thread}
-                AND delivery_status IN ('pending','committed')
+                AND ${sql.literal(WITHDRAWABLE_WAKE)}
                 AND watch_id IN (
                   SELECT id FROM t4_external_watches
                   WHERE subscriber_thread_id=${thread}
@@ -349,7 +337,7 @@ const make = Effect.gen(function* () {
         ),
     );
     if (rows.length > 0) yield* bus.notify(thread);
-    yield* drainVoided(wakes);
+    yield* drainWithdrawn(wakes);
     return rows.length;
   });
 
@@ -465,13 +453,16 @@ const make = Effect.gen(function* () {
         wake.subscriber_thread_id,
         sql<{
           id: string;
-        }>`UPDATE t4_external_watch_wakes SET delivery_status='committed', updated_at=${now} WHERE id=${wake.id} AND delivery_status='pending' RETURNING id`,
+        }>`UPDATE t4_external_watch_wakes SET delivery_status='committed', error_reason=NULL, updated_at=${now} WHERE id=${wake.id} AND delivery_status='pending' RETURNING id`,
       );
       if (!flight.valid || !committed.length || (before !== fence()?.fence && stoppedWatch())) {
         invalidate([{ id: wake.id, message_id: wake.message_id, updated_at: now }]);
-        yield* sql`UPDATE t4_external_watch_wakes SET delivery_status='voided', error_reason='interrupt_raced', updated_at=${now} WHERE id=${wake.id}`;
-        yield* cancelRun(wake, true);
-        yield* sql`UPDATE t4_external_watch_wakes SET error_reason=NULL WHERE id=${wake.id} AND delivery_status='voided'`;
+        yield* sql`UPDATE t4_external_watch_wakes SET delivery_status='committed', error_reason='interrupt_raced', updated_at=${now} WHERE id=${wake.id}`;
+        yield* settleWake({
+          ...wake,
+          delivery_status: "committed",
+          error_reason: "interrupt_raced",
+        });
       }
     }).pipe(Effect.ensuring(Effect.sync(() => inFlight.delete(wake.id))));
   });
@@ -524,7 +515,7 @@ const make = Effect.gen(function* () {
     const notificationJson = yield* encodeNotification(notification);
     const cursorJson = yield* encodeCursor(input.cursor);
     let committed = false;
-    const voided = yield* subscriberLock.withLock(
+    const withdrawnWakes = yield* subscriberLock.withLock(
       input.row.subscriber_thread_id,
       sql
         .withTransaction(
@@ -538,10 +529,9 @@ const make = Effect.gen(function* () {
             committed = true;
             const stale = yield* sql<ExternalWatchWakeRow>`
               UPDATE t4_external_watch_wakes
-              SET delivery_status='voided',
-                  error_reason=CASE WHEN delivery_status='committed' THEN 'cancel_queued' ELSE NULL END,
+              SET ${sql.literal(WITHDRAW_WAKE)},
                   updated_at=${input.at}
-              WHERE watch_id=${input.row.id} AND kind='waiting' AND delivery_status IN ('pending','committed')
+              WHERE watch_id=${input.row.id} AND kind='waiting' AND ${sql.literal(WITHDRAWABLE_WAKE)}
               RETURNING *`;
             yield* nextWake(
               sql,
@@ -565,7 +555,7 @@ const make = Effect.gen(function* () {
         ),
     );
     if (committed) yield* bus.notify(input.row.subscriber_thread_id);
-    yield* drainVoided(voided);
+    yield* drainWithdrawn(withdrawnWakes);
   });
 
   const handleRunSnapshot = Effect.fn("ExternalWatchReactor.handleRunSnapshot")(function* (input: {
@@ -690,7 +680,7 @@ const make = Effect.gen(function* () {
       return;
     }
     const cursorJson = yield* encodeCursor(nextCursor);
-    const voided = yield* subscriberLock.withLock(
+    const withdrawnWakes = yield* subscriberLock.withLock(
       input.row.subscriber_thread_id,
       sql
         .withTransaction(
@@ -702,17 +692,16 @@ const make = Effect.gen(function* () {
             if (!input.cursor.notifiedWaitingKey) return [];
             return yield* sql<ExternalWatchWakeRow>`
               UPDATE t4_external_watch_wakes
-              SET delivery_status='voided',
-                  error_reason=CASE WHEN delivery_status='committed' THEN 'cancel_queued' ELSE NULL END,
+              SET ${sql.literal(WITHDRAW_WAKE)},
                   updated_at=${input.at}
-              WHERE watch_id=${input.row.id} AND kind='waiting' AND delivery_status IN ('pending','committed')
+              WHERE watch_id=${input.row.id} AND kind='waiting' AND ${sql.literal(WITHDRAWABLE_WAKE)}
               RETURNING *`;
           }),
         )
         .pipe(Effect.tap((stale) => Effect.sync(() => invalidate(stale)))),
     );
     if (projectedChanged) yield* bus.notify(input.row.subscriber_thread_id);
-    yield* drainVoided(voided);
+    yield* drainWithdrawn(withdrawnWakes);
   });
 
   const handlePollError = Effect.fn("ExternalWatchReactor.handlePollError")(function* (input: {
@@ -1053,7 +1042,7 @@ const make = Effect.gen(function* () {
     const owners = yield* sql<{
       subscriber_thread_id: ThreadId;
       delivery_status: string;
-    }>`SELECT DISTINCT subscriber_thread_id, delivery_status FROM t4_external_watch_wakes WHERE delivery_status IN ('pending','committed')`;
+    }>`SELECT DISTINCT subscriber_thread_id, delivery_status FROM t4_external_watch_wakes WHERE ${sql.literal(WITHDRAWABLE_WAKE)}`;
     wakeSubscribers.clear();
     pendingWakeSubscribers.clear();
     for (const owner of owners) {
@@ -1092,10 +1081,10 @@ const make = Effect.gen(function* () {
       recoveredStops = true;
     }
 
-    const voided = yield* sql<ExternalWatchWakeRow>`
-      SELECT * FROM t4_external_watch_wakes WHERE delivery_status='voided' AND error_reason IS NOT NULL`;
-    invalidate(voided);
-    yield* drainVoided(voided);
+    const undrained = yield* sql<ExternalWatchWakeRow>`
+      SELECT * FROM t4_external_watch_wakes WHERE error_reason IN ${sql.in(UNDRAINED_REASONS)}`;
+    invalidate(undrained);
+    yield* drainWithdrawn(undrained);
     hydrated = true;
   });
 
@@ -1122,6 +1111,36 @@ const make = Effect.gen(function* () {
     yield* hydrateAndRecover(forceHydrate);
     yield* pollDueAndFlush(forceHydrate);
   });
+
+  // Reads the database because a registration racing a hydrate can miss the in-memory sets.
+  // Untraced so an idle server records no spans.
+  const hasUntrackedWork = Effect.gen(function* () {
+    const sql = yield* db.getClient;
+    const rows = yield* sql`SELECT 1 WHERE
+      EXISTS (SELECT 1 FROM t4_external_watches WHERE state='active')
+      OR EXISTS (SELECT 1 FROM t4_external_watch_wakes WHERE delivery_status='pending')
+      OR EXISTS (SELECT 1 FROM t4_external_watch_wakes WHERE error_reason IN ${sql.in(UNDRAINED_REASONS)})`;
+    return rows.length > 0;
+  }).pipe(Effect.withTracerEnabled(false));
+
+  const backgroundStep = Effect.gen(function* () {
+    // Closed before the check, so work arriving after it reopens the latch.
+    workArrived.closeUnsafe();
+    const nowMs = yield* Clock.currentTimeMillis;
+    const busy =
+      bySubscriber.size > 0 ||
+      pendingWakeSubscribers.size > 0 ||
+      !hydrated ||
+      !recoveredStops ||
+      nowMs - lastPrunedAtMs >= DAY_MS;
+    if (busy) {
+      yield* Effect.sleep("15 seconds");
+      yield* sweep(false);
+      return;
+    }
+    const woken = yield* workArrived.await.pipe(Effect.timeoutOption("2 minutes"));
+    if (Option.isNone(woken) && (yield* hasUntrackedWork)) yield* sweep(true);
+  }).pipe(Effect.catchCause(observeError));
 
   const start = Effect.fn("ExternalWatchReactor.start")(function* () {
     yield* observer.listen({
@@ -1165,12 +1184,7 @@ const make = Effect.gen(function* () {
     yield* hydrateAndRecover(true).pipe(Effect.catchCause(observeError));
     yield* pollDueAndFlush(false).pipe(
       Effect.catchCause(observeError),
-      Effect.andThen(
-        Effect.sleep("15 seconds").pipe(
-          Effect.andThen(sweep(false).pipe(Effect.catchCause(observeError))),
-          Effect.forever,
-        ),
-      ),
+      Effect.andThen(Effect.forever(backgroundStep)),
       Effect.forkIn(scope),
     );
   });

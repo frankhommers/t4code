@@ -33,6 +33,13 @@ import * as ActiveWaitBus from "../activeWaits/ActiveWaitBus.ts";
 import * as T4Sqlite from "../persistence/T4Sqlite.ts";
 import * as ExternalWatchReactor from "../externalWatches/ExternalWatchReactor.ts";
 import {
+  isUndrainedWake,
+  settleWithdrawnWake,
+  UNDRAINED_REASONS,
+  WITHDRAW_WAKE,
+  WITHDRAWABLE_WAKE,
+} from "../wakes/WakeCancellation.ts";
+import {
   activeStates,
   bindRun,
   DAY_MS,
@@ -42,7 +49,7 @@ import {
   storageError,
 } from "./ThreadTaskStore.ts";
 
-interface Wake {
+export interface Wake {
   id: string;
   task_id: T4ThreadTaskId;
   subscriber_thread_id: ThreadId;
@@ -203,32 +210,6 @@ const make = Effect.gen(function* () {
     );
   });
 
-  const cancelRun = Effect.fn("ThreadTaskReactor.cancelRun")(function* (
-    wake: Wake,
-    interrupt: boolean,
-  ) {
-    const shell = yield* store.getThreadShell(wake.subscriber_thread_id);
-    if (!shell || shell.deletedAt) return;
-    const { messages, runs } = yield* store.getThreadRecords(
-      wake.subscriber_thread_id,
-      ["messages", "runs"],
-      { messageIds: [wake.message_id] },
-    );
-    const run = runs.find(
-      (r) => r.id === messages[0]?.runId && r.userMessageId === wake.message_id,
-    );
-    if (!run || isTerminalRunStatus(run.status)) return;
-    const type =
-      run.status === "queued" ? "queued-run.cancel" : interrupt ? "run.interrupt" : undefined;
-    if (!type) return;
-    yield* orch.dispatch({
-      type,
-      threadId: wake.subscriber_thread_id,
-      runId: run.id,
-      commandId: CommandId.make(`${wake.command_id}:${type}`),
-    });
-  });
-
   const invalidate = (rows: readonly Pick<Wake, "id" | "message_id" | "updated_at">[]) => {
     for (const row of rows) {
       withdrawn.set(row.message_id, row.updated_at);
@@ -236,16 +217,20 @@ const make = Effect.gen(function* () {
       if (flight) flight.valid = false;
     }
   };
-  const drainVoided = Effect.fn("ThreadTaskReactor.drainVoided")(function* (rows: readonly Wake[]) {
+  const settleWake = Effect.fn("ThreadTaskReactor.settleWake")(function* (wake: Wake) {
     const sql = yield* db.getClient;
+    const settled = yield* settleWithdrawnWake(store, orch, wake);
+    yield* sql`UPDATE t4_thread_task_wakes SET delivery_status=${settled.deliveryStatus},error_reason=${settled.errorReason} WHERE id=${wake.id} AND delivery_status IN ('committed','voided') AND error_reason=${wake.error_reason}`;
+  });
+  const drainWithdrawn = Effect.fn("ThreadTaskReactor.drainWithdrawn")(function* (
+    rows: readonly Wake[],
+  ) {
     yield* Effect.forEach(
       rows,
       (wake) =>
-        Effect.gen(function* () {
-          if (inFlight.has(wake.id)) return;
-          yield* cancelRun(wake, wake.error_reason === "interrupt_raced");
-          yield* sql`UPDATE t4_thread_task_wakes SET error_reason=NULL WHERE id=${wake.id} AND delivery_status='voided'`;
-        }).pipe(Effect.catch(observeError)),
+        Effect.suspend(() =>
+          inFlight.has(wake.id) || !isUndrainedWake(wake) ? Effect.void : settleWake(wake),
+        ).pipe(Effect.catch(observeError)),
       { discard: true },
     );
   });
@@ -270,7 +255,7 @@ const make = Effect.gen(function* () {
             yield* sql`UPDATE t4_thread_task_rounds SET state='cancelled',terminal_reason=${reason},updated_at=${now} WHERE (task_id,round) IN (${rounds}) AND state IN ${sql.in(activeStates)}`;
             yield* sql`UPDATE t4_thread_tasks SET state='cancelled',terminal_reason=${reason},updated_at=${now} WHERE (id,current_round) IN (${rounds}) AND state IN ${sql.in(activeStates)}`;
             const wakes =
-              yield* sql<Wake>`UPDATE t4_thread_task_wakes SET delivery_status='voided',error_reason=CASE WHEN delivery_status='committed' THEN 'cancel_queued' ELSE NULL END,updated_at=${now} WHERE (task_id,round) IN (${rounds}) AND delivery_status IN ('pending','committed') RETURNING *`;
+              yield* sql<Wake>`UPDATE t4_thread_task_wakes SET ${sql.literal(WITHDRAW_WAKE)},updated_at=${now} WHERE (task_id,round) IN (${rounds}) AND ${sql.literal(WITHDRAWABLE_WAKE)} RETURNING *`;
             return { rows, wakes };
           }),
         )
@@ -284,7 +269,7 @@ const make = Effect.gen(function* () {
         ),
     );
     if (rows.length > 0) yield* bus.notify(thread);
-    yield* drainVoided(wakes);
+    yield* drainWithdrawn(wakes);
     return rows.length;
   });
 
@@ -401,13 +386,16 @@ const make = Effect.gen(function* () {
         wake.subscriber_thread_id,
         sql<{
           id: string;
-        }>`UPDATE t4_thread_task_wakes SET delivery_status='committed',updated_at=${now} WHERE id=${wake.id} AND delivery_status='pending' RETURNING id`,
+        }>`UPDATE t4_thread_task_wakes SET delivery_status='committed',error_reason=NULL,updated_at=${now} WHERE id=${wake.id} AND delivery_status='pending' RETURNING id`,
       );
       if (!flight.valid || !committed.length || (before !== fence()?.fence && stoppedRound())) {
         invalidate([{ id: wake.id, message_id: wake.message_id, updated_at: now }]);
-        yield* sql`UPDATE t4_thread_task_wakes SET delivery_status='voided',error_reason='interrupt_raced',updated_at=${now} WHERE id=${wake.id}`;
-        yield* cancelRun(wake, true);
-        yield* sql`UPDATE t4_thread_task_wakes SET error_reason=NULL WHERE id=${wake.id} AND delivery_status='voided'`;
+        yield* sql`UPDATE t4_thread_task_wakes SET delivery_status='committed',error_reason='interrupt_raced',updated_at=${now} WHERE id=${wake.id}`;
+        yield* settleWake({
+          ...wake,
+          delivery_status: "committed",
+          error_reason: "interrupt_raced",
+        });
       }
     }).pipe(Effect.ensuring(Effect.sync(() => inFlight.delete(wake.id))));
   });
@@ -561,8 +549,8 @@ const make = Effect.gen(function* () {
             const activeKeys = blocks.map((block) => block.requestId ?? block.kind);
             const wakes =
               terminal || row.state === "blocked"
-                ? yield* sql<Wake>`UPDATE t4_thread_task_wakes SET delivery_status='voided',error_reason=CASE WHEN delivery_status='committed' THEN 'cancel_queued' ELSE NULL END,updated_at=${at}
-        WHERE task_id=${taskId} AND round=${row.round} AND kind='blocked' AND delivery_status IN ('pending','committed')
+                ? yield* sql<Wake>`UPDATE t4_thread_task_wakes SET ${sql.literal(WITHDRAW_WAKE)},updated_at=${at}
+        WHERE task_id=${taskId} AND round=${row.round} AND kind='blocked' AND ${sql.literal(WITHDRAWABLE_WAKE)}
           AND coalesce(json_extract(payload_text,'$.requestId'),json_extract(payload_text,'$.kind')) NOT IN (SELECT value FROM json_each(${yield* encodeJson(activeKeys)})) RETURNING *`
                 : [];
             const notified = new Set(yield* decodeStringArray(row.notified_block_keys_json));
@@ -618,7 +606,7 @@ const make = Effect.gen(function* () {
     "ThreadTaskReactor.reconcileTask",
   )(function* (id: T4ThreadTaskId) {
     const wakes = yield* evaluations.withLock(id, evaluate(id));
-    yield* drainVoided(wakes);
+    yield* drainWithdrawn(wakes);
     yield* flushPendingWakes(id);
   }, Effect.mapError(storageError));
 
@@ -631,7 +619,7 @@ const make = Effect.gen(function* () {
     yield* sql`DELETE FROM t4_thread_tasks WHERE state NOT IN ${sql.in(activeStates)} AND updated_at<${cutoff}`;
     const owners = yield* sql<{
       subscriber_thread_id: ThreadId;
-    }>`SELECT DISTINCT subscriber_thread_id FROM t4_thread_task_wakes WHERE delivery_status IN ('pending','committed')`;
+    }>`SELECT DISTINCT subscriber_thread_id FROM t4_thread_task_wakes WHERE ${sql.literal(WITHDRAWABLE_WAKE)}`;
     wakeSubscribers.clear();
     for (const owner of owners) wakeSubscribers.add(owner.subscriber_thread_id);
     const rows =
@@ -659,10 +647,10 @@ const make = Effect.gen(function* () {
       }
       recoveredStops = true;
     }
-    const voided =
-      yield* sql<Wake>`SELECT * FROM t4_thread_task_wakes WHERE delivery_status='voided' AND error_reason IS NOT NULL`;
-    invalidate(voided);
-    yield* drainVoided(voided);
+    const undrained =
+      yield* sql<Wake>`SELECT * FROM t4_thread_task_wakes WHERE error_reason IN ${sql.in(UNDRAINED_REASONS)}`;
+    invalidate(undrained);
+    yield* drainWithdrawn(undrained);
     for (const row of rows)
       yield* lock.withLock(
         row.subscriber_thread_id,
@@ -736,7 +724,7 @@ const make = Effect.gen(function* () {
       Effect.forkIn(scope),
     );
   });
-  return { lock, track, setSending, reconcileTask, cancel, start, invalidate };
+  return { lock, track, setSending, reconcileTask, cancel, start, invalidate, drainWithdrawn };
 });
 
 export class ThreadTaskReactor extends Context.Service<

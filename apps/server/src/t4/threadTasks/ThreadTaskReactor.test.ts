@@ -15,9 +15,11 @@ import {
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import type * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
+import * as Tracer from "effect/Tracer";
 import { vi } from "vite-plus/test";
 import * as Receipts from "../../orchestration-v2/CommandReceiptStore.ts";
 import * as Outbox from "../../orchestration-v2/EffectOutbox.ts";
@@ -616,5 +618,255 @@ it.effect(
           expect.objectContaining({ threadTaskId: active, state: "working" }),
         ]),
       );
+    }).pipe(Effect.provide(layer)),
+);
+
+it.effect.each(
+  (["unwatch", "next round", "cold stop", "cold drain"] as const).flatMap((action) =>
+    (["pending", "queued", "running", "completed"] as const)
+      .filter((wake) => action !== "cold drain" || wake !== "pending")
+      .map((wake) => ({ action, wake })),
+  ),
+)("$action records what happened to a $wake wake", ({ action, wake }) =>
+  Effect.gen(function* () {
+    const { caller, target, request, dispatch, service } = yield* taskPair;
+    const orch = yield* Orchestrator.OrchestratorV2;
+    const reactor = yield* Reactor.ThreadTaskReactor;
+    const sql = yield* sqlClient;
+    yield* sendMessage(caller.id, "subscriber busy");
+    const task = yield* dispatch();
+    yield* updateRun(target.id, task.targetRunId, { status: "completed" });
+    yield* reactor.reconcileTask(task.threadTaskId);
+    const [message] = yield* wakeMessages(caller.id);
+    if (wake === "pending")
+      yield* sql`UPDATE t4_thread_task_wakes SET delivery_status='pending',message_id='message:unsent'`;
+    else if (wake !== "queued")
+      yield* updateRun(caller.id, message!.runId!, {
+        status: wake,
+        startedAt: yield* DateTime.now,
+      });
+    yield* TestClock.adjust("1 second");
+    if (action === "unwatch") yield* reactor.cancel(caller.id, "unwatched", task.threadTaskId);
+    else if (action === "next round")
+      yield* service.dispatch(
+        caller,
+        { ...request, clientRequestId: "second", threadTaskId: task.threadTaskId },
+        target.title,
+      );
+    else {
+      if (action === "cold stop")
+        yield* orch.dispatch({
+          type: "thread.stop",
+          threadId: caller.id,
+          commandId: CommandId.make("stop-while-down"),
+        });
+      else yield* sql`UPDATE t4_thread_task_wakes SET error_reason='cancel_queued'`;
+      yield* coldSweep;
+    }
+    const kept = wake !== "pending" && wake !== "queued";
+    expect(
+      yield* sql`SELECT delivery_status,error_reason FROM t4_thread_task_wakes WHERE round=1`,
+    ).toEqual([
+      {
+        delivery_status: kept ? "committed" : "voided",
+        error_reason: kept ? "executed" : null,
+      },
+    ]);
+    if (wake === "queued")
+      expect(
+        (yield* orch.getThreadRecords(caller.id, ["runs"])).runs.find(
+          (r) => r.id === message!.runId,
+        )?.status,
+      ).toBe("cancelled");
+  }).pipe(Effect.provide(layer)),
+);
+
+it.effect("keeps an executed blocked wake committed once its request is answered", () =>
+  Effect.gen(function* () {
+    const { caller, target, dispatch } = yield* taskPair;
+    const reactor = yield* Reactor.ThreadTaskReactor;
+    const sql = yield* sqlClient;
+    yield* sendMessage(caller.id, "subscriber busy");
+    const task = yield* dispatch();
+    yield* writeRequest(target.id, task.targetRunId, "q1", "user_input");
+    yield* reactor.reconcileTask(task.threadTaskId);
+    const [message] = yield* wakeMessages(caller.id);
+    yield* updateRun(caller.id, message!.runId!, {
+      status: "completed",
+      startedAt: yield* DateTime.now,
+    });
+    yield* writeRequest(target.id, task.targetRunId, "q1", "user_input", "resolved");
+    yield* reactor.reconcileTask(task.threadTaskId);
+    const [settled] = yield* sql<{
+      delivery_status: string;
+      error_reason: string | null;
+      updated_at: string;
+    }>`SELECT delivery_status,error_reason,updated_at FROM t4_thread_task_wakes`;
+    expect(settled).toMatchObject({ delivery_status: "committed", error_reason: "executed" });
+
+    // Subsequent target reconciliation and cancels must not re-withdraw or rewrite the settled row.
+    yield* TestClock.adjust("1 minute");
+    yield* reactor.reconcileTask(task.threadTaskId);
+    yield* reactor.cancel(caller.id, "unwatched", task.threadTaskId);
+    expect(
+      yield* sql`SELECT delivery_status,error_reason,updated_at FROM t4_thread_task_wakes`,
+    ).toEqual([settled]);
+  }).pipe(Effect.provide(layer)),
+);
+
+it.effect.each(["queued", "running", "completed"] as const)(
+  "an unwatch racing an accepted wake settles its %s run",
+  (status) =>
+    Effect.gen(function* () {
+      const { caller, target, dispatch } = yield* taskPair;
+      const orch = yield* Orchestrator.OrchestratorV2;
+      const reactor = yield* Reactor.ThreadTaskReactor;
+      const sql = yield* sqlClient;
+      yield* sendMessage(caller.id, "subscriber busy");
+      const task = yield* dispatch();
+      yield* updateRun(target.id, task.targetRunId, { status: "completed" });
+      const send = orch.dispatch;
+      let wakeRunId: RunId | undefined;
+      using _race = vi.spyOn(orch, "dispatch").mockImplementation((command) =>
+        command.type !== "message.dispatch"
+          ? send(command)
+          : send(command).pipe(
+              Effect.tap(() =>
+                Effect.gen(function* () {
+                  const [message] = yield* wakeMessages(caller.id);
+                  wakeRunId = message!.runId!;
+                  if (status !== "queued")
+                    yield* updateRun(caller.id, message!.runId!, {
+                      status,
+                      startedAt: yield* DateTime.now,
+                    });
+                  yield* reactor.cancel(caller.id, "unwatched", task.threadTaskId);
+                }).pipe(Effect.provideContext(context), Effect.orDie),
+              ),
+            ),
+      );
+      const context = yield* Effect.context<Orchestrator.OrchestratorV2 | EventSink.EventSinkV2>();
+      yield* reactor.reconcileTask(task.threadTaskId);
+      expect(yield* sql`SELECT delivery_status,error_reason FROM t4_thread_task_wakes`).toEqual([
+        {
+          delivery_status: status === "completed" ? "committed" : "voided",
+          error_reason: status === "completed" ? "executed" : null,
+        },
+      ]);
+      if (status === "running") {
+        expect(
+          (yield* orch.getThreadRecords(caller.id, ["runs"])).runs.find((r) => r.id === wakeRunId)
+            ?.status,
+        ).toBe("interrupted");
+      }
+    }).pipe(Effect.provide(layer)),
+);
+
+it.effect("keeps cancel_queued when queued-run.cancel fails and settles it on the next sweep", () =>
+  Effect.gen(function* () {
+    const { caller, target, dispatch } = yield* taskPair;
+    const orch = yield* Orchestrator.OrchestratorV2;
+    const reactor = yield* Reactor.ThreadTaskReactor;
+    const sql = yield* sqlClient;
+    yield* sendMessage(caller.id, "subscriber busy");
+    const task = yield* dispatch();
+    yield* updateRun(target.id, task.targetRunId, { status: "completed" });
+    yield* reactor.reconcileTask(task.threadTaskId);
+    const [message] = yield* wakeMessages(caller.id);
+    const send = orch.dispatch;
+    {
+      using _failOnce = vi
+        .spyOn(orch, "dispatch")
+        .mockImplementation((command) =>
+          command.type === "queued-run.cancel"
+            ? Effect.fail(new Error("transient cancel error") as never)
+            : send(command),
+        );
+      yield* reactor.cancel(caller.id, "unwatched", task.threadTaskId);
+    }
+    expect(yield* sql`SELECT delivery_status,error_reason FROM t4_thread_task_wakes`).toEqual([
+      { delivery_status: "committed", error_reason: "cancel_queued" },
+    ]);
+    yield* coldSweep;
+    expect(yield* sql`SELECT delivery_status,error_reason FROM t4_thread_task_wakes`).toEqual([
+      { delivery_status: "voided", error_reason: null },
+    ]);
+    expect(
+      (yield* orch.getThreadRecords(caller.id, ["runs"])).runs.find((r) => r.id === message!.runId)
+        ?.status,
+    ).toBe("cancelled");
+  }).pipe(Effect.provide(layer)),
+);
+
+it.effect.each([
+  { label: "started", started: true },
+  { label: "unstarted", started: false },
+] as const)(
+  "treats a $label cancelled wake run as executed vs voided and keeps live thread.stop idempotent",
+  ({ started }) =>
+    Effect.gen(function* () {
+      const { caller, target, dispatch } = yield* taskPair;
+      const orch = yield* Orchestrator.OrchestratorV2;
+      const reactor = yield* Reactor.ThreadTaskReactor;
+      const sql = yield* sqlClient;
+      let cancelDone = yield* Deferred.make<void>();
+      let settleCount = 0;
+      const tracer = Tracer.make({
+        span: (options) => {
+          if (options.name === "WakeCancellation.settleWithdrawnWake") settleCount += 1;
+          const span = new Tracer.NativeSpan(options);
+          if (options.name !== "ThreadTaskReactor.cancel") return span;
+          const end = span.end.bind(span);
+          span.end = (...args) => {
+            end(...args);
+            Deferred.doneUnsafe(cancelDone, Exit.void);
+          };
+          return span;
+        },
+      });
+      yield* sendMessage(caller.id, "subscriber busy");
+      const task = yield* dispatch();
+      yield* updateRun(target.id, task.targetRunId, { status: "completed" });
+      yield* reactor.reconcileTask(task.threadTaskId);
+      const [message] = yield* wakeMessages(caller.id);
+      yield* updateRun(caller.id, message!.runId!, {
+        status: "cancelled",
+        startedAt: started ? yield* DateTime.now : null,
+      });
+      yield* reactor.start().pipe(Effect.withTracer(tracer));
+      yield* TestClock.adjust("1 second");
+      yield* orch
+        .dispatch({
+          type: "thread.stop",
+          threadId: caller.id,
+          commandId: CommandId.make("live-stop-1"),
+        })
+        .pipe(Effect.withTracer(tracer));
+      yield* Deferred.await(cancelDone);
+      const [settled] = yield* sql<{
+        delivery_status: string;
+        error_reason: string | null;
+        updated_at: string;
+      }>`SELECT delivery_status,error_reason,updated_at FROM t4_thread_task_wakes`;
+      expect(settled).toMatchObject({
+        delivery_status: started ? "committed" : "voided",
+        error_reason: started ? "executed" : null,
+      });
+      expect(settleCount).toBe(1);
+
+      cancelDone = yield* Deferred.make<void>();
+      yield* TestClock.adjust("1 minute");
+      yield* orch
+        .dispatch({
+          type: "thread.stop",
+          threadId: caller.id,
+          commandId: CommandId.make("live-stop-2"),
+        })
+        .pipe(Effect.withTracer(tracer));
+      yield* Deferred.await(cancelDone);
+      expect(settleCount).toBe(1);
+      expect(
+        yield* sql`SELECT delivery_status,error_reason,updated_at FROM t4_thread_task_wakes`,
+      ).toEqual([settled]);
     }).pipe(Effect.provide(layer)),
 );

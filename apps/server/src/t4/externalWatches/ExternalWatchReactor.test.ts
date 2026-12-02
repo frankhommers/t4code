@@ -3,11 +3,14 @@ import { CommandId, NonNegativeInt } from "@t3tools/contracts";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Tracer from "effect/Tracer";
 import * as TestClock from "effect/testing/TestClock";
 import { vi } from "vite-plus/test";
 
 import * as Receipts from "../../orchestration-v2/CommandReceiptStore.ts";
+import * as EventSink from "../../orchestration-v2/EventSink.ts";
 import * as Orchestrator from "../../orchestration-v2/Orchestrator.ts";
+import { updateRun } from "../threadTasks/ThreadTask.testkit.ts";
 import * as ExternalWatchReactor from "./ExternalWatchReactor.ts";
 import * as ExternalWatchService from "./ExternalWatchService.ts";
 import {
@@ -742,6 +745,261 @@ it.effect(
       const permRows = yield* sql<{ delivery_status: string }>`
       SELECT delivery_status FROM t4_external_watch_wakes WHERE watch_id=${watch2.watchId!} ORDER BY wake_seq`;
       expect(permRows.map((w) => w.delivery_status)).toEqual(["rejected"]);
+    }).pipe(Effect.provide(makeExternalWatchLayer({ controller })));
+  },
+);
+
+it.effect.each(
+  (["unwatch", "approved", "terminal", "cold stop", "cold drain"] as const).flatMap((action) =>
+    (["pending", "queued", "running", "completed"] as const)
+      .filter((wake) => action !== "cold drain" || wake !== "pending")
+      .map((wake) => ({ action, wake })),
+  ),
+)("$action records what happened to a $wake waiting wake", ({ action, wake }) => {
+  let status: "waiting" | "in_progress" | "completed" = "in_progress";
+  const controller = makeController({
+    readRunImpl: (input) =>
+      Effect.succeed({
+        kind: "ok",
+        etag: `"${status}"`,
+        run: makeRun({
+          id: input.runId,
+          status,
+          conclusion: status === "completed" ? "success" : null,
+        }),
+      }),
+  });
+  return Effect.gen(function* () {
+    const caller = yield* createThread("caller");
+    const orch = yield* Orchestrator.OrchestratorV2;
+    const service = yield* ExternalWatchService.ExternalWatchService;
+    const reactor = yield* ExternalWatchReactor.ExternalWatchReactor;
+    const sql = yield* sqlClient;
+    yield* sendMessage(caller.id, "busy-run");
+    const watch = yield* service.watchCi(caller, { repository: "acme/app", runId: 1101 });
+    status = "waiting";
+    yield* reactor.reconcileWatch(watch.watchId!);
+    const [message] = yield* wakeMessages(caller.id);
+    if (wake === "pending")
+      yield* sql`UPDATE t4_external_watch_wakes SET delivery_status='pending', message_id='message:unsent'`;
+    else if (wake !== "queued")
+      yield* updateRun(caller.id, message!.runId!, {
+        status: wake,
+        startedAt: yield* DateTime.now,
+      });
+    yield* TestClock.adjust("1 second");
+    if (action === "unwatch") yield* reactor.cancel(caller.id, "unwatched", watch.watchId!);
+    else if (action === "approved" || action === "terminal") {
+      status = action === "approved" ? "in_progress" : "completed";
+      yield* reactor.reconcileWatch(watch.watchId!);
+    } else {
+      if (action === "cold stop")
+        yield* orch.dispatch({
+          type: "thread.stop",
+          threadId: caller.id,
+          commandId: CommandId.make("stop-while-down"),
+        });
+      else yield* sql`UPDATE t4_external_watch_wakes SET error_reason='cancel_queued'`;
+      yield* coldSweep;
+    }
+    const kept = wake !== "pending" && wake !== "queued";
+    expect(
+      yield* sql`SELECT delivery_status, error_reason FROM t4_external_watch_wakes WHERE kind='waiting'`,
+    ).toEqual([
+      {
+        delivery_status: kept ? "committed" : "voided",
+        error_reason: kept ? "executed" : null,
+      },
+    ]);
+    if (wake === "queued")
+      expect(
+        (yield* orch.getThreadRecords(caller.id, ["runs"])).runs.find(
+          (r) => r.id === message!.runId,
+        )?.status,
+      ).toBe("cancelled");
+  }).pipe(Effect.provide(makeExternalWatchLayer({ controller })));
+});
+
+it.effect(
+  "does not re-withdraw or re-drain an executed waiting wake on later polls or cancel",
+  () => {
+    let status: "waiting" | "in_progress" = "waiting";
+    let poll = 0;
+    const controller = makeController({
+      readRunImpl: (input) =>
+        Effect.succeed({
+          kind: "ok",
+          etag: `"${status}-${++poll}"`,
+          run: makeRun({ id: input.runId, status, conclusion: null }),
+        }),
+    });
+    const spans: string[] = [];
+    const tracer = Tracer.make({
+      span: (options) => {
+        spans.push(options.name);
+        return new Tracer.NativeSpan(options);
+      },
+    });
+    return Effect.gen(function* () {
+      const caller = yield* createThread("caller");
+      const service = yield* ExternalWatchService.ExternalWatchService;
+      const reactor = yield* ExternalWatchReactor.ExternalWatchReactor;
+      const sql = yield* sqlClient;
+      yield* sendMessage(caller.id, "busy-run");
+      const watch = yield* service.watchCi(caller, { repository: "acme/app", runId: 1103 });
+      yield* reactor.reconcileWatch(watch.watchId!);
+      const [message] = yield* wakeMessages(caller.id);
+      yield* updateRun(caller.id, message!.runId!, {
+        status: "completed",
+        startedAt: yield* DateTime.now,
+      });
+      status = "in_progress";
+      yield* TestClock.adjust("1 second");
+      yield* reactor.reconcileWatch(watch.watchId!);
+      const [settled] = yield* sql<{
+        delivery_status: string;
+        error_reason: string | null;
+        updated_at: string;
+      }>`SELECT delivery_status, error_reason, updated_at FROM t4_external_watch_wakes WHERE kind='waiting'`;
+      expect(settled).toMatchObject({ delivery_status: "committed", error_reason: "executed" });
+
+      spans.length = 0;
+      yield* TestClock.adjust("1 minute");
+      yield* reactor.reconcileWatch(watch.watchId!).pipe(Effect.withTracer(tracer));
+      yield* reactor.cancel(caller.id, "unwatched", watch.watchId!).pipe(Effect.withTracer(tracer));
+      expect(spans.filter((name) => name === "WakeCancellation.settleWithdrawnWake")).toEqual([]);
+      expect(
+        yield* sql`SELECT delivery_status, error_reason, updated_at FROM t4_external_watch_wakes WHERE kind='waiting'`,
+      ).toEqual([settled]);
+    }).pipe(Effect.provide(makeExternalWatchLayer({ controller })));
+  },
+);
+
+it.effect.each(["queued", "running", "completed"] as const)(
+  "an unwatch racing an accepted wake settles its %s run",
+  (runStatus) => {
+    let done = false;
+    const controller = makeController({
+      readRunImpl: (input) =>
+        Effect.succeed({
+          kind: "ok",
+          etag: `"${done}"`,
+          run: makeRun({
+            id: input.runId,
+            status: done ? "completed" : "in_progress",
+            conclusion: done ? "success" : null,
+          }),
+        }),
+    });
+    return Effect.gen(function* () {
+      const caller = yield* createThread("caller");
+      const orch = yield* Orchestrator.OrchestratorV2;
+      const service = yield* ExternalWatchService.ExternalWatchService;
+      const reactor = yield* ExternalWatchReactor.ExternalWatchReactor;
+      const sql = yield* sqlClient;
+      const context = yield* Effect.context<Orchestrator.OrchestratorV2 | EventSink.EventSinkV2>();
+      yield* sendMessage(caller.id, "busy-run");
+      const watch = yield* service.watchCi(caller, { repository: "acme/app", runId: 1102 });
+      done = true;
+      const send = orch.dispatch;
+      let wakeRunId: string | undefined;
+      using _race = vi.spyOn(orch, "dispatch").mockImplementation((command) =>
+        command.type !== "message.dispatch"
+          ? send(command)
+          : send(command).pipe(
+              Effect.tap(() =>
+                Effect.gen(function* () {
+                  const [message] = yield* wakeMessages(caller.id);
+                  wakeRunId = message!.runId!;
+                  if (runStatus !== "queued")
+                    yield* updateRun(caller.id, message!.runId!, {
+                      status: runStatus,
+                      startedAt: yield* DateTime.now,
+                    });
+                  yield* reactor.cancel(caller.id, "unwatched", watch.watchId!);
+                }).pipe(Effect.provideContext(context), Effect.orDie),
+              ),
+            ),
+      );
+      yield* reactor.reconcileWatch(watch.watchId!);
+      expect(yield* sql`SELECT delivery_status, error_reason FROM t4_external_watch_wakes`).toEqual(
+        [
+          {
+            delivery_status: runStatus === "completed" ? "committed" : "voided",
+            error_reason: runStatus === "completed" ? "executed" : null,
+          },
+        ],
+      );
+      if (runStatus === "running") {
+        expect(
+          (yield* orch.getThreadRecords(caller.id, ["runs"])).runs.find((r) => r.id === wakeRunId)
+            ?.status,
+        ).toBe("interrupted");
+      }
+    }).pipe(Effect.provide(makeExternalWatchLayer({ controller })));
+  },
+);
+
+it.effect(
+  "the background loop is silent while idle and resumes for new, missed and daily work",
+  () => {
+    let done = false;
+    const controller = makeController({
+      readRunImpl: (input) =>
+        Effect.succeed({
+          kind: "ok",
+          etag: `"${done}"`,
+          run: makeRun({
+            id: input.runId,
+            status: done ? "completed" : "in_progress",
+            conclusion: done ? "success" : null,
+          }),
+        }),
+    });
+    const spans: string[] = [];
+    const tracer = Tracer.make({
+      span: (options) => {
+        spans.push(options.name);
+        return new Tracer.NativeSpan(options);
+      },
+    });
+    return Effect.gen(function* () {
+      const caller = yield* createThread("idle-caller");
+      const service = yield* ExternalWatchService.ExternalWatchService;
+      const reactor = yield* ExternalWatchReactor.ExternalWatchReactor;
+      const sql = yield* sqlClient;
+      const sweeps = () => spans.filter((name) => name === "ExternalWatchReactor.sweep").length;
+      yield* reactor.start().pipe(Effect.withTracer(tracer));
+      yield* TestClock.adjust("1 second");
+      spans.length = 0;
+      yield* TestClock.adjust("21 minutes");
+      expect(spans).toEqual([]);
+
+      const watch = yield* service.watchCi(caller, { repository: "acme/app", runId: 1201 });
+      yield* TestClock.adjust("15 seconds");
+      expect(sweeps()).toBe(1);
+      done = true;
+      yield* TestClock.adjust("15 seconds");
+      expect(sweeps()).toBe(2);
+      expect(yield* wakeMessages(caller.id)).toHaveLength(1);
+      yield* TestClock.adjust("1 minute");
+      spans.length = 0;
+      yield* TestClock.adjust("21 minutes");
+      expect(spans).toEqual([]);
+
+      // A row the in-memory sets never saw, as when registration races a hydrate.
+      done = false;
+      yield* sql`UPDATE t4_external_watches SET state='active', expires_at='2999-01-01T00:00:00.000Z' WHERE id=${watch.watchId!}`;
+      yield* TestClock.adjust("2 minutes");
+      expect(reactor.hasActiveWatch(caller.id)).toBe(true);
+      yield* reactor.cancel(caller.id, "unwatched");
+      yield* TestClock.adjust("1 minute");
+
+      yield* sql`UPDATE t4_external_watches SET updated_at='1960-01-01T00:00:00.000Z'`;
+      spans.length = 0;
+      yield* TestClock.adjust("25 hours");
+      expect(sweeps()).toBe(1);
+      expect(yield* sql`SELECT id FROM t4_external_watches`).toEqual([]);
     }).pipe(Effect.provide(makeExternalWatchLayer({ controller })));
   },
 );

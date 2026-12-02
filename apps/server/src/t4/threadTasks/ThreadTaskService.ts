@@ -33,6 +33,7 @@ import * as ProjectionStore from "../../orchestration-v2/ProjectionStore.ts";
 import * as ThreadManagement from "../../orchestration-v2/ThreadManagementService.ts";
 import * as ActiveWaitBus from "../activeWaits/ActiveWaitBus.ts";
 import * as T4Sqlite from "../persistence/T4Sqlite.ts";
+import { WITHDRAW_WAKE, WITHDRAWABLE_WAKE } from "../wakes/WakeCancellation.ts";
 import * as ThreadTaskReactor from "./ThreadTaskReactor.ts";
 import {
   activeStates,
@@ -186,7 +187,7 @@ const make = Effect.gen(function* () {
                     existing.state === "dispatching" &&
                     existing.target_run_id === null &&
                     !pending.has(existing.target_command_id);
-                  return { row: existing, replay: !retryDispatch, voided: [] };
+                  return { row: existing, replay: !retryDispatch, withdrawn: [] };
                 }
                 if (!target || !localPeer(target))
                   return yield* invalid("The target must be a listed, active peer thread.");
@@ -240,14 +241,10 @@ const make = Effect.gen(function* () {
                 const ms = yield* Clock.currentTimeMillis;
                 const now = DateTime.formatIso(DateTime.makeUnsafe(ms));
                 const expires = DateTime.formatIso(DateTime.makeUnsafe(ms + DAY_MS));
-                let voided: readonly { id: string; message_id: MessageId; updated_at: string }[] =
-                  [];
+                let withdrawn: readonly ThreadTaskReactor.Wake[] = [];
                 if (previous) {
-                  voided = yield* sql<{
-                    id: string;
-                    message_id: MessageId;
-                    updated_at: string;
-                  }>`UPDATE t4_thread_task_wakes SET delivery_status='voided',error_reason=CASE WHEN delivery_status='committed' THEN 'cancel_queued' ELSE NULL END,updated_at=${now} WHERE task_id=${id} AND delivery_status IN ('pending','committed') RETURNING id,message_id,updated_at`;
+                  withdrawn =
+                    yield* sql<ThreadTaskReactor.Wake>`UPDATE t4_thread_task_wakes SET ${sql.literal(WITHDRAW_WAKE)},updated_at=${now} WHERE task_id=${id} AND ${sql.literal(WITHDRAWABLE_WAKE)} RETURNING *`;
                   yield* sql`UPDATE t4_thread_tasks SET state='dispatching',terminal_reason=NULL,current_round=${round},chain_depth=${depth},resume_hint=${input.resumeHint ?? previous.resume_hint},updated_at=${now},expires_at=${expires} WHERE id=${id}`;
                 } else {
                   yield* sql`INSERT INTO t4_thread_tasks (id,subscriber_thread_id,subscriber_project_id,target_thread_id,target_project_id,state,current_round,chain_depth,resume_hint,created_at,updated_at,expires_at)
@@ -257,14 +254,14 @@ const make = Effect.gen(function* () {
         VALUES (${id},${round},${caller.id},${target.id},${key},${fingerprint},${command},${message},${depth},${input.outputSchema ? 1 : 0},${input.notifyOnBlocked === false ? 0 : 1},'dispatching',${now},${now})`;
                 yield* sql`INSERT INTO t4_thread_causal_budget VALUES (${message},${target.id},${id},'outbound_task',${depth},${now})`;
                 const row = yield* getRound(sql, id);
-                return { row: row!, replay: false, voided };
+                return { row: row!, replay: false, withdrawn };
               }),
             )
             .pipe(
-              Effect.tap(({ row, replay, voided }) =>
+              Effect.tap(({ row, replay, withdrawn }) =>
                 Effect.sync(() => {
                   if (!replay) {
-                    reactor.invalidate(voided);
+                    reactor.invalidate(withdrawn);
                     reactor.track(row, true);
                     reactor.setSending(command, true);
                     pending.set(command, gate);
@@ -276,6 +273,7 @@ const make = Effect.gen(function* () {
         .pipe(Effect.mapError((e) => (e._tag === "T4ThreadTaskError" ? e : storageError(e))));
       const { row, replay } = reserved;
       if (!replay) yield* bus.notify(caller.id);
+      yield* reactor.drainWithdrawn(reserved.withdrawn);
       const execute = Effect.gen(function* () {
         if (!replay) {
           const sent = yield* threads
