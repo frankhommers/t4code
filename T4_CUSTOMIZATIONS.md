@@ -36,7 +36,7 @@ Each entry uses `<!-- t4-lock: <id> -->` and explicit path prefixes/files so `sc
   - `apps/web/src/components/chat/ModelListRow.tsx`
   - `apps/web/src/components/chat/ProviderModelPicker.tsx`
   - `apps/web/src/components/settings/FavoriteModelsSection.tsx`
-  - `apps/web/src/index.css`
+  - `apps/web/src/t4-overrides.css`
   - `apps/mobile/src/features/threads/MobileReasoningPowerSlider.tsx`
   - `apps/mobile/src/features/threads/ThreadSettingsSheet.tsx`
   - `apps/mobile/src/features/threads/ThreadSettingsRows.shared.tsx`
@@ -89,6 +89,7 @@ Each entry uses `<!-- t4-lock: <id> -->` and explicit path prefixes/files so `sc
   - `apps/web/src/components/board/TaskBoardThreadPane.tsx`
   - `apps/web/src/components/chat/draftAssistantCitations.ts`
   - `apps/web/src/components/sidebar/SidebarChrome.tsx`
+  - `apps/web/src/t4-overrides.css`
 - **Non-Negotiable Invariants**:
   - Left main sidebar stays untouched (never auto-collapsed) when opening a Task Board card.
   - Whole columns on the full Task Board can be dragged horizontally by their header handle (`@dnd-kit`) to reorder them, persisted in `localStorage` (`t4code:task-board-column-order`) and mirrored in the split-view docked column tabs while preserving card drag-and-drop between Active and Settled.
@@ -125,7 +126,21 @@ Each entry uses `<!-- t4-lock: <id> -->` and explicit path prefixes/files so `sc
   - `apps/mobile/src/features/layout/workspace/WorkspaceToolbar.tsx`
   - `apps/mobile/src/features/layout/workspace/navigation-tabs.ts`
   - `apps/mobile/src/features/layout/workspace/navigation-tab-order.ts`
-  - `apps/mobile/modules/`
+  - `apps/mobile/modules/t3-composer-editor/ios/T3ComposerEditorView.swift`
+  - `apps/mobile/modules/t3-native-controls/android/build.gradle`
+  - `apps/mobile/modules/t3-native-controls/android/src/main/java/expo/modules/t3nativecontrols/T3ScrollPullModule.kt`
+  - `apps/mobile/modules/t3-native-controls/expo-module.config.json`
+  - `apps/mobile/modules/t3-native-controls/ios/T3FrostedCutoutView.swift`
+  - `apps/mobile/modules/t3-native-controls/ios/T3ICloudBackup.swift`
+  - `apps/mobile/modules/t3-native-controls/ios/T3KeyboardCommandsModule.swift`
+  - `apps/mobile/modules/t3-native-controls/ios/T3NativeControlsModule.swift`
+  - `apps/mobile/modules/t3-native-controls/ios/T3NativeImageViewer.swift`
+  - `apps/mobile/modules/t3-native-controls/ios/T3SegmentedControlView.swift`
+  - `apps/mobile/modules/t3-native-controls/ios/T3SidebarTabBarView.swift`
+  - `apps/mobile/modules/t3-preview-tunnel/ios/T3TunnelWebView.swift`
+  - `apps/mobile/modules/t3-review-diff/ios/T3ReviewDiffView.swift`
+  - `apps/mobile/modules/t3-source-text/ios/T3SourceText.mm`
+  - `apps/mobile/modules/t3-terminal/ios/T3TerminalView.swift`
   - `apps/mobile/src/widgets/SubscriptionUsage.tsx`
   - `apps/mobile/src/widgets/subscriptionUsageSnapshot.ts`
   - `apps/mobile/plugins/withWidgetLogoAsset.cjs`
@@ -291,9 +306,9 @@ Each entry uses `<!-- t4-lock: <id> -->` and explicit path prefixes/files so `sc
 - **Surfaces**: Web, Desktop
 - **Protected Paths**:
   - `apps/web/src/components/ui/scroll-area.tsx`
-  - `apps/web/src/index.css`
+  - `apps/web/src/t4-overrides.css`
 - **Non-Negotiable Invariants**:
-  - Native scrollbars are hidden globally (`scrollbar-width: none`, `::-webkit-scrollbar { display: none; width: 0; height: 0 }`, `--app-scrollbar-width: 0px`) across all scrollable containers, and `ScrollArea`'s overlay `ScrollBar` stays invisible (`pointer-events-none opacity-0`) during idle, hover, and scroll while preserving full scrolling behavior and Base UI thumb geometry.
+  - Native scrollbars are hidden globally (`scrollbar-width: none`, `::-webkit-scrollbar { display: none; width: 0; height: 0 }`, `--app-scrollbar-width: 0px`) across all scrollable containers via `apps/web/src/t4-overrides.css` (imported by `apps/web/src/index.css`), and `ScrollArea`'s overlay `ScrollBar` stays invisible (`pointer-events-none opacity-0`) during idle, hover, and scroll while preserving full scrolling behavior and Base UI thumb geometry.
 
 ### 15. Mobile Environment Detail Redesign, Device Renaming & Responsive Connection Map
 
@@ -304,7 +319,6 @@ Each entry uses `<!-- t4-lock: <id> -->` and explicit path prefixes/files so `sc
 - **Protected Paths**:
   - `apps/mobile/src/features/settings/SettingsEnvironmentDetailRouteScreen.tsx`
   - `apps/mobile/src/features/settings/SettingsEnvironmentsRouteScreen.tsx`
-  - `apps/mobile/src/features/connection/EnvironmentRoutesSection.tsx`
   - `apps/mobile/src/features/connection/PullRequestRoutingSettings.tsx`
   - `apps/mobile/src/features/connection/ReorderableEnvironmentRows.tsx`
   - `apps/mobile/src/features/connection/map/`
@@ -504,7 +518,7 @@ Each entry uses `<!-- t4-lock: <id> -->` and explicit path prefixes/files so `sc
   - `apps/web/src/components/chat/MarkdownTableCards.tsx`
   - `apps/web/src/components/chat/MarkdownTable.tsx`
   - `apps/web/src/components/chat/tablePng.ts`
-  - `apps/web/src/index.css`
+  - `apps/web/src/t4-overrides.css`
 - **Non-Negotiable Invariants**:
   - Pure render-time table analysis (`analyzeMarkdownTable`) computes East Asian visual widths (`CJK = 2`, `Latin = 1`) and allocates `<colgroup>` widths using P75 + square-root density weights with CJK-safe minimum floors (`table-layout: fixed` for non-math smart tables) so short Chinese label columns never shatter into 2-character vertical strips.
   - Compact 1–2 column tables fit cleanly at 100% width with no extra toolbar clutter and keep their natural compact PNG export dimensions; wide/multi-column tables (`>= 3` columns or exceeding lane comfort width) expand to a balanced scrollable width, pin column 0 (`position: sticky`) on wide horizontal scroll, softly wrap inline `code`, and add a subtle header tint + row hover highlight.
@@ -521,7 +535,7 @@ Each entry uses `<!-- t4-lock: <id> -->` and explicit path prefixes/files so `sc
   - `apps/web/src/components/chat/AssistantCitationChip.tsx`
   - `apps/web/src/components/ComposerPromptEditorTiptap.tsx`
   - `apps/web/src/components/chat/ChatComposer.tsx`
-  - `apps/web/src/index.css`
+  - `apps/web/src/t4-overrides.css`
 - **Non-Negotiable Invariants**:
   - Inserting an assistant citation via `citeAssistantText` (`ensureLeadingNewline: true`) places each new citation on its own line (`\n`) whenever preceding non-empty content exists on the current line, and canceling a newly inserted citation (`removeOnCancel.beforeNewline` / `replacedBefore`) cleanly undoes the paragraph break and restores the previous trailing whitespace.
   - Inside the composer (`AssistantCitationChip`), each citation stays a single cohesive atomic node (no heavy card border/box) rendered on its own visual line (including same-paragraph fallback via `.composer-tiptap` CSS without phantom trailing blank lines): blue quoted excerpt (`assistantCitationLabel` without duplicating the comment), normal foreground comment text flowing inline right beside it, and the edit (`PencilIcon`) button at the end.

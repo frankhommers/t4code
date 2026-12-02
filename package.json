@@ -32,6 +32,8 @@
     "check:changed": "node scripts/check-changed.ts",
     "check:t4-branding": "node scripts/check-t4-branding.ts",
     "check:t4-locks": "node scripts/check-t4-locks.ts",
+    "check:t4-upstream-audit": "node scripts/check-t4-upstream-audit.ts",
+    "sync:t4-i18n": "node scripts/sync-t4-i18n.ts",
     "report:renders": "node scripts/render-metrics.ts",
     "report:server": "node scripts/server-metrics.ts",
     "lint": "vp lint --report-unused-disable-directives",

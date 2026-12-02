@@ -1,0 +1,33 @@
+{
+  "upstreamRemote": "upstream",
+  "upstreamBranch": "main",
+  "lastSyncedUpstreamCommit": "772e3d4d694",
+  "lastSyncedAt": "2026-12-01",
+  "redlinePathPatterns": [
+    "telemetry",
+    "analytics",
+    "posthog",
+    "sentry",
+    "apps/marketing/",
+    "apps/website/",
+    "AgentFeedback"
+  ],
+  "permanentlySkippedPrs": [
+    {
+      "pr": 41463,
+      "reason": "Polish (pl) locale excluded from T4 gt.config.json; translations auto-synced via sync:t4-i18n"
+    },
+    {
+      "pr": 46544,
+      "reason": "Touches Lock #12 ThreadDetailsUsage.tsx with low-value screen-reader rewrite conflicting with T4 usage UI"
+    }
+  ],
+  "history": [
+    {
+      "date": "2026-12-01",
+      "range": "39f75bc90b..772e3d4d694",
+      "portedPrs": 63,
+      "notes": "Wave 1 (26) + Wave 2A (16) + Wave 2B (21), independently blind-reviewed"
+    }
+  ]
+}
