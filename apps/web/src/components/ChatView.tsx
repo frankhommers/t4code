@@ -240,7 +240,8 @@ import { COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS } from "~/workspaceTitlebar";
 import { toastManager } from "./ui/toast";
 import type { ReviewCommentContext } from "~/reviewCommentContext";
 import { projectScriptIdFromCommand } from "~/projectScripts";
-import { newMessageId } from "~/lib/utils";
+import { newMessageId, randomUUID } from "~/lib/utils";
+import type { TerminalContextSelection } from "~/lib/terminalContext";
 import {
   appendAssistantCitationToPrompt,
   focusSideChatComposerAtEnd,
@@ -3317,6 +3318,24 @@ export default function ChatView(props: ChatViewProps) {
       return sideChat.open(undefined, { initialReviewComment: excerpt });
     },
   );
+  const citeTerminalSelectionToSideChatStable = useStableCallback(
+    async (selection: TerminalContextSelection): Promise<boolean> => {
+      if (openSideChatTabRef && activeThreadRef) {
+        useComposerDraftStore.getState().addTerminalContexts(openSideChatTabRef, [
+          {
+            id: randomUUID(),
+            threadId: openSideChatTabRef.threadId,
+            createdAt: new Date().toISOString(),
+            ...selection,
+          },
+        ]);
+        useRightPanelStore.getState().openThread(activeThreadRef, openSideChatTabRef.threadId);
+        focusSideChatComposerAtEnd(openSideChatTabRef);
+        return true;
+      }
+      return sideChat.open(undefined, { initialTerminalContext: selection });
+    },
+  );
   const { onConfirmRevertStable, onForkFromRunStable, onRevertTimelineTurnStable } =
     useTimelineRewind({
       environmentId,
@@ -3725,6 +3744,12 @@ export default function ChatView(props: ChatViewProps) {
         launchContext: activeTerminalLaunchContext ?? null,
         keybindings,
         onAddTerminalContext: addTerminalContextToDraftStable,
+        ...(canCiteToSideChat
+          ? {
+              onAddTerminalContextToSideChat: citeTerminalSelectionToSideChatStable,
+              hasOpenSideChat: openSideChatTabRef !== null,
+            }
+          : {}),
         onSplitTerminal: splitPanelTerminalStable,
         onSplitTerminalVertical: splitPanelTerminalVerticalStable,
         onNewTerminal: addTerminalSurfaceStable,
@@ -4599,6 +4624,12 @@ export default function ChatView(props: ChatViewProps) {
             closeShortcutLabel={closeTerminalShortcutLabel ?? undefined}
             keybindings={keybindings}
             onAddTerminalContext={addTerminalContextToDraftStable}
+            {...(canCiteToSideChat
+              ? {
+                  onAddTerminalContextToSideChat: citeTerminalSelectionToSideChatStable,
+                  hasOpenSideChat: openSideChatTabRef !== null,
+                }
+              : {})}
           />
         )}
       </div>

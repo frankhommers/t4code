@@ -11,7 +11,8 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import { useRef } from "react";
 
-import { newMessageId, newThreadId } from "~/lib/utils";
+import { newMessageId, newThreadId, randomUUID } from "~/lib/utils";
+import type { TerminalContextSelection } from "~/lib/terminalContext";
 import type { ReviewCommentContext } from "~/reviewCommentContext";
 import { useComposerDraftStore } from "../../composerDraftStore";
 import { useStableCallback } from "../../hooks/useStableCallback";
@@ -64,6 +65,7 @@ export function useSideChat(input: {
     options?: {
       readonly initialPrompt?: string;
       readonly initialReviewComment?: ReviewCommentContext;
+      readonly initialTerminalContext?: TerminalContextSelection;
     },
   ) => {
     const { runtimeMode, modelSelection } = input.readSettings();
@@ -136,9 +138,22 @@ export function useSideChat(input: {
       if (options?.initialReviewComment) {
         useComposerDraftStore.getState().addReviewComment(targetRef, options.initialReviewComment);
       }
+      if (options?.initialTerminalContext) {
+        useComposerDraftStore.getState().addTerminalContexts(targetRef, [
+          {
+            id: randomUUID(),
+            threadId: targetThreadId,
+            createdAt: new Date().toISOString(),
+            ...options.initialTerminalContext,
+          },
+        ]);
+      }
     }
     useRightPanelStore.getState().openThread(threadRef, targetThreadId);
-    if (!message && (options?.initialPrompt || options?.initialReviewComment)) {
+    if (
+      !message &&
+      (options?.initialPrompt || options?.initialReviewComment || options?.initialTerminalContext)
+    ) {
       focusSideChatComposerAtEnd(targetRef);
     }
     return true;
@@ -148,6 +163,7 @@ export function useSideChat(input: {
     options?: {
       readonly initialPrompt?: string;
       readonly initialReviewComment?: ReviewCommentContext;
+      readonly initialTerminalContext?: TerminalContextSelection;
     },
   ) => {
     const { threadRef } = input;

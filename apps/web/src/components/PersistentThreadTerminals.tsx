@@ -52,6 +52,10 @@ interface PersistentThreadTerminalDrawerProps {
   closeShortcutLabel: string | undefined;
   keybindings: ResolvedKeybindingsConfig;
   onAddTerminalContext: (selection: TerminalContextSelection) => void;
+  onAddTerminalContextToSideChat?:
+    | ((selection: TerminalContextSelection) => boolean | Promise<boolean>)
+    | undefined;
+  hasOpenSideChat?: boolean | undefined;
 }
 
 export const PersistentThreadTerminalDrawer = memo(function PersistentThreadTerminalDrawer({
@@ -66,6 +70,8 @@ export const PersistentThreadTerminalDrawer = memo(function PersistentThreadTerm
   closeShortcutLabel,
   keybindings,
   onAddTerminalContext,
+  onAddTerminalContextToSideChat,
+  hasOpenSideChat = false,
 }: PersistentThreadTerminalDrawerProps) {
   const messages = useMessages();
   const canOperateTerminal = useEnvironmentScope(threadRef.environmentId, AuthTerminalOperateScope);
@@ -193,6 +199,12 @@ export const PersistentThreadTerminalDrawer = memo(function PersistentThreadTerm
     }
     onAddTerminalContext(selection);
   };
+  const handleAddTerminalContextToSideChat = onAddTerminalContextToSideChat
+    ? (selection: TerminalContextSelection) => {
+        if (!visible) return false;
+        return onAddTerminalContextToSideChat(selection);
+      }
+    : undefined;
 
   if (!project || (!terminalUiState.terminalOpen && !active) || !cwd) {
     return null;
@@ -235,6 +247,8 @@ export const PersistentThreadTerminalDrawer = memo(function PersistentThreadTerm
           onCloseTerminal={closeTerminal}
           onHeightChange={setTerminalHeight}
           onAddTerminalContext={handleAddTerminalContext}
+          onAddTerminalContextToSideChat={handleAddTerminalContextToSideChat}
+          hasOpenSideChat={hasOpenSideChat}
           knownTerminalSessions={knownTerminalSessions ?? null}
           terminalLabelsById={terminalLabelsById}
           terminalLaunchLocationsById={terminalLaunchLocationsById}
@@ -251,6 +265,10 @@ export interface PersistentThreadTerminalPanelProps {
   launchContext: PersistentTerminalLaunchContext | null;
   keybindings: ResolvedKeybindingsConfig;
   onAddTerminalContext: (selection: TerminalContextSelection) => void;
+  onAddTerminalContextToSideChat?:
+    | ((selection: TerminalContextSelection) => boolean | Promise<boolean>)
+    | undefined;
+  hasOpenSideChat?: boolean | undefined;
   onSplitTerminal: () => void;
   onSplitTerminalVertical: () => void;
   onNewTerminal: () => void;
@@ -269,6 +287,8 @@ export const PersistentThreadTerminalPanel = memo(function PersistentThreadTermi
   launchContext,
   keybindings,
   onAddTerminalContext,
+  onAddTerminalContextToSideChat,
+  hasOpenSideChat = false,
   onSplitTerminal,
   onSplitTerminalVertical,
   onNewTerminal,
@@ -370,6 +390,8 @@ export const PersistentThreadTerminalPanel = memo(function PersistentThreadTermi
       onCloseTerminal={onCloseTerminal}
       onHeightChange={() => undefined}
       onAddTerminalContext={onAddTerminalContext}
+      onAddTerminalContextToSideChat={onAddTerminalContextToSideChat}
+      hasOpenSideChat={hasOpenSideChat}
       knownTerminalSessions={knownTerminalSessions}
       terminalLabelsById={terminalLabelsById}
       terminalLaunchLocationsById={terminalLaunchLocationsById}

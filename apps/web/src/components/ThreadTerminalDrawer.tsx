@@ -31,6 +31,7 @@ import {
   AuthFilesystemReadScope,
   AuthOrchestrationOperateScope,
   AuthTerminalOperateScope,
+  COMPOSER_CONTEXT_TERMINAL_TEXT_MAX_CHARS,
   TerminalProcessChangedError,
   type TerminalWriteInput,
   type ContextMenuItem,
@@ -57,7 +58,9 @@ import { Button } from "~/components/ui/button";
 import { PanelTabCloseButton } from "~/components/ui/panel-tab-close-button";
 import { stackedThreadToast, toastManager } from "~/components/ui/toast";
 import { readTextFromClipboard, writeTextToClipboard } from "~/hooks/useCopyToClipboard";
+import { resolveSelectionActionPosition, type SelectionActionPoint } from "~/lib/selectionActions";
 import { cn } from "~/lib/utils";
+import { SelectionActionCapsule } from "./SelectionActionCapsule";
 import { type TerminalContextSelection } from "~/lib/terminalContext";
 import {
   GhosttyTerminalSurface,
@@ -505,6 +508,10 @@ interface TerminalViewportProps {
   providerInstanceId?: ProviderInstanceId;
   onSessionExited: () => void;
   onAddTerminalContext?: (selection: TerminalContextSelection) => void;
+  onAddTerminalContextToSideChat?:
+    | ((selection: TerminalContextSelection) => boolean | Promise<boolean>)
+    | undefined;
+  hasOpenSideChat?: boolean | undefined;
   /** Focuses the viewport when it mounts; otherwise focus arrives through `focusTerminal`. */
   autoFocus?: boolean;
   visible: boolean;
@@ -541,12 +548,21 @@ function TerminalSessionViewport({
   providerInstanceId,
   onSessionExited,
   onAddTerminalContext,
+  onAddTerminalContextToSideChat,
+  hasOpenSideChat = false,
   autoFocus = false,
   visible,
   keybindings,
 }: TerminalViewportProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const autoFocusedRef = useRef(false);
+  const floatingToolbarRef = useRef<HTMLDivElement | HTMLButtonElement | null>(null);
+  const [floatingSelection, setFloatingSelection] = useState<{
+    readonly clipboardText: string;
+    readonly selection: TerminalContextSelection;
+    readonly position: SelectionActionPoint;
+  } | null>(null);
+  const [sideChatBusy, setSideChatBusy] = useState(false);
   const terminalRef = useRef<GhosttyTerminalSurface | null>(null);
   const visibleRef = useRef(visible);
   const environmentId = threadRef.environmentId;
@@ -770,7 +786,11 @@ function TerminalSessionViewport({
         onBinary: (data) => void sendTerminalInput(data, m(msg("Terminal write failed")), "binary"),
         onReply: (data) => void sendTerminalInput(data, m(msg("Terminal write failed")), "reply"),
         onResize: (cols, rows) => void resizeTerminal(cols, rows),
-        onSelectionChange: () => {},
+        onSelectionChange: () => {
+          if (!terminalRef.current?.hasSelection()) {
+            setFloatingSelection(null);
+          }
+        },
         beforeKey: (event) => handleBeforeKey(event),
         onLinkActivate: (text, event) => handleLinkActivate(text, event),
         canActivateLink: (text) => canActivateTerminalLink(text),
@@ -850,8 +870,85 @@ function TerminalSessionViewport({
 
       const clearSelectionAction = () => {
         selectionActionRequestIdRef.current += 1;
+        setFloatingSelection(null);
       };
       setupCleanups.push(clearSelectionAction);
+
+      let selectionGestureActive = false;
+      let selectionFrame: number | null = null;
+      const cancelSelectionFrame = () => {
+        if (selectionFrame !== null) {
+          window.cancelAnimationFrame(selectionFrame);
+          selectionFrame = null;
+        }
+      };
+      const dismissFloatingSelection = () => {
+        selectionGestureActive = false;
+        cancelSelectionFrame();
+        setFloatingSelection(null);
+      };
+      const onMountPointerDown = (event: PointerEvent) => {
+        if (!event.isPrimary || event.button !== 0) return;
+        selectionGestureActive = true;
+        cancelSelectionFrame();
+        setFloatingSelection(null);
+      };
+      const onDocumentPointerDown = (event: PointerEvent) => {
+        if (!event.isPrimary) return;
+        if (floatingToolbarRef.current?.contains(event.target as Node)) return;
+        if (!mount.contains(event.target as Node)) {
+          dismissFloatingSelection();
+        }
+      };
+      const onWindowMouseUp = (event: MouseEvent) => {
+        if (event.button !== 0 || !selectionGestureActive) return;
+        selectionGestureActive = false;
+        if (!visibleRef.current || !canAddSelectionToChat()) return;
+        const clientX = event.clientX;
+        const clientY = event.clientY;
+        cancelSelectionFrame();
+        selectionFrame = window.requestAnimationFrame(() => {
+          selectionFrame = null;
+          if (!visibleRef.current) return;
+          const current = readSelectionAction();
+          if (!current) {
+            setFloatingSelection(null);
+            return;
+          }
+          const bounds = mount.getBoundingClientRect();
+          if (bounds.width <= 0 || bounds.height <= 0) return;
+          const position = resolveSelectionActionPosition({
+            bounds,
+            selectionRect: null,
+            pointer: { x: clientX, y: clientY + 10 },
+            viewport: { width: window.innerWidth, height: window.innerHeight },
+          });
+          setFloatingSelection({ ...current, position });
+        });
+      };
+      const onDocumentKeyDown = (event: KeyboardEvent) => {
+        if (floatingToolbarRef.current?.contains(event.target as Node) && event.key !== "Escape") {
+          return;
+        }
+        dismissFloatingSelection();
+      };
+      mount.addEventListener("pointerdown", onMountPointerDown);
+      document.addEventListener("pointerdown", onDocumentPointerDown, true);
+      window.addEventListener("mouseup", onWindowMouseUp);
+      document.addEventListener("keydown", onDocumentKeyDown, true);
+      mount.addEventListener("wheel", dismissFloatingSelection, { passive: true });
+      window.addEventListener("blur", dismissFloatingSelection);
+      window.addEventListener("resize", dismissFloatingSelection);
+      setupCleanups.push(() => {
+        cancelSelectionFrame();
+        mount.removeEventListener("pointerdown", onMountPointerDown);
+        document.removeEventListener("pointerdown", onDocumentPointerDown, true);
+        window.removeEventListener("mouseup", onWindowMouseUp);
+        document.removeEventListener("keydown", onDocumentKeyDown, true);
+        mount.removeEventListener("wheel", dismissFloatingSelection);
+        window.removeEventListener("blur", dismissFloatingSelection);
+        window.removeEventListener("resize", dismissFloatingSelection);
+      });
 
       const readSelectionAction = (): {
         clipboardText: string;
@@ -1304,12 +1401,78 @@ function TerminalSessionViewport({
       containerRef.current = null;
     };
   };
+  const resolveLatestFloatingSelection = (): TerminalContextSelection | null => {
+    if (!floatingSelection) return null;
+    const activeTerminal = terminalRef.current;
+    if (activeTerminal?.hasSelection()) {
+      const selectionText = activeTerminal.getSelection();
+      const selectionPosition = activeTerminal.getSelectionPosition();
+      const normalizedText = selectionText.replace(/\r\n/g, "\n").replace(/^\n+|\n+$/g, "");
+      if (
+        selectionPosition &&
+        normalizedText.length > 0 &&
+        selectionText === floatingSelection.clipboardText
+      ) {
+        const { lineStart, lineEnd } = terminalSelectionLineRange(selectionPosition);
+        return {
+          terminalId,
+          terminalLabel: readTerminalLabel(),
+          lineStart,
+          lineEnd,
+          text: normalizedText,
+        };
+      }
+    }
+    return floatingSelection.selection;
+  };
+  const citeFloatingSelection = () => {
+    const selection = resolveLatestFloatingSelection();
+    if (!selection || selection.text.length > COMPOSER_CONTEXT_TERMINAL_TEXT_MAX_CHARS) return;
+    handleAddTerminalContext(selection);
+    terminalRef.current?.clearSelection();
+    setFloatingSelection(null);
+  };
+  const citeFloatingSelectionToSideChat = () => {
+    if (!onAddTerminalContextToSideChat || sideChatBusy) return;
+    const selection = resolveLatestFloatingSelection();
+    if (!selection || selection.text.length > COMPOSER_CONTEXT_TERMINAL_TEXT_MAX_CHARS) return;
+    setSideChatBusy(true);
+    void Promise.resolve(onAddTerminalContextToSideChat(selection))
+      .then((accepted) => {
+        if (!accepted) return;
+        terminalRef.current?.clearSelection();
+        setFloatingSelection(null);
+      })
+      .finally(() => {
+        setSideChatBusy(false);
+      });
+  };
+
   return (
-    <div
-      ref={attachContainer}
-      tabIndex={-1}
-      className="relative h-full w-full overflow-hidden bg-(--terminal-background)"
-    />
+    <>
+      <div
+        ref={attachContainer}
+        tabIndex={-1}
+        data-terminal-viewport="true"
+        className="relative h-full w-full overflow-hidden bg-(--terminal-background)"
+      />
+      {visible && floatingSelection !== null && onAddTerminalContext !== undefined ? (
+        <SelectionActionCapsule
+          position={floatingSelection.position}
+          tooLong={
+            floatingSelection.selection.text.length > COMPOSER_CONTEXT_TERMINAL_TEXT_MAX_CHARS
+          }
+          sideChatBusy={sideChatBusy}
+          hasOpenSideChat={hasOpenSideChat}
+          showSideChat={onAddTerminalContextToSideChat !== undefined}
+          dataAttr="data-terminal-selection-toolbar"
+          toolbarRef={floatingToolbarRef}
+          onCite={citeFloatingSelection}
+          onCiteToSideChat={citeFloatingSelectionToSideChat}
+          onDismiss={() => setFloatingSelection(null)}
+        />
+      ) : null}
+    </>
   );
 }
 
@@ -1339,6 +1502,10 @@ interface ThreadTerminalDrawerProps {
   onCloseTerminal: (terminalId: string, threadRef?: ScopedThreadRef) => void;
   onHeightChange: (height: number) => void;
   onAddTerminalContext: (selection: TerminalContextSelection) => void;
+  onAddTerminalContextToSideChat?:
+    | ((selection: TerminalContextSelection) => boolean | Promise<boolean>)
+    | undefined;
+  hasOpenSideChat?: boolean | undefined;
   keybindings: ResolvedKeybindingsConfig;
   knownTerminalSessions?: ReadonlyArray<KnownTerminalSession> | null;
   terminalLabelsById?: ReadonlyMap<string, string>;
@@ -1401,6 +1568,8 @@ function TerminalSplitPanes({
   threadRef,
   threadId,
   onAddTerminalContext,
+  onAddTerminalContextToSideChat,
+  hasOpenSideChat,
   visible,
   keybindings,
 }: {
@@ -1415,6 +1584,10 @@ function TerminalSplitPanes({
   threadRef: ScopedThreadRef;
   threadId: ThreadId;
   onAddTerminalContext: (selection: TerminalContextSelection) => void;
+  onAddTerminalContextToSideChat?:
+    | ((selection: TerminalContextSelection) => boolean | Promise<boolean>)
+    | undefined;
+  hasOpenSideChat?: boolean | undefined;
   visible: boolean;
   keybindings: ResolvedKeybindingsConfig;
 }) {
@@ -1464,6 +1637,8 @@ function TerminalSplitPanes({
                   : {})}
                 onSessionExited={() => onCloseTerminal(terminalId, threadRef)}
                 onAddTerminalContext={onAddTerminalContext}
+                onAddTerminalContextToSideChat={onAddTerminalContextToSideChat}
+                hasOpenSideChat={hasOpenSideChat}
                 visible={visible}
                 keybindings={keybindings}
               />
@@ -1602,6 +1777,8 @@ export default function ThreadTerminalDrawer({
   onCloseTerminal,
   onHeightChange,
   onAddTerminalContext,
+  onAddTerminalContextToSideChat,
+  hasOpenSideChat,
   keybindings,
   knownTerminalSessions,
   terminalLabelsById,
@@ -2024,6 +2201,8 @@ export default function ThreadTerminalDrawer({
               threadRef={threadRef}
               threadId={threadId}
               onAddTerminalContext={onAddTerminalContext}
+              onAddTerminalContextToSideChat={onAddTerminalContextToSideChat}
+              hasOpenSideChat={hasOpenSideChat}
               visible={visible}
               keybindings={keybindings}
             />

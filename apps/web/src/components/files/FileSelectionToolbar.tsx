@@ -1,7 +1,4 @@
-import { useGT } from "gt-react";
-import { MessagesSquareIcon, QuoteIcon } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { useEffect, useRef, useState } from "react";
 
 import {
   isSelectionRectVisible,
@@ -10,7 +7,7 @@ import {
   type SelectionActionPoint,
 } from "~/lib/selectionActions";
 import type { ReviewCommentContext } from "~/reviewCommentContext";
-import { Button } from "../ui/button";
+import { SelectionActionCapsule } from "../SelectionActionCapsule";
 import {
   buildFileSelectionExcerpt,
   FILE_EXCERPT_MAX_TEXT_LENGTH,
@@ -335,16 +332,6 @@ export function FileSelectionToolbar({
   const toolbarRef = useRef<HTMLDivElement | HTMLButtonElement>(null);
   const primaryButtonRef = useRef<HTMLButtonElement>(null);
   const actionsRef = useRef<ReturnType<typeof observeSelectionActions> | null>(null);
-  const gt = useGT();
-
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- measures the toolbar DOM node and clamps its position inside the window before paint
-  useLayoutEffect(() => {
-    const toolbar = toolbarRef.current;
-    if (!toolbar || !selection) return;
-    const rect = toolbar.getBoundingClientRect();
-    toolbar.style.left = `${Math.max(8, Math.min(selection.position.x, window.innerWidth - rect.width - 8))}px`;
-    toolbar.style.top = `${Math.max(8, Math.min(selection.position.y, window.innerHeight - rect.height - 8))}px`;
-  }, [selection]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes to DOM and Pierre selection changes inside the file preview viewport
   useEffect(() => {
@@ -451,84 +438,19 @@ export function FileSelectionToolbar({
       });
   };
 
-  if (onCiteToSideChat && !tooLong) {
-    const sideChatLabel = hasOpenSideChat ? gt("Add to side chat") : gt("Ask in side chat");
-    const sideChatAriaLabel = hasOpenSideChat
-      ? gt("Add selection to open side chat")
-      : gt("Ask about selection in a new side chat");
-    return createPortal(
-      <div
-        ref={(node) => {
-          toolbarRef.current = node;
-        }}
-        role="toolbar"
-        aria-label={gt("Selection actions")}
-        data-file-selection-toolbar="true"
-        className="surface-glass fixed z-50 inline-flex max-w-[calc(100vw-1rem)] items-center rounded-full border border-border/60 p-0.5 text-foreground shadow-sm before:rounded-full"
-        style={{ left: selection.position.x, top: selection.position.y }}
-        onPointerDown={(event) => event.preventDefault()}
-        onKeyDown={(event) => {
-          event.stopPropagation();
-          if (event.key === "Escape" && !event.nativeEvent.isComposing) {
-            event.preventDefault();
-            dismiss();
-          }
-        }}
-      >
-        <button
-          ref={primaryButtonRef}
-          type="button"
-          aria-label={gt("Cite selection in composer")}
-          className="inline-flex h-6 cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-          onClick={cite}
-        >
-          <QuoteIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />
-          <span>{gt("Cite", { $context: "verb, button that quotes the selected text" })}</span>
-        </button>
-        <span aria-hidden="true" className="mx-0.5 h-3.5 w-px shrink-0 bg-border/70" />
-        <button
-          type="button"
-          disabled={sideChatBusy}
-          aria-label={sideChatAriaLabel}
-          className="inline-flex h-6 cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
-          onClick={citeToSideChat}
-        >
-          <MessagesSquareIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />
-          <span>{sideChatLabel}</span>
-        </button>
-      </div>,
-      document.body,
-    );
-  }
-
-  return createPortal(
-    <Button
-      ref={(node) => {
-        toolbarRef.current = node;
-      }}
-      type="button"
-      size="xs"
-      variant="glass"
-      disabled={tooLong}
-      aria-label={tooLong ? gt("Selection is too long to cite") : gt("Cite selection in composer")}
-      data-file-selection-toolbar="true"
-      className="fixed z-50 max-w-[calc(100vw-1rem)]"
-      style={{ left: selection.position.x, top: selection.position.y }}
-      onPointerDown={(event) => event.preventDefault()}
-      onClick={cite}
-      onKeyDown={(event) => {
-        event.stopPropagation();
-        if (event.key === "Escape" && !event.nativeEvent.isComposing) {
-          event.preventDefault();
-          dismiss();
-        }
-      }}
-    >
-      <QuoteIcon aria-hidden="true" className="size-3.5" />
-      {tooLong
-        ? gt("Shorten selection")
-        : gt("Cite", { $context: "verb, button that quotes the selected text" })}
-    </Button>,
-    document.body,
+  return (
+    <SelectionActionCapsule
+      position={selection.position}
+      tooLong={tooLong}
+      sideChatBusy={sideChatBusy}
+      hasOpenSideChat={hasOpenSideChat}
+      showSideChat={onCiteToSideChat !== undefined}
+      dataAttr="data-file-selection-toolbar"
+      toolbarRef={toolbarRef}
+      primaryButtonRef={primaryButtonRef}
+      onCite={cite}
+      onCiteToSideChat={citeToSideChat}
+      onDismiss={dismiss}
+    />
   );
 }

@@ -128,6 +128,9 @@ export function RightPanelSurfaceContent(props: {
             composerDraftTarget={props.composerDraftTarget}
             workspaceMutationId={props.workspaceRevision}
             visible={visible}
+            onCiteExcerpt={props.files.onCiteExcerpt}
+            onCiteExcerptToSideChat={props.files.onCiteExcerptToSideChat}
+            hasOpenSideChat={props.files.hasOpenSideChat}
           />
         </Suspense>
       );

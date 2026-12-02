@@ -49,6 +49,12 @@ const fixture = vi.hoisted(() => ({
     _pid = 123,
   ) => {},
   surfaceOptions: [] as GhosttyTerminalSurfaceOptions[],
+  selectionText: "",
+  selectionPosition: null as {
+    start: { x: number; y: number };
+    end: { x: number; y: number };
+  } | null,
+  clearSelectionCalls: 0,
   reportedSize: null as { cols: number; rows: number } | null,
   resizeCommand: {},
   runWrite: (): Promise<{ _tag: "Success" } | AsyncResult.Failure<void, unknown>> =>
@@ -66,6 +72,14 @@ const fakeSurface: object = new Proxy(
   {
     input: document.createElement("textarea"),
     write: (data: string) => fixture.messages.push(data),
+    hasSelection: () => fixture.selectionText.length > 0,
+    getSelection: () => fixture.selectionText,
+    getSelectionPosition: () => fixture.selectionPosition,
+    clearSelection: () => {
+      fixture.clearSelectionCalls += 1;
+      fixture.selectionText = "";
+      fixture.selectionPosition = null;
+    },
     // The real surface re-reports its measured grid.
     resendSize: () => {
       const size = fixture.reportedSize;
@@ -258,6 +272,21 @@ function Drawer(props: {
   threadRef: ScopedThreadRef;
   cwd?: string;
   onCloseTerminal: (terminalId: string, threadRef?: ScopedThreadRef) => void;
+  onAddTerminalContext?: (selection: {
+    terminalId: string;
+    terminalLabel: string;
+    lineStart: number;
+    lineEnd: number;
+    text: string;
+  }) => void;
+  onAddTerminalContextToSideChat?: (selection: {
+    terminalId: string;
+    terminalLabel: string;
+    lineStart: number;
+    lineEnd: number;
+    text: string;
+  }) => boolean | Promise<boolean>;
+  hasOpenSideChat?: boolean;
   keybindings?: ResolvedKeybindingsConfig;
 }) {
   return (
@@ -276,7 +305,9 @@ function Drawer(props: {
       onActiveTerminalChange={() => {}}
       onCloseTerminal={props.onCloseTerminal}
       onHeightChange={() => {}}
-      onAddTerminalContext={() => {}}
+      onAddTerminalContext={props.onAddTerminalContext ?? (() => {})}
+      onAddTerminalContextToSideChat={props.onAddTerminalContextToSideChat}
+      hasOpenSideChat={props.hasOpenSideChat}
       keybindings={props.keybindings ?? []}
     />
   );
@@ -284,6 +315,9 @@ function Drawer(props: {
 
 function setup(originalStatus: "starting" | "exited" = "exited") {
   fixture.resetSessions();
+  fixture.selectionText = "";
+  fixture.selectionPosition = null;
+  fixture.clearSelectionCalls = 0;
   const original: ScopedThreadRef = {
     environmentId: EnvironmentId.make(`environment-a-${expect.getState().currentTestName}`),
     threadId: ThreadId.make("thread-a"),
@@ -684,4 +718,102 @@ it("resends a failed resize once in each writable session", async () => {
     input: { threadId: threadRef.threadId, terminalId: "term-1", cols: 57, rows: 41 },
   };
   expect(resizes).toEqual([resize, resize, resize]);
+});
+
+it("shows the floating selection capsule for terminal output, dismisses on keydown, and routes Cite and side chat", async () => {
+  const { other: threadRef } = setup();
+  const onCite = vi.fn();
+  const onCiteToSideChat = vi.fn(async () => true);
+
+  await using screen = await render(
+    <Drawer
+      threadRef={threadRef}
+      onCloseTerminal={() => {}}
+      onAddTerminalContext={onCite}
+      onAddTerminalContextToSideChat={onCiteToSideChat}
+      hasOpenSideChat={false}
+    />,
+  );
+  await act(async () => {
+    fixture.pendingSurfaces.shift()?.();
+  });
+
+  const viewport = screen.container.querySelector('[data-terminal-viewport="true"]') as HTMLElement;
+  viewport.style.width = "600px";
+  viewport.style.height = "200px";
+  const rect = viewport.getBoundingClientRect();
+
+  const triggerSelection = () => {
+    fixture.selectionText = "TypeError: cannot read properties of undefined\n    at App.tsx:42";
+    fixture.selectionPosition = { start: { x: 1, y: 11 }, end: { x: 20, y: 12 } };
+    viewport.dispatchEvent(
+      new PointerEvent("pointerdown", {
+        bubbles: true,
+        isPrimary: true,
+        button: 0,
+        clientX: rect.left + 12,
+        clientY: rect.top + 12,
+      }),
+    );
+    window.dispatchEvent(
+      new MouseEvent("mouseup", {
+        bubbles: true,
+        button: 0,
+        detail: 1,
+        clientX: rect.left + 120,
+        clientY: rect.top + 36,
+      }),
+    );
+  };
+
+  triggerSelection();
+  await vi.waitFor(() => {
+    expect(document.querySelector('[data-terminal-selection-toolbar="true"]')).not.toBeNull();
+  });
+
+  // Any keydown (e.g. typing or Cmd+C) immediately dismisses the capsule.
+  document.dispatchEvent(new KeyboardEvent("keydown", { key: "c", metaKey: true, bubbles: true }));
+  await vi.waitFor(() => {
+    expect(document.querySelector('[data-terminal-selection-toolbar="true"]')).toBeNull();
+  });
+
+  triggerSelection();
+  await vi.waitFor(() => {
+    expect(document.querySelector('[data-terminal-selection-toolbar="true"]')).not.toBeNull();
+  });
+
+  const toolbar = document.querySelector('[data-terminal-selection-toolbar="true"]') as HTMLElement;
+  expect(toolbar.textContent).toContain("Cite");
+  expect(toolbar.textContent).toContain("Ask in side chat");
+
+  const citeButton = toolbar.querySelector(
+    'button[aria-label="Cite selection in composer"]',
+  ) as HTMLButtonElement;
+  citeButton.click();
+
+  expect(onCite).toHaveBeenCalledOnce();
+  expect(onCite.mock.calls[0]![0]).toMatchObject({
+    terminalId: "term-1",
+    lineStart: 12,
+    lineEnd: 13,
+    text: "TypeError: cannot read properties of undefined\n    at App.tsx:42",
+  });
+  expect(fixture.clearSelectionCalls).toBe(1);
+  await vi.waitFor(() => {
+    expect(document.querySelector('[data-terminal-selection-toolbar="true"]')).toBeNull();
+  });
+
+  triggerSelection();
+  await vi.waitFor(() => {
+    expect(document.querySelector('[data-terminal-selection-toolbar="true"]')).not.toBeNull();
+  });
+  const sideChatButton = document.querySelector(
+    '[data-terminal-selection-toolbar="true"] button[aria-label="Ask about selection in a new side chat"]',
+  ) as HTMLButtonElement;
+  sideChatButton.click();
+
+  await vi.waitFor(() => {
+    expect(onCiteToSideChat).toHaveBeenCalledOnce();
+  });
+  expect(fixture.clearSelectionCalls).toBe(2);
 });
