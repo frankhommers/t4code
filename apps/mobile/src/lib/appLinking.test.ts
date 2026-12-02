@@ -6,6 +6,7 @@ import {
   FILE_PATH_LINK_PARAM,
   findLinkedRoute,
   findStackRoute,
+  normalizeAppLinkPath,
   restoreDraftLinkState,
   shouldHandleAppLink,
   updateLinkedRoute,
@@ -43,6 +44,37 @@ describe("shouldHandleAppLink", () => {
       expect(shouldHandleAppLink(url, true)).toBe(false);
     },
   );
+});
+
+describe("normalizeAppLinkPath", () => {
+  const envUuid = "4b1d5a60-531b-4449-9c2d-96c64873cbdf";
+  const threadUuid = "f6642466-0d94-4f63-a4d2-8a74863c1234";
+
+  it("rewrites legacy two-segment UUID thread paths to /threads/<env>/<thread>", () => {
+    expect(normalizeAppLinkPath(`/${envUuid}/${threadUuid}`)).toBe(
+      `/threads/${envUuid}/${threadUuid}`,
+    );
+    expect(normalizeAppLinkPath(`${envUuid}/${threadUuid}`)).toBe(
+      `threads/${envUuid}/${threadUuid}`,
+    );
+    expect(normalizeAppLinkPath(`/${envUuid}/${threadUuid}?prompt=hi`)).toBe(
+      `/threads/${envUuid}/${threadUuid}?prompt=hi`,
+    );
+    expect(normalizeAppLinkPath(`t4code://${envUuid}/${threadUuid}`)).toBe(
+      `threads/${envUuid}/${threadUuid}`,
+    );
+  });
+
+  it("strips accidental custom scheme prefixes while leaving canonical and non-UUID routes intact", () => {
+    expect(normalizeAppLinkPath(`t4code://threads/${envUuid}/${threadUuid}`)).toBe(
+      `threads/${envUuid}/${threadUuid}`,
+    );
+    expect(normalizeAppLinkPath(`/threads/${envUuid}/${threadUuid}`)).toBe(
+      `/threads/${envUuid}/${threadUuid}`,
+    );
+    expect(normalizeAppLinkPath("/settings/usage?tab=limits")).toBe("/settings/usage?tab=limits");
+    expect(normalizeAppLinkPath("/new/draft")).toBe("/new/draft");
+  });
 });
 
 describe("file deep links", () => {

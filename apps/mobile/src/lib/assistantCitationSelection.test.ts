@@ -106,3 +106,60 @@ it("uses the web math representation around a selected passage", () => {
   );
   expect(display?.selector.prefix).toBe("Before \\[ x \\] ");
 });
+
+it("maps whole-block citations from blockquotes, admonitions, code blocks, tables, and display math", () => {
+  const markdown = [
+    "> **对照我们 T4**：走双轨融合（`delegate_task`）。",
+    "",
+    "> [!NOTE]",
+    "> Remember to verify on mobile.",
+    "",
+    "```ts",
+    "const answer = 42;",
+    "```",
+    "",
+    "| Mode | Latency |",
+    "| --- | --- |",
+    "| Fast | Low |",
+    "",
+    "$$",
+    "E = mc^2",
+    "$$",
+    "",
+    "```math",
+    "a^2 + b^2 = c^2",
+    "```",
+  ].join("\n");
+
+  const blockquote = collectMobileAssistantTextSelectors(
+    markdown,
+    "0:0",
+    "对照我们 T4：走双轨融合（delegate_task）。",
+  );
+  expect(blockquote).toHaveLength(1);
+  expect(blockquote[0]?.selector.text).toBe("对照我们 T4：走双轨融合（delegate_task）。");
+
+  const admonition = collectMobileAssistantTextSelectors(
+    markdown,
+    "0:0",
+    "Remember to verify on mobile.",
+  );
+  expect(admonition).toHaveLength(1);
+  expect(admonition[0]?.selector.text).toBe("Remember to verify on mobile.");
+
+  const codeBlock = collectMobileAssistantTextSelectors(markdown, "0:0", "const answer = 42;");
+  expect(codeBlock).toHaveLength(1);
+  expect(codeBlock[0]?.selector.text).toBe("const answer = 42;");
+
+  const table = collectMobileAssistantTextSelectors(markdown, "0:0", "Mode\tLatency\nFast\tLow");
+  expect(table).toHaveLength(1);
+  expect(table[0]?.selector.text).toBe("Mode\tLatency\nFast\tLow");
+
+  const displayMath = collectMobileAssistantTextSelectors(markdown, "0:0", "\\[\nE = mc^2\n\\]");
+  expect(displayMath).toHaveLength(1);
+  expect(displayMath[0]?.selector.text).toBe("\\[\nE = mc^2\n\\]");
+
+  const fencedMath = collectMobileAssistantTextSelectors(markdown, "0:0", "a^2 + b^2 = c^2");
+  expect(fencedMath).toHaveLength(1);
+  expect(fencedMath[0]?.selector.text).toBe("a^2 + b^2 = c^2");
+});

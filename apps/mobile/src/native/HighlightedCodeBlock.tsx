@@ -30,6 +30,12 @@ const FENCE_DISPLAY_NAMES: Readonly<Record<string, string>> = {
 };
 
 // The native block's long-press menu, with its labels and iOS symbols.
+const CITE_MENU_ACTION = {
+  id: "cite",
+  title: msg("Cite", { $context: "verb, quote selected text" }),
+  image: "quote.bubble",
+};
+
 const CODE_MENU_ACTIONS = [
   {
     id: "copy-code",
@@ -49,8 +55,9 @@ export function HighlightedCodeBlock(props: {
   readonly scheme: HighlightScheme;
   readonly textStyle: NativeMarkdownTextStyle;
   readonly codeStyle: NonNullable<MarkdownStyle["codeBlock"]>;
+  readonly onCiteText?: ((text: string) => void) | undefined;
 }) {
-  const { code, codeStyle, textStyle } = props;
+  const { code, codeStyle, textStyle, onCiteText } = props;
   const gt = useGT();
   const resolve = useMessages();
   const [wrapped, setWrapped] = useState(false);
@@ -61,6 +68,10 @@ export function HighlightedCodeBlock(props: {
     enabled: props.complete,
   });
   const fence = props.fence.toLowerCase();
+  const citeCode = code.replace(/^\n+|\n+$/g, "");
+  const menuActions = (
+    onCiteText && citeCode.length > 0 ? [CITE_MENU_ACTION, ...CODE_MENU_ACTIONS] : CODE_MENU_ACTIONS
+  ).map((action) => ({ ...action, title: resolve(action.title) }));
   const text = (
     // Not selectable: as in the native block, a long-press opens the copy menu instead.
     <Text
@@ -90,9 +101,15 @@ export function HighlightedCodeBlock(props: {
   const content = (
     <Menu
       shouldOpenOnLongPress
-      actions={CODE_MENU_ACTIONS.map((action) => ({ ...action, title: resolve(action.title) }))}
+      actions={menuActions}
       style={{ flexGrow: 1 }}
       onPressAction={({ nativeEvent }) => {
+        if (nativeEvent.event === "cite") {
+          if (citeCode.length > 0) {
+            onCiteText?.(citeCode);
+          }
+          return;
+        }
         copyTextWithHaptic(
           nativeEvent.event === "copy-markdown" ? fencedCodeMarkdown(code, props.fence) : code,
         );

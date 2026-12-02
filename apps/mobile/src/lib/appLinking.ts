@@ -32,6 +32,22 @@ const CLOUD_ONLY_LINK_PATH =
  */
 export const FILE_PATH_LINK_PARAM = ":path(.+)";
 
+const LEGACY_UUID_THREAD_PATH =
+  /^\/?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/([^/?#]+)\/?([?#].*)?$/i;
+
+/**
+ * Normalizes incoming link paths before route matching. Rewrites legacy two-segment
+ * `/<environmentUuid>/<threadId>` paths (emitted by older Live Activities before `/threads/` was
+ * added) to `/threads/<environmentUuid>/<threadId>` so cached cards never land on NotFound.
+ */
+export function normalizeAppLinkPath(path: string): string {
+  const stripped = path.replace(/^t[34]code(-dev|-preview)?:\/+/i, "");
+  const match = LEGACY_UUID_THREAD_PATH.exec(stripped);
+  if (!match?.[1] || !match[2]) return stripped;
+  const leading = stripped.startsWith("/") ? "/" : "";
+  return `${leading}threads/${match[1]}/${match[2]}${match[3] ?? ""}`;
+}
+
 /** Keep the published draft URLs while using the root thread screen. */
 export function restoreDraftLinkState(
   state: PartialState<NavigationState> | undefined,

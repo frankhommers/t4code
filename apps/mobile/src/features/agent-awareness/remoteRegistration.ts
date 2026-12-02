@@ -11,7 +11,7 @@ import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import { AppState, Platform } from "react-native";
 import { msg } from "gt-react-native";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import {
   type RelayDeviceRegistrationRequest,
   type RelayAgentActivitySnapshotResponse,
@@ -500,6 +500,7 @@ function environmentPublishesAgentActivity(environmentId: EnvironmentId): boolea
 
 export function armAgentAwarenessLiveActivityForLocalWork(input: {
   readonly environmentId: EnvironmentId;
+  readonly threadId?: ThreadId;
   readonly threadTitle: string;
   readonly projectTitle: string;
 }): void {
@@ -520,11 +521,17 @@ export function armAgentAwarenessLiveActivityForLocalWork(input: {
 }
 
 function armAgentAwarenessLiveActivityForLocalWorkNow(input: {
+  readonly environmentId: EnvironmentId;
+  readonly threadId?: ThreadId;
   readonly threadTitle: string;
   readonly projectTitle: string;
 }): void {
   try {
     const nowIso = new Date(Date.now()).toISOString();
+    const deepLink =
+      input.threadId && input.threadId.length > 0
+        ? `/threads/${encodeURIComponent(input.environmentId)}/${encodeURIComponent(input.threadId)}`
+        : "/";
     const nextProps: AgentActivityProps = {
       text: agentActivityText(1, m),
       title: "T4 Code",
@@ -533,15 +540,15 @@ function armAgentAwarenessLiveActivityForLocalWorkNow(input: {
       updatedAt: nowIso,
       activities: [
         {
-          environmentId: "",
-          threadId: "",
+          environmentId: input.threadId ? input.environmentId : "",
+          threadId: input.threadId ?? "",
           projectTitle: input.projectTitle,
           threadTitle: input.threadTitle,
           modelTitle: "",
           phase: "starting",
           status: m(msg("Connecting", { $context: "agent status" })),
           updatedAt: nowIso,
-          deepLink: "/",
+          deepLink,
         },
       ],
     };

@@ -555,3 +555,20 @@ Each entry uses `<!-- t4-lock: <id> -->` and explicit path prefixes/files so `sc
 - **Non-Negotiable Invariants**:
   - Entering `/settings` (from sidebar icon, `⌘,`, macOS menu, or Command Palette) redirects via `readLastSettingsPath()` to the last visited valid Settings section persisted in `localStorage` (`t4code:last-settings-path`), falling back cleanly to `/settings/general` when unset, corrupted, or unsupported on the current surface, while following `movedSettingsPath` redirects and mapping detail subpages (`/settings/open-source-licenses` → `/settings/about`).
   - Only active committed/navigated Settings sections (`navPathname` in `SettingsContentLayout`) update the remembered path—hover/focus route preloads (`preloadRoute`) never overwrite it—and reopening Settings scrolls the active section into view in `SettingsSidebarNav` (`block: "nearest"`).
+
+### 30. Mobile Markdown Block Long-Press Quote Menu & Resilient Live Activity Deep Links
+
+<!-- t4-lock: mobile-markdown-block-quote-and-links -->
+
+- **Status**: `Locked`
+- **Surfaces**: Mobile (iOS & Android), Native `react-native-enriched-markdown` tarball
+- **Protected Paths**:
+  - `apps/mobile/deps/react-native-enriched-markdown-1.2.0-t3.19-t4quote1.tgz`
+  - `apps/mobile/src/native/EnrichedMarkdownText.tsx`
+  - `apps/mobile/src/native/HighlightedCodeBlock.tsx`
+  - `apps/mobile/src/lib/appLinking.ts`
+  - `apps/mobile/src/widgets/AgentActivity.tsx`
+  - `apps/mobile/src/widgets/AgentActivityWidget.tsx`
+- **Non-Negotiable Invariants**:
+  - Long-pressing any assistant Markdown block on mobile—blockquotes & admonitions, native code blocks, fallback `HighlightedCodeBlock` fences, tables, display math (`$$`), and fenced `math` blocks—shows **Cite / 引用** (`quote.bubble`) as the **first** context-menu item ahead of `Copy` and `Copy as Markdown` whenever `onCiteText` is provided, cleanly mapping the whole block back into the composer citation selector without adding `Cite` to non-citable surfaces (user messages or file previews).
+  - Live Activity (`AgentActivity` / `AgentActivityWidget`) and app link routing (`normalizeAppLinkPath` in `appLinking.ts`) guarantee canonical `t4code://threads/<environmentId>/<threadId>` URLs across all Dynamic Island / Lock Screen banner regions (including `bannerSmall` and `expandedLeading`), rewrite legacy `/<envUuid>/<threadId>` links to `/threads/<envUuid>/<threadId>`, and include the active `threadId` in initial local arming cards so tapping from Notification Center or Dynamic Island never lands on `NotFound`.

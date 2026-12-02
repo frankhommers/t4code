@@ -175,14 +175,18 @@ function AgentActivity(
   const summary = attentionSuffix || activeLabel;
 
   // Widget taps target the containing app, so its production scheme is safe in every build.
+  // Always normalize to `/threads/<env>/<thread>` so cached pre-fix rows still route cleanly.
   const deepLinkRow = heroRow ?? row0;
-  const deepLink =
+  const deepLinkPath =
     deepLinkRow &&
-    deepLinkRow.deepLink.length > 1 &&
-    deepLinkRow.deepLink.startsWith("/") &&
-    !deepLinkRow.deepLink.startsWith("//")
-      ? `t4code://${deepLinkRow.deepLink.slice(1)}`
-      : null;
+    deepLinkRow.deepLink.startsWith("/threads/") &&
+    !deepLinkRow.deepLink.startsWith("//") &&
+    deepLinkRow.deepLink.length > "/threads/".length
+      ? deepLinkRow.deepLink
+      : deepLinkRow && deepLinkRow.environmentId.length > 0 && deepLinkRow.threadId.length > 0
+        ? `/threads/${encodeURIComponent(deepLinkRow.environmentId)}/${encodeURIComponent(deepLinkRow.threadId)}`
+        : null;
+  const deepLink = deepLinkPath ? `t4code://${deepLinkPath.slice(1)}` : null;
   const linkModifiers = deepLink ? [widgetURL(deepLink)] : [];
 
   type SFName = NonNullable<ComponentProps<typeof Image>["systemName"]>;
@@ -315,7 +319,11 @@ function AgentActivity(
       </VStack>
     ),
     bannerSmall: (
-      <VStack alignment="leading" spacing={5} modifiers={[padding({ all: 10 })]}>
+      <VStack
+        alignment="leading"
+        spacing={5}
+        modifiers={[padding({ all: 10 }), ...(deepLink ? [widgetURL(deepLink)] : [])]}
+      >
         <HStack spacing={7} alignment="center">
           {renderLogo(14, primaryForeground)}
           <Text
@@ -388,7 +396,11 @@ function AgentActivity(
       ? renderGlyph(phaseSymbol(heroRow.phase), 13, phaseTint(heroRow.phase), linkModifiers)
       : renderLogo(11, tint, linkModifiers),
     expandedLeading: (
-      <HStack spacing={5} alignment="center" modifiers={[padding({ leading: 4, vertical: 4 })]}>
+      <HStack
+        spacing={5}
+        alignment="center"
+        modifiers={[padding({ leading: 4, vertical: 4 }), ...linkModifiers]}
+      >
         {renderLogo(15, tint)}
         <Text modifiers={[font({ weight: "bold", size: 13 }), foregroundStyle(tint)]}>
           {allDone || hasOutcome ? activeLabel : `${props.activeCount}`}

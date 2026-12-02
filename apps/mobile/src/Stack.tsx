@@ -10,6 +10,7 @@ import {
   NavigationState,
   StackActions,
   useNavigation,
+  useRoute,
 } from "@react-navigation/native";
 import { createNativeStackScreen } from "@react-navigation/native-stack";
 import { msg, T, useGT, useMessages } from "gt-react-native";
@@ -534,6 +535,11 @@ function RootStackLayout(props: {
 
 function NotFoundScreen() {
   const navigation = useNavigation();
+  const route = useRoute();
+  const unmatchedPath =
+    "path" in route && typeof route.path === "string" && route.path.trim().length > 0
+      ? route.path.trim()
+      : null;
   const screenBgStyle = StyleSheet.flatten(useResolveClassNames("bg-screen"));
   const primaryBgStyle = StyleSheet.flatten(useResolveClassNames("bg-primary"));
   const returnHomeButtonStyle = StyleSheet.flatten([
@@ -561,6 +567,11 @@ function NotFoundScreen() {
       <Text className="text-3xl font-t3-bold text-foreground" selectable>
         <T>Route not found</T>
       </Text>
+      {unmatchedPath ? (
+        <Text className="text-center font-t3-mono text-xs text-muted-foreground" selectable>
+          {unmatchedPath}
+        </Text>
+      ) : null}
       <Pressable
         style={returnHomeButtonStyle}
         onPress={() => navigation.dispatch(StackActions.replace("Home"))}

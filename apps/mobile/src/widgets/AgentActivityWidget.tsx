@@ -100,13 +100,16 @@ export function AgentActivityWidget(
   // Widget taps open the containing app, and every build accepts the prod
   // scheme as a link prefix, so dev and preview builds route this too.
   const linkRow = rows[0];
-  const deepLink =
+  const deepLinkPath =
     linkRow &&
-    linkRow.deepLink.length > 1 &&
-    linkRow.deepLink.startsWith("/") &&
-    !linkRow.deepLink.startsWith("//")
-      ? `t4code://${linkRow.deepLink.slice(1)}`
-      : null;
+    linkRow.deepLink.startsWith("/threads/") &&
+    !linkRow.deepLink.startsWith("//") &&
+    linkRow.deepLink.length > "/threads/".length
+      ? linkRow.deepLink
+      : linkRow && linkRow.environmentId.length > 0 && linkRow.threadId.length > 0
+        ? `/threads/${encodeURIComponent(linkRow.environmentId)}/${encodeURIComponent(linkRow.threadId)}`
+        : null;
+  const deepLink = deepLinkPath ? `t4code://${deepLinkPath.slice(1)}` : null;
 
   const background = accessory ? "clear" : isLightScheme ? "#ffffff" : "#1c1c1e";
   const rootModifiers = [

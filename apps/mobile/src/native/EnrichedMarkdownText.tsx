@@ -186,6 +186,8 @@ function codeBlockElement(
   scheme: HighlightScheme,
   accessibilityLabels: AccessibilityLabels,
   selectionMenuConfig: TextSelectionMenuConfig,
+  citeLabel: string,
+  onCiteText?: ((text: string) => void) | undefined,
 ): ReactElement | undefined {
   const renderer = codeFenceRenderer(block.language, mathRenderingEnabled);
   if (renderer.kind === "mermaid") {
@@ -194,6 +196,7 @@ function codeBlockElement(
     ) : undefined;
   }
   if (renderer.kind === "math") {
+    const citeCode = block.code.replace(/^\n+|\n+$/g, "");
     return block.isComplete ? (
       <EnrichedMarkdownText
         // A blank line would end the paragraph, and so the math, early.
@@ -203,6 +206,17 @@ function codeBlockElement(
         containerStyle={{ flexShrink: 1, minWidth: 0 }}
         flavor="github"
         selectable
+        contextMenuItems={
+          onCiteText && citeCode.length > 0
+            ? [
+                {
+                  text: citeLabel,
+                  icon: "quote.bubble",
+                  onPress: () => onCiteText(citeCode),
+                },
+              ]
+            : undefined
+        }
         selectionColor={textStyle.selectionColor}
         selectionHandleColor={textStyle.selectionHandleColor}
         accessibilityLabels={accessibilityLabels}
@@ -220,6 +234,7 @@ function codeBlockElement(
         scheme={scheme}
         textStyle={textStyle}
         codeStyle={markdownStyle.codeBlock}
+        onCiteText={onCiteText}
       />
     );
   }
@@ -410,6 +425,7 @@ export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
     () => ({ ...baseMarkdownStyle, linkVariants }),
     [baseMarkdownStyle, linkVariants],
   );
+  const citeLabel = gt("Cite", { $context: "verb, quote selected text" });
   const renderers = {
     image: renderImage
       ? (block: MarkdownImageBlock) => {
@@ -430,6 +446,8 @@ export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
         themeAppearance,
         accessibilityLabels,
         selectionMenuConfig,
+        citeLabel,
+        props.onCiteText,
       ),
   };
   const resolveNativeImageSource = useRetryingImageSource(resolveImageSource);
@@ -481,7 +499,7 @@ export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
             props.onCiteText
               ? [
                   {
-                    text: gt("Cite", { $context: "verb, quote selected text" }),
+                    text: citeLabel,
                     icon: "quote.bubble",
                     onPress: ({ text }) => props.onCiteText?.(text),
                   },

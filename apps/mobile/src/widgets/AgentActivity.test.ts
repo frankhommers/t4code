@@ -145,6 +145,31 @@ describe("AgentActivity", () => {
     expect(JSON.stringify(layout)).not.toContain("t4code://");
   });
 
+  it("normalizes stale non-/threads deepLinks and attaches widgetURL to bannerSmall and expandedLeading", () => {
+    const layout = render(
+      {
+        title: "T4 Code",
+        subtitle: "",
+        activeCount: 1,
+        updatedAt: "2026-01-01T00:00:00.000Z",
+        activities: [
+          row({
+            environmentId: "env-1",
+            threadId: "thread-9",
+            deepLink: "/env-1/thread-9",
+          }),
+        ],
+      },
+      darkEnv,
+    );
+
+    const expectedUrl = "t4code://threads/env-1/thread-9";
+    expect(JSON.stringify(layout.banner)).toContain(expectedUrl);
+    expect(JSON.stringify(layout.bannerSmall)).toContain(expectedUrl);
+    expect(JSON.stringify(layout.expandedLeading)).toContain(expectedUrl);
+    expect(JSON.stringify(layout.compactTrailing)).toContain(expectedUrl);
+  });
+
   it("shows the working indicator when only running tasks exist", () => {
     const layout = render(
       {
