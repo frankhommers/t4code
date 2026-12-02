@@ -1,9 +1,45 @@
-import type { ProviderDriverKind } from "@t3tools/contracts";
-import { resolveProviderBrandIcon } from "@t3tools/shared/providerBrandIcons";
+import type { ProviderDriverKind, UsageProviderKind } from "@t3tools/contracts";
+import {
+  PROVIDER_BRAND_ICONS,
+  resolveProviderBrandIcon,
+  type ProviderBrandIconId,
+} from "@t3tools/shared/providerBrandIcons";
 import { sanitizeUsageAccountLabel } from "@t3tools/shared/usageLimitsDisplay";
 
 import { cn } from "../../lib/utils";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
+import { PROVIDER_PRESENTATION } from "./usageProviders";
+
+export function UsageModelVendorIcon({
+  brandIconId,
+  provider,
+  className = "size-4",
+}: {
+  readonly brandIconId: ProviderBrandIconId | null;
+  readonly provider: UsageProviderKind;
+  readonly className?: string | undefined;
+}) {
+  if (brandIconId !== null) {
+    const asset = PROVIDER_BRAND_ICONS[brandIconId];
+    return (
+      <img
+        src={asset.dataUri}
+        alt=""
+        aria-hidden="true"
+        className={cn("shrink-0 object-contain", asset.monochrome && "dark:invert", className)}
+      />
+    );
+  }
+
+  const presentation = PROVIDER_PRESENTATION[provider];
+  return (
+    <ProviderInstanceIcon
+      driverKind={presentation.driverKind}
+      displayName={presentation.label}
+      iconClassName={className}
+    />
+  );
+}
 
 export function UsageBrandIcon({
   driver,

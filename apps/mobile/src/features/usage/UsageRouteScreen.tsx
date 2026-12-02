@@ -28,6 +28,7 @@ import {
   type UsageWindowId,
 } from "@t3tools/shared/usageFormat";
 import { formatUsageContractMismatch, usageSourceMessages } from "@t3tools/shared/usageFormatCopy";
+import { parseUsageModelDisplay } from "@t3tools/shared/usageModelPresentation";
 import {
   msg,
   T,
@@ -58,6 +59,7 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { useUsage, type EnvironmentUsageStatus } from "../../state/usage";
 import { SettingsSection } from "../settings/components/SettingsSection";
 import { usageAxisDayLabel, usageAxisHourLabel } from "./usageAxisLabels";
+import { UsageModelVendorIcon } from "./UsageBrandIcon";
 import { UsageDailyChart } from "./UsageDailyChart";
 import { toggleUsageEnvironment } from "./usageEnvironmentSelection";
 import { useRefreshLimits } from "./UsageLimitsSection";
@@ -1026,6 +1028,13 @@ function ModelsSection(props: {
       ? b.costUsd - a.costUsd || b.totalTokens - a.totalTokens
       : b.totalTokens - a.totalTokens || b.costUsd - a.costUsd,
   );
+  const peak =
+    ordered[0] === undefined
+      ? 0
+      : metric === "tokens"
+        ? ordered[0].totalTokens
+        : ordered[0].costUsd;
+  const unpricedLabel = gt({ context: "model with no known price" })`Unpriced`;
 
   return (
     <SettingsSection
@@ -1056,43 +1065,116 @@ function ModelsSection(props: {
         />
       ) : (
         <View className="flex-row flex-wrap">
-          {ordered.map((model, index) => (
-            <View
-              key={`${model.provider}:${model.model}`}
-              className={cn(
-                "flex-row items-center gap-3 p-4",
-                index >= props.columns && "border-t border-border-subtle",
-                index % props.columns === 1 && "border-l border-border-subtle",
-              )}
-              style={{ width: `${100 / props.columns}%` }}
-            >
+          {ordered.map((model, index) => {
+            const presentation = parseUsageModelDisplay(model.model, model.provider);
+            const unknown = isModelCostUnknown(model);
+            const harnessLabel = PROVIDER_LABEL[model.provider];
+            const harnessColor = colors[model.provider];
+            const share = metric === "tokens" ? model.tokenShare : unknown ? null : model.costShare;
+            const magnitude = metric === "tokens" ? model.totalTokens : unknown ? 0 : model.costUsd;
+            const barPercent =
+              magnitude > 0 && peak > 0 ? Math.max(2, (magnitude / peak) * 100) : 0;
+            const primaryValue =
+              metric === "tokens"
+                ? formatTokens(model.totalTokens)
+                : unknown
+                  ? unpricedLabel
+                  : formatUsd(model.costUsd);
+            const secondaryValue =
+              metric === "tokens"
+                ? unknown
+                  ? unpricedLabel
+                  : formatUsd(model.costUsd)
+                : formatTokens(model.totalTokens);
+            const subtitle =
+              share !== null ? `${harnessLabel} · ${formatPercent(share)}` : harnessLabel;
+            const accessibilityLabel = [
+              presentation.displayName,
+              presentation.routePrefix,
+              subtitle,
+              primaryValue,
+              secondaryValue,
+            ]
+              .filter((part): part is string => part !== null && part.length > 0)
+              .join(", ");
+
+            return (
               <View
-                className="size-2.5 shrink-0 rounded-full"
-                style={{ backgroundColor: colors[model.provider] }}
-              />
-              <View className="min-w-0 flex-1 gap-0.5">
-                <Text className="text-base text-foreground" numberOfLines={1}>
-                  {model.model}
-                </Text>
-                <Text className="text-sm text-foreground-muted">
-                  {metric === "tokens"
-                    ? isModelCostUnknown(model)
-                      ? gt`${{ share: formatPercent(model.tokenShare) }} of tokens · no known rates`
-                      : gt`${{ share: formatPercent(model.tokenShare) }} of tokens · ${{ cost: formatUsd(model.costUsd) }}`
-                    : isModelCostUnknown(model)
-                      ? gt`no known rates · ${{ tokens: formatTokens(model.totalTokens) }} tokens`
-                      : gt`${{ share: formatPercent(model.costShare) }} of cost · ${{ tokens: formatTokens(model.totalTokens) }} tokens`}
-                </Text>
+                key={`${model.provider}:${model.model}`}
+                accessible
+                accessibilityLabel={accessibilityLabel}
+                className={cn(
+                  "flex-row items-center gap-3 px-4 py-3.5",
+                  index >= props.columns && "border-t border-border-subtle",
+                  props.columns === 2 && index % 2 === 1 && "border-l border-border-subtle",
+                )}
+                style={{ width: `${100 / props.columns}%` }}
+              >
+                <View className="shrink-0 items-center justify-center">
+                  <UsageModelVendorIcon
+                    brandIconId={presentation.brandIconId}
+                    provider={model.provider}
+                    size={props.columns === 2 ? 20 : 19}
+                  />
+                </View>
+                <View className="min-w-0 flex-1 gap-1">
+                  <View className="min-w-0 flex-row items-baseline gap-1.5">
+                    <Text
+                      className="shrink text-[15px] font-t3-medium text-foreground"
+                      numberOfLines={1}
+                    >
+                      {presentation.displayName}
+                    </Text>
+                    {presentation.routePrefix !== null ? (
+                      <Text
+                        className="max-w-[42%] shrink-0 font-mono text-[11px] text-foreground-tertiary"
+                        numberOfLines={1}
+                      >
+                        {presentation.routePrefix}
+                      </Text>
+                    ) : null}
+                  </View>
+                  <View className="flex-row items-center gap-1.5">
+                    <View
+                      className="size-1.5 shrink-0 rounded-full"
+                      style={{ backgroundColor: harnessColor }}
+                    />
+                    <Text
+                      className="min-w-0 flex-1 text-xs tabular-nums text-foreground-muted"
+                      numberOfLines={1}
+                    >
+                      {subtitle}
+                    </Text>
+                  </View>
+                  <View className="mt-0.5 h-[3.5px] overflow-hidden rounded-full bg-border-subtle">
+                    {barPercent > 0 ? (
+                      <View
+                        className="h-full rounded-full"
+                        style={{ width: `${barPercent}%`, backgroundColor: harnessColor }}
+                      />
+                    ) : null}
+                  </View>
+                </View>
+                <View className="shrink-0 items-end justify-center gap-0.5 pl-1">
+                  <Text
+                    className={cn(
+                      "text-[15px] font-t3-semibold tabular-nums",
+                      metric === "cost" && unknown ? "text-foreground-muted" : "text-foreground",
+                    )}
+                    numberOfLines={1}
+                  >
+                    {primaryValue}
+                  </Text>
+                  <Text className="text-xs tabular-nums text-foreground-muted" numberOfLines={1}>
+                    {secondaryValue}
+                  </Text>
+                </View>
               </View>
-              <Text className="text-base tabular-nums text-foreground">
-                {metric === "tokens"
-                  ? formatTokens(model.totalTokens)
-                  : isModelCostUnknown(model)
-                    ? gt({ context: "model with no known price" })`Unpriced`
-                    : formatUsd(model.costUsd)}
-              </Text>
-            </View>
-          ))}
+            );
+          })}
+          {props.columns === 2 && ordered.length > 2 && ordered.length % 2 === 1 ? (
+            <View aria-hidden className="border-t border-border-subtle" style={{ width: "50%" }} />
+          ) : null}
         </View>
       )}
     </SettingsSection>

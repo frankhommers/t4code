@@ -69,6 +69,7 @@ import {
   type UsageWindowId,
 } from "@t3tools/shared/usageFormat";
 import { formatUsageContractMismatch, usageSourceMessages } from "@t3tools/shared/usageFormatCopy";
+import { parseUsageModelDisplay } from "@t3tools/shared/usageModelPresentation";
 import { Button, InlineButton } from "../ui/button";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import {
@@ -96,6 +97,7 @@ import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { UsageLimitsSection } from "./UsageLimits";
 import { UsagePriceOverrides } from "./UsagePriceOverrides";
 import { UsageProviderChart } from "./UsageProviderChart";
+import { UsageModelVendorIcon } from "./UsageBrandIcon";
 import { SpeedPremium, UsageModelDialog } from "./UsageModelDialog";
 import { UsageShareBar } from "./UsageShareBar";
 import {
@@ -1049,6 +1051,8 @@ function UsageOverview({
                   const hasBar = value > 0 && breakdownPeak > 0;
                   const share = modelShare(model, metric === "tokens" ? "tokens" : "cost");
                   const rowFigures = figureClass(loadingProviders.has(model.provider));
+                  const modelDisplay = parseUsageModelDisplay(model.model, model.provider);
+                  const providerPresentation = PROVIDER_PRESENTATION[model.provider];
                   return (
                     <tr
                       key={key}
@@ -1056,28 +1060,54 @@ function UsageOverview({
                     >
                       <td className="py-2.5 pr-3 pl-2 text-left text-xs">{index + 1}</td>
                       <td className="py-2.5 text-left whitespace-normal">
-                        <button
-                          type="button"
-                          onClick={() => onSelectModel(key)}
-                          className={cn(
-                            "flex items-center gap-2 text-left text-foreground outline-none after:absolute after:inset-0",
-                            !hasBar && "py-1",
-                          )}
-                        >
-                          <ProviderMark provider={model.provider} className="size-3.5" />
-                          {model.model}
-                        </button>
-                        {hasBar ? (
-                          <div aria-hidden className={cn("mt-1.5 h-0.5 max-w-48", rowFigures)}>
-                            <div
-                              className="h-full rounded-full"
-                              style={{
-                                width: `max(0.5rem, ${(value / breakdownPeak) * 100}%)`,
-                                backgroundColor: PROVIDER_PRESENTATION[model.provider].color,
-                              }}
-                            />
+                        <div className="flex items-center gap-2.5">
+                          <UsageModelVendorIcon
+                            brandIconId={modelDisplay.brandIconId}
+                            provider={model.provider}
+                            className="size-4.5"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <button
+                              type="button"
+                              onClick={() => onSelectModel(key)}
+                              className="flex min-w-0 items-baseline gap-1.5 text-left text-foreground outline-none after:absolute after:inset-0"
+                            >
+                              <span className="truncate font-medium">
+                                {modelDisplay.displayName}
+                              </span>
+                              {modelDisplay.routePrefix !== null ? (
+                                <span className="truncate font-mono text-2xs text-muted-foreground/80">
+                                  {modelDisplay.routePrefix}
+                                </span>
+                              ) : null}
+                            </button>
+                            <div className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+                              <span
+                                aria-hidden
+                                className="size-1.5 shrink-0 rounded-full"
+                                style={{ backgroundColor: providerPresentation.color }}
+                              />
+                              <span>{providerPresentation.label}</span>
+                            </div>
+                            {hasBar ? (
+                              <div
+                                aria-hidden
+                                className={cn(
+                                  "mt-1.5 h-1 max-w-52 overflow-hidden rounded-full bg-border/60",
+                                  rowFigures,
+                                )}
+                              >
+                                <div
+                                  className="h-full rounded-full"
+                                  style={{
+                                    width: `max(0.5rem, ${(value / breakdownPeak) * 100}%)`,
+                                    backgroundColor: providerPresentation.color,
+                                  }}
+                                />
+                              </div>
+                            ) : null}
                           </div>
-                        ) : null}
+                        </div>
                       </td>
                       <td className={cn("py-2.5 pl-6 text-foreground", rowFigures)}>
                         {isModelCostUnknown(model) ? (

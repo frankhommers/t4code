@@ -1,9 +1,9 @@
 import { T, useGT, useLocale, Var } from "gt-react";
 import { formatPercent, formatTokens, formatUsd } from "@t3tools/shared/usageFormat";
 import { isModelCostUnknown, type ModelTotals } from "@t3tools/shared/usageMerge";
+import { parseUsageModelDisplay } from "@t3tools/shared/usageModelPresentation";
 
 import { mergeAnsweredUsage, type EnvironmentUsageStatus } from "../../state/usage";
-import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { Button } from "../ui/button";
 import {
   Dialog,
@@ -14,6 +14,7 @@ import {
   DialogPopup,
   DialogTitle,
 } from "../ui/dialog";
+import { UsageModelVendorIcon } from "./UsageBrandIcon";
 import { UsageProviderChart, type UsageChartMetric } from "./UsageProviderChart";
 import { UsageShareBar } from "./UsageShareBar";
 import {
@@ -57,6 +58,7 @@ export function UsageModelDialog({
   );
   const providers = [model.provider];
   const presentation = PROVIDER_PRESENTATION[model.provider];
+  const modelDisplay = parseUsageModelDisplay(model.model, model.provider);
   const costUnknown = isModelCostUnknown(model);
   const hitRate = cacheHitRate(model);
   const perMillion = costPerMillionTokens(model);
@@ -77,16 +79,22 @@ export function UsageModelDialog({
       <DialogPopup className="max-w-3xl">
         <DialogHeader>
           <div className="flex items-center gap-2">
-            <ProviderInstanceIcon
-              driverKind={presentation.driverKind}
-              displayName={presentation.label}
-              iconClassName="size-5"
+            <UsageModelVendorIcon
+              brandIconId={modelDisplay.brandIconId}
+              provider={model.provider}
+              className="size-5"
             />
-            <DialogTitle>{model.model}</DialogTitle>
+            <DialogTitle>{modelDisplay.displayName}</DialogTitle>
           </div>
           <DialogDescription>
             {presentation.label}
             {costUnknown ? "" : ` · ${gt`${{ share: formatPercent(model.costShare) }} of cost`}`}
+            {modelDisplay.displayName !== model.model ? (
+              <>
+                {" · "}
+                <span className="font-mono text-xs">{model.model}</span>
+              </>
+            ) : null}
           </DialogDescription>
         </DialogHeader>
         <DialogPanel>

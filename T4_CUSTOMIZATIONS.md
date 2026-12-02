@@ -700,3 +700,21 @@ Each entry uses `<!-- t4-lock: <id> -->` and explicit path prefixes/files so `sc
   - `AssistantCitation` (`t3-citation://v1/...`) carries optional `image: { name, index, ref? }` metadata so quoted assistant images share the exact same sequential numbering (`1, 2, 3...`), comment binding, provider expansion (`<assistant_citations>`), and cross-device synced drafts as text citations.
   - On **Web/Desktop**, quoting an image inside an assistant message (via the hover bottom-right quick-cite button or right-click **Quote image** / `引用图片`) attaches the image file for the multimodal model (`skipImageInlineChip: true`), inserts the unified citation chip, shows a sequential blue numbered badge + blue outline on the image, and immediately opens the inline comment popover anchored to the image; clicking the badge reopens the comment editor, and clicking a sent image citation card jumps back to and pulses the cited image.
   - On **Mobile**, quoting an image inside an assistant message attaches the image file (`appendReference: false`) and inserts the unified inline citation chip directly into the bottom composer with keyboard focus (matching Mobile's native text citation flow), with tap-to-edit via `AssistantCitationSheet` and unified image + comment cards in sent user messages (`UserMessageCitationCard`).
+
+### 37. Usage Model Breakdown Redesign (Model vs Harness Separation & Bare Vendor Icons)
+
+<!-- t4-lock: usage-model-breakdown -->
+
+- **Status**: `Locked`
+- **Surfaces**: Shared, Mobile (iPhone & iPad), Web, Desktop
+- **Protected Paths**:
+  - `packages/shared/src/usageModelPresentation.ts`
+  - `apps/mobile/src/features/usage/UsageBrandIcon.tsx`
+  - `apps/mobile/src/features/usage/UsageRouteScreen.tsx`
+  - `apps/web/src/components/usage/UsageBrandIcon.tsx`
+  - `apps/web/src/components/usage/UsagePage.tsx`
+  - `apps/web/src/components/usage/UsageModelDialog.tsx`
+- **Non-Negotiable Invariants**:
+  - `parseUsageModelDisplay` formats raw model IDs into human-friendly display names (`gemini-4-neon` → `Gemini 4 Neon`, `claude-opus-5-5` → `Claude Opus 5.5`, `gpt-6.2-sol` → `GPT-6.2-Sol`, `group/auto-claude-haiku-5-5` → `Claude Haiku 5.5` with muted monospace `routePrefix: "group/auto"`) and matches the vendor brand icon against the **model family** first (so e.g. `gemini-4-neon` invoked via Claude Code still displays the Gemini logo).
+  - Model vendor icons (`UsageModelVendorIcon`) render **bare** (no gray background tile/box), matching `ProviderIcon` across the rest of T4 Code, with monochrome icons inheriting `text-foreground` / `dark:invert` and falling back to the harness provider icon when unrecognized.
+  - Usage → Breakdown → Model rows clearly separate the two concepts—**Model** (left bare vendor icon + top-line friendly name + optional monospace route prefix) vs **Harness** (second line `● <Harness Name> · <Share>` + slim relative progress bar tinted with the harness provider color)—with clean right-aligned stacked `tabular-nums` primary/secondary metrics on Mobile (1-col & 2-col with clean odd-row divider handling) and aligned model cell + dialog title presentation on Web/Desktop.
