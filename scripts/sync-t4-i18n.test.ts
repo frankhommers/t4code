@@ -1,5 +1,15 @@
+import * as NodeChildProcess from "node:child_process";
+import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
 import { describe, expect, it } from "vitest";
-import { mergeLocaleCatalog, rewriteBrandToT4 } from "./sync-t4-i18n.ts";
+import {
+  assertSafePrune,
+  mergeLocaleCatalog,
+  readGitJson,
+  resolveGitCommit,
+  rewriteBrandToT4,
+} from "./sync-t4-i18n.ts";
 
 describe("sync-t4-i18n", () => {
   it("rewrites T3 Code / T3 Connect recursively across strings, arrays, and JSX catalog objects", () => {
@@ -54,5 +64,161 @@ describe("sync-t4-i18n", () => {
     expect(result.pruned).toBe(1);
     expect(result.stillMissing).toEqual(["brandNewT4Only"]);
     expect(result.changed).toBe(true);
+  });
+
+  it("carries over T4-only and T4-curated translations when GT re-keys hashes (e.g. GT v12)", () => {
+    const result = mergeLocaleCatalog({
+      sourceEn: {
+        new_t4_only_hash: "Task Board",
+        new_t4_curated_hash: "Settings",
+        new_uncustomized_hash: "Open",
+      },
+      previousEn: {
+        old_t4_only_hash: "Task Board",
+        old_t4_curated_hash: "Settings",
+        old_uncustomized_hash: "Open",
+      },
+      existingLocale: {
+        old_t4_only_hash: "任务看板",
+        old_t4_curated_hash: "T4 专属设置",
+        old_uncustomized_hash: "打开",
+      },
+      baseLocale: {
+        old_t4_curated_hash: "设置",
+        old_uncustomized_hash: "打开",
+      },
+      upstreamEn: {
+        new_t4_curated_hash: "Settings",
+        new_uncustomized_hash: "Open",
+      },
+      upstreamLocale: {
+        new_t4_curated_hash: "偏好设置",
+        new_uncustomized_hash: "开启",
+      },
+    });
+
+    expect(result.nextCatalog).toEqual({
+      new_t4_only_hash: "任务看板",
+      new_t4_curated_hash: "T4 专属设置",
+      new_uncustomized_hash: "开启",
+    });
+    expect(result.carriedOverFromLocal).toBe(2);
+    expect(result.addedFromUpstreamDirect).toBe(1);
+    expect(result.stillMissing).toEqual([]);
+  });
+
+  it("applies three-way merge for upstream corrections while preserving T4-customized wording", () => {
+    const result = mergeLocaleCatalog({
+      sourceEn: {
+        k_upstream_fixed: "Cancel",
+        k_t4_customized: "Worktree",
+      },
+      existingLocale: {
+        k_upstream_fixed: "取消操作",
+        k_t4_customized: "工作树（T4）",
+      },
+      baseLocale: {
+        k_upstream_fixed: "取消操作",
+        k_t4_customized: "工作树",
+      },
+      upstreamEn: {
+        k_upstream_fixed: "Cancel",
+        k_t4_customized: "Worktree",
+      },
+      upstreamLocale: {
+        k_upstream_fixed: "取消",
+        k_t4_customized: "工作副本",
+      },
+    });
+
+    expect(result.nextCatalog).toEqual({
+      k_upstream_fixed: "取消",
+      k_t4_customized: "工作树（T4）",
+    });
+    expect(result.updatedFromUpstream).toBe(1);
+    expect(result.changed).toBe(true);
+  });
+
+  it("refuses to guess ambiguous English strings during brand matching and reports them", () => {
+    const result = mergeLocaleCatalog({
+      sourceEn: {
+        new_t4_direct: "Direct",
+      },
+      existingLocale: {},
+      upstreamEn: {
+        up_direct_conn: "Direct",
+        up_direct_exit: "Direct",
+      },
+      upstreamLocale: {
+        up_direct_conn: "直连",
+        up_direct_exit: "直接退出",
+      },
+    });
+
+    expect(result.nextCatalog).toEqual({});
+    expect(result.ambiguousKeys).toEqual(["new_t4_direct"]);
+    expect(result.stillMissing).toEqual(["new_t4_direct"]);
+  });
+
+  it("aborts on empty source catalog and mass-prune guard unless allowPrune is set", () => {
+    expect(() =>
+      mergeLocaleCatalog({
+        sourceEn: {},
+        existingLocale: { a: "甲", b: "乙" },
+        upstreamEn: null,
+        upstreamLocale: null,
+      }),
+    ).toThrow(/empty source English catalog/i);
+
+    expect(() =>
+      assertSafePrune({
+        label: "apps/web/src/i18n/translations/zh.json",
+        existingCount: 100,
+        nextCount: 90,
+        allowPrune: false,
+      }),
+    ).toThrow(/mass prune/i);
+
+    expect(() =>
+      assertSafePrune({
+        label: "apps/web/src/i18n/translations/zh.json",
+        existingCount: 100,
+        nextCount: 90,
+        allowPrune: true,
+      }),
+    ).not.toThrow();
+
+    expect(() =>
+      assertSafePrune({
+        label: "apps/web/src/i18n/translations/zh.json",
+        existingCount: 2,
+        nextCount: 0,
+        allowPrune: true,
+      }),
+    ).toThrow(/to 0 keys/i);
+  });
+
+  it("validates git refs and throws on invalid JSON in git history while returning null for missing paths", () => {
+    const tmp = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t4-i18n-git-"));
+    try {
+      const git = (args: string[]) =>
+        NodeChildProcess.execFileSync("git", args, { cwd: tmp, encoding: "utf8" });
+      git(["init"]);
+      git(["config", "user.email", "test@example.com"]);
+      git(["config", "user.name", "Test"]);
+      NodeFS.writeFileSync(NodePath.join(tmp, "bad.json"), "{not-json", "utf8");
+      NodeFS.writeFileSync(NodePath.join(tmp, "ok.json"), '{"k":"v"}\n', "utf8");
+      git(["add", "."]);
+      git(["commit", "-m", "init"]);
+
+      const sha = resolveGitCommit(tmp, "HEAD");
+      expect(sha).toMatch(/^[0-9a-f]{40}$/u);
+      expect(() => resolveGitCommit(tmp, "nope/nope")).toThrow(/Invalid git ref/i);
+      expect(readGitJson(tmp, sha, "missing.json")).toBeNull();
+      expect(readGitJson(tmp, sha, "ok.json")).toEqual({ k: "v" });
+      expect(() => readGitJson(tmp, sha, "bad.json")).toThrow(/Invalid JSON/i);
+    } finally {
+      NodeFS.rmSync(tmp, { recursive: true, force: true });
+    }
   });
 });

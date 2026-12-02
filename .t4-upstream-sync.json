@@ -4,13 +4,16 @@
   "lastSyncedUpstreamCommit": "1e6e7d745a",
   "lastSyncedAt": "2026-12-02",
   "redlinePathPatterns": [
-    "telemetry",
-    "analytics",
+    "^apps/server/src/telemetry/",
+    "^infra/relay/src/mobileTelemetry/",
+    "^infra/task-cache/src/telemetry",
+    "^packages/shared/src/telemetryId",
+    "^apps/marketing/",
+    "^apps/website/",
+    "^apps/server/src/agentFeedback/",
+    "^packages/contracts/src/agentFeedback\\.ts$",
     "posthog",
-    "sentry",
-    "apps/marketing/",
-    "apps/website/",
-    "AgentFeedback"
+    "sentry"
   ],
   "permanentlySkippedPrs": [
     {
@@ -30,6 +33,18 @@
       "reason": "Polish (pl) locale excluded from T4 gt.config.json"
     }
   ],
+  "deferredPrs": [
+    {
+      "sha": "b4b58d231c",
+      "pr": 46460,
+      "reason": "General Translation v12 upgrade (1,170 files; removes apps/desktop/scripts/i18n-generate.mjs and re-keys catalogs). Port in a dedicated PR alongside sync-t4-i18n desktop generator & allowlist hash updates."
+    },
+    {
+      "sha": "d2d4a5623e",
+      "pr": 46267,
+      "reason": "HostResources CPU overload warning fix; previously misclassified by broad 'telemetry' redline pattern and has ~415 lines of drift in HostResources.ts — port in a dedicated server host-monitoring sync."
+    }
+  ],
   "history": [
     {
       "date": "2026-12-01",
@@ -40,8 +55,8 @@
     {
       "date": "2026-12-02",
       "range": "772e3d4d694..1e6e7d745a",
-      "portedPrs": 284,
-      "notes": "Wave 1A pure-drift alignment (48) + Wave 1B unlocked fixes (92) + Wave 2A server/mobile/providers (56) + Wave 2B Web UI (62) + Wave 2C cross-layer (26) + auto i18n sync (sync:t4-i18n). Skipped telemetry (#46730), permanent lock/locale skips (#46544, #46892, #46919), 21 @betteroffice/epub preview commits, 5 dep-only bumps, and 9 missing-subsystem commits. Deferred #46460 (GT v12 upgrade, 1170 files) to a dedicated PR."
+      "portedPrs": 286,
+      "notes": "Wave 1A pure-drift alignment (48) + Wave 1B unlocked fixes (92) + Wave 2A server/mobile/providers (56) + Wave 2B Web UI (62) + Wave 2C cross-layer (26) + Opus blind-review completions (#35046, #44982) + auto i18n sync (sync:t4-i18n). Deferred #46460 (GT v12) and #46267 (HostResources) in structured deferredPrs."
     }
   ]
 }

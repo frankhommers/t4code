@@ -635,6 +635,7 @@ describe("watchAntigravityPromptOutcome", () => {
           resumeWith: "continue",
           maxResumeAttempts: 1,
           resumeDelayMs: 8_000,
+          resumeAttemptKey: "antigravity_location_400",
         });
 
         // A normal mid-turn steer (turnStart set, not an outcome-resume retry) still gets one
@@ -656,13 +657,75 @@ describe("watchAntigravityPromptOutcome", () => {
           resumeWith: "continue",
           maxResumeAttempts: 1,
           resumeDelayMs: 8_000,
+          resumeAttemptKey: "antigravity_location_400",
         });
 
-        // If the retry also fails with location 400, stop retrying on this turn and subsequent
-        // turns (even on an already-connected session) until a request actually reaches the model.
+        // A retry triggered by an unrelated 500 that hits its FIRST location 400 still gets its
+        // one location retry and does not block the profile.
+        const mixed500ThenLocationCheck = yield* watchAntigravityPromptOutcome(
+          profileDirectory,
+          "session-warm",
+          {
+            turnStart: warmCheck,
+            isOutcomeResume: true,
+            previousOutcomeFailure: { code: "INTERNAL", message: "Internal error." },
+          },
+        );
+        append("session-warm", [
+          [USER_INPUT, Buffer.from("continue")],
+          [ERROR_MESSAGE, LOCATION_UNSUPPORTED_ERROR],
+        ]);
+        assert.deepEqual(yield* mixed500ThenLocationCheck({ stopReason: "end_turn" }), {
+          ...reusable({
+            class: "provider_error",
+            message: "User location is not supported for the API use.",
+            code: "FAILED_PRECONDITION",
+            retryable: true,
+          }),
+          resumeWith: "continue",
+          maxResumeAttempts: 1,
+          resumeDelayMs: 8_000,
+          resumeAttemptKey: "antigravity_location_400",
+        });
+
+        // A retired check never sets retryable=true and never mutates profile block state.
+        const retiredCheck = yield* watchAntigravityPromptOutcome(
+          profileDirectory,
+          "session-warm",
+          {
+            turnStart: freshCheck,
+            isOutcomeResume: true,
+            previousOutcomeFailure: {
+              code: "FAILED_PRECONDITION",
+              message: "User location is not supported for the API use.",
+            },
+          },
+        );
+        append("session-warm", [
+          [USER_INPUT, Buffer.from("continue")],
+          [ERROR_MESSAGE, LOCATION_UNSUPPORTED_ERROR],
+        ]);
+        assert.equal(
+          (yield* retiredCheck({ stopReason: "end_turn" }, { retired: true }))?.failure.retryable,
+          false,
+        );
+
+        // Start a concurrent slow turn BEFORE the profile becomes blocked.
+        const earlierSlowTurn = yield* watchAntigravityPromptOutcome(
+          profileDirectory,
+          "session-concurrent",
+        );
+        yield* TestClock.adjust("5 seconds");
+
+        // If the location retry also fails with location 400, stop retrying on this turn and
+        // subsequent turns until a newer turn actually reaches the model.
         const retryCheck = yield* watchAntigravityPromptOutcome(profileDirectory, "session-fresh", {
           turnStart: freshCheck,
           isOutcomeResume: true,
+          previousOutcomeFailure: {
+            code: "FAILED_PRECONDITION",
+            message: "User location is not supported for the API use.",
+          },
         });
         append("session-fresh", [
           [USER_INPUT, Buffer.from("continue")],
@@ -678,6 +741,14 @@ describe("watchAntigravityPromptOutcome", () => {
           }),
         );
 
+        // Out-of-order completion: an older turn that started before the block must NOT clear it.
+        yield* TestClock.adjust("1 second");
+        append("session-concurrent", [
+          [USER_INPUT, input],
+          [PLANNER_RESPONSE, reply],
+        ]);
+        assert.isUndefined(yield* earlierSlowTurn({ stopReason: "end_turn" }));
+
         const blockedExisting = yield* watchAntigravityPromptOutcome(
           profileDirectory,
           "session-warm",
@@ -691,8 +762,8 @@ describe("watchAntigravityPromptOutcome", () => {
           false,
         );
 
-        // A real model response clears the blocked state, and after 24h without success the
-        // recent-profile window expires.
+        // A newer turn reaching the model clears the blocked state, and after 24h without success
+        // the recent-profile window expires.
         const recovered = yield* watchAntigravityPromptOutcome(profileDirectory, "session-warm");
         append("session-warm", [
           [USER_INPUT, input],
@@ -707,6 +778,24 @@ describe("watchAntigravityPromptOutcome", () => {
           [ERROR_MESSAGE, LOCATION_UNSUPPORTED_ERROR],
         ]);
         assert.equal((yield* staleCheck({ stopReason: "end_turn" }))?.failure.retryable, false);
+
+        // Protobuf 72-byte length varint (0x48 = 'H') immediately before NOT_FOUND normalizes cleanly.
+        const varintNotFoundPayload = Buffer.concat([
+          Buffer.from([0x12, 0x48]),
+          Buffer.from("NOT_FOUND (code 404): Requested entity was not found."),
+        ]);
+        const varintNotFoundCheck = yield* watchAntigravityPromptOutcome(
+          profileDirectory,
+          "session-varint-404",
+        );
+        append("session-varint-404", [
+          [USER_INPUT, input],
+          [ERROR_MESSAGE, varintNotFoundPayload],
+        ]);
+        assert.equal(
+          (yield* varintNotFoundCheck({ stopReason: "end_turn" }))?.failure.code,
+          "NOT_FOUND",
+        );
       }).pipe(Effect.provide(NodeServices.layer)),
   );
 });

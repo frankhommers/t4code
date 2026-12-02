@@ -437,12 +437,19 @@ interface AcpPromptOutcomeFailure {
   readonly maxResumeAttempts?: number;
   /** Overrides the default retry delay when the flavor sets no explicit retryDelaysMs policy. */
   readonly resumeDelayMs?: number;
+  /** Counts this failure's retries in its own bucket so an earlier unrelated retry does not consume it. */
+  readonly resumeAttemptKey?: string;
 }
 
 export interface AcpPromptOutcomeWatchOptions {
   readonly turnStart?: AcpPromptOutcomeCheck;
   /** True when the prompt is an automatic outcome-resume retry rather than a user turn or steer. */
   readonly isOutcomeResume?: boolean;
+  /** Failure that triggered the automatic outcome-resume retry, when `isOutcomeResume` is true. */
+  readonly previousOutcomeFailure?: {
+    readonly code: string | null;
+    readonly message: string;
+  };
   /**
    * True when the prompt kept a model already confirmed on this session (same model as prior
    * turns, or a mid-turn steer / retry after the model responded).
@@ -2093,6 +2100,10 @@ interface ActiveAcpTurn {
   promptSequence: number;
   /** Automatic resumes already dispatched after resumable outcome failures in this prompt. */
   outcomeResumeAttempts: number;
+  /** Per-key automatic resume counts so an earlier unrelated failure does not consume a keyed cap. */
+  outcomeResumeAttemptsByKey: Map<string, number>;
+  /** Last failure that scheduled an outcome resume on this turn. */
+  lastOutcomeFailure: { readonly code: string | null; readonly message: string } | null;
   /** Sleeping backoff fiber waiting to resend after a resumable outcome failure. */
   outcomeResumeFiber: Fiber.Fiber<void> | undefined;
   /** Requested and resolved model ids active for this turn, used to detect model switches. */
@@ -11065,7 +11076,12 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                       flavor.outcomeResumePolicy?.maxAttempts ??
                         DEFAULT_OUTCOME_RESUME_MAX_ATTEMPTS,
                     );
-                    const maxOutcomeResumeAttempts =
+                    const resumeAttemptKey = hiddenFailure?.resumeAttemptKey;
+                    const priorBucketAttempts =
+                      resumeAttemptKey === undefined
+                        ? context.outcomeResumeAttempts
+                        : (context.outcomeResumeAttemptsByKey.get(resumeAttemptKey) ?? 0);
+                    const maxBucketAttempts =
                       hiddenFailure?.maxResumeAttempts === undefined
                         ? policyMaxAttempts
                         : Math.min(policyMaxAttempts, Math.max(0, hiddenFailure.maxResumeAttempts));
@@ -11076,28 +11092,38 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                       hiddenFailure !== undefined &&
                       resumeWith !== undefined &&
                       steersWithPrompt &&
-                      context.outcomeResumeAttempts < maxOutcomeResumeAttempts
+                      context.outcomeResumeAttempts < policyMaxAttempts &&
+                      priorBucketAttempts < maxBucketAttempts
                     ) {
                       if (hiddenFailure.failure.code === "NOT_FOUND") {
                         context.allowSessionHistoryForNotFound = true;
                         yield* confirmSessionModel(context.nativeThreadId, context.turnModel);
                       }
                       context.outcomeResumeAttempts += 1;
+                      if (resumeAttemptKey !== undefined) {
+                        context.outcomeResumeAttemptsByKey.set(
+                          resumeAttemptKey,
+                          priorBucketAttempts + 1,
+                        );
+                      }
+                      context.lastOutcomeFailure = {
+                        code: hiddenFailure.failure.code,
+                        message: hiddenFailure.failure.message,
+                      };
+                      const delayIndex = priorBucketAttempts;
                       const delayMs = Math.max(
                         0,
                         policyDelaysMs !== undefined
-                          ? (policyDelaysMs[context.outcomeResumeAttempts - 1] ??
-                              policyDelaysMs.at(-1) ??
-                              0)
+                          ? (policyDelaysMs[delayIndex] ?? policyDelaysMs.at(-1) ?? 0)
                           : (hiddenFailure.resumeDelayMs ??
-                              outcomeResumeDelaysMs[context.outcomeResumeAttempts - 1] ??
+                              outcomeResumeDelaysMs[delayIndex] ??
                               outcomeResumeDelaysMs.at(-1) ??
                               0),
                       );
                       yield* reportProviderRetry({
                         sessionId: context.nativeThreadId,
                         failure: hiddenFailure.failure,
-                        maxAttempts: maxOutcomeResumeAttempts,
+                        maxAttempts: Math.max(context.outcomeResumeAttempts, maxBucketAttempts),
                         retryDelayMs: delayMs > 0 ? delayMs : null,
                       });
                       const previousResumeFiber = context.outcomeResumeFiber;
@@ -11541,6 +11567,8 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
               foregroundIdle: yield* Deferred.make<void>(),
               promptSequence: 0,
               outcomeResumeAttempts: 0,
+              outcomeResumeAttemptsByKey: new Map(),
+              lastOutcomeFailure: null,
               outcomeResumeFiber: undefined,
               turnModel,
               allowSessionHistoryForNotFound,
@@ -11839,6 +11867,10 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                         ? {}
                         : { turnStart: context.turnOutcomeCheck }),
                       ...(steerOptions?.isOutcomeResume === true ? { isOutcomeResume: true } : {}),
+                      ...(steerOptions?.isOutcomeResume === true &&
+                      context.lastOutcomeFailure !== null
+                        ? { previousOutcomeFailure: context.lastOutcomeFailure }
+                        : {}),
                       allowSessionHistoryForNotFound: context.allowSessionHistoryForNotFound,
                     });
               const dispatched = yield* Deferred.make<void, never>();
@@ -11856,6 +11888,8 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                       );
                     }
                     context.outcomeResumeAttempts = 0;
+                    context.outcomeResumeAttemptsByKey.clear();
+                    context.lastOutcomeFailure = null;
                   }
                   // `agy acp` rejects a prompt while the running one waits on a question or
                   // approval, so the message waits as a follow-up until the user answers. Only

@@ -1805,6 +1805,113 @@ describe("AcpAdapterV2", () => {
     }).pipe(Effect.provide(layerTest)),
   );
 
+  it.live(
+    "tracks keyed resumeAttemptKey buckets separately across mixed failures and passes previousOutcomeFailure",
+    () =>
+      Effect.gen(function* () {
+        const instanceId = ProviderInstanceId.make("acp-test-prompt-resume-mixed");
+        const threadId = ThreadId.make("thread-acp-prompt-resume-mixed");
+        const server500 = {
+          class: "provider_error",
+          message: "Internal error.",
+          code: "INTERNAL",
+          retryable: true,
+        } as const;
+        const location400 = {
+          class: "provider_error",
+          message: "User location is not supported for the API use.",
+          code: "FAILED_PRECONDITION",
+          retryable: true,
+        } as const;
+        const observedPrevious: Array<string | null | undefined> = [];
+        let checkIndex = 0;
+        const adapter = yield* makeAcpAdapterV2({
+          instanceId,
+          selfInvocation: yield* resolveSelfInvocation(),
+          flavor: {
+            driver: ACP_TEST_DRIVER,
+            capabilities: AcpProviderCapabilitiesV2,
+            steersWithPrompt: () => true,
+            watchPromptOutcome: (_sessionId, options) =>
+              Effect.sync(() => {
+                observedPrevious.push(options?.previousOutcomeFailure?.code);
+                const idx = checkIndex++;
+                return () => {
+                  if (idx === 0) {
+                    return Effect.succeed({
+                      failure: server500,
+                      threadDisposition: "reusable" as const,
+                      resumeWith: "continue",
+                      resumeDelayMs: 5,
+                    });
+                  }
+                  if (idx === 1) {
+                    return Effect.succeed({
+                      failure: location400,
+                      threadDisposition: "reusable" as const,
+                      resumeWith: "continue",
+                      maxResumeAttempts: 1,
+                      resumeDelayMs: 5,
+                      resumeAttemptKey: "antigravity_location_400",
+                    });
+                  }
+                  return Effect.succeed({
+                    failure: { ...location400, retryable: false },
+                    threadDisposition: "reusable" as const,
+                  });
+                };
+              }),
+            makeRuntime: makeMockRuntime({
+              childProcessSpawner: yield* ChildProcessSpawner.ChildProcessSpawner,
+              mockAgentPath: yield* bundledMockAgentPath,
+              wrapRuntime: (runtime) => ({
+                ...runtime,
+                prompt: () => Effect.succeed({ stopReason: "end_turn" as const }),
+              }),
+            }),
+          },
+        });
+        const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          cwd: process.cwd(),
+        });
+        const modelSelection = { instanceId, model: "default" } as const;
+        const runtime = yield* adapter.openSession({
+          threadId,
+          providerSessionId: ProviderSessionId.make("provider-session-acp-prompt-resume-mixed"),
+          modelSelection,
+          runtimePolicy,
+        });
+        const providerThread = yield* runtime.ensureThread({
+          threadId,
+          modelSelection,
+          runtimePolicy,
+        });
+        yield* runtime.startTurn(
+          makeTurnInput({
+            threadId,
+            providerThread,
+            instanceId,
+            modelSelection,
+            runtimePolicy,
+            now: yield* DateTime.now,
+            ordinal: 1,
+          }),
+        );
+        const events = Array.from(
+          yield* runtime.events.pipe(
+            Stream.takeUntil((event) => event.type === "turn.terminal"),
+            Stream.runCollect,
+          ),
+        );
+        const terminal = events.at(-1);
+        assert.equal(terminal?.type === "turn.terminal" ? terminal.status : null, "failed");
+        // Initial turn -> 500 retry -> location 400 retry -> final location 400 failure.
+        assert.deepEqual(observedPrevious, [undefined, "INTERNAL", "FAILED_PRECONDITION"]);
+      }).pipe(Effect.provide(layerTest)),
+  );
+
   it.live("cancels pending outcome-resume backoff promptly when the turn is interrupted", () =>
     Effect.gen(function* () {
       const instanceId = ProviderInstanceId.make("acp-test-prompt-resume-interrupt");

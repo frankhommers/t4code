@@ -1,29 +1,52 @@
 #!/usr/bin/env node
 // Audits git changes against T4_CUSTOMIZATIONS.md, validates locked paths exist, and checks t4-overrides.css.
-// Usage: vp run check:t4-locks [range] [--summary]
+// Usage: vp run check:t4-locks [range] [--summary] [--strict]
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
 
-interface LockEntry {
+export interface LockEntry {
   readonly number: number;
   readonly id: string;
   readonly title: string;
   readonly paths: string[];
 }
 
-const repoRoot = NodePath.resolve(NodePath.dirname(NodeURL.fileURLToPath(import.meta.url)), "..");
-const manifestPath = NodePath.join(repoRoot, "T4_CUSTOMIZATIONS.md");
-const GIT_OPTS = { cwd: repoRoot, encoding: "utf8" as const, maxBuffer: 64 * 1024 * 1024 };
+const defaultRepoRoot = NodePath.resolve(
+  NodePath.dirname(NodeURL.fileURLToPath(import.meta.url)),
+  "..",
+);
 
-function parseManifest(markdown: string): LockEntry[] {
-  const entries: LockEntry[] = [];
-  let current: LockEntry | null = null;
+function gitExec(repoRoot: string, args: readonly string[]): string {
+  return NodeChildProcess.execFileSync("git", [...args], {
+    cwd: repoRoot,
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+  });
+}
+
+function splitNullTerminated(raw: string): string[] {
+  return raw
+    .split("\0")
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0 && !entry.startsWith(".repos/"));
+}
+
+/**
+ * Parses numbered lock entries (`### N. Title`) from T4_CUSTOMIZATIONS.md.
+ * Throws if any numbered lock heading is malformed (missing `t4-lock` ID, duplicate ID,
+ * malformed protected-path bullet, or empty protected-paths list) instead of dropping it silently.
+ */
+export function parseT4LocksManifest(markdown: string): LockEntry[] {
+  const entries: Array<{ number: number; id: string; title: string; paths: string[] }> = [];
+  const errors: string[] = [];
+  let current: { number: number; id: string; title: string; paths: string[] } | null = null;
   let inPaths = false;
 
-  for (const rawLine of markdown.split(/\r?\n/u)) {
-    const line = rawLine.trim();
+  const lines = markdown.split(/\r?\n/u);
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!.trim();
     const headingMatch = /^###\s+(\d+)\.\s+(.+)$/u.exec(line);
     if (headingMatch) {
       current = {
@@ -39,6 +62,9 @@ function parseManifest(markdown: string): LockEntry[] {
 
     const idMatch = /^<!--\s*t4-lock:\s*([a-z0-9-]+)\s*-->$/u.exec(line);
     if (idMatch && current) {
+      if (current.id.length > 0) {
+        errors.push(`Lock #${current.number} (${current.title}) defines multiple t4-lock IDs`);
+      }
       current.id = idMatch[1]!;
       continue;
     }
@@ -49,74 +75,97 @@ function parseManifest(markdown: string): LockEntry[] {
     }
 
     if (inPaths) {
+      if (line.length === 0) continue;
+      if (
+        line.startsWith("- **") ||
+        line.startsWith("### ") ||
+        line.startsWith("## ") ||
+        line === "---"
+      ) {
+        inPaths = false;
+        continue;
+      }
       const pathMatch = /^-\s+`([^`]+)`$/u.exec(line);
       if (pathMatch && current) {
         current.paths.push(pathMatch[1]!);
-      } else if (line.startsWith("- **") || line.startsWith("### ") || line === "---") {
-        inPaths = false;
+      } else if (line.startsWith("-") && current) {
+        errors.push(
+          `Lock #${current.number} (${current.title}) has malformed Protected Paths line ${i + 1}: ${line}`,
+        );
       }
     }
   }
 
-  return entries.filter((entry) => entry.id.length > 0 && entry.paths.length > 0);
+  const seenIds = new Set<string>();
+  for (const entry of entries) {
+    if (entry.id.length === 0) {
+      errors.push(`Lock #${entry.number} (${entry.title}) is missing <!-- t4-lock: <id> -->`);
+    } else if (seenIds.has(entry.id)) {
+      errors.push(`Duplicate t4-lock ID '${entry.id}' in lock #${entry.number}`);
+    } else {
+      seenIds.add(entry.id);
+    }
+    if (entry.paths.length === 0) {
+      errors.push(`Lock #${entry.number} [${entry.id || "missing-id"}] has no Protected Paths`);
+    }
+  }
+
+  if (errors.length > 0) {
+    throw new Error(`Malformed T4_CUSTOMIZATIONS.md lock manifest:\n  - ${errors.join("\n  - ")}`);
+  }
+
+  return entries;
 }
 
-function getTrackedFiles(): string[] {
-  const out = NodeChildProcess.execFileSync("git", ["ls-files"], GIT_OPTS);
-  return out
-    .split(/\r?\n/u)
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0 && !line.startsWith(".repos/"));
+export function stripCssBlockComments(css: string): string {
+  return css.replace(/\/\*[\s\S]*?\*\//gu, "");
 }
 
-function getUpstreamFiles(): Set<string> | null {
+export function matchesProtectedPath(changedFile: string, protectedPath: string): boolean {
+  const normalized = changedFile.split(NodePath.sep).join("/");
+  if (protectedPath.endsWith("/")) {
+    return normalized.startsWith(protectedPath);
+  }
+  return normalized === protectedPath;
+}
+
+export function getTrackedFiles(repoRoot: string): string[] {
+  return splitNullTerminated(gitExec(repoRoot, ["ls-files", "-z"]));
+}
+
+function getUpstreamFiles(repoRoot: string): Set<string> | null {
   try {
-    const out = NodeChildProcess.execFileSync(
-      "git",
-      ["ls-tree", "-r", "--name-only", "upstream/main"],
-      GIT_OPTS,
-    );
     return new Set(
-      out
-        .split(/\r?\n/u)
-        .map((line) => line.trim())
-        .filter((line) => line.length > 0 && !line.startsWith(".repos/")),
+      splitNullTerminated(
+        gitExec(repoRoot, ["ls-tree", "-r", "--name-only", "-z", "upstream/main"]),
+      ),
     );
   } catch {
     return null;
   }
 }
 
-function getChangedFiles(rangeArg: string | undefined): string[] {
+export function getChangedFiles(repoRoot: string, rangeArg: string | undefined): string[] {
   if (rangeArg) {
-    const out = NodeChildProcess.execFileSync("git", ["diff", "--name-only", rangeArg], GIT_OPTS);
-    return out
-      .split(/\r?\n/u)
-      .map((line) => line.trim())
-      .filter(Boolean);
+    return splitNullTerminated(
+      gitExec(repoRoot, ["diff", "--name-only", "--no-renames", "-z", rangeArg]),
+    );
   }
 
-  const staged = NodeChildProcess.execFileSync(
-    "git",
-    ["diff", "--cached", "--name-only"],
-    GIT_OPTS,
+  const staged = splitNullTerminated(
+    gitExec(repoRoot, ["diff", "--cached", "--name-only", "--no-renames", "-z"]),
   );
-  const unstaged = NodeChildProcess.execFileSync("git", ["diff", "--name-only"], GIT_OPTS);
-  return [
-    ...new Set(
-      [...staged.split(/\r?\n/u), ...unstaged.split(/\r?\n/u)].map((l) => l.trim()).filter(Boolean),
-    ),
-  ];
+  const unstaged = splitNullTerminated(
+    gitExec(repoRoot, ["diff", "--name-only", "--no-renames", "-z"]),
+  );
+  const untracked = splitNullTerminated(
+    gitExec(repoRoot, ["ls-files", "--others", "--exclude-standard", "-z"]),
+  );
+  return [...new Set([...staged, ...unstaged, ...untracked])];
 }
 
-function matchesProtectedPath(changedFile: string, protectedPath: string): boolean {
-  if (protectedPath.endsWith("/")) {
-    return changedFile.startsWith(protectedPath);
-  }
-  return changedFile === protectedPath;
-}
-
-function validateInvariants(
+export function validateLockInvariants(
+  repoRoot: string,
   locks: readonly LockEntry[],
   trackedFiles: readonly string[],
 ): string[] {
@@ -138,10 +187,10 @@ function validateInvariants(
 
   const indexCssPath = NodePath.join(repoRoot, "apps/web/src/index.css");
   if (NodeFS.existsSync(indexCssPath)) {
-    const indexCss = NodeFS.readFileSync(indexCssPath, "utf8");
+    const indexCss = stripCssBlockComments(NodeFS.readFileSync(indexCssPath, "utf8"));
     if (!/@import\s+["']\.\/t4-overrides\.css["'];/u.test(indexCss)) {
       errors.push(
-        `Missing T4 CSS override entry: apps/web/src/index.css must contain '@import "./t4-overrides.css";'`,
+        `Missing T4 CSS override entry: apps/web/src/index.css must contain an uncommented '@import "./t4-overrides.css";'`,
       );
     }
   }
@@ -149,8 +198,29 @@ function validateInvariants(
   return errors;
 }
 
-function printSummary(locks: readonly LockEntry[], trackedFiles: readonly string[]): void {
-  const upstreamFiles = getUpstreamFiles();
+export function collectLockHits(
+  locks: readonly LockEntry[],
+  changedFiles: readonly string[],
+): Map<LockEntry, string[]> {
+  const hits = new Map<LockEntry, string[]>();
+  for (const file of changedFiles) {
+    for (const lock of locks) {
+      if (lock.paths.some((protectedPath) => matchesProtectedPath(file, protectedPath))) {
+        const list = hits.get(lock) ?? [];
+        list.push(file);
+        hits.set(lock, list);
+      }
+    }
+  }
+  return hits;
+}
+
+function printSummary(
+  repoRoot: string,
+  locks: readonly LockEntry[],
+  trackedFiles: readonly string[],
+): void {
+  const upstreamFiles = getUpstreamFiles(repoRoot);
   const uniqueFiles = new Map<string, number[]>();
   let totalRules = 0;
 
@@ -182,61 +252,72 @@ function printSummary(locks: readonly LockEntry[], trackedFiles: readonly string
   console.log(
     `[check:t4-locks] Summary — ${locks.length} locked module(s), ${totalRules} path rule(s), ${uniqueFiles.size} unique file(s)` +
       (upstreamFiles
-        ? ` (${t4Only} T4-only / zero-conflict, ${shared} upstream-shared / ${((shared / trackedFiles.length) * 100).toFixed(2)}% of repo)`
+        ? ` (${t4Only} T4-only / zero-conflict, ${shared} upstream-shared / ${((shared / Math.max(1, trackedFiles.length)) * 100).toFixed(2)}% of repo)`
         : ""),
   );
 }
 
-const manifest = NodeFS.readFileSync(manifestPath, "utf8");
-const locks = parseManifest(manifest);
-const args = process.argv.slice(2);
-const showSummary = args.includes("--summary");
-const rangeArg = args.find((arg) => !arg.startsWith("--"));
-const trackedFiles = getTrackedFiles();
+function main(): void {
+  const repoRoot = defaultRepoRoot;
+  const manifestPath = NodePath.join(repoRoot, "T4_CUSTOMIZATIONS.md");
+  const manifest = NodeFS.readFileSync(manifestPath, "utf8");
+  const locks = parseT4LocksManifest(manifest);
 
-const invariantErrors = validateInvariants(locks, trackedFiles);
-if (invariantErrors.length > 0) {
-  console.error(`[check:t4-locks] FAILED — ${invariantErrors.length} manifest invariant error(s):`);
-  for (const error of invariantErrors) {
-    console.error(`  - ${error}`);
+  const args = process.argv.slice(2);
+  const showSummary = args.includes("--summary");
+  const strict = args.includes("--strict");
+  const rangeArg = args.find((arg) => !arg.startsWith("-"));
+  const trackedFiles = getTrackedFiles(repoRoot);
+
+  const invariantErrors = validateLockInvariants(repoRoot, locks, trackedFiles);
+  if (invariantErrors.length > 0) {
+    console.error(
+      `[check:t4-locks] FAILED — ${invariantErrors.length} manifest invariant error(s):`,
+    );
+    for (const error of invariantErrors) {
+      console.error(`  - ${error}`);
+    }
+    process.exit(1);
   }
-  process.exit(1);
-}
 
-if (showSummary) {
-  printSummary(locks, trackedFiles);
-  if (!rangeArg) process.exit(0);
-}
+  if (showSummary) {
+    printSummary(repoRoot, locks, trackedFiles);
+    if (!rangeArg) process.exit(0);
+  }
 
-const changedFiles = getChangedFiles(rangeArg);
+  const changedFiles = getChangedFiles(repoRoot, rangeArg);
+  const hits = collectLockHits(locks, changedFiles);
 
-const hits = new Map<LockEntry, string[]>();
-for (const file of changedFiles) {
-  for (const lock of locks) {
-    if (lock.paths.some((protectedPath) => matchesProtectedPath(file, protectedPath))) {
-      const list = hits.get(lock) ?? [];
-      list.push(file);
-      hits.set(lock, list);
+  if (hits.size === 0) {
+    console.log(
+      `[check:t4-locks] OK — ${changedFiles.length} changed file(s), 0 locked T4 modules touched.`,
+    );
+    process.exit(0);
+  }
+
+  const header = strict ? "FAILED (--strict)" : "WARNING";
+  const output = strict ? console.error : console.log;
+  output(
+    `[check:t4-locks] ${header} — ${hits.size} locked T4 module(s) touched across ${changedFiles.length} changed file(s):`,
+  );
+  for (const [lock, files] of hits) {
+    output(`\n  • #${lock.number} [${lock.id}] ${lock.title}`);
+    for (const file of files) {
+      output(`      - ${file}`);
     }
   }
-}
-
-if (hits.size === 0) {
-  console.log(
-    `[check:t4-locks] OK — ${changedFiles.length} changed file(s), 0 locked T4 modules touched.`,
+  output(
+    `\nReview T4_CUSTOMIZATIONS.md invariants before merging/releasing. Never silently overwrite locked T4 features.`,
   );
-  process.exit(0);
-}
-
-console.log(
-  `[check:t4-locks] WARNING — ${hits.size} locked T4 module(s) touched across ${changedFiles.length} changed file(s):`,
-);
-for (const [lock, files] of hits) {
-  console.log(`\n  • #${lock.number} [${lock.id}] ${lock.title}`);
-  for (const file of files) {
-    console.log(`      - ${file}`);
+  if (strict) {
+    process.exit(1);
   }
 }
-console.log(
-  `\nReview T4_CUSTOMIZATIONS.md invariants before merging/releasing. Never silently overwrite locked T4 features.`,
-);
+
+const isMain =
+  process.argv[1] !== undefined &&
+  NodePath.resolve(process.argv[1]) === NodeURL.fileURLToPath(import.meta.url);
+
+if (isMain) {
+  main();
+}

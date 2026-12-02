@@ -255,14 +255,16 @@ Each entry uses `<!-- t4-lock: <id> -->` and explicit path prefixes/files so `sc
 
 <!-- t4-lock: antigravity-acp -->
 
-- **Status**: `Locked` (`7bc53945ab`, `0ced2f8be8`, `8b77e00612`, `6cb37b532b`, `2a9e74993e`, `1925582ea7`)
+- **Status**: `Locked` (`7bc53945ab`, `0ced2f8be8`, `8b77e00612`, `6cb37b532b`, `2a9e74993e`, `1925582ea7`, `fa22f7369b`)
 - **Surfaces**: Server, `packages/provider-acp`
 - **Protected Paths**:
   - `packages/provider-acp/src/server/adapter.ts`
+  - `apps/server/src/provider/acp/AntigravityTurnOutcome.ts`
   - `apps/server/src/provider/Drivers/AntigravitySkills.ts`
   - `apps/server/src/provider/AntigravityProvider.ts`
 - **Non-Negotiable Invariants**:
   - Flavor-gated, callback-permit-synchronized steer decline (`flavor.promptRefusedWhileAgentWaits`) in `packages/provider-acp/src/server/adapter.ts` — do not downgrade to an unsynchronized or unconditional check.
+  - Per-failure outcome-resume retry controls (`maxResumeAttempts`, `resumeDelayMs`, `resumeAttemptKey`, `isOutcomeResume`, `previousOutcomeFailure`) and transient Antigravity GeoIP location-400 single-retry (8s backoff for recently connected profiles, blocked until a newer turn reaches the model, with protobuf length-varint status normalization) in `AntigravityTurnOutcome.ts` & `packages/provider-acp/src/server/adapter.ts`.
   - ToS-compliant opt-in `agy` CLI quota checks, keychain login visibility, wake latch stability, and session reopen after settings rebuild.
 
 ### 12. Right-Sidebar Context Breakdown & Connectors Management
