@@ -103,3 +103,39 @@ it("keeps the Escape that cancels a rename from also reaching window shortcuts",
   expect(persisted.title).toBe("New thread");
   expect(windowEscapes).toEqual([true]);
 });
+
+it("distinguishes moved threads from remote agent-started threads in the origin badge", async () => {
+  await using screen = await render(
+    <ChatHeader
+      activeThreadEnvironmentId={EnvironmentId.make("environment")}
+      activeThreadId={ThreadId.make("thread:import:abc123")}
+      activeThreadTitle="Calends issue"
+      activeThreadLinkOrigin="Home"
+      activeThreadLinkOriginKind="moved"
+      isServerThread
+      activeProject={null}
+      parentThreadLink={null}
+      onOpenThread={() => {}}
+      rightPanelOpen={false}
+      onNewThreadInProject={() => {}}
+    />,
+  );
+  await expect.element(screen.getByText("Moved from Home")).toBeVisible();
+
+  await screen.rerender(
+    <ChatHeader
+      activeThreadEnvironmentId={EnvironmentId.make("environment")}
+      activeThreadId={ThreadId.make("thread-remote")}
+      activeThreadTitle="Remote agent task"
+      activeThreadLinkOrigin="Home"
+      activeThreadLinkOriginKind="agent"
+      isServerThread
+      activeProject={null}
+      parentThreadLink={null}
+      onOpenThread={() => {}}
+      rightPanelOpen={false}
+      onNewThreadInProject={() => {}}
+    />,
+  );
+  await expect.element(screen.getByText("From Home")).toBeVisible();
+});

@@ -26,17 +26,21 @@ import {
 import { useGT, useMessages } from "gt-react-native";
 import * as Haptics from "expo-haptics";
 import * as Option from "effect/Option";
+import { useAtomValue } from "@effect/atom-react";
+import { resolveLinkOriginLabel } from "@t3tools/client-runtime/state/peerLinks";
 import {
   AuthOrchestrationOperateScope,
   AuthTerminalOperateScope,
   AuthTerminalReadScope,
   DEFAULT_SERVER_SETTINGS,
   EnvironmentId,
+  isMovedThreadId,
   isProviderNativeSubagentThread,
   MessageId,
   ThreadId,
   type ProjectScript,
 } from "@t3tools/contracts";
+import { environmentServerConfigsAtom } from "../../state/server";
 import {
   projectScriptCwd,
   projectScriptRuntimeEnv,
@@ -778,14 +782,19 @@ function ThreadRouteContent(
       : scopeThreadRef(delegatedFrom.environmentId, delegatedFrom.threadId);
   // The title it had at delegation, until this client sees the parent itself.
   const delegatedFromThread = useThreadShell(delegatedFromRef);
+  const environmentServerConfigs = useAtomValue(environmentServerConfigsAtom);
+  const selectedThreadLinkOrigin =
+    resolveLinkOriginLabel(selectedThread?.linkOrigin, environmentServerConfigs) || null;
   const headerSubtitle = [
     selectedThreadProject?.title ?? null,
     selectedEnvironmentConnection?.environmentLabel ?? null,
     // A linked environment's delegated task names its parent; other linked work its origin.
     delegatedFrom !== null
       ? gt("Subagent of {title}", { title: delegatedFromThread?.title ?? delegatedFrom.title })
-      : selectedThread?.linkOrigin
-        ? gt("From {origin}", { origin: selectedThread.linkOrigin.label })
+      : selectedThreadLinkOrigin !== null && selectedThread !== null
+        ? isMovedThreadId(selectedThread.id)
+          ? gt("Moved from {origin}", { origin: selectedThreadLinkOrigin })
+          : gt("From {origin}", { origin: selectedThreadLinkOrigin })
         : null,
   ]
     .filter(Boolean)

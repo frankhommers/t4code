@@ -5082,6 +5082,7 @@
   "e23ad820b25becae": "The thread opens once it connects.",
   "c8d660336f72b272": "Retrying…",
   "41ca8f475c481866": "Subagent of {title}",
+  "1e108ac9a5feedba": "Moved from {origin}",
   "f3e00e6c416eab38": "From {origin}",
   "bdfb9e7660ab25d3": "Could not resume thread",
   "a250feff5c1708bf": "Could not restore draft",

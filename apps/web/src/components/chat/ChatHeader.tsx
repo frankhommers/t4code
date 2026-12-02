@@ -52,6 +52,7 @@ interface ChatHeaderProps {
   activeThreadId: ThreadId;
   activeThreadTitle: string;
   activeThreadLinkOrigin?: string | null | undefined;
+  activeThreadLinkOriginKind?: "moved" | "agent" | undefined;
   isServerThread: boolean;
   activeProject: EnvironmentProject | null;
   parentThreadLink: { threadId: ThreadId; title: string } | null;
@@ -80,6 +81,7 @@ export const ChatHeader = memo(function ChatHeader({
   activeThreadId,
   activeThreadTitle,
   activeThreadLinkOrigin,
+  activeThreadLinkOriginKind = "agent",
   isServerThread,
   activeProject,
   parentThreadLink,
@@ -407,15 +409,28 @@ export const ChatHeader = memo(function ChatHeader({
           {renamingTitle === null && activeThreadLinkOrigin ? (
             <Tooltip>
               <TooltipTrigger render={<Badge variant="info" size="sm" />}>
-                <T>
-                  From <Var>{activeThreadLinkOrigin}</Var>
-                </T>
+                {activeThreadLinkOriginKind === "moved" ? (
+                  <T>
+                    Moved from <Var>{activeThreadLinkOrigin}</Var>
+                  </T>
+                ) : (
+                  <T>
+                    From <Var>{activeThreadLinkOrigin}</Var>
+                  </T>
+                )}
               </TooltipTrigger>
               <TooltipPopup side="top">
-                <T>
-                  Started by an agent on <Var>{activeThreadLinkOrigin}</Var> through a linked
-                  environment.
-                </T>
+                {activeThreadLinkOriginKind === "moved" ? (
+                  <T>
+                    Moved here from <Var>{activeThreadLinkOrigin}</Var> through a linked
+                    environment.
+                  </T>
+                ) : (
+                  <T>
+                    Started by an agent on <Var>{activeThreadLinkOrigin}</Var> through a linked
+                    environment.
+                  </T>
+                )}
               </TooltipPopup>
             </Tooltip>
           ) : null}

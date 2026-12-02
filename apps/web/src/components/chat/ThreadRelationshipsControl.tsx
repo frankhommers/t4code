@@ -75,7 +75,8 @@ import {
   useAnyEnvironmentHiding,
 } from "../../state/entities";
 import { useEnvironment, useEnvironmentProviders } from "../../state/environments";
-import { serverEnvironment } from "../../state/server";
+import { environmentServerConfigsAtom, serverEnvironment } from "../../state/server";
+import { resolveLinkOriginLabel } from "@t3tools/client-runtime/state/peerLinks";
 import {
   applyProviderInstanceSettings,
   deriveProviderInstanceEntries,
@@ -496,6 +497,7 @@ export function ThreadRelationshipsPanel(props: {
   const ref = scopeThreadRef(props.environmentId, props.threadId);
   const projection = useQuietThreadProjection(ref)?.projection ?? null;
   const providersByEnvironment = useEnvironmentProviders();
+  const environmentServerConfigs = useAtomValue(environmentServerConfigsAtom);
   const settings = useAtomValue(serverEnvironment.settingsValueAtom(props.environmentId));
   const relationshipShells = useThreadRelationshipShells(ref);
   const hiddenKeys = useHiddenThreadKeys();
@@ -1116,7 +1118,10 @@ export function ThreadRelationshipsPanel(props: {
             <ThreadLineageRowList hiddenCount={0} onShowMore={() => {}}>
               <DelegatedFromRow
                 delegatedFrom={delegatedFrom}
-                fallbackLabel={currentThread?.linkOrigin?.label}
+                fallbackLabel={
+                  resolveLinkOriginLabel(currentThread?.linkOrigin, environmentServerConfigs) ||
+                  undefined
+                }
                 anyInstanceBadge={hasInstanceBadge(providerEntries)}
               />
             </ThreadLineageRowList>
