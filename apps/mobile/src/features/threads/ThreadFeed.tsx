@@ -1,5 +1,11 @@
 import { AssistantForkButton } from "./AssistantForkButton";
 import { CollapsibleUserMessageBody } from "./CollapsibleUserMessageBody";
+import { UserMessageCitationCard } from "./UserMessageCitationCard";
+import {
+  hasUserMessageCitations,
+  splitUserMessageCitationSegments,
+} from "./userMessageCitationSegments";
+import { AssistantCitationSheet } from "../../components/AssistantCitationSheet";
 import { msg, T, useGT, useLocale, useMessages } from "gt-react-native";
 import { m } from "../../i18n/messages";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
@@ -2376,6 +2382,7 @@ function renderFeedEntry(
     const styles = isUser ? markdownStyles.user : markdownStyles.assistant;
     const attachments = message.attachments ?? [];
     const hasReviewCommentContext = presentation.text.includes("<review_comment");
+    const hasAssistantCitations = isUser && hasUserMessageCitations(renderedText);
     // Android does not reposition children after maxWidth clamps bubbles; definite width prevents wide-block overlap.
     const hasWideBlock = hasWideMarkdownBlock(renderedText, WIDE_MARKDOWN_BLOCK_OPTIONS);
     const assistantTurnStillInProgress =
@@ -2572,7 +2579,7 @@ function renderFeedEntry(
                   ? null
                   : hasReviewCommentContext
                     ? { width: props.reviewCommentBubbleWidth }
-                    : hasWideBlock || foldExpanded
+                    : hasWideBlock || hasAssistantCitations || foldExpanded
                       ? { width: props.duoColumns ? "85%" : props.userBubbleMaxWidth }
                       : null),
               }}
@@ -3019,11 +3026,15 @@ function UserMessageContent(props: UserMessageContentProps) {
 }
 
 function UserMessageMarkdownContent(props: UserMessageContentProps) {
+  const [selectedCitation, setSelectedCitation] = useState<AssistantCitation | null>(null);
   const text = props.text;
   const models = useModelMentions(props.environmentId, text);
   const messages = useMessages();
   const segments = parseReviewCommentMessageSegments(text, messages);
   const hasReviewComment = segments.some((segment) => segment.kind === "review-comment");
+  const hasCitations = segments.some(
+    (segment) => segment.kind === "text" && hasUserMessageCitations(segment.text),
+  );
   const contextClipboardFragment = props.context
     ? (encodeComposerContextFragment({
         version: 1,
@@ -3031,7 +3042,7 @@ function UserMessageMarkdownContent(props: UserMessageContentProps) {
         records: props.context.records,
       }) ?? undefined)
     : undefined;
-  if (!hasReviewComment) {
+  if (!hasReviewComment && !hasCitations) {
     return (
       <SelectableMarkdownText
         markdown={text}
@@ -3047,38 +3058,54 @@ function UserMessageMarkdownContent(props: UserMessageContentProps) {
   }
 
   return (
-    <View className="w-full gap-2">
-      {segments.map((segment) => {
-        if (segment.kind === "review-comment") {
-          return (
-            <ReviewCommentCard
-              key={segment.comment.id}
-              comment={segment.comment}
-              colors={props.reviewCommentColors}
-            />
-          );
-        }
+    <>
+      <View className="w-full gap-2.5">
+        {segments.flatMap((segment) => {
+          if (segment.kind === "review-comment") {
+            return [
+              <ReviewCommentCard
+                key={segment.comment.id}
+                comment={segment.comment}
+                colors={props.reviewCommentColors}
+              />,
+            ];
+          }
 
-        const text = segment.text.trim();
-        if (text.length === 0) {
-          return null;
-        }
+          return splitUserMessageCitationSegments(segment.text, segment.id).map((part) => {
+            if (part.kind === "citation") {
+              return (
+                <UserMessageCitationCard
+                  key={part.id}
+                  citation={part.citation}
+                  textStyle={props.markdownStyles.nativeTextStyle}
+                  onPress={setSelectedCitation}
+                />
+              );
+            }
 
-        return (
-          <SelectableMarkdownText
-            key={segment.id}
-            markdown={text}
-            contextClipboardFragment={contextClipboardFragment}
-            skills={props.skills}
-            models={models}
-            textStyle={props.markdownStyles.nativeTextStyle}
-            preserveSoftBreaks
-            {...props.linkHandlers}
-            renderImage={props.renderImage}
-          />
-        );
-      })}
-    </View>
+            return (
+              <SelectableMarkdownText
+                key={part.id}
+                markdown={part.text}
+                contextClipboardFragment={contextClipboardFragment}
+                skills={props.skills}
+                models={models}
+                textStyle={props.markdownStyles.nativeTextStyle}
+                preserveSoftBreaks
+                {...props.linkHandlers}
+                renderImage={props.renderImage}
+              />
+            );
+          });
+        })}
+      </View>
+      {selectedCitation ? (
+        <AssistantCitationSheet
+          citation={selectedCitation}
+          onClose={() => setSelectedCitation(null)}
+        />
+      ) : null}
+    </>
   );
 }
 
