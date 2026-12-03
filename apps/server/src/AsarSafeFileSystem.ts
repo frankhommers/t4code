@@ -23,7 +23,8 @@ const errorTag = (code: unknown): PlatformError.SystemErrorTag => {
     case "EBUSY":
       return "Busy";
     case "ENOTEMPTY":
-      return "DirectoryNotEmpty";
+      // Effect 4.1.5 SystemErrorTag omits "DirectoryNotEmpty" (introduced in Effect 4.2.0).
+      return "Unknown";
     default:
       return "Unknown";
   }
