@@ -70,8 +70,9 @@ const CODEX_DIRECTIVES = ["codex-file-citation", "codex-followup", "artifact-tem
 const VOID = new Set("area base br col embed hr img input link meta source track wbr".split(" "));
 
 const TAG =
-  /<(\/?)([a-zA-Z][\w:-]*)((?:\s+[^\s"'>/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*)\s*(\/?)>|<!--(?:-?>|[\s\S]*?-->)|<![^>]*>|<\?[\s\S]*?\?>/g;
-const ATTRIBUTE = /([^\s"'>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
+  /<(\/?)([a-zA-Z][\w:-]*)((?:[\t\n\f\r ]+[^\t\n\f\r "'>/=]+(?:[\t\n\f\r ]*=[\t\n\f\r ]*(?:"[^"]*"|'[^']*'|[^\t\n\f\r "'=<>`]+))?)*)[\t\n\f\r ]*(\/?)>|<!--(?:-?>|[\s\S]*?-->)|<![^>]*>|<\?[\s\S]*?\?>/g;
+const ATTRIBUTE =
+  /([^\t\n\f\r "'>/=]+)(?:[\t\n\f\r ]*=[\t\n\f\r ]*(?:"([^"]*)"|'([^']*)'|([^\t\n\f\r "'=<>`]+)))?/g;
 
 // Start tags an HTML parser closes an open `<p>` for, and the elements that scope that search.
 const CLOSES_PARAGRAPH = new Set(
@@ -312,10 +313,23 @@ function normalizeRawTables(node: Root | Element) {
   if (node.type !== "element" || node.tagName !== "table") return;
   const first = node.children.findIndex((child) => isElement(child, "tr"));
   if (first < 0) return;
-  node.children = [
-    ...node.children.slice(0, first),
-    { type: "element", tagName: "tbody", properties: {}, children: node.children.slice(first) },
-  ];
+  const children = node.children.slice(0, first);
+  let rows: ElementContent[] | undefined;
+  for (const child of node.children.slice(first)) {
+    if (isElement(child, "tr")) {
+      if (!rows) {
+        rows = [];
+        children.push({ type: "element", tagName: "tbody", properties: {}, children: rows });
+      }
+      rows.push(child);
+    } else if (rows && child.type === "text" && /^[\t\n\f\r ]*$/.test(child.value)) {
+      rows.push(child);
+    } else {
+      rows = undefined;
+      children.push(child);
+    }
+  }
+  node.children = children;
 }
 
 // Words leaves these raw in Markdown destinations, where micromark percent-encodes them.
@@ -1411,7 +1425,7 @@ const footnoteRefAnchor = (node: Element) => {
 /** Labels of the footnotes `markdown` defines, in quotes and lists too, as Words reads them. */
 export function markdownFootnoteLabels(markdown: string): string[] {
   const candidates = new Map<string, string>();
-  for (const match of markdown.matchAll(/\[\^([^\s[\]]+)\]:/g)) {
+  for (const match of markdown.matchAll(/\[\^((?:[^\s\\[\]]|\\.)+)\]:/g)) {
     const key = match[1]!.toLowerCase();
     if (!candidates.has(key)) candidates.set(key, match[1]!);
   }
