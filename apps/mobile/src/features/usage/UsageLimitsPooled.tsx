@@ -440,7 +440,6 @@ export function UsageLimitsSection({
     readonly accountCount?: number | undefined;
     readonly subtitle?: string | undefined;
     readonly index: number;
-    readonly customized: boolean;
     readonly antigravityToggle?: boolean | undefined;
   }) => (
     <View className="flex-row items-center justify-between gap-2">
@@ -549,7 +548,7 @@ export function UsageLimitsSection({
           onPress={() => openCardDetail(opts.cardKey)}
           className={`${
             detailedWide ? "size-8 bg-subtle" : "size-6 bg-subtle"
-          } relative items-center justify-center rounded-full active:opacity-60`}
+          } items-center justify-center rounded-full active:opacity-60`}
         >
           <SymbolView
             name="ellipsis"
@@ -558,9 +557,6 @@ export function UsageLimitsSection({
             type="monochrome"
             weight="semibold"
           />
-          {opts.customized ? (
-            <View className="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-primary" />
-          ) : null}
         </Pressable>
       </View>
     </View>
@@ -610,7 +606,6 @@ export function UsageLimitsSection({
             accountCount: visibleAccounts.length,
             subtitle: singleSubtitle,
             index,
-            customized: Boolean(cardPref),
             antigravityToggle: hasAntigravityThirdParty,
           })}
           {visibleAccounts.length === 0 ? (
@@ -752,7 +747,6 @@ export function UsageLimitsSection({
             accountCount: visibleAccounts.length,
             subtitle: singleSubtitle,
             index,
-            customized: Boolean(cardPref),
           })}
           {visibleAccounts.length === 0 ? (
             <Text className="py-1 text-xs text-foreground-muted">
@@ -824,7 +818,6 @@ export function UsageLimitsSection({
           title: entry.label,
           providerHint: entry.provider,
           index,
-          customized: Boolean(cardPref),
         })}
         <Text className="text-xl font-t3-bold tabular-nums text-foreground">{entry.balance}</Text>
         {splitSegments.length >= 2 ? (

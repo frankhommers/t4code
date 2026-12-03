@@ -11122,6 +11122,7 @@
     }
   },
   "a5ab121035166e53": "Completa las respuestas pendientes",
+  "25f457f910ba96b7": "Recomendado",
   "545e67cafc32dc6b": "Esta conexión no puede enviar respuestas.",
   "870b48c4ace8376f": ["Se canceló la clonación de ", ["name"]],
   "0d56a11efaf66ce6": ["No se pudo clonar ", ["name"]],
@@ -11157,6 +11158,7 @@
     " · Funciona por su cuenta"
   ],
   "3c7d6219554ab7dc": "Demasiados adjuntos.",
+  "2b32ca48c990923c": "Añadir una nota (opcional)",
   "ae12c2b2be63ee1b": "O escribe una respuesta personalizada",
   "68cefbce5ffdea09": ["Abrir ", ["host"]],
   "3dc0cbed875782b8": "Valor",
@@ -13005,6 +13007,11 @@
   "c6839141901ad51e": "Navegación",
   "f9881573052f2f43": "Navegación flotante con un botón de redactar aparte.",
   "ca84d713416648b5": "Barra de navegación y barra lateral estándar de Android.",
+  "5ecd48e75036ab0c": "Plano",
+  "ce7dec9c20ee8371": "Obsidiana",
+  "7fea2e2a74bbe9c3": "Nocturno",
+  "3fd0f8023ba1858f": "No se pudo cambiar el icono",
+  "9eceaac14de26931": "Icono de la app",
   "5ca31f8a5e4fdd78": "Código y diffs",
   "e69cef7d18483f7d": "Tamaño de fuente personalizado",
   "ba5546045af86fc2": "Tamaño de fuente",

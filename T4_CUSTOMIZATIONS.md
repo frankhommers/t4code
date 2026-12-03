@@ -762,3 +762,35 @@ Each entry uses `<!-- t4-lock: <id> -->` and explicit path prefixes/files so `sc
   - Standard T4 Code builds ship with an empty built-in plugin catalog (`getBuiltinPluginBundles() => []`); third-party or organization-specific plugins are installed externally via `inspectLocal` hash verification (`expectedPackageHash`) + explicit trust approval. Corrupted registries are backed up without resurrecting disabled or uninstalled plugins.
   - Link-resolver plugins resolve bare URLs in batches into native icons, titles, and hover metadata cards while preserving original URLs via `data-markdown-copy` on bare links and preserving custom markdown link labels.
   - Plugin Center is reachable from both the Main Sidebar (`/plugins`) and Settings (`/settings/plugins`, Mobile Settings → Plugins), gated by `capabilities.plugins`.
+
+### 40. Mobile Pending Q&A Redesign & Option + Supplement Coexistence
+
+<!-- t4-lock: mobile-qa-redesign -->
+
+- **Status**: `Locked`
+- **Surfaces**: Mobile (iPhone & iPad), Server (Antigravity elicitation note routing)
+- **Protected Paths**:
+  - `apps/mobile/src/features/threads/mobilePendingUserInput.ts`
+  - `apps/mobile/src/features/threads/PendingUserInputCard.tsx`
+  - `apps/mobile/src/features/threads/QuestionAttachments.tsx`
+  - `apps/mobile/src/features/threads/QuestionAnswerHistory.tsx`
+  - `apps/mobile/src/features/threads/pendingUserInputLayout.ts`
+- **Non-Negotiable Invariants**:
+  - Selecting an offered option and typing in the input below **coexist** without clearing each other: tapping an option keeps any typed supplementary note (placeholder switches to `Add a note (optional)` / `补充说明（可选）`), tapping an active single-select option again deselects it, and submitting combines option(s) + supplementary text via `<option>\n\n<note>` (single-select) or appending `\n\n<note>` to the last selected value (multi-select), routed cleanly to `qN_other` in `AntigravityProtocol` and resolved cleanly by `getQuestionAnswerText`.
+  - Pending questions use a restrained monochrome iOS layout: single-row header with quiet `answered / total` counter, hairline dividers + `1 · header` numbering between questions (no nested gray cards), grouped iOS option container (`rounded-2xl border border-border bg-card`) with monochrome ink checkmark circles/boxes, adaptive max height (`expandToFullAvailableHeight` for multi-question/long prompts), and a single-line `rounded-[22px]` composer pill with bare inline `+` attachment button on the left.
+  - Chat timeline expanded Q&A (`QuestionAnswerHistory`) separates questions with hairline dividers and `1.`/`2.` numbering, keeps questions muted (`text-foreground-muted`), and highlights user answers with a left accent hairline (`border-l-2 border-border`) and primary-ink text (`font-t3-medium text-foreground`), splitting primary choice and supplementary note onto separate lines when present.
+
+### 41. iOS Alternate App Icon Switcher (Blueprint Default)
+
+<!-- t4-lock: ios-alternate-app-icons -->
+
+- **Status**: `Locked`
+- **Surfaces**: Mobile (iOS — iPhone & iPad)
+- **Protected Paths**:
+  - `apps/mobile/plugins/withIosAlternateAppIcons.cjs`
+  - `apps/mobile/src/native/native-app-icon.ts`
+  - `apps/mobile/src/features/settings/appearance/sections/AppIconAppearanceSection.tsx`
+  - `assets/light/app-icon.icon`
+- **Non-Negotiable Invariants**:
+  - Production iOS builds default to the **Blueprint** (`assets/dev/app-icon.icon`) Liquid Glass app icon and bundle three alternate native `.icon` sets (`AppIconBlack`, `AppIconNightly`, `AppIconLight`) via `withIosAlternateAppIcons.cjs` (`ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES` + `ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES`).
+  - Settings → Appearance exposes a 4-icon iOS switcher (`AppIconAppearanceSection`) backed by `T3NativeControlsModule.getAlternateIconState` / `setAlternateIconName`, degrading gracefully (hidden without crashing) on older native binaries running an OTA before the native build is installed.

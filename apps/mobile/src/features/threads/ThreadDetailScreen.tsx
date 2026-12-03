@@ -214,6 +214,7 @@ import {
   ESTIMATED_KEYBOARD_HEIGHT,
   USER_INPUT_TOGGLE_DURATION_MS,
 } from "./pendingUserInputLayout";
+import { shouldExpandPendingUserInput } from "./mobilePendingUserInput";
 import { useComposerBottomInset } from "../../components/ComposerSurface";
 import {
   COMPOSER_COLLAPSED_CHROME,
@@ -1124,6 +1125,9 @@ function ThreadDetailBody(
   // view translates, so it gets the full height while the keyboard is closed and never crosses
   // the header while the keyboard moves.
   const { height: keyboardTranslation } = useReanimatedKeyboardAnimation();
+  const expandPendingUserInput = shouldExpandPendingUserInput(
+    props.activePendingUserInput?.questions,
+  );
   const pendingUserInputMaxHeight = useDerivedValue(() =>
     derivePendingUserInputMaxHeight({
       windowHeight: screenAreaHeight,
@@ -1133,6 +1137,7 @@ function ThreadDetailBody(
       composerOverlapHeight:
         composerBottomInset +
         (questionInFlow && showFloatingStatus ? FLOATING_WORKING_CONTROL_COVERAGE : 0),
+      expandToFullAvailableHeight: expandPendingUserInput,
     }),
   );
   // A question pads itself clear of the bottom inset, below the card's own height limit.

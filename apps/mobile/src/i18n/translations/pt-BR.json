@@ -11114,6 +11114,7 @@
     }
   },
   "a5ab121035166e53": "Preencha as respostas pendentes",
+  "25f457f910ba96b7": "Recomendado",
   "545e67cafc32dc6b": "Esta conexão não pode enviar respostas.",
   "870b48c4ace8376f": ["Clone de ", ["name"], " cancelado"],
   "0d56a11efaf66ce6": ["Falha ao clonar ", ["name"]],
@@ -11149,6 +11150,7 @@
     " · Roda por conta própria"
   ],
   "3c7d6219554ab7dc": "Anexos demais.",
+  "2b32ca48c990923c": "Adicionar uma nota (opcional)",
   "ae12c2b2be63ee1b": "Ou digite uma resposta personalizada",
   "68cefbce5ffdea09": ["Abrir ", ["host"]],
   "3dc0cbed875782b8": "Valor",
@@ -12997,6 +12999,11 @@
   "c6839141901ad51e": "Navegação",
   "f9881573052f2f43": "Navegação flutuante com um botão de escrever separado.",
   "ca84d713416648b5": "Barra de navegação e barra lateral padrão do Android.",
+  "5ecd48e75036ab0c": "Blueprint",
+  "ce7dec9c20ee8371": "Obsidiana",
+  "7fea2e2a74bbe9c3": "Noturno",
+  "3fd0f8023ba1858f": "Não foi possível alterar o ícone do app",
+  "9eceaac14de26931": "Ícone do app",
   "5ca31f8a5e4fdd78": "Código e diffs",
   "e69cef7d18483f7d": "Tamanho de fonte personalizado",
   "ba5546045af86fc2": "Tamanho da fonte",

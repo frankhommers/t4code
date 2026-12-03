@@ -14,7 +14,7 @@ const ATTACHMENT_MENU_ACTIONS: MenuAction[] = [
 
 export function ComposerAttachmentButton(props: {
   readonly disabled?: boolean;
-  readonly size?: "regular" | "large";
+  readonly size?: "compact" | "regular" | "large";
   readonly supportsFiles: boolean;
   readonly onPickMedia: (source: "library" | "camera") => Promise<void>;
   readonly onPickFiles: () => Promise<void>;
@@ -22,18 +22,23 @@ export function ComposerAttachmentButton(props: {
   const gt = useGT();
   const m = useMessages();
   const { scale } = useAndroidControlSizing();
+  const isCompact = props.size === "compact";
   const button = (
     <Pressable
       accessibilityLabel={gt`Add attachment`}
       accessibilityRole="button"
       accessibilityState={{ disabled: props.disabled }}
-      className="size-[44px] shrink-0 items-center justify-center rounded-full active:opacity-70 disabled:opacity-50"
+      className={
+        isCompact
+          ? "size-[38px] shrink-0 items-center justify-center rounded-full active:opacity-70 disabled:opacity-50"
+          : "size-[44px] shrink-0 items-center justify-center rounded-full active:opacity-70 disabled:opacity-50"
+      }
       disabled={props.disabled}
       onPress={props.supportsFiles ? undefined : () => void props.onPickMedia("library")}
     >
       <SymbolView
         name="plus"
-        size={Math.round((props.size === "large" ? 26 : 20) * scale)}
+        size={Math.round((props.size === "large" ? 26 : isCompact ? 18 : 20) * scale)}
         weight="regular"
         tintColorClassName="accent-icon"
         type="monochrome"

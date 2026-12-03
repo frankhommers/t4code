@@ -11051,6 +11051,7 @@
     }
   },
   "a5ab121035166e53": "Fyll i de väntande svaren",
+  "25f457f910ba96b7": "Rekommenderas",
   "545e67cafc32dc6b": "Den här anslutningen kan inte skicka svar.",
   "870b48c4ace8376f": ["Avbröt kloningen av ", ["name"]],
   "0d56a11efaf66ce6": ["Det gick inte att klona ", ["name"]],
@@ -11086,6 +11087,7 @@
     " · Körs på egen hand"
   ],
   "3c7d6219554ab7dc": "För många bilagor.",
+  "2b32ca48c990923c": "Lägg till anteckning (valfritt)",
   "ae12c2b2be63ee1b": "Eller skriv ett eget svar",
   "68cefbce5ffdea09": ["Öppna ", ["host"]],
   "3dc0cbed875782b8": "Värde",
@@ -12925,6 +12927,11 @@
   "c6839141901ad51e": "Navigering",
   "f9881573052f2f43": "Flytande navigering med en separat skrivknapp.",
   "ca84d713416648b5": "Standardnavigeringsfält och sidolist för Android.",
+  "5ecd48e75036ab0c": "Ritning",
+  "ce7dec9c20ee8371": "Obsidian",
+  "7fea2e2a74bbe9c3": "Nightly",
+  "3fd0f8023ba1858f": "Det gick inte att byta appikon",
+  "9eceaac14de26931": "Appikon",
   "5ca31f8a5e4fdd78": "Kod och diffar",
   "e69cef7d18483f7d": "Anpassad teckenstorlek",
   "ba5546045af86fc2": "Teckenstorlek",

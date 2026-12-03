@@ -731,7 +731,6 @@ function CardHeader({
   onMoveUp,
   onMoveDown,
   onOpenDetail,
-  customized,
 }: {
   readonly driver?: ProviderDriverKind | undefined;
   readonly label: string;
@@ -744,7 +743,6 @@ function CardHeader({
   readonly onMoveUp?: (() => void) | undefined;
   readonly onMoveDown?: (() => void) | undefined;
   readonly onOpenDetail: () => void;
-  readonly customized: boolean;
 }) {
   const gt = useGT();
   return (
@@ -803,15 +801,8 @@ function CardHeader({
           variant="ghost-muted"
           onClick={onOpenDetail}
           aria-label={gt`Manage ${{ label }}`}
-          className="relative"
         >
           <MoreHorizontalIcon className="size-3.5" aria-hidden="true" />
-          {customized ? (
-            <span
-              aria-hidden
-              className="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-primary"
-            />
-          ) : null}
         </Button>
       </div>
     </div>
@@ -914,7 +905,6 @@ function UnifiedNativePoolCard({
           onMoveUp={onMoveUp}
           onMoveDown={onMoveDown}
           onOpenDetail={onOpenDetail}
-          customized={Boolean(cardPref)}
         />
 
         {visibleAccounts.length === 0 ? (
@@ -1080,7 +1070,6 @@ function UnifiedMagpieGroupCard({
         onMoveUp={onMoveUp}
         onMoveDown={onMoveDown}
         onOpenDetail={onOpenDetail}
-        customized={Boolean(cardPref)}
       />
 
       {visibleAccounts.length === 0 ? (
@@ -1145,7 +1134,6 @@ function UnifiedMagpieGroupCard({
 
 function UnifiedBalanceCard({
   balance,
-  cardPref,
   viewMode,
   canMoveUp,
   canMoveDown,
@@ -1154,7 +1142,6 @@ function UnifiedBalanceCard({
   onOpenDetail,
 }: {
   readonly balance: MergedUsageLimitBalance;
-  readonly cardPref: UsageLimitsCardDisplayPreference | undefined;
   readonly viewMode: UsageLimitsViewMode;
   readonly canMoveUp: boolean;
   readonly canMoveDown: boolean;
@@ -1180,7 +1167,6 @@ function UnifiedBalanceCard({
         onMoveUp={onMoveUp}
         onMoveDown={onMoveDown}
         onOpenDetail={onOpenDetail}
-        customized={Boolean(cardPref)}
       />
       <div className="flex items-baseline justify-between gap-2">
         <span className="text-xl font-semibold tracking-tight text-foreground tabular-nums">
@@ -1512,7 +1498,6 @@ export function UsageLimitsPooled({
                 <UnifiedBalanceCard
                   key={card.cardKey}
                   balance={card.balance}
-                  cardPref={cardPref}
                   viewMode={viewMode}
                   canMoveUp={canMoveUp}
                   canMoveDown={canMoveDown}

@@ -10930,6 +10930,7 @@
     }
   },
   "a5ab121035166e53": "Fill in the pending answers",
+  "25f457f910ba96b7": "Recommended",
   "545e67cafc32dc6b": "This connection cannot submit answers.",
   "870b48c4ace8376f": ["Cancelled cloning ", ["name"]],
   "0d56a11efaf66ce6": ["Failed to clone ", ["name"]],
@@ -10964,6 +10965,7 @@
     " · Runs on its own"
   ],
   "3c7d6219554ab7dc": "Too many attachments.",
+  "2b32ca48c990923c": "Add a note (optional)",
   "ae12c2b2be63ee1b": "Or type a custom answer",
   "68cefbce5ffdea09": ["Open ", ["host"]],
   "3dc0cbed875782b8": "Value",
@@ -12802,6 +12804,11 @@
   "c6839141901ad51e": "Navigation",
   "f9881573052f2f43": "Floating navigation with a separate compose button.",
   "ca84d713416648b5": "Standard Android navigation bar and side rail.",
+  "5ecd48e75036ab0c": "Blueprint",
+  "ce7dec9c20ee8371": "Obsidian",
+  "7fea2e2a74bbe9c3": "Nightly",
+  "3fd0f8023ba1858f": "Could not change app icon",
+  "9eceaac14de26931": "App icon",
   "5ca31f8a5e4fdd78": "Code & Diffs",
   "e69cef7d18483f7d": "Custom font size",
   "ba5546045af86fc2": "Font size",

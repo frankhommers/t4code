@@ -11168,6 +11168,7 @@
     }
   },
   "a5ab121035166e53": "Complétez les réponses en attente",
+  "25f457f910ba96b7": "Recommandé",
   "545e67cafc32dc6b": "Cette connexion ne peut pas envoyer de réponses.",
   "870b48c4ace8376f": ["Clonage de ", ["name"], " annulé"],
   "0d56a11efaf66ce6": ["Échec du clonage de ", ["name"]],
@@ -11203,6 +11204,7 @@
     " · Travaille seul"
   ],
   "3c7d6219554ab7dc": "Trop de pièces jointes.",
+  "2b32ca48c990923c": "Ajouter une note (facultatif)",
   "ae12c2b2be63ee1b": "Ou saisissez une réponse personnalisée",
   "68cefbce5ffdea09": ["Ouvrir ", ["host"]],
   "3dc0cbed875782b8": "Valeur",
@@ -13058,6 +13060,11 @@
   "c6839141901ad51e": "Navigation",
   "f9881573052f2f43": "Navigation flottante avec un bouton de rédaction séparé.",
   "ca84d713416648b5": "Barre de navigation et rail latéral Android standard.",
+  "5ecd48e75036ab0c": "Blueprint",
+  "ce7dec9c20ee8371": "Obsidienne",
+  "7fea2e2a74bbe9c3": "Nocturne",
+  "3fd0f8023ba1858f": "Impossible de changer l’icône",
+  "9eceaac14de26931": "Icône de l’app",
   "5ca31f8a5e4fdd78": "Code et diffs",
   "e69cef7d18483f7d": "Taille de police personnalisée",
   "ba5546045af86fc2": "Taille de police",

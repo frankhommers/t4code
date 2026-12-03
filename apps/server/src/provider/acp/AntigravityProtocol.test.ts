@@ -473,6 +473,21 @@ describe("Antigravity permissions and questions", () => {
       action: "accept",
       content: { q1_other: imageRef, q2_other: fileRef },
     });
+
+    expect(
+      form?.respond({
+        q1: "1\n\nKeep a hidden toggle in Settings",
+        q2: ["1", "3\n\nPrioritize lint first"],
+      }),
+    ).toEqual({
+      action: "accept",
+      content: {
+        q1: "1",
+        q1_other: "Keep a hidden toggle in Settings",
+        q2: ["1", "3"],
+        q2_other: "Prioritize lint first",
+      },
+    });
   });
 
   it.each([

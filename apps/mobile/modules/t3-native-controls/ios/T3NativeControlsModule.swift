@@ -249,6 +249,34 @@ public final class T3NativeControlsModule: Module {
     dismissFilePresentation(identifier: identifier)
   }
 
+  @JS
+  @MainActor
+  func getAlternateIconState() async -> [String: Any] {
+    let supported = UIApplication.shared.supportsAlternateIcons
+    let current: Any = UIApplication.shared.alternateIconName ?? NSNull()
+    return [
+      "supported": supported,
+      "iconName": current,
+    ]
+  }
+
+  @JS
+  @MainActor
+  func setAlternateIconName(name: String?) async throws {
+    guard UIApplication.shared.supportsAlternateIcons else {
+      throw NSError(
+        domain: "T3NativeControls",
+        code: 1,
+        userInfo: [NSLocalizedDescriptionKey: "Alternate app icons are not supported on this device."]
+      )
+    }
+    let normalized = (name?.isEmpty == true) ? nil : name
+    if UIApplication.shared.alternateIconName == normalized {
+      return
+    }
+    try await UIApplication.shared.setAlternateIconName(normalized)
+  }
+
   // Rotates the interface without Simulator menu UI scripting, which CI
   // runners cannot perform (osascript is denied Accessibility access there).
   @JS
