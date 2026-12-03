@@ -103,6 +103,7 @@ export interface ProviderUsageScanInput<Config> {
   readonly windowStartMs: number;
   readonly retentionCutoffMs: number;
   readonly awaitRefresh: boolean;
+  readonly fromMemory?: boolean;
 }
 
 interface ProviderUsageRateModel {

@@ -5,7 +5,6 @@ import { pipe } from "effect/Function";
 import type { UsageRecord } from "@t3tools/provider-core/server/usage";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
@@ -426,18 +425,426 @@ function usageCandidates(
   return records;
 }
 
-interface CachedDatabase {
+export interface CachedDatabase {
   readonly fingerprint: string;
   readonly data: Effect.Success<ReturnType<typeof readDatabase>>;
 }
 
-/** Fingerprint canonical DB/WAL paths by size, mtime and ctime; WAL holds new rows, and ctime catches restored mtimes. */
-export const makeAntigravityUsageCache = () => new Map<string, CachedDatabase>();
+export type AntigravityUsageCache = Map<string, CachedDatabase>;
 
-export const readAntigravityUsage = Effect.fn("readAntigravityUsage")(function* (
+/** Fingerprint canonical DB/WAL paths by size, mtime and ctime; WAL holds new rows, and ctime catches restored mtimes. */
+export const makeAntigravityUsageCache = (): AntigravityUsageCache => new Map();
+
+export const ANTIGRAVITY_USAGE_CACHE_FILE_NAME = "usage-antigravity-cache-v1.json";
+const ANTIGRAVITY_USAGE_CACHE_VERSION = 1 as const;
+const ANTIGRAVITY_READ_CONCURRENCY = 8;
+
+interface StatPart {
+  readonly size: number;
+  readonly mtimeMs: number;
+  readonly ctimeMs: number;
+}
+
+const formatStatPart = (part: StatPart | null) =>
+  part === null ? "-" : `${part.size}:${part.mtimeMs}:${part.ctimeMs}`;
+
+const sameFileContentMeta = (a: StatPart | null, b: StatPart | null) =>
+  a === null ? b === null : b !== null && a.size === b.size && a.mtimeMs === b.mtimeMs;
+
+const statPartOf = (file: string) =>
+  Effect.tryPromise({
+    try: () => NodeFSP.stat(file),
+    catch: (cause) => new AntigravityDatabaseDecodeError({ path: file, cause }),
+  }).pipe(
+    Effect.map((stat): StatPart => ({
+      size: stat.size,
+      mtimeMs: stat.mtimeMs,
+      ctimeMs: stat.ctimeMs,
+    })),
+  );
+
+type SerializedAntigravityCandidate = readonly [
+  timestampMs: number,
+  modelIndex: number,
+  sessionIndex: number,
+  uncachedInputTokens: number,
+  cachedInputTokens: number,
+  cacheCreationTokens: number,
+  outputTokens: number,
+  reasoningTokens: number,
+  dedupeKey: string | null,
+  modelId: number,
+  modelQuality: number,
+  timestampQuality: number,
+  keys: readonly string[],
+];
+
+interface SerializedAntigravityDatabase {
+  readonly f: string;
+  readonly d: null | {
+    readonly m: readonly (readonly [number, string | null])[];
+    readonly c: readonly SerializedAntigravityCandidate[];
+  };
+}
+
+interface SerializedAntigravityCache {
+  readonly version: number;
+  readonly models: readonly string[];
+  readonly sessions: readonly string[];
+  readonly files: Readonly<Record<string, SerializedAntigravityDatabase>>;
+}
+
+export function encodeAntigravityUsageCache(cache: AntigravityUsageCache): Iterable<string> {
+  const entries = [...cache];
+  function* encode() {
+    const models: string[] = [];
+    const sessions: string[] = [];
+    const modelIndex = new Map<string, number>();
+    const sessionIndex = new Map<string, number>();
+    const intern = (table: string[], index: Map<string, number>, value: string) => {
+      const existing = index.get(value);
+      if (existing !== undefined) return existing;
+      const next = table.length;
+      table.push(value);
+      index.set(value, next);
+      return next;
+    };
+    yield '{"files":{';
+    let first = true;
+    for (const [filePath, entry] of entries) {
+      const serialized: SerializedAntigravityDatabase = {
+        f: entry.fingerprint,
+        d:
+          entry.data === null
+            ? null
+            : {
+                m: [...entry.data.models.entries()],
+                c: entry.data.candidates.map((candidate) => [
+                  candidate.record.timestampMs,
+                  intern(models, modelIndex, candidate.record.model),
+                  intern(sessions, sessionIndex, candidate.record.sessionId),
+                  candidate.record.totals.uncachedInputTokens,
+                  candidate.record.totals.cachedInputTokens,
+                  candidate.record.totals.cacheCreationTokens,
+                  candidate.record.totals.outputTokens,
+                  candidate.record.totals.reasoningTokens,
+                  candidate.record.dedupeKey,
+                  candidate.modelId,
+                  candidate.modelQuality,
+                  candidate.timestampQuality,
+                  candidate.keys,
+                ]),
+              },
+      };
+      yield `${first ? "" : ","}${JSON.stringify(filePath)}:${JSON.stringify(serialized)}`;
+      first = false;
+    }
+    const tail = JSON.stringify({
+      version: ANTIGRAVITY_USAGE_CACHE_VERSION,
+      models,
+      sessions,
+    });
+    yield `},${tail.slice(1)}`;
+  }
+  return encode();
+}
+
+export function decodeAntigravityUsageCache(document: unknown): AntigravityUsageCache {
+  const cache: AntigravityUsageCache = new Map();
+  if (typeof document !== "object" || document === null) return cache;
+  const root = document as Partial<SerializedAntigravityCache>;
+  if (root.version !== ANTIGRAVITY_USAGE_CACHE_VERSION) return cache;
+  if (!Array.isArray(root.models) || !Array.isArray(root.sessions)) return cache;
+  if (typeof root.files !== "object" || root.files === null) return cache;
+  if (!root.models.every((value) => typeof value === "string")) return cache;
+  if (!root.sessions.every((value) => typeof value === "string")) return cache;
+  const models = root.models as readonly string[];
+  const sessions = root.sessions as readonly string[];
+
+  for (const [filePath, raw] of Object.entries(root.files)) {
+    if (typeof raw !== "object" || raw === null) continue;
+    const entry = raw as Partial<SerializedAntigravityDatabase>;
+    if (typeof entry.f !== "string") continue;
+    if (entry.d === null) {
+      cache.set(filePath, { fingerprint: entry.f, data: null });
+      continue;
+    }
+    if (typeof entry.d !== "object" || entry.d === undefined) continue;
+    if (!Array.isArray(entry.d.m) || !Array.isArray(entry.d.c)) continue;
+    const decodedModels = new Map<number, string | null>();
+    let valid = true;
+    for (const pair of entry.d.m) {
+      if (
+        !Array.isArray(pair) ||
+        pair.length !== 2 ||
+        typeof pair[0] !== "number" ||
+        !Number.isFinite(pair[0]) ||
+        (pair[1] !== null && typeof pair[1] !== "string")
+      ) {
+        valid = false;
+        break;
+      }
+      decodedModels.set(pair[0], pair[1]);
+    }
+    if (!valid) continue;
+    const candidates: UsageCandidate[] = [];
+    for (const row of entry.d.c) {
+      if (!Array.isArray(row) || row.length < 13) {
+        valid = false;
+        break;
+      }
+      const [
+        timestampMs,
+        modelIdx,
+        sessionIdx,
+        uncached,
+        cached,
+        cacheCreation,
+        output,
+        reasoning,
+        dedupeKey,
+        modelId,
+        modelQuality,
+        timestampQuality,
+        keys,
+      ] = row as SerializedAntigravityCandidate;
+      const model = typeof modelIdx === "number" ? models[modelIdx] : undefined;
+      const sessionId = typeof sessionIdx === "number" ? sessions[sessionIdx] : undefined;
+      if (
+        typeof timestampMs !== "number" ||
+        !Number.isFinite(timestampMs) ||
+        model === undefined ||
+        sessionId === undefined ||
+        !Number.isFinite(uncached) ||
+        !Number.isFinite(cached) ||
+        !Number.isFinite(cacheCreation) ||
+        !Number.isFinite(output) ||
+        !Number.isFinite(reasoning) ||
+        (dedupeKey !== null && typeof dedupeKey !== "string") ||
+        typeof modelId !== "number" ||
+        !Number.isFinite(modelId) ||
+        typeof modelQuality !== "number" ||
+        !Number.isFinite(modelQuality) ||
+        typeof timestampQuality !== "number" ||
+        !Number.isFinite(timestampQuality) ||
+        !Array.isArray(keys) ||
+        !keys.every((key) => typeof key === "string")
+      ) {
+        valid = false;
+        break;
+      }
+      candidates.push({
+        record: {
+          provider: "antigravity",
+          sessionId,
+          timestampMs,
+          model,
+          totals: {
+            uncachedInputTokens: uncached,
+            cachedInputTokens: cached,
+            cacheCreationTokens: cacheCreation,
+            outputTokens: output,
+            reasoningTokens: reasoning,
+          },
+          reportedCostUsd: null,
+          speed: "standard",
+          dedupeKey,
+        },
+        modelId,
+        modelQuality,
+        keys,
+        timestampQuality,
+      });
+    }
+    if (!valid) continue;
+    cache.set(filePath, {
+      fingerprint: entry.f,
+      data: { candidates, models: decodedModels },
+    });
+  }
+  return cache;
+}
+
+interface ResolvedMergedSnapshot {
+  readonly key: string;
+  readonly files: ReadonlyArray<{ readonly root: string; readonly path: string }>;
+  readonly records: ReadonlyArray<{ readonly fileIndex: number; readonly record: UsageRecord }>;
+}
+
+const mergedSnapshotByCache = new WeakMap<AntigravityUsageCache, ResolvedMergedSnapshot>();
+const cacheMutationVersion = new WeakMap<AntigravityUsageCache, number>();
+
+export const antigravityUsageCacheVersion = (cache: AntigravityUsageCache): number =>
+  cacheMutationVersion.get(cache) ?? 0;
+
+const bumpCacheVersion = (cache: AntigravityUsageCache) => {
+  cacheMutationVersion.set(cache, (cacheMutationVersion.get(cache) ?? 0) + 1);
+};
+
+interface PendingDatabase {
+  readonly root: string;
+  readonly path: string;
+  readonly fingerprint: string;
+  readonly data: NonNullable<CachedDatabase["data"]>;
+}
+
+const materializeAntigravityFiles = Effect.fnUntraced(function* (
+  pending: ReadonlyArray<PendingDatabase>,
+  sinceMs: number,
+  cache?: AntigravityUsageCache,
+) {
+  const snapshotKey =
+    cache === undefined
+      ? null
+      : pending.map((entry) => `${entry.root}\0${entry.path}\0${entry.fingerprint}`).join("\n");
+  const cachedSnapshot = snapshotKey === null ? undefined : mergedSnapshotByCache.get(cache!);
+
+  let snapshot: ResolvedMergedSnapshot;
+  if (cachedSnapshot !== undefined && cachedSnapshot.key === snapshotKey) {
+    snapshot = cachedSnapshot;
+  } else {
+    const models = new Map<number, string | null>();
+    for (const { data } of pending) {
+      for (const [id, model] of data.models) {
+        rememberModel(models, id, model);
+      }
+    }
+    const identities = new Map<string, number>();
+    const groups: Array<
+      UsageCandidate & { parent: number; size: number; owner: number; fileIndex: number }
+    > = [];
+    const find = (index: number): number => {
+      let root = index;
+      while (groups[root]!.parent !== root) root = groups[root]!.parent;
+      while (index !== root) {
+        const parent = groups[index]!.parent;
+        groups[index]!.parent = root;
+        index = parent;
+      }
+      return root;
+    };
+    const merge = (left: number, right: number): number => {
+      let a = find(left);
+      let b = find(right);
+      if (a === b) return a;
+      if (groups[a]!.size < groups[b]!.size) [a, b] = [b, a];
+      const target = groups[a]!;
+      const source = groups[b]!;
+      const first = target.owner < source.owner ? target : source;
+      const bestModel =
+        source.modelQuality === target.modelQuality
+          ? first
+          : source.modelQuality > target.modelQuality
+            ? source
+            : target;
+      const bestTime =
+        source.timestampQuality > target.timestampQuality ||
+        (source.timestampQuality === target.timestampQuality &&
+          source.record.timestampMs < target.record.timestampMs)
+          ? source
+          : target;
+      const x = target.record.totals;
+      const y = source.record.totals;
+      target.record = {
+        ...first.record,
+        model: bestModel.record.model,
+        timestampMs: bestTime.record.timestampMs,
+        totals: {
+          uncachedInputTokens: Math.max(x.uncachedInputTokens, y.uncachedInputTokens),
+          cachedInputTokens: Math.max(x.cachedInputTokens, y.cachedInputTokens),
+          cacheCreationTokens: Math.max(x.cacheCreationTokens, y.cacheCreationTokens),
+          outputTokens: Math.max(x.outputTokens, y.outputTokens),
+          reasoningTokens: Math.max(x.reasoningTokens, y.reasoningTokens),
+        },
+      };
+      target.timestampQuality = bestTime.timestampQuality;
+      target.modelQuality = bestModel.modelQuality;
+      target.owner = first.owner;
+      target.fileIndex = first.fileIndex;
+      target.size += source.size;
+      source.parent = a;
+      return a;
+    };
+    const append = (candidate: UsageCandidate, fileIndex: number) => {
+      const index = groups.length;
+      groups.push({ ...candidate, parent: index, size: 1, owner: index, fileIndex });
+      for (const key of candidate.keys) {
+        const existing = identities.get(key);
+        if (existing !== undefined) merge(index, existing);
+        identities.set(key, index);
+      }
+    };
+    for (const [fileIndex, { data }] of pending.entries()) {
+      for (const [index, candidate] of data.candidates.entries()) {
+        const learned = models.get(candidate.modelId);
+        const fallback = learned === null ? undefined : MODEL_IDS[candidate.modelId];
+        const model =
+          (candidate.modelQuality === 4 ? candidate.record.model : "") ||
+          learned ||
+          fallback ||
+          candidate.record.model ||
+          (candidate.modelId > 0
+            ? `antigravity-model-${candidate.modelId}`
+            : "antigravity-unknown");
+        append(
+          {
+            ...candidate,
+            record: { ...candidate.record, model },
+            modelQuality:
+              candidate.modelQuality === 4
+                ? 4
+                : learned
+                  ? 3
+                  : fallback
+                    ? 2
+                    : candidate.modelQuality,
+          },
+          fileIndex,
+        );
+        if (index % 256 === 255) yield* Effect.yieldNow;
+      }
+    }
+    const resolvedRecords: Array<{ readonly fileIndex: number; readonly record: UsageRecord }> = [];
+    for (const [index, group] of groups.entries()) {
+      if (group.parent === index) {
+        resolvedRecords.push({ fileIndex: group.fileIndex, record: withRateModel(group.record) });
+      }
+    }
+    snapshot = {
+      key: snapshotKey ?? "",
+      files: pending.map(({ root, path }) => ({ root, path })),
+      records: resolvedRecords,
+    };
+    if (cache !== undefined && snapshotKey !== null) {
+      mergedSnapshotByCache.set(cache, snapshot);
+    }
+  }
+
+  const files: Array<{ root: string; path: string; records: UsageRecord[] }> = snapshot.files.map(
+    ({ root, path }) => ({ root, path, records: [] }),
+  );
+  for (const { fileIndex, record } of snapshot.records) {
+    if (record.timestampMs >= sinceMs) {
+      files[fileIndex]!.records.push(record);
+    }
+  }
+  return files;
+});
+
+const isPathWithinRoot = (pathService: Path.Path, filePath: string, root: string): boolean => {
+  const relative = pathService.relative(root, filePath);
+  return (
+    relative.length > 0 &&
+    relative !== ".." &&
+    !relative.startsWith(`..${pathService.sep}`) &&
+    !pathService.isAbsolute(relative)
+  );
+};
+
+export const readAntigravityUsageFromCache = Effect.fn("readAntigravityUsageFromCache")(function* (
   conversationsDirectories: string | readonly string[],
   sinceMs: number,
-  cache?: Map<string, CachedDatabase>,
+  cache: AntigravityUsageCache,
 ) {
   const fileSystem = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
@@ -445,171 +852,176 @@ export const readAntigravityUsage = Effect.fn("readAntigravityUsage")(function* 
     typeof conversationsDirectories === "string"
       ? [conversationsDirectories]
       : conversationsDirectories;
-  const files: Array<{ root: string; path: string; records: UsageRecord[] }> = [];
-  const errors: string[] = [];
-  const models = new Map<number, string | null>();
-  const pending: Array<{ data: NonNullable<CachedDatabase["data"]>; fileIndex: number }> = [];
-  const identities = new Map<string, number>();
-  const groups: Array<
-    UsageCandidate & { parent: number; size: number; owner: number; fileIndex: number }
-  > = [];
-  const find = (index: number): number => {
-    let root = index;
-    while (groups[root]!.parent !== root) root = groups[root]!.parent;
-    while (index !== root) {
-      const parent = groups[index]!.parent;
-      groups[index]!.parent = root;
-      index = parent;
-    }
-    return root;
-  };
-  const merge = (left: number, right: number): number => {
-    let a = find(left);
-    let b = find(right);
-    if (a === b) return a;
-    if (groups[a]!.size < groups[b]!.size) [a, b] = [b, a];
-    const target = groups[a]!;
-    const source = groups[b]!;
-    const first = target.owner < source.owner ? target : source;
-    const bestModel =
-      source.modelQuality === target.modelQuality
-        ? first
-        : source.modelQuality > target.modelQuality
-          ? source
-          : target;
-    const bestTime =
-      source.timestampQuality > target.timestampQuality ||
-      (source.timestampQuality === target.timestampQuality &&
-        source.record.timestampMs < target.record.timestampMs)
-        ? source
-        : target;
-    const x = target.record.totals;
-    const y = source.record.totals;
-    target.record = {
-      ...first.record,
-      model: bestModel.record.model,
-      timestampMs: bestTime.record.timestampMs,
-      totals: {
-        uncachedInputTokens: Math.max(x.uncachedInputTokens, y.uncachedInputTokens),
-        cachedInputTokens: Math.max(x.cachedInputTokens, y.cachedInputTokens),
-        cacheCreationTokens: Math.max(x.cacheCreationTokens, y.cacheCreationTokens),
-        outputTokens: Math.max(x.outputTokens, y.outputTokens),
-        reasoningTokens: Math.max(x.reasoningTokens, y.reasoningTokens),
-      },
-    };
-    target.timestampQuality = bestTime.timestampQuality;
-    target.modelQuality = bestModel.modelQuality;
-    target.owner = first.owner;
-    target.fileIndex = first.fileIndex;
-    target.size += source.size;
-    source.parent = a;
-    return a;
-  };
-  const append = (candidate: UsageCandidate, fileIndex: number) => {
-    const index = groups.length;
-    groups.push({ ...candidate, parent: index, size: 1, owner: index, fileIndex });
-    for (const key of candidate.keys) {
-      const existing = identities.get(key);
-      if (existing !== undefined) merge(index, existing);
-      identities.set(key, index);
-    }
-  };
+  const canonicalRoots = yield* Effect.forEach(roots, (root) =>
+    fileSystem.realPath(root).pipe(
+      Effect.orElseSucceed(() => root),
+      Effect.map((canonical) => ({ root, canonical })),
+    ),
+  );
   const visited = new Set<string>();
-  const readFile = Effect.fn("readAntigravityUsage.readFile")(function* (path: string) {
-    const canonical = yield* fileSystem.realPath(path);
-    if (visited.has(canonical)) return null;
-    visited.add(canonical);
-    const fingerprintOf = (file: string) =>
-      Effect.tryPromise({
-        try: () => NodeFSP.stat(file),
-        catch: (cause) => new AntigravityDatabaseDecodeError({ path: file, cause }),
-      }).pipe(
-        Effect.map((stat) => ({ stat, part: `${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}` })),
-      );
-    const { stat, part } = yield* fingerprintOf(path);
-    const wal = yield* fingerprintOf(`${path}-wal`).pipe(Effect.option);
-    const fingerprint = `${part}/${wal._tag === "Some" ? wal.value.part : "-"}`;
-    const cached = cache?.get(canonical);
-    if (cached?.fingerprint === fingerprint) return cached.data;
-    const data = yield* readDatabase(path, pathService.basename(path, ".db"), stat.mtimeMs).pipe(
-      Effect.provide(NodeSqliteClient.layer({ filename: path, readonly: true })),
-    );
-    cache?.set(canonical, { fingerprint, data });
-    return data;
-  });
-  const walk = Effect.fn("antigravityUsageReader.walk")(function* (
+  const pending: PendingDatabase[] = [];
+  for (const { root, canonical } of canonicalRoots) {
+    const matched: Array<{ path: string; entry: CachedDatabase }> = [];
+    for (const [filePath, entry] of cache) {
+      if (visited.has(filePath) || !isPathWithinRoot(pathService, filePath, canonical)) continue;
+      visited.add(filePath);
+      matched.push({ path: filePath, entry });
+    }
+    matched.sort((a, b) => a.path.localeCompare(b.path));
+    for (const { path, entry } of matched) {
+      if (entry.data === null) continue;
+      pending.push({ root, path, fingerprint: entry.fingerprint, data: entry.data });
+    }
+  }
+  const files = yield* materializeAntigravityFiles(pending, sinceMs, cache);
+  return { files, errors: [] as string[] };
+});
+
+export const readAntigravityUsage = Effect.fn("readAntigravityUsage")(function* (
+  conversationsDirectories: string | readonly string[],
+  sinceMs: number,
+  cache?: AntigravityUsageCache,
+) {
+  const fileSystem = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const roots =
+    typeof conversationsDirectories === "string"
+      ? [conversationsDirectories]
+      : conversationsDirectories;
+  const errors: string[] = [];
+  const discovered: Array<{
+    readonly root: string;
+    readonly path: string;
+    readonly canonical: string;
+  }> = [];
+  const visited = new Set<string>();
+
+  const walk = Effect.fnUntraced(function* (
     directory: string,
+    canonicalDirectory: string,
     root: string,
   ): Effect.fn.Return<void> {
-    const names = yield* fileSystem.readDirectory(directory).pipe(
-      Effect.catchTags({
-        PlatformError: (cause) => {
-          if (cause.reason._tag !== "NotFound") errors.push(directory);
-          return Effect.succeed(null);
-        },
+    const dirents = yield* Effect.tryPromise({
+      try: () => NodeFSP.readdir(directory, { withFileTypes: true }),
+      catch: (cause) => cause as NodeJS.ErrnoException,
+    }).pipe(
+      Effect.catch((cause) => {
+        if (cause?.code !== "ENOENT") errors.push(directory);
+        return Effect.succeed(null);
       }),
     );
-    if (names === null) return;
-    names.sort((a, b) => a.localeCompare(b));
-    for (const name of names) {
-      const path = pathService.join(directory, name);
-      // Like a directory listing's entry types: symlinks are neither files nor directories.
-      const isLink = Exit.isSuccess(yield* Effect.exit(fileSystem.readLink(path)));
-      const type = isLink
-        ? "SymbolicLink"
-        : yield* fileSystem.stat(path).pipe(
-            Effect.map((info) => info.type),
-            Effect.orElseSucceed(() => null),
-          );
-      if (type === "Directory") {
-        yield* walk(path, root);
-      } else if ((type === "File" || type === null) && name.endsWith(".db")) {
-        const data = yield* readFile(path).pipe(
-          Effect.catch(() => {
-            errors.push(path);
-            return Effect.succeed(null);
-          }),
-        );
-        if (data === null) continue;
-        for (const [id, model] of data.models) {
-          rememberModel(models, id, model);
-        }
-        const fileIndex = files.length;
-        files.push({ root, path, records: [] });
-        pending.push({ data, fileIndex });
+    if (dirents === null) return;
+    dirents.sort((a, b) => a.name.localeCompare(b.name));
+    for (const dirent of dirents) {
+      if (dirent.isSymbolicLink()) continue;
+      const entryPath = pathService.join(directory, dirent.name);
+      const canonicalEntryPath = pathService.join(canonicalDirectory, dirent.name);
+      if (dirent.isDirectory()) {
+        yield* walk(entryPath, canonicalEntryPath, root);
+        continue;
+      }
+      if (dirent.isFile()) {
+        if (!dirent.name.endsWith(".db")) continue;
+        if (visited.has(canonicalEntryPath)) continue;
+        visited.add(canonicalEntryPath);
+        discovered.push({ root, path: entryPath, canonical: canonicalEntryPath });
+        continue;
+      }
+      // Fallback for filesystems that report DT_UNKNOWN in dirents.
+      const lstat = yield* Effect.tryPromise({
+        try: () => NodeFSP.lstat(entryPath),
+        catch: () => null,
+      }).pipe(Effect.catch(() => Effect.succeed(null)));
+      if (lstat === null || lstat.isSymbolicLink()) continue;
+      if (lstat.isDirectory()) {
+        yield* walk(entryPath, canonicalEntryPath, root);
+      } else if (lstat.isFile() && dirent.name.endsWith(".db")) {
+        if (visited.has(canonicalEntryPath)) continue;
+        visited.add(canonicalEntryPath);
+        discovered.push({ root, path: entryPath, canonical: canonicalEntryPath });
       }
     }
   });
-  for (const root of roots) yield* walk(root, root);
+
+  for (const root of roots) {
+    const canonicalRoot = yield* fileSystem.realPath(root).pipe(Effect.orElseSucceed(() => root));
+    yield* walk(root, canonicalRoot, root);
+  }
+
+  let parsedCount = 0;
+  let cacheMutated = false;
+
+  const readFile = Effect.fnUntraced(function* (entry: {
+    readonly root: string;
+    readonly path: string;
+    readonly canonical: string;
+  }) {
+    const preDb = yield* statPartOf(entry.path);
+    const preWal = yield* statPartOf(`${entry.path}-wal`).pipe(Effect.orElseSucceed(() => null));
+    const preFingerprint = `${formatStatPart(preDb)}/${formatStatPart(preWal)}`;
+    const cached = cache?.get(entry.canonical);
+    if (cached?.fingerprint === preFingerprint) {
+      return { ...entry, fingerprint: cached.fingerprint, data: cached.data };
+    }
+    const data = yield* readDatabase(
+      entry.path,
+      pathService.basename(entry.path, ".db"),
+      preDb.mtimeMs,
+    ).pipe(Effect.provide(NodeSqliteClient.layer({ filename: entry.path, readonly: true })));
+    parsedCount += 1;
+    // Readonly SQLite WAL opens on macOS can bump the companion -wal inode's ctime; recapture the
+    // settled fingerprint when size and mtime did not change so the next scan hits the cache.
+    const postDb = yield* statPartOf(entry.path).pipe(Effect.orElseSucceed(() => null));
+    const postWal = yield* statPartOf(`${entry.path}-wal`).pipe(Effect.orElseSucceed(() => null));
+    const fingerprint =
+      postDb !== null && sameFileContentMeta(preDb, postDb) && sameFileContentMeta(preWal, postWal)
+        ? `${formatStatPart(postDb)}/${formatStatPart(postWal)}`
+        : preFingerprint;
+    if (cache !== undefined) {
+      cache.set(entry.canonical, { fingerprint, data });
+      cacheMutated = true;
+    }
+    return { ...entry, fingerprint, data };
+  });
+
+  const readResults = yield* Effect.forEach(
+    discovered,
+    (entry) =>
+      readFile(entry).pipe(
+        Effect.catch(() => {
+          errors.push(entry.path);
+          return Effect.succeed(null);
+        }),
+      ),
+    { concurrency: ANTIGRAVITY_READ_CONCURRENCY },
+  );
+
   if (cache !== undefined) {
-    for (const key of cache.keys()) if (!visited.has(key)) cache.delete(key);
-  }
-  for (const { data, fileIndex } of pending) {
-    for (const [index, candidate] of data.candidates.entries()) {
-      const learned = models.get(candidate.modelId);
-      const fallback = learned === null ? undefined : MODEL_IDS[candidate.modelId];
-      const model =
-        (candidate.modelQuality === 4 ? candidate.record.model : "") ||
-        learned ||
-        fallback ||
-        candidate.record.model ||
-        (candidate.modelId > 0 ? `antigravity-model-${candidate.modelId}` : "antigravity-unknown");
-      append(
-        {
-          ...candidate,
-          record: { ...candidate.record, model },
-          modelQuality:
-            candidate.modelQuality === 4 ? 4 : learned ? 3 : fallback ? 2 : candidate.modelQuality,
-        },
-        fileIndex,
-      );
-      if (index % 256 === 255) yield* Effect.yieldNow;
+    for (const key of cache.keys()) {
+      if (!visited.has(key)) {
+        cache.delete(key);
+        cacheMutated = true;
+      }
     }
+    if (cacheMutated) bumpCacheVersion(cache);
   }
-  for (const [index, group] of groups.entries()) {
-    if (group.parent === index && group.record.timestampMs >= sinceMs) {
-      files[group.fileIndex]!.records.push(withRateModel(group.record));
-    }
+
+  const pending: PendingDatabase[] = [];
+  for (const result of readResults) {
+    if (result === null || result.data === null) continue;
+    pending.push({
+      root: result.root,
+      path: result.path,
+      fingerprint: result.fingerprint,
+      data: result.data,
+    });
   }
+
+  yield* Effect.annotateCurrentSpan({
+    "usage.files": discovered.length,
+    "usage.files_parsed": parsedCount,
+  });
+
+  const files = yield* materializeAntigravityFiles(pending, sinceMs, cache);
   return { files, errors };
 });

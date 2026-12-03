@@ -1,4 +1,5 @@
 import { RegistryContext } from "@effect/atom-react";
+import { clearCachedUsageSnapshots } from "@t3tools/client-runtime/state/usage";
 import {
   AuthDiagnosticsReadScope,
   USAGE_CONTRACT_VERSION,
@@ -99,6 +100,7 @@ function summaryAtom() {
 }
 
 function setup() {
+  clearCachedUsageSnapshots();
   summaries.clear();
   const session = Atom.make(
     AsyncResult.success({ authenticated: true, scopes: [AuthDiagnosticsReadScope] as string[] }),
@@ -241,5 +243,41 @@ describe("UsageModelDialog", () => {
 
     registry.set(session, AsyncResult.success({ authenticated: true, scopes: [] }));
     await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("hydrates the persisted SWR snapshot immediately on remount while live RPC is pending, then updates live", async () => {
+    const first = setup();
+    first.registry.set(first.month, AsyncResult.success(summary("2026-11-01", 10)));
+    const firstUi = (
+      <RegistryContext.Provider value={first.registry}>
+        <ModelDialogOnUsage input={window("2026-11-01")} />
+      </RegistryContext.Provider>
+    );
+    await using firstScreen = await render(firstUi, { router: false });
+    await expect
+      .element(page.getByRole("dialog").getByRole("cell", { name: "$10.00" }))
+      .toBeVisible();
+    await firstScreen.unmount();
+
+    // Simulate a fresh mount (new AtomRegistry, pending query): SWR snapshot paints immediately.
+    summaries.clear();
+    const pendingMonth = summaryAtom();
+    summaries.set("2026-11-01", pendingMonth);
+    const freshRegistry = AtomRegistry.make();
+    const freshUi = (
+      <RegistryContext.Provider value={freshRegistry}>
+        <ModelDialogOnUsage input={window("2026-11-01")} />
+      </RegistryContext.Provider>
+    );
+    await using _secondScreen = await render(freshUi, { router: false });
+    await expect
+      .element(page.getByRole("dialog").getByRole("cell", { name: "$10.00" }))
+      .toBeVisible();
+
+    // Live RPC resolves with updated numbers -> replaces the cached snapshot.
+    freshRegistry.set(pendingMonth, AsyncResult.success(summary("2026-11-01", 18)));
+    await expect
+      .element(page.getByRole("dialog").getByRole("cell", { name: "$18.00" }))
+      .toBeVisible();
   });
 });

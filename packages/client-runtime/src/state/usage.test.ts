@@ -11,7 +11,13 @@ import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import type { EnvironmentPresentation } from "../connection/presentation.ts";
-import { refreshUsage, refreshUsageLimits } from "./usage.ts";
+import {
+  clearCachedUsageSnapshots,
+  readCachedUsageSummary,
+  refreshUsage,
+  refreshUsageLimits,
+  writeCachedUsageSummary,
+} from "./usage.ts";
 
 const input = {
   sinceDay: UsageDay.make("2026-09-05"),
@@ -223,5 +229,54 @@ describe("limits refresh cooldown", () => {
     expect(await manual).toBe("manual limits");
     expect(await secondManual).toBe("manual limits");
     expect(manualCheck).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("usage SWR local snapshot cache", () => {
+  it("stores settled summaries, skips refreshing ones, and respects TTL", () => {
+    clearCachedUsageSnapshots();
+    const envId = EnvironmentId.make("env-swr");
+    const now = 1_780_000_000_000;
+
+    // Provisional / refreshing summary must not overwrite the local snapshot cache.
+    const provisionalSummary: UsageSummary = {
+      ...summary,
+      sources: [
+        {
+          fingerprint: {
+            hostId: "host-1",
+            provider: "antigravity",
+            resolvedHomePath: "/tmp/ag",
+            volumeId: "vol-1",
+          },
+          status: "ok",
+          scannedFiles: 1,
+          skippedFiles: 0,
+          malformedRecords: 0,
+          distinctSessions: 1,
+          message: null,
+          refreshing: true,
+        },
+      ],
+    };
+    writeCachedUsageSummary(envId, input, provisionalSummary, now);
+    expect(readCachedUsageSummary(envId, input, now)).toBeNull();
+
+    // Settled summary is persisted and read back synchronously.
+    writeCachedUsageSummary(envId, input, summary, now);
+    expect(readCachedUsageSummary(envId, input, now + 60_000)).toEqual(summary);
+
+    // Different model filter uses a separate key.
+    expect(
+      readCachedUsageSummary(
+        envId,
+        { ...input, modelFilter: { include: [{ model: "claude-opus-5-5" }] } },
+        now,
+      ),
+    ).toBeNull();
+
+    // Expired after 24 hours.
+    expect(readCachedUsageSummary(envId, input, now + 24 * 60 * 60 * 1000 + 1)).toBeNull();
+    clearCachedUsageSnapshots();
   });
 });

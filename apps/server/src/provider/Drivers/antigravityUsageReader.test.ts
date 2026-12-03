@@ -13,7 +13,14 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import { parseRateTable, priceUsage } from "../../usage/usagePricing.ts";
 
-import { makeAntigravityUsageCache, readAntigravityUsage } from "./antigravityUsageReader.ts";
+import {
+  antigravityUsageCacheVersion,
+  decodeAntigravityUsageCache,
+  encodeAntigravityUsageCache,
+  makeAntigravityUsageCache,
+  readAntigravityUsage,
+  readAntigravityUsageFromCache,
+} from "./antigravityUsageReader.ts";
 
 const openDatabase = Effect.fn("openDatabase")(function* (filename: string) {
   const context = yield* Layer.build(NodeSqliteClient.layer({ filename }));
@@ -762,5 +769,51 @@ describe("readAntigravityUsage", () => {
         ],
       );
     }).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect(
+    "round-trips Antigravity cache through JSON, serves from memory, and hits cache on subsequent WAL reads",
+    () =>
+      Effect.gen(function* () {
+        const pathService = yield* Path.Path;
+        const dir = yield* tempDir;
+        const dbPath = pathService.join(dir, "session-wal.db");
+        const db = yield* openDatabase(dbPath);
+        yield* db.exec("PRAGMA journal_mode = WAL");
+        yield* db.exec("PRAGMA wal_autocheckpoint = 0");
+        yield* db.exec("CREATE TABLE gen_metadata (idx INTEGER, data BLOB)");
+        yield* db.run("INSERT INTO gen_metadata VALUES (?, ?)", [
+          0,
+          antigravityGeneration("r-wal-1"),
+        ]);
+
+        const cache = makeAntigravityUsageCache();
+        const first = yield* readAntigravityUsage(dir, 0, cache);
+        assert.strictEqual(records(first).length, 1);
+        const versionAfterFirst = antigravityUsageCacheVersion(cache);
+        assert.strictEqual(versionAfterFirst, 1);
+
+        // Second scan without WAL mutations must hit the cache (no ctime churn re-parse).
+        const second = yield* readAntigravityUsage(dir, 0, cache);
+        assert.deepStrictEqual(records(second), records(first));
+        assert.strictEqual(antigravityUsageCacheVersion(cache), versionAfterFirst);
+
+        // Round-trip through compact JSON serialization and serve immediately from memory.
+        const serialized = [...encodeAntigravityUsageCache(cache)].join("");
+        const restored = decodeAntigravityUsageCache(JSON.parse(serialized));
+        assert.strictEqual(restored.size, cache.size);
+
+        const fromMemory = yield* readAntigravityUsageFromCache(dir, 0, restored);
+        assert.deepStrictEqual(records(fromMemory), records(first));
+
+        // Window filtering against memoized merged snapshot returns exact slice.
+        const filteredEmpty = yield* readAntigravityUsageFromCache(dir, 1780000000001, restored);
+        assert.deepStrictEqual(records(filteredEmpty), []);
+
+        // Subsequent live scan against the disk-restored cache hits 100% without re-parsing.
+        const liveAfterRestore = yield* readAntigravityUsage(dir, 0, restored);
+        assert.deepStrictEqual(records(liveAfterRestore), records(first));
+        assert.strictEqual(antigravityUsageCacheVersion(restored), 0);
+      }).pipe(Effect.provide(NodeServices.layer)),
   );
 });

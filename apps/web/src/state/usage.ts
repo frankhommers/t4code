@@ -9,7 +9,12 @@ import {
   type UsageProviderKind,
   type UsageSummaryInput,
 } from "@t3tools/contracts";
-import { refreshUsage, usageSummaryInput } from "@t3tools/client-runtime/state/usage";
+import {
+  readCachedUsageSummary,
+  refreshUsage,
+  usageSummaryInput,
+  writeCachedUsageSummary,
+} from "@t3tools/client-runtime/state/usage";
 import { resolveUsageAccess } from "@t3tools/client-runtime/state/usage-access";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { msg } from "gt-react";
@@ -59,16 +64,23 @@ const usageByWindowAtom = Atom.family((windowKey: string) =>
         });
         continue;
       }
+      const effectiveInput = usageSummaryInput(
+        input,
+        get(serverEnvironment.usageModelFilterAtom(environmentId)),
+      );
       const result = get(
         serverEnvironment.usageSummary({
           environmentId,
-          input: usageSummaryInput(
-            input,
-            get(serverEnvironment.usageModelFilterAtom(environmentId)),
-          ),
+          input: effectiveInput,
         }),
       );
-      const summary = AsyncResult.getOrElse(result, () => null);
+      const liveSummary = AsyncResult.getOrElse(result, () => null);
+      if (liveSummary !== null && !result.waiting) {
+        writeCachedUsageSummary(environmentId, effectiveInput, liveSummary);
+      }
+      const summary =
+        liveSummary ??
+        (result._tag === "Failure" ? null : readCachedUsageSummary(environmentId, effectiveInput));
       statuses.push({
         environmentId,
         label: resolveEnvironmentLabel(presentation.serverConfig, presentation.entry.target.label),
