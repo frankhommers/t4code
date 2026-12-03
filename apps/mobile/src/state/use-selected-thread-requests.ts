@@ -44,12 +44,12 @@ import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 
 import { environmentThreadDetails, threadEnvironment } from "./threads";
+import { type PendingUserInputDraftAnswer } from "@t3tools/client-runtime/state/pending-user-input";
 import {
-  buildPendingUserInputAnswers,
-  setPendingUserInputCustomAnswer,
-  togglePendingUserInputOptionSelection,
-  type PendingUserInputDraftAnswer,
-} from "@t3tools/client-runtime/state/pending-user-input";
+  buildMobileUserInputAnswers,
+  setMobileUserInputCustomAnswer,
+  toggleMobileUserInputOptionSelection,
+} from "../features/threads/mobilePendingUserInput";
 import { appAtomRegistry } from "./atom-registry";
 import { useSelectedThreadPendingRequests } from "./use-thread-detail";
 import { useThreadSelection } from "./use-thread-selection";
@@ -80,7 +80,7 @@ function setUserInputDraftOption(
     ...current,
     [requestKey]: {
       ...current[requestKey],
-      [question.id]: togglePendingUserInputOptionSelection(
+      [question.id]: toggleMobileUserInputOptionSelection(
         question,
         seededDraft(current[requestKey], question),
         value,
@@ -99,7 +99,7 @@ function setUserInputDraftCustomAnswer(
     ...current,
     [requestKey]: {
       ...current[requestKey],
-      [question.id]: setPendingUserInputCustomAnswer(
+      [question.id]: setMobileUserInputCustomAnswer(
         question,
         seededDraft(current[requestKey], question),
         customAnswer,
@@ -282,7 +282,7 @@ export function useSelectedThreadRequests() {
         )
       : {};
   const activePendingUserInputAnswers = activePendingUserInput
-    ? buildPendingUserInputAnswers(activePendingUserInput.questions, activePendingUserInputDrafts)
+    ? buildMobileUserInputAnswers(activePendingUserInput.questions, activePendingUserInputDrafts)
     : null;
 
   const onSelectUserInputOption = (

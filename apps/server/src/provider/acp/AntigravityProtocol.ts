@@ -343,6 +343,16 @@ export const extractAntigravityElicitationForm: NonNullable<
               } else if (QUESTION_ATTACHMENT_PATTERN.test(item)) {
                 notes.push(item);
               } else {
+                const marker = item.indexOf("\n\n");
+                if (marker >= 0) {
+                  const prefix = item.slice(0, marker);
+                  const note = item.slice(marker + 2);
+                  if (entry.optionValues.has(prefix) && note.trim().length > 0) {
+                    selected.add(prefix);
+                    notes.push(note);
+                    continue;
+                  }
+                }
                 return { action: "cancel" };
               }
             }
@@ -368,7 +378,7 @@ export const extractAntigravityElicitationForm: NonNullable<
         if (marker >= 0) {
           const prefix = answer.slice(0, marker);
           const note = answer.slice(marker + 2);
-          if (entry.optionValues.has(prefix) && QUESTION_ATTACHMENT_PATTERN.test(note)) {
+          if (entry.optionValues.has(prefix) && note.trim().length > 0) {
             entries.push([entry.id, prefix], [companionId, note]);
             continue;
           }

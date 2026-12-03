@@ -11112,6 +11112,7 @@
     }
   },
   "a5ab121035166e53": "Fülle die ausstehenden Antworten aus",
+  "25f457f910ba96b7": "Empfohlen",
   "545e67cafc32dc6b": "Diese Verbindung kann keine Antworten absenden.",
   "870b48c4ace8376f": ["Klonen von ", ["name"], " abgebrochen"],
   "0d56a11efaf66ce6": [["name"], " konnte nicht geklont werden"],
@@ -11146,6 +11147,7 @@
     " · Läuft eigenständig"
   ],
   "3c7d6219554ab7dc": "Zu viele Anhänge.",
+  "2b32ca48c990923c": "Notiz hinzufügen (optional)",
   "ae12c2b2be63ee1b": "Oder gib eine eigene Antwort ein",
   "68cefbce5ffdea09": [["host"], " öffnen"],
   "3dc0cbed875782b8": "Wert",
@@ -13019,6 +13021,11 @@
   "c6839141901ad51e": "Navigation",
   "f9881573052f2f43": "Schwebende Navigation mit separater Schaltfläche zum Verfassen.",
   "ca84d713416648b5": "Standard-Navigationsleiste und Seitenleiste von Android.",
+  "5ecd48e75036ab0c": "Blaupause",
+  "ce7dec9c20ee8371": "Obsidian",
+  "7fea2e2a74bbe9c3": "Nightly",
+  "3fd0f8023ba1858f": "App-Symbol konnte nicht geändert werden",
+  "9eceaac14de26931": "App-Symbol",
   "5ca31f8a5e4fdd78": "Code & Diffs",
   "e69cef7d18483f7d": "Eigene Schriftgröße",
   "ba5546045af86fc2": "Schriftgröße",

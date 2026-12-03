@@ -721,3 +721,35 @@ Each entry uses `<!-- t4-lock: <id> -->` and explicit path prefixes/files so `sc
   - `parseUsageModelDisplay` formats raw model IDs into human-friendly display names (`gemini-4-neon` → `Gemini 4 Neon`, `claude-opus-5-5` → `Claude Opus 5.5`, `gpt-6.2-sol` → `GPT-6.2-Sol`, `group/auto-claude-haiku-5-5` → `Claude Haiku 5.5` with muted monospace `routePrefix: "group/auto"`) and matches the vendor brand icon against the **model family** first (so e.g. `gemini-4-neon` invoked via Claude Code still displays the Gemini logo).
   - Model vendor icons (`UsageModelVendorIcon`) render **bare** (no gray background tile/box), matching `ProviderIcon` across the rest of T4 Code, with monochrome icons inheriting `text-foreground` / `dark:invert` and falling back to the harness provider icon when unrecognized.
   - Usage → Breakdown → Model rows clearly separate the two concepts—**Model** (left bare vendor icon + top-line friendly name + optional monospace route prefix) vs **Harness** (second line `● <Harness Name> · <Share>` + slim relative progress bar tinted with the harness provider color)—with clean right-aligned stacked `tabular-nums` primary/secondary metrics on Mobile (1-col & 2-col with clean odd-row divider handling) and aligned model cell + dialog title presentation on Web/Desktop.
+
+### 38. Mobile Pending Q&A Redesign & Option + Supplement Coexistence
+
+<!-- t4-lock: mobile-qa-redesign -->
+
+- **Status**: `Locked`
+- **Surfaces**: Mobile (iPhone & iPad), Server (Antigravity elicitation note routing)
+- **Protected Paths**:
+  - `apps/mobile/src/features/threads/mobilePendingUserInput.ts`
+  - `apps/mobile/src/features/threads/PendingUserInputCard.tsx`
+  - `apps/mobile/src/features/threads/QuestionAttachments.tsx`
+  - `apps/mobile/src/features/threads/QuestionAnswerHistory.tsx`
+  - `apps/mobile/src/features/threads/pendingUserInputLayout.ts`
+- **Non-Negotiable Invariants**:
+  - Selecting an offered option and typing in the input below **coexist** without clearing each other: tapping an option keeps any typed supplementary note (placeholder switches to `Add a note (optional)` / `补充说明（可选）`), tapping an active single-select option again deselects it, and submitting combines option(s) + supplementary text via `<option>\n\n<note>` (single-select) or appending `\n\n<note>` to the last selected value (multi-select), routed cleanly to `qN_other` in `AntigravityProtocol` and resolved cleanly by `getQuestionAnswerText`.
+  - Pending questions use a restrained monochrome iOS layout: single-row header with quiet `answered / total` counter, hairline dividers + `1 · header` numbering between questions (no nested gray cards), grouped iOS option container (`rounded-2xl border border-border bg-card`) with monochrome ink checkmark circles/boxes, adaptive max height (`expandToFullAvailableHeight` for multi-question/long prompts), and a single-line `rounded-[22px]` composer pill with bare inline `+` attachment button on the left.
+  - Chat timeline expanded Q&A (`QuestionAnswerHistory`) separates questions with hairline dividers and `1.`/`2.` numbering, keeps questions muted (`text-foreground-muted`), and highlights user answers with a left accent hairline (`border-l-2 border-border`) and primary-ink text (`font-t3-medium text-foreground`), splitting primary choice and supplementary note onto separate lines when present.
+
+### 39. iOS Alternate App Icon Switcher (Blueprint Default)
+
+<!-- t4-lock: ios-alternate-app-icons -->
+
+- **Status**: `Locked`
+- **Surfaces**: Mobile (iOS — iPhone & iPad)
+- **Protected Paths**:
+  - `apps/mobile/plugins/withIosAlternateAppIcons.cjs`
+  - `apps/mobile/src/native/native-app-icon.ts`
+  - `apps/mobile/src/features/settings/appearance/sections/AppIconAppearanceSection.tsx`
+  - `assets/light/app-icon.icon`
+- **Non-Negotiable Invariants**:
+  - Production iOS builds default to the **Blueprint** (`assets/dev/app-icon.icon`) Liquid Glass app icon and bundle three alternate native `.icon` sets (`AppIconBlack`, `AppIconNightly`, `AppIconLight`) via `withIosAlternateAppIcons.cjs` (`ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES` + `ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES`).
+  - Settings → Appearance exposes a 4-icon iOS switcher (`AppIconAppearanceSection`) backed by `T3NativeControlsModule.getAlternateIconState` / `setAlternateIconName`, degrading gracefully (hidden without crashing) on older native binaries running an OTA before the native build is installed.
