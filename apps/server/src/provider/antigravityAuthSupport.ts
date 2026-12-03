@@ -380,7 +380,11 @@ const linkAntigravityUserConfig = Effect.fn("linkAntigravityUserConfig")(functio
                 return undefined;
               })
             : Effect.tryPromise({
-                try: () => NodeFSP.rmdir(link),
+                try: async () => {
+                  const info = await NodeFSP.lstat(link);
+                  if (info.isFile() && info.size === 0) return NodeFSP.unlink(link);
+                  return NodeFSP.rmdir(link);
+                },
                 catch: (cause) => new AntigravitySkillLinkError({ link, cause }),
               }).pipe(
                 Effect.as(undefined),
@@ -451,7 +455,12 @@ const copyAntigravityUserConfigFiles = Effect.fn("copyAntigravityUserConfigFiles
           replaceEmptyMcpPlaceholder &&
           current !== undefined &&
           isEmptyAntigravityMcpConfig(current);
-        if (current !== undefined && current !== copies[key] && !replaceablePlaceholder) {
+        if (
+          current !== undefined &&
+          current !== "" &&
+          current !== copies[key] &&
+          !replaceablePlaceholder
+        ) {
           delete copies[key];
           return;
         }

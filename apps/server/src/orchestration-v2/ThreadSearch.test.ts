@@ -1684,6 +1684,7 @@ it.effect("starts snippets a few words before the match so one line shows it", (
       /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/,
     );
     assert.equal(snippet(`needle${" ".repeat(473)}🚀 tail`, "needle"), "needle 🚀…");
+    assert.equal(snippet(`needle${" ".repeat(473)}\r\n`, "needle"), "needle");
     // Emphasis and code marks go, as the thread shows the text.
     assert.equal(
       ThreadSearch.buildSearchSnippet("Use **bold** and `code` here", 0),
@@ -1694,6 +1695,20 @@ it.effect("starts snippets a few words before the match so one line shows it", (
     assert.equal(snippet(`${"word ".repeat(20)}needle`, "needle"), "…word word word word needle");
   }),
 );
+
+it("starts snippets near the match after a long run of Han text", () => {
+  const prefix = "漢".repeat(10_000);
+  assert.equal(
+    ThreadSearch.buildSearchSnippet(`${prefix}needle`, prefix.length),
+    `…${"漢".repeat(24)}needle`,
+  );
+
+  const text = `${prefix}${"🇦🇧".repeat(7)}--needle`;
+  assert.equal(
+    ThreadSearch.buildSearchSnippet(text, text.indexOf("needle")),
+    `…${"🇦🇧".repeat(5)}--needle`,
+  );
+});
 
 it.effect("searches on the reader worker while the writer is busy", () =>
   Effect.gen(function* () {

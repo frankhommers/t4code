@@ -526,7 +526,7 @@ function recoverIndentedCode(
   if (!isElement(code, "pre") || start === undefined || itemStart === undefined) return false;
   const value = textOf(code);
   if (!/^[\t ]/.test(value)) return false;
-  if (walk.source.slice(itemStart, start).includes("\n") || /[`~]/.test(walk.source[start]!)) {
+  if (/[\r\n]/.test(walk.source.slice(itemStart, start)) || /[`~]/.test(walk.source[start]!)) {
     return false;
   }
   // The trimmed first line sets where the item's content starts.
@@ -575,7 +575,7 @@ function isLooseList(list: Root | Element, source: string): boolean {
     (item, index) =>
       item.children.some((child) => isElement(child, "p")) ||
       (index > 0 &&
-        /\n[ \t>]*\n/.test(
+        /(?:\r\n|\r(?!\n)|\n)[ \t>]*[\r\n]/.test(
           source.slice(
             items[index - 1]!.position?.end.offset ?? 0,
             item.position?.start.offset ?? 0,
@@ -1323,14 +1323,17 @@ export function codexDirectiveSources(markdown: string): CodexDirectiveSource[] 
       const name = child.properties.dataDirective;
       if (typeof name === "string" && child.position) {
         const { start, end } = child.position;
+        const attributes = directiveAttributes(child);
+        const hasLabel = textOf(child).trim().length > 0;
         found.push({
           name,
-          attributes: directiveAttributes(child),
+          attributes,
           start: start.offset!,
           end: end.offset!,
           label: directiveLabel(markdown.slice(start.offset, end.offset)),
           inLink,
         });
+        if (name === "codex-followup" && (!hasLabel || !attributes.prompt?.trim())) continue;
       }
       visit(child, inLink || child.tagName === "a");
     }

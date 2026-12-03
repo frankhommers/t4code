@@ -2,7 +2,12 @@ import { describe, expect, it } from "@effect/vitest";
 
 import { ProjectId } from "@t3tools/contracts";
 
-import { mergeUsageCopies, resolveModelAliases, UsageAggregator } from "./usageAggregation.ts";
+import {
+  mergeUsageCopies,
+  resolveModelAliases,
+  UsageAggregator,
+  usageTimestampFilter,
+} from "./usageAggregation.ts";
 import type { RateTable } from "./usagePricing.ts";
 import type { UsageRecord } from "@t3tools/provider-core/server/usage";
 
@@ -290,6 +295,47 @@ describe("UsageAggregator", () => {
     expect(result.buckets[0]?.records).toBe(2);
     expect(result.buckets[0]?.costUsd).toBeCloseTo(0.00925, 9);
     expect(result.buckets[0]?.unpricedRecords).toBe(0);
+  });
+
+  it("preserves the bucket source when a model alias contains a NUL", () => {
+    const model = "team\u0000variant";
+    const sourcePath = "/fixtures/claude/projects";
+    const aggregator = new UsageAggregator({
+      timeZone: "UTC",
+      sinceDay: "2026-08-01",
+      untilDay: "2026-08-31",
+      rates,
+      modelAliases: resolveModelAliases({ demo: model }),
+    });
+    aggregator.add(record({ model: "demo", dedupeKey: "req_1:msg_1" }), sourcePath);
+
+    expect(aggregator.finish().buckets).toMatchObject([{ model, sourcePath }]);
+  });
+
+  it("skips records with out-of-range or non-finite timestamps instead of failing", () => {
+    const valid = record({ dedupeKey: "grok:ok" });
+    const result = aggregate([
+      valid,
+      record({ dedupeKey: "grok:above-max", timestampMs: 8_640_000_000_000_001 }),
+      record({ dedupeKey: "grok:below-min", timestampMs: -8_640_000_000_000_001 }),
+      record({ dedupeKey: "grok:nan", timestampMs: Number.NaN }),
+      record({ dedupeKey: "grok:inf", timestampMs: Number.POSITIVE_INFINITY }),
+      record({ dedupeKey: "grok:at-max", timestampMs: 8_640_000_000_000_000 }),
+    ]);
+
+    expect(result.buckets).toHaveLength(1);
+    expect(result.buckets[0]?.records).toBe(1);
+    expect(result.outOfWindow).toBe(5);
+
+    const inWindow = usageTimestampFilter({
+      timeZone: "UTC",
+      sinceDay: "2026-08-01",
+      untilDay: "2026-08-31",
+    });
+    expect(inWindow(valid.timestampMs)).toBe(true);
+    expect(inWindow(8_640_000_000_000_001)).toBe(false);
+    expect(inWindow(Number.NaN)).toBe(false);
+    expect(inWindow(8_640_000_000_000_000)).toBe(false);
   });
 
   it("totals each project per source from only the records that count", () => {

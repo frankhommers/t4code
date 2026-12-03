@@ -1,7 +1,7 @@
 {
   "upstreamRemote": "upstream",
   "upstreamBranch": "main",
-  "lastSyncedUpstreamCommit": "ae203ef62e",
+  "lastSyncedUpstreamCommit": "0633351a65",
   "lastSyncedAt": "2026-12-03",
   "redlinePathPatterns": [
     "^apps/server/src/telemetry/",
@@ -26,6 +26,10 @@
       "reason": "Upstream Blume docs publishing site (apps/docs + apps/marketing for t3.codes/docs); not shipped in T4 fork"
     },
     {
+      "pr": 44813,
+      "reason": "Bumps react-native-enriched-markdown tarball to 1.2.0-t3.20 conflicting with Lock #30 custom t4quote1.tgz"
+    },
+    {
       "pr": 46544,
       "reason": "Touches Lock #12 ThreadDetailsUsage.tsx with low-value screen-reader rewrite conflicting with T4 usage UI"
     },
@@ -44,9 +48,22 @@
     {
       "pr": 47261,
       "reason": "apps/marketing pricing/website update; marketing redline path"
+    },
+    {
+      "pr": 47922,
+      "reason": "Upstream GitHub Actions fork mobile preview CI workflow; not used by T4 release pipeline"
+    },
+    {
+      "pr": 47928,
+      "reason": "Upstream community contributor vouch list (.github/VOUCHED.td)"
     }
   ],
   "deferredPrs": [
+    {
+      "sha": "b8fa4b2fbf",
+      "pr": 45408,
+      "reason": "Android PDF tile patch (patches/react-native-pdf-jsi@6.1.0.patch + pnpm-lock.yaml); defer to a dedicated mobile dependency/patch pass."
+    },
     {
       "sha": "d2d4a5623e",
       "pr": 46267,
@@ -81,6 +98,16 @@
       "sha": "42dbf4debc",
       "pr": 47767,
       "reason": "Effect 4.2.0 dependency upgrade (75 files + 3 Effect patches + lockfile); defer to a dedicated dependency upgrade PR."
+    },
+    {
+      "sha": "63130cf701",
+      "pr": 47858,
+      "reason": "Requires patches/@effect__platform-node-shared@4.2.0.patch; defer until Effect 4.2.0 upgrade alongside #47767 and #47067."
+    },
+    {
+      "sha": "08acacd321",
+      "pr": 47914,
+      "reason": "iOS terminal swap to official libghostty-vt (93 files, XCFramework + VTTerminalViewport.swift, touches Lock #5); deferred under Option A for dedicated iOS native build/device verification."
     }
   ],
   "history": [
@@ -107,6 +134,12 @@
       "range": "7538a0f53a..ae203ef62e",
       "portedPrs": 223,
       "notes": "Ported 223 of 231 upstream commits across 133 clean unlocked + 12 clean lock-adjacent + 78 adapted commits across 3 disjoint buckets plus #47417 (checkpoint-capture project-folder repair blocker including interrupted/archived threads, preserving 807dd23a73 stale-session retry) while preserving all 37 T4 locks. Partial orthogonal grafts: #47750 (model-manifest >=1.5.22 + usageLimits tests only, keeping Lock #20 safe antigravityCliUsage probe & Lock #34) and #47655 (device.ts + environment.ts; session.ts absent). Permanently skipped #44630 (apps/docs Blume site), #47238 (MCP analytics), #47261 (marketing); deferred #47067, #47336, #47446, #47492, #47767."
+    },
+    {
+      "date": "2026-12-03",
+      "range": "ae203ef62e..0633351a65",
+      "portedPrs": 108,
+      "notes": "Option A sync via t4:sync-prep: ported 108 of 115 upstream commits (73 clean unlocked + 35 adapted across 3 balanced disjoint buckets), including Antigravity MCP trio (#47463 HTTP MCP retention, #47994 0-byte cleanup grafted onto Lock #34, #48019 first-turn delegate MCP wait), Desktop/Web Update Everything fixes (#47132, #47141 preserving Lock #10 & #35), IME shortcut fix (#48010), Codex reasoning effort retention (#47811), iOS held-delete (#46951) & composer/keyboard polish (#44048, #47170, #47832), AsarSafeFileSystem (#48001), remote browser streaming (#47794, #47912), and cloudflared post-quantum (#48046) while preserving all 37 T4 locks. Skipped 52682d10f9 (mobile 2.4.1 Lock #10), #44813 (Lock #30 enriched-markdown tarball), #47922 (fork CI), #47928 (vouch); deferred #47914 (iOS libghostty-vt), #47858 (Effect 4.2.0 patch), #45408 (Android PDF patch)."
     }
   ]
 }

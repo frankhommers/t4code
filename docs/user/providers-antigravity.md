@@ -1,14 +1,14 @@
 # Antigravity
 
-T3 Code runs Google's official Antigravity ACP agent on your selected environment.
-T3 manages its own CLI installation and sign-in, separate from your terminal or IDE. Google controls
+T4 Code runs Google's official Antigravity ACP agent on your selected environment.
+T4 manages its own CLI installation and sign-in, separate from your terminal or IDE. Google controls
 which models and account access are available through this agent.
 
 ## Set up Antigravity
 
 On web or desktop, open **Settings > Providers**, choose the environment that runs
 your project, and enable Antigravity. Install its runtime there, then choose
-**Sign in** and complete the browser sign-in. Wait for T3 Code to confirm
+**Sign in** and complete the browser sign-in. Wait for T4 Code to confirm
 account access and load models before starting a thread. Once the runtime is installed,
 you can also sign in from **Settings > Providers** in the mobile app.
 
@@ -23,7 +23,7 @@ page's full address, into the code field in the client where you started sign-in
 This works the same from any device.
 
 The code is temporary. Paste it only into the setup field. The page alone does not
-confirm account access; wait for T3 Code's confirmation.
+confirm account access; wait for T4 Code's confirmation.
 
 ### Other sign-in methods
 
@@ -58,11 +58,11 @@ Leave the field blank to use the managed runtime, or a compatible executable on
 ## Update the managed runtime
 
 In web or desktop provider settings, choose **Update Antigravity** when an update
-is available. T3 checks Google's CLI release channel while provider update checks
+is available. T4 checks Google's CLI release channel while provider update checks
 are enabled. Installing or reinstalling also checks that channel. Updates keep
 your profile and existing runtime available if the new release fails validation.
 
-T3 needs Antigravity 1.5.1 or newer and recommends 1.5.22 or newer. Sessions do not
+T4 needs Antigravity 1.5.1 or newer and recommends 1.5.22 or newer. Sessions do not
 start on an older runtime: update the managed runtime here, or update the executable
 a custom binary path or `PATH` points at. You may need to sign in again after
 updating from a runtime older than 1.5. Threads already running finish with their
@@ -87,7 +87,7 @@ Questions still need an answer, even in **Full access**.
 
 On web and desktop, [Edit from here](./composer.md#edit-an-earlier-prompt) works with
 Antigravity. Antigravity cannot rewind its own conversation, so the next turn
-starts a fresh Antigravity session and T3 Code sends it the kept conversation,
+starts a fresh Antigravity session and T4 Code sends it the kept conversation,
 without the turns you removed.
 
 Use `/compact` to summarize a long conversation when your Antigravity runtime
@@ -96,7 +96,7 @@ or send `/clear` when you need a fresh context.
 
 ### Skills and attachments
 
-Put project skills in `.agents/skills`. T3 Code also reads `.gemini/skills` and the
+Put project skills in `.agents/skills`. T4 Code also reads `.gemini/skills` and the
 legacy `.agent/skills` directory. Among these project locations, the first copy
 wins in this order: `.gemini/skills`, `.agents/skills`, `.agent/skills`. See
 [commands and skills](./composer.md#commands-and-skills) for invoking them.
@@ -104,8 +104,15 @@ wins in this order: `.gemini/skills`, `.agents/skills`, `.agent/skills`. See
 Skills for every project go in `~/.gemini/config/skills` or
 `~/.gemini/antigravity-cli/skills`. Antigravity does not read `~/.agents/skills`
 on its own; to share a folder like that one, list it in `~/.gemini/config/skills.json`
-(or a project's `.agents/skills.json`), and T3 Code shows the skills it declares,
+(or a project's `.agents/skills.json`), and T4 Code shows the skills it declares,
 honoring `inherits`, `include_only`, and `exclude`.
+
+Global MCP servers in `~/.gemini/config/mcp_config.json` (or
+`~/.gemini/antigravity/mcp_config.json`) are available in Antigravity threads. A
+new session waits up to 5 seconds for them to start before the first turn, so a
+broken server delays it. T4 Code runs lightweight helpers (such as title
+generation and prompt suggestions) in an isolated helper profile without user
+MCP servers so they stay fast.
 
 Antigravity receives images and audio directly, and reads PDFs and text files as
 documents. Other attachments, including videos, are passed as a saved file path for
@@ -150,16 +157,16 @@ objective. Antigravity keeps working until it completes the goal or you cancel i
 
 Use Stop to interrupt a running goal, then ask Antigravity to stop pursuing it
 before starting more work. Ordinary follow-ups wait until the running turn ends.
-T3 does not support Antigravity goal status, pause, resume, or clear commands.
+T4 does not support Antigravity goal status, pause, resume, or clear commands.
 
 ## Check access and troubleshoot
 
-By default, **Quota checks** is set to **Off (ACP only, recommended)**: T3 Code uses only
+By default, **Quota checks** is set to **Off (ACP only, recommended)**: T4 Code uses only
 Google's official ACP runtime and makes no extra CLI calls. **Usage** still shows tokens and cost
 from Antigravity's local history. If you want to check remaining Gemini and shared Claude/GPT
 allowances on demand, switch **Quota checks** to **Manual refresh via agy CLI** in Antigravity
 provider settings, then click Refresh under **Usage > Limits**. Manual checks never run in the
-background. To keep limits current without clicking, choose **Automatic via agy CLI**: T3 Code
+background. To keep limits current without clicking, choose **Automatic via agy CLI**: T4 Code
 then checks about every 15 minutes while the server runs, and waits longer after a failed check.
 Both modes invoke only your installed official `agy` binary's `/usage` command, never a model
 turn. Note that `oauth-business`
