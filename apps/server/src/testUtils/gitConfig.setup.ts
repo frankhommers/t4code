@@ -1,3 +1,9 @@
+import * as NodeOS from "node:os";
+
+// Isolate fixture repos from host user/system gitconfig (e.g. global core.hooksPath slowing or overriding repo hooks).
+process.env.GIT_CONFIG_GLOBAL ??= NodeOS.devNull;
+process.env.GIT_CONFIG_NOSYSTEM ??= "1";
+
 // Override inherited autocrlf, signing and init-branch settings through env so every git child gets stable fixtures.
 const entries: ReadonlyArray<readonly [key: string, value: string]> = [
   ["core.autocrlf", "false"],

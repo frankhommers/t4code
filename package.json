@@ -34,6 +34,7 @@
     "check:t4-locks": "node scripts/check-t4-locks.ts",
     "check:t4-worktrees": "node scripts/check-t4-worktrees.ts",
     "check:t4-upstream-audit": "node scripts/check-t4-upstream-audit.ts",
+    "t4:sync-prep": "node scripts/t4-upstream-sync-prep.ts",
     "sync:t4-i18n": "node scripts/sync-t4-i18n.ts",
     "report:renders": "node scripts/render-metrics.ts",
     "report:server": "node scripts/server-metrics.ts",

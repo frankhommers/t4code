@@ -182,7 +182,7 @@ function createTempHeadIndex(repoRoot: string): {
   };
 }
 
-function buildCommitPatch(
+export function buildCommitPatch(
   repoRoot: string,
   sha: string,
   isRootCommit: boolean,
@@ -213,7 +213,7 @@ function buildCommitPatch(
   ]);
 }
 
-function listCommitFiles(repoRoot: string, sha: string): string[] {
+export function listCommitFiles(repoRoot: string, sha: string): string[] {
   return splitNull(
     gitExec(repoRoot, [
       "diff-tree",
@@ -518,7 +518,7 @@ export function auditUpstreamRange(options: {
 }
 
 function main(): void {
-  const args = process.argv.slice(2);
+  const args = process.argv.slice(2).filter((a) => a !== "--");
   const asJson = args.includes("--json");
   const showDrift = args.includes("--drift");
   const knownFlags = new Set(["--json", "--drift"]);
