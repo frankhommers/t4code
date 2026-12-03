@@ -17,7 +17,10 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
-import { OrchestratorDispatchError } from "../orchestration-v2/Orchestrator.ts";
+import {
+  OrchestratorDispatchError,
+  threadHasUnfinishedWork,
+} from "../orchestration-v2/Orchestrator.ts";
 import { userFacingDispatchErrorMessage } from "../orchestration-v2/UserFacingErrors.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
@@ -125,10 +128,10 @@ const make = Effect.gen(function* () {
     }
 
     for (const candidate of moveSet.values()) {
-      const busy = yield* threads
-        .hasUnfinishedWork(candidate.id)
+      const records = yield* threads
+        .getThreadRecords(candidate.id, ["runs", "runtimeRequests"], { turnItemTypes: [] })
         .pipe(Effect.mapError(fail(`Could not read "${candidate.title}".`)));
-      if (busy) {
+      if (threadHasUnfinishedWork(records)) {
         return yield* new ThreadWorkspaceError({
           reason: `"${candidate.title}" is still working. Finish or stop it first.`,
         });
@@ -203,12 +206,20 @@ const make = Effect.gen(function* () {
           reason: "This thread cannot change workspace.",
         });
       }
-      const busy = yield* threads
-        .hasUnfinishedWork(threadId)
-        .pipe(Effect.mapError(fail("Could not read the thread's activity.")));
-      if (busy) {
+      const blocker = yield* threads
+        .getThreadRecords(threadId, ["runs", "runtimeRequests"], {
+          turnItemTypes: [],
+        })
+        .pipe(
+          Effect.flatMap(threads.getWorkspaceMoveBlocker),
+          Effect.mapError(fail("Could not read the thread's activity.")),
+        );
+      if (blocker !== null) {
         return yield* new ThreadWorkspaceError({
-          reason: "Finish or stop the thread's current work before moving it.",
+          reason:
+            blocker === "unfinished-work"
+              ? "Finish or stop the thread's current work before moving it."
+              : "This thread is still saving a checkpoint. Try again after it finishes.",
         });
       }
       const projectId =
@@ -248,10 +259,10 @@ const make = Effect.gen(function* () {
             reason: "This thread does not use the project directory.",
           });
         }
-        // Every thread in the project folder detaches its sessions after the repair, so none may be busy.
+        // A capture can still read the project's tracked folders after its thread is archived.
         const rooted = yield* threads.getShellSnapshot({ projectId }).pipe(
-          Effect.map((snapshot) =>
-            snapshot.threads.filter(
+          Effect.map(({ threads, archivedThreads }) =>
+            [...threads, ...archivedThreads].filter(
               (candidate) =>
                 candidate.worktreePath === null &&
                 candidate.lineage.relationshipToParent !== "subagent",
@@ -261,24 +272,36 @@ const make = Effect.gen(function* () {
         );
         for (const candidate of rooted) {
           if (candidate.id === threadId) continue;
-          const candidateBusy = yield* threads
-            .hasUnfinishedWork(candidate.id)
-            .pipe(Effect.mapError(fail(`Could not read "${candidate.title}".`)));
-          if (candidateBusy) {
+          const candidateBlocker = yield* (
+            candidate.archivedAt === null
+              ? threads
+                  .getThreadRecords(candidate.id, ["runs", "runtimeRequests"], {
+                    turnItemTypes: [],
+                  })
+                  .pipe(Effect.flatMap(threads.getWorkspaceMoveBlocker))
+              : threads
+                  .hasUnsettledCheckpointCapture(candidate.id)
+                  .pipe(Effect.map((pending) => (pending ? "checkpoint-capture" : null)))
+          ).pipe(Effect.mapError(fail(`Could not read "${candidate.title}".`)));
+          if (candidateBlocker !== null) {
             return yield* new ThreadWorkspaceError({
-              reason: `"${candidate.title}" is still working in this project. Finish or stop it first.`,
+              reason:
+                candidateBlocker === "unfinished-work"
+                  ? `"${candidate.title}" is still working in this project. Finish or stop it first.`
+                  : `"${candidate.title}" is still saving a checkpoint. Try again after it finishes.`,
             });
           }
         }
         // If an earlier repair saved the new folder before a session detach failed, allow retrying
         // the detach without re-running projects.update (which requires a missing workspaceRoot).
+        const activeRooted = rooted.filter((candidate) => candidate.archivedAt === null);
         const targetRealPath = yield* realPath(directoryTarget.path);
         const currentRootRealPath = yield* realPath(project.workspaceRoot);
-        let detachTargets = rooted;
+        let detachTargets = activeRooted;
         let repairedRoot = project.workspaceRoot;
         if (currentRootRealPath === targetRealPath) {
           const staleCandidates: Array<OrchestrationV2ThreadShell> = [];
-          for (const candidate of rooted) {
+          for (const candidate of activeRooted) {
             const { providerSessions } = yield* threads
               .getThreadRecords(candidate.id, ["providerSessions"], { turnItemTypes: [] })
               .pipe(Effect.mapError(fail(`Could not read "${candidate.title}".`)));

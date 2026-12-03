@@ -105,8 +105,8 @@
     {
       "date": "2026-12-03",
       "range": "7538a0f53a..ae203ef62e",
-      "portedPrs": 222,
-      "notes": "Ported 222 of 231 upstream commits across 133 clean unlocked + 12 clean lock-adjacent + 77 adapted commits across 3 disjoint buckets (Server/Git/Worktree/Migrations/MCP, Web UI/WorktreeSetup/Composer/CSV-RTF, Mobile/Shared/Client-Runtime) preserving all 37 T4 locks. Partial orthogonal grafts: #47750 (model-manifest >=1.5.22 + usageLimits tests only, keeping Lock #20 safe antigravityCliUsage probe & Lock #34) and #47655 (device.ts + environment.ts; session.ts absent). #47417 already absorbed by 807dd23a73. Permanently skipped #44630 (apps/docs Blume site), #47238 (MCP analytics), #47261 (marketing); deferred #47067, #47336, #47446, #47492, #47767."
+      "portedPrs": 223,
+      "notes": "Ported 223 of 231 upstream commits across 133 clean unlocked + 12 clean lock-adjacent + 78 adapted commits across 3 disjoint buckets plus #47417 (checkpoint-capture project-folder repair blocker including interrupted/archived threads, preserving 807dd23a73 stale-session retry) while preserving all 37 T4 locks. Partial orthogonal grafts: #47750 (model-manifest >=1.5.22 + usageLimits tests only, keeping Lock #20 safe antigravityCliUsage probe & Lock #34) and #47655 (device.ts + environment.ts; session.ts absent). Permanently skipped #44630 (apps/docs Blume site), #47238 (MCP analytics), #47261 (marketing); deferred #47067, #47336, #47446, #47492, #47767."
     }
   ]
 }
