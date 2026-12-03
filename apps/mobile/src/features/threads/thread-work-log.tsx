@@ -1185,7 +1185,7 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
                   <T>Copied</T>
                 </Text>
               ) : (
-                <Text className="pr-1 font-t3-medium text-sm text-primary">
+                <Text className="pr-1 font-t3-medium text-sm text-primary-text">
                   <T>Sign in</T>
                 </Text>
               )}

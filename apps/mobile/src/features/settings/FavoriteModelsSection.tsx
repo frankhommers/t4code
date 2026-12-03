@@ -76,7 +76,7 @@ function FavoriteModelSettingRow(props: {
       style={style}
       onLayout={(event) => props.onHeight(event.nativeEvent.layout.height)}
       className={cn(
-        "flex-row items-center bg-surface",
+        "flex-row items-center bg-grouped-card",
         props.divider && !lifted && "border-t border-border-subtle",
         lifted && "rounded-xl shadow-md",
       )}

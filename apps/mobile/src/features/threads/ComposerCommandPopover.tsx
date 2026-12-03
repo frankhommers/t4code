@@ -266,7 +266,7 @@ const CommandRow = memo(function CommandRow(props: {
             <SymbolView
               name="star.fill"
               size={11}
-              tintColorClassName="accent-status-warning"
+              tintColorClassName="accent-warning-foreground"
               type="monochrome"
             />
           ) : null}

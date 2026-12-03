@@ -572,7 +572,7 @@ function NotFoundScreen() {
         <T>Route not found</T>
       </Text>
       {unmatchedPath ? (
-        <Text className="text-center font-t3-mono text-xs text-muted-foreground" selectable>
+        <Text className="text-center font-t3-mono text-xs text-foreground-muted" selectable>
           {unmatchedPath}
         </Text>
       ) : null}

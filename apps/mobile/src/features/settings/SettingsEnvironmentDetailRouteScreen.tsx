@@ -497,7 +497,7 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
                           hasConnectionFailure
                             ? "text-danger-foreground"
                             : connected
-                              ? "text-success-foreground"
+                              ? "text-adaptive-emerald-700-300"
                               : "text-foreground-muted",
                         )}
                         numberOfLines={2}

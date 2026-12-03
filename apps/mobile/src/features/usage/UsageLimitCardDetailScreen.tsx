@@ -693,17 +693,21 @@ export function UsageLimitCardDetailScreen({ route }: UsageLimitCardDetailScreen
               <Pressable
                 accessibilityRole="button"
                 onPress={toggleCardHidden}
-                className="flex-row items-center gap-1.5 rounded-xl bg-subtle px-3 py-2 active:opacity-70"
+                className={`flex-row items-center gap-1.5 rounded-xl px-3 py-2 active:opacity-70 ${
+                  isCardHidden ? "bg-subtle" : "border border-danger-border/60 bg-danger"
+                }`}
               >
                 <SymbolView
                   name={isCardHidden ? "eye" : "eye.slash"}
                   size={13}
-                  tintColorClassName={isCardHidden ? "accent-foreground" : "accent-danger"}
+                  tintColorClassName={
+                    isCardHidden ? "accent-foreground" : "accent-danger-foreground"
+                  }
                   type="monochrome"
                 />
                 <Text
                   className={`text-xs font-t3-semibold ${
-                    isCardHidden ? "text-foreground" : "text-danger"
+                    isCardHidden ? "text-foreground" : "text-danger-foreground"
                   }`}
                 >
                   {isCardHidden ? <T>Show card</T> : <T>Hide card</T>}

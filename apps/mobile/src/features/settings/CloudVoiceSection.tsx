@@ -123,12 +123,13 @@ function ModelPicker({
         <TextInput
           accessibilityLabel={gt`Search ${{ provider: "OpenRouter" }} models`}
           placeholder={gt`Search transcription models`}
+          placeholderTextColorClassName="accent-placeholder"
           autoCapitalize="none"
           autoCorrect={false}
           editable={!disabled}
           value={query}
           onChangeText={setQuery}
-          className="rounded-lg bg-background px-3 py-2 text-foreground"
+          className="rounded-lg border border-input-border bg-input px-3 py-2 text-foreground"
         />
       </View>
       {selected && !shown.some((model) => model.id === selected.id) ? (
@@ -461,6 +462,7 @@ function CloudChoices({ environment, active, onClose }: Props & { onClose: () =>
                   source?.referencePlaceholder ??
                   (key ? gt`Saved key · enter a new one to replace` : gt`API key`)
                 }
+                placeholderTextColorClassName="accent-placeholder"
                 secureTextEntry={sourceId === null}
                 autoCapitalize="none"
                 autoCorrect={false}
@@ -472,7 +474,7 @@ function CloudChoices({ environment, active, onClose }: Props & { onClose: () =>
                 onSubmitEditing={submit}
                 value={draft}
                 onChangeText={setDraft}
-                className="rounded-lg bg-background px-3 py-2 text-foreground"
+                className="rounded-lg border border-input-border bg-input px-3 py-2 text-foreground"
               />
             </View>
           </ListSection>

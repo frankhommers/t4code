@@ -374,7 +374,7 @@ function NarrowVerticalMapLayout({
               <SymbolView
                 name="iphone"
                 size={15}
-                tintColorClassName="accent-primary"
+                tintColorClassName="accent-primary-text"
                 type="monochrome"
                 weight="semibold"
               />
@@ -805,7 +805,7 @@ function WideSplitMapLayout({
             <SymbolView
               name={isTablet ? "ipad" : "iphone"}
               size={15}
-              tintColorClassName="accent-primary"
+              tintColorClassName="accent-primary-text"
               type="monochrome"
               weight="semibold"
             />
@@ -976,7 +976,7 @@ function WideSplitMapLayout({
                 <Text className="text-sm font-t3-semibold text-foreground-muted" numberOfLines={1}>
                   {offered.label}
                 </Text>
-                <Text className="text-2xs text-primary" numberOfLines={1}>
+                <Text className="text-2xs text-primary-text" numberOfLines={1}>
                   <T>T4 Connect · Tap to add</T>
                 </Text>
               </View>
@@ -1249,7 +1249,7 @@ function OfferedHostRow({
         onPress={onConnect}
         className="rounded-full bg-primary/15 px-3 py-1.5 active:opacity-75"
       >
-        <Text className="text-xs font-t3-semibold text-primary">
+        <Text className="text-xs font-t3-semibold text-primary-text">
           <T>Add</T>
         </Text>
       </Pressable>
@@ -1316,11 +1316,11 @@ function HostInspectorCard({
                   <SymbolView
                     name="plus"
                     size={11}
-                    tintColorClassName="accent-primary"
+                    tintColorClassName="accent-primary-text"
                     type="monochrome"
                     weight="bold"
                   />
-                  <Text className="text-xs font-t3-semibold text-primary" numberOfLines={1}>
+                  <Text className="text-xs font-t3-semibold text-primary-text" numberOfLines={1}>
                     <T>Link machines</T>
                   </Text>
                 </Pressable>
@@ -1354,13 +1354,13 @@ function HostInspectorCard({
             onPress={onOpenEnvironment}
             className="flex-row items-center gap-0.5 py-1 pl-2 active:opacity-70"
           >
-            <Text className="text-xs font-t3-semibold text-primary">
+            <Text className="text-xs font-t3-semibold text-primary-text">
               <T>Details</T>
             </Text>
             <SymbolView
               name="chevron.right"
               size={11}
-              tintColorClassName="accent-primary"
+              tintColorClassName="accent-primary-text"
               type="monochrome"
               weight="semibold"
             />
@@ -1441,11 +1441,11 @@ function HostInspectorCard({
               <SymbolView
                 name="plus"
                 size={12}
-                tintColorClassName="accent-primary"
+                tintColorClassName="accent-primary-text"
                 type="monochrome"
                 weight="bold"
               />
-              <Text className="text-xs font-t3-semibold text-primary" numberOfLines={1}>
+              <Text className="text-xs font-t3-semibold text-primary-text" numberOfLines={1}>
                 <T>Link machines</T>
               </Text>
             </Pressable>

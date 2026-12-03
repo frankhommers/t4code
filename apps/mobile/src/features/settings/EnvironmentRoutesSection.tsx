@@ -274,7 +274,9 @@ export function EnvironmentRoutesSection({
                               name={granted ? "checkmark.circle" : "xmark.circle.fill"}
                               size={14}
                               tintColorClassName={
-                                granted ? "accent-success-foreground" : "accent-foreground-muted"
+                                granted
+                                  ? "accent-adaptive-emerald-700-300"
+                                  : "accent-foreground-muted"
                               }
                               type="monochrome"
                             />
@@ -288,7 +290,7 @@ export function EnvironmentRoutesSection({
                           <Text
                             className={cn(
                               "text-xs font-t3-medium",
-                              granted ? "text-success-foreground" : "text-foreground-muted",
+                              granted ? "text-adaptive-emerald-700-300" : "text-foreground-muted",
                             )}
                           >
                             {granted ? gt`Allowed` : gt`Not granted`}
@@ -439,8 +441,8 @@ function RouteRow(props: {
         </View>
         {props.inUse ? (
           <View className="shrink-0 flex-row items-center gap-1.5">
-            <View className="size-1.5 rounded-full bg-success-foreground" />
-            <Text className="text-sm font-t3-medium text-success-foreground">{gt`In use`}</Text>
+            <View className="size-1.5 rounded-full bg-adaptive-emerald-600-400" />
+            <Text className="text-sm font-t3-medium text-adaptive-emerald-700-300">{gt`In use`}</Text>
           </View>
         ) : props.refused ? (
           <Text className="shrink-0 text-sm font-t3-medium text-danger-foreground">
