@@ -1,5 +1,7 @@
+import { useState } from "react";
 import { createMemoryHistory } from "@tanstack/react-router";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
+import { MessageId, ThreadId } from "@t3tools/contracts";
 import { collectAssistantCitations } from "@t3tools/shared/assistantCitations";
 import type * as Context from "effect/Context";
 import { expect, it, vi } from "vite-plus/test";
@@ -8,6 +10,7 @@ import { page, userEvent } from "vite-plus/test/browser";
 import { AppRoot } from "~/AppRoot";
 import "~/components/ChatView";
 import "~/index.css";
+import { AssistantSelectionToolbar } from "~/components/chat/AssistantSelectionToolbar";
 import { useComposerDraftStore } from "~/composerDraftStore";
 import { __setClientSettingsForTests } from "~/hooks/useSettings";
 import { getRouter } from "~/router";
@@ -114,4 +117,83 @@ it("opens a new side chat with the selected quote when none is open, and appends
       "ran the tests",
     ]);
   });
+});
+
+function LongLineAssistantHarness() {
+  const [viewport, setViewport] = useState<HTMLDivElement | null>(null);
+  return (
+    <div
+      ref={setViewport}
+      data-assistant-citation-viewport="true"
+      style={{ width: 960, height: 320, padding: 24, overflow: "auto" }}
+    >
+      <div
+        data-assistant-citation-source={MessageId.make("msg-long-line")}
+        data-assistant-citation-environment={ENVIRONMENT_ID}
+        data-assistant-citation-thread={ThreadId.make("thread-long-line")}
+      >
+        <p data-testid="long-assistant-line" style={{ whiteSpace: "nowrap" }}>
+          1. Architecture and coupling: this is a full-line assistant answer extending far to the
+          right edge of the message container.
+        </p>
+      </div>
+      <AssistantSelectionToolbar
+        viewport={viewport}
+        threadRef={{
+          environmentId: ENVIRONMENT_ID,
+          threadId: ThreadId.make("thread-long-line"),
+        }}
+        onCite={() => true}
+        onCiteToSideChat={() => true}
+      />
+    </div>
+  );
+}
+
+it("anchors the assistant selection capsule near the double-clicked cursor X instead of the far right end of the line", async () => {
+  await using screen = await render(<LongLineAssistantHarness />);
+
+  const paragraph = screen.getByTestId("long-assistant-line").element() as HTMLElement;
+  const textNode = paragraph.firstChild as Text;
+  const range = document.createRange();
+  range.setStart(textNode, 0);
+  range.setEnd(textNode, textNode.data.length);
+  const lineRect = range.getClientRects().item(0)!;
+  const clickX = Math.round(lineRect.left + 90);
+  const clickY = Math.round(lineRect.top + lineRect.height / 2);
+
+  paragraph.dispatchEvent(
+    new PointerEvent("pointerdown", {
+      bubbles: true,
+      isPrimary: true,
+      button: 0,
+      clientX: clickX,
+      clientY: clickY,
+    }),
+  );
+  const selection = window.getSelection()!;
+  selection.removeAllRanges();
+  selection.addRange(range);
+  window.dispatchEvent(
+    new MouseEvent("mouseup", {
+      bubbles: true,
+      button: 0,
+      detail: 2,
+      clientX: clickX,
+      clientY: clickY,
+    }),
+  );
+
+  await vi.waitFor(() => {
+    expect(document.querySelector('[data-assistant-selection-toolbar="true"]')).not.toBeNull();
+  });
+
+  const toolbar = document.querySelector(
+    '[data-assistant-selection-toolbar="true"]',
+  ) as HTMLElement;
+  const toolbarRect = toolbar.getBoundingClientRect();
+  expect(Math.abs(toolbarRect.left - clickX)).toBeLessThanOrEqual(4);
+  expect(toolbarRect.left).toBeLessThan(lineRect.right - 200);
+  expect(toolbarRect.top).toBeGreaterThanOrEqual(lineRect.bottom);
+  expect(toolbarRect.top).toBeGreaterThan(clickY);
 });

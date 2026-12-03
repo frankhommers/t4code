@@ -4,6 +4,7 @@ import {
   isSelectionRectVisible,
   observeSelectionActions,
   resolveSelectionActionPosition,
+  resolveSelectionLineForPointer,
   type SelectionActionPoint,
 } from "~/lib/selectionActions";
 import type { ReviewCommentContext } from "~/reviewCommentContext";
@@ -148,19 +149,14 @@ function resolveAnchorPosition(
       ? fallbackRect
       : null);
   if (!anchorRect && !pointer) return null;
-  const pointerOnText =
-    pointer !== null &&
-    visibleRects.some(
-      (line) =>
-        pointer.x >= line.left - 8 &&
-        pointer.x <= line.right + 8 &&
-        pointer.y >= line.top - 8 &&
-        pointer.y <= line.bottom + 8,
-    );
+  const pointerAnchor = resolveSelectionLineForPointer(
+    visibleRects.length > 0 ? visibleRects : anchorRect ? [anchorRect] : [],
+    pointer,
+  );
   return resolveSelectionActionPosition({
     bounds: viewportRect,
-    selectionRect: anchorRect,
-    pointer: pointerOnText ? pointer : null,
+    selectionRect: pointerAnchor?.line ?? anchorRect,
+    pointer: pointerAnchor?.pointer ?? null,
     viewport: { width: window.innerWidth, height: window.innerHeight },
   });
 }

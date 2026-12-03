@@ -2,6 +2,7 @@ import { useState } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { render } from "../../../test/render";
 
+import "~/index.css";
 import type { ReviewCommentContext } from "~/reviewCommentContext";
 import { FileSelectionToolbar, type FileSelectionEditorHandle } from "./FileSelectionToolbar";
 
@@ -243,5 +244,60 @@ describe("FileSelectionToolbar", () => {
       fenceLanguage: "ts",
     });
     expect(setSelections).toHaveBeenCalledWith([]);
+  });
+
+  it("keeps the floating capsule near the cursor X and below the line on double-click full-line selection", async () => {
+    const onCite = vi.fn<(excerpt: ReviewCommentContext) => boolean>(() => true);
+    const onCiteToSideChat = vi.fn<(excerpt: ReviewCommentContext) => boolean>(() => true);
+    const longLine =
+      "1. Architecture and coupling: this is a very long full-line sentence that extends far to the right edge of the panel.";
+
+    await using screen = await render(
+      <Harness
+        fileContents={`${longLine}\n`}
+        onCite={onCite}
+        onCiteToSideChat={onCiteToSideChat}
+      />,
+    );
+
+    const paragraph = screen.getByTestId("rendered-paragraph").element() as HTMLElement;
+    paragraph.style.whiteSpace = "nowrap";
+    paragraph.textContent = longLine;
+    const textNode = paragraph.firstChild as Text;
+    const range = selectTextNode(textNode, 0, textNode.data.length);
+    const lineRect = range.getClientRects().item(0)!;
+    const clickX = Math.round(lineRect.left + 80);
+    const clickY = Math.round(lineRect.top + lineRect.height / 2);
+
+    paragraph.dispatchEvent(
+      new PointerEvent("pointerdown", {
+        bubbles: true,
+        isPrimary: true,
+        button: 0,
+        clientX: clickX,
+        clientY: clickY,
+      }),
+    );
+    selectTextNode(textNode, 0, textNode.data.length);
+    window.dispatchEvent(
+      new MouseEvent("mouseup", {
+        bubbles: true,
+        button: 0,
+        detail: 2,
+        clientX: clickX,
+        clientY: clickY,
+      }),
+    );
+
+    await vi.waitFor(() => {
+      expect(document.querySelector('[data-file-selection-toolbar="true"]')).not.toBeNull();
+    });
+
+    const toolbar = document.querySelector('[data-file-selection-toolbar="true"]') as HTMLElement;
+    const toolbarRect = toolbar.getBoundingClientRect();
+    expect(Math.abs(toolbarRect.left - clickX)).toBeLessThanOrEqual(4);
+    expect(toolbarRect.left).toBeLessThan(lineRect.right - 150);
+    expect(toolbarRect.top).toBeGreaterThanOrEqual(lineRect.bottom);
+    expect(toolbarRect.top).toBeGreaterThan(clickY);
   });
 });

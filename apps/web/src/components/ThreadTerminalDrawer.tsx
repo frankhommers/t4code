@@ -912,6 +912,7 @@ function TerminalSessionViewport({
         if (!visibleRef.current || !canAddSelectionToChat()) return;
         const clientX = event.clientX;
         const clientY = event.clientY;
+        const multiClick = event.detail >= 2;
         cancelSelectionFrame();
         selectionFrame = window.requestAnimationFrame(() => {
           selectionFrame = null;
@@ -926,7 +927,9 @@ function TerminalSessionViewport({
           const position = resolveSelectionActionPosition({
             bounds,
             selectionRect: null,
-            pointer: { x: clientX, y: clientY + 10 },
+            pointer: multiClick
+              ? { x: clientX, y: clientY, avoidPointer: true }
+              : { x: clientX, y: clientY + 10 },
             viewport: { width: window.innerWidth, height: window.innerHeight },
           });
           setFloatingSelection({ ...current, position });

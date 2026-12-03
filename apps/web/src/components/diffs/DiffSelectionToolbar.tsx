@@ -4,6 +4,7 @@ import {
   isSelectionRectVisible,
   observeSelectionActions,
   resolveSelectionActionPosition,
+  resolveSelectionLineForPointer,
   type SelectionActionPoint,
 } from "~/lib/selectionActions";
 import type { ReviewCommentContext } from "~/reviewCommentContext";
@@ -135,19 +136,14 @@ function captureDiffSelection(input: {
         ? bounding
         : null);
     if (!anchorRect && !input.pointer) return null;
-    const pointerOnText =
-      input.pointer !== null &&
-      rects.some(
-        (line) =>
-          input.pointer!.x >= line.left - 8 &&
-          input.pointer!.x <= line.right + 8 &&
-          input.pointer!.y >= line.top - 8 &&
-          input.pointer!.y <= line.bottom + 8,
-      );
+    const pointerAnchor = resolveSelectionLineForPointer(
+      rects.length > 0 ? rects : anchorRect ? [anchorRect] : [],
+      input.pointer,
+    );
     const position = resolveSelectionActionPosition({
       bounds: input.viewportRect,
-      selectionRect: anchorRect,
-      pointer: pointerOnText ? input.pointer : null,
+      selectionRect: pointerAnchor?.line ?? anchorRect,
+      pointer: pointerAnchor?.pointer ?? null,
       viewport: { width: window.innerWidth, height: window.innerHeight },
     });
     const excerpt = buildFileSelectionExcerpt({

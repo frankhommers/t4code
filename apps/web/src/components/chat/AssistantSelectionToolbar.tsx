@@ -13,9 +13,11 @@ import {
   type AssistantCitationSourceAnchor,
 } from "~/lib/assistantTextSelection";
 import {
+  clampSelectionActionPosition,
   isSelectionRectVisible,
   observeSelectionActions,
   resolveSelectionActionPosition,
+  resolveSelectionLineForPointer,
   type SelectionActionPoint,
 } from "~/lib/selectionActions";
 import { Button } from "../ui/button";
@@ -51,8 +53,12 @@ export function AssistantSelectionToolbar({
     const toolbar = toolbarRef.current;
     if (!toolbar || !selection) return;
     const rect = toolbar.getBoundingClientRect();
-    toolbar.style.left = `${Math.max(8, Math.min(selection.position.x, window.innerWidth - rect.width - 8))}px`;
-    toolbar.style.top = `${Math.max(8, Math.min(selection.position.y, window.innerHeight - rect.height - 8))}px`;
+    const clamped = clampSelectionActionPosition(selection.position, rect, {
+      width: window.innerWidth,
+      height: window.innerHeight,
+    });
+    toolbar.style.left = `${clamped.left}px`;
+    toolbar.style.top = `${clamped.top}px`;
   }, [selection]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes to document selectionchange and keydown to track text selections in the viewport
@@ -119,16 +125,15 @@ export function AssistantSelectionToolbar({
         clear();
         return;
       }
-      const rects = captured.range.getClientRects();
-      const pointerOnText =
-        pointer !== null &&
-        Array.from(rects).some(
-          (line) =>
-            pointer.x >= line.left - 8 &&
-            pointer.x <= line.right + 8 &&
-            pointer.y >= line.top - 8 &&
-            pointer.y <= line.bottom + 8,
-        );
+      const visibleRects = Array.from(captured.range.getClientRects()).filter(
+        (line) =>
+          (line.width > 0 || line.height > 0) && isSelectionRectVisible(line, [viewportRect]),
+      );
+      const fallbackRect = visibleRects[visibleRects.length - 1] ?? rect;
+      const pointerAnchor = resolveSelectionLineForPointer(
+        visibleRects.length > 0 ? visibleRects : [fallbackRect],
+        pointer,
+      );
       setSelection({
         sourceAnchor: { source: captured.source, range: captured.range, viewport },
         citation: {
@@ -139,8 +144,8 @@ export function AssistantSelectionToolbar({
         },
         position: resolveSelectionActionPosition({
           bounds: viewportRect,
-          selectionRect: rects.item(rects.length - 1) ?? rect,
-          pointer: pointerOnText ? pointer : null,
+          selectionRect: pointerAnchor?.line ?? fallbackRect,
+          pointer: pointerAnchor?.pointer ?? null,
           viewport: { width: window.innerWidth, height: window.innerHeight },
         }),
       });

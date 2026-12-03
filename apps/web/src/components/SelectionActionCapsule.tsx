@@ -3,7 +3,7 @@ import { MessagesSquareIcon, QuoteIcon } from "lucide-react";
 import { useLayoutEffect, useRef, type RefObject } from "react";
 import { createPortal } from "react-dom";
 
-import type { SelectionActionPoint } from "~/lib/selectionActions";
+import { clampSelectionActionPosition, type SelectionActionPoint } from "~/lib/selectionActions";
 import { Button } from "./ui/button";
 
 export interface SelectionActionCapsuleProps {
@@ -45,8 +45,12 @@ export function SelectionActionCapsule({
     const toolbar = toolbarRef.current;
     if (!toolbar) return;
     const rect = toolbar.getBoundingClientRect();
-    toolbar.style.left = `${Math.max(8, Math.min(position.x, window.innerWidth - rect.width - 8))}px`;
-    toolbar.style.top = `${Math.max(8, Math.min(position.y, window.innerHeight - rect.height - 8))}px`;
+    const clamped = clampSelectionActionPosition(position, rect, {
+      width: window.innerWidth,
+      height: window.innerHeight,
+    });
+    toolbar.style.left = `${clamped.left}px`;
+    toolbar.style.top = `${clamped.top}px`;
   }, [position, toolbarRef]);
 
   const dataProps = { [dataAttr]: "true" };
