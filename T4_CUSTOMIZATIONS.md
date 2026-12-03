@@ -740,3 +740,25 @@ Each entry uses `<!-- t4-lock: <id> -->` and explicit path prefixes/files so `sc
   - `t4.lifecycle.inspectKill` (`AuthOrchestrationReadScope`) and `t4.lifecycle.safeKill` (`AuthOrchestrationOperateScope`, plus server-enforced `AuthSourceControlWriteScope` when removing worktrees), gated by `capabilities.threadSafeKill`, inspect dirty files, unmerged commits (`merge-base --is-ancestor`), detached HEAD, paused git operations, unpushed submodules, shared worktrees, project root checkouts, open terminals, live provider sessions, and active waits/dispatched peer targets, then execute atomic `Stop → drain active waits (+ optional interruptDispatchedTargets) → archive/delete → linked worktree removal` under `withWorkspaceLease` with server-side `confirmation_required` enforcement.
   - Web/Desktop `/board` (`TaskBoardPage.tsx`, preserving all Lock #3 invariants) surfaces waiting-age badges on `attention` cards and a hover Safe Kill button opening `SafeKillDialog`; `useThreadActions.deleteThread` upgrades worktree deletion to `inspectKill` + `safeKill` when `capabilities.threadSafeKill === true`.
   - Mobile (`ThreadListFilters.tsx` + `HomeScreen.tsx`, preserving Lock #5 bottom 5-tab dock untouched) adds a `Needs decision` Liquid Glass filter pill (with count badge and Reset `×` support), and `useThreadListActions.confirmDeleteThread` inspects and runs atomic `safeKill` for worktree-backed threads so deleting from Mobile cleanly removes linked worktrees instead of orphaning them.
+
+### 39. T4 Plugin Center (`T4 Plugins`)
+
+<!-- t4-lock: t4-plugin-center -->
+
+- **Status**: `Locked`
+- **Surfaces**: Contracts, Server (`T4PluginService`, `T4PluginRunner`, `T4PluginCacheStore`), Client Runtime (`T4PluginLinkBatcher`), Web/Desktop (`/plugins`, `/settings/plugins`, `PluginExternalLink`, `PluginCenterPage`), Mobile (`SettingsPluginsRouteScreen`, `useEnrichedLinkVariants` hook without touching locked `EnrichedMarkdownText.tsx`), i18n
+- **Protected Paths**:
+  - `packages/contracts/src/t4/plugin.ts`
+  - `packages/client-runtime/src/t4/plugins.ts`
+  - `apps/server/src/t4/plugins/`
+  - `apps/web/src/state/plugins.ts`
+  - `apps/web/src/components/t4/plugins/`
+  - `apps/web/src/routes/_chat.plugins.tsx`
+  - `apps/web/src/routes/_chat.settings.plugins.tsx`
+  - `apps/mobile/src/state/plugins.ts`
+  - `apps/mobile/src/features/settings/SettingsPluginsRouteScreen.tsx`
+- **Non-Negotiable Invariants**:
+  - Declarative contribution points (`t4-plugin.json`) + server-side isolated `exec` subprocess runtime (JSON-RPC 2.0 over stdio, process-group timeout cleanup, env whitelist excluding tokens, circuit breaker, `T4_PLUGINS_DISABLED=1` kill switch) + isolated external storage under `<stateDir>/plugins/` (`t4-registry.json`, `packages/`, `data/<id>/cache.sqlite`, `data/<id>/config.json`, `logs/<id>.log`) with zero mutation of chat messages or `statev2.sqlite` / `t4.sqlite`.
+  - Standard T4 Code builds ship with an empty built-in plugin catalog (`getBuiltinPluginBundles() => []`); third-party or organization-specific plugins are installed externally via `inspectLocal` hash verification (`expectedPackageHash`) + explicit trust approval. Corrupted registries are backed up without resurrecting disabled or uninstalled plugins.
+  - Link-resolver plugins resolve bare URLs in batches into native icons, titles, and hover metadata cards while preserving original URLs via `data-markdown-copy` on bare links and preserving custom markdown link labels.
+  - Plugin Center is reachable from both the Main Sidebar (`/plugins`) and Settings (`/settings/plugins`, Mobile Settings → Plugins), gated by `capabilities.plugins`.

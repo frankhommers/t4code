@@ -293,6 +293,7 @@ import * as ProjectTodoService from "./t4/todo/ProjectTodoService.ts";
 import * as ActiveWaitService from "./t4/activeWaits/ActiveWaitService.ts";
 import * as ThreadLifecycleService from "./t4/lifecycle/ThreadLifecycleService.ts";
 import * as SyncedDraftService from "./t4/drafts/SyncedDraftService.ts";
+import * as T4PluginService from "./t4/plugins/T4PluginService.ts";
 import * as IssueTrackerConnections from "./issue/IssueTrackerConnections.ts";
 import * as PullRequestReviewGuideService from "./pullRequest/PullRequestReviewGuideService.ts";
 import { listLinkedPullRequestThreads } from "./pullRequest/linkedThreads.ts";
@@ -1719,6 +1720,7 @@ export const layerWsRpc = (
       const syncedDrafts = yield* SyncedDraftService.SyncedDraftService;
       const activeWaits = yield* ActiveWaitService.ActiveWaitService;
       const threadLifecycle = yield* ThreadLifecycleService.ThreadLifecycleService;
+      const t4Plugins = yield* T4PluginService.T4PluginService;
       const reviewGuides = yield* PullRequestReviewGuideService.PullRequestReviewGuideService;
       const pullRequestSync = yield* PullRequestSyncReactor.PullRequestSyncReactor;
       const deviceService = yield* DeviceService.DeviceService;
@@ -2315,14 +2317,16 @@ export const layerWsRpc = (
         [WS_METHODS.syncedDraftsClear]: (input) => syncedDrafts.clear(input),
         [WS_METHODS.activeWaitsSubscribe]: () => activeWaits.subscribe(),
         [WS_METHODS.activeWaitsUnwatch]: (input) => activeWaits.unwatch(input),
-        [WS_METHODS.t4LifecycleInspectKill]: (input) =>
-          threadLifecycle.inspectKill(input.threadId),
+        [WS_METHODS.t4LifecycleInspectKill]: (input) => threadLifecycle.inspectKill(input.threadId),
         [WS_METHODS.t4LifecycleSafeKill]: (input) =>
           threadLifecycle.safeKill(input, {
             canWriteSourceControl: currentSession.scopes.includes(AuthSourceControlWriteScope),
           }),
         [WS_METHODS.usageLimitsHistory]: (input) => usageLimitSources.readHistory(input.days),
         [WS_METHODS.magpieDetect]: () => usageLimitSources.detectLocalMagpie,
+        [WS_METHODS.pluginsSubscribe]: () => t4Plugins.subscribe(),
+        [WS_METHODS.pluginsResolveLinks]: (input) => t4Plugins.resolveLinks(input),
+        [WS_METHODS.pluginsCommand]: (input) => t4Plugins.runCommand(input),
         [ORCHESTRATION_V2_WS_METHODS.dispatchCommand]: (command) =>
           Effect.annotateCurrentSpan({
             "orchestration_v2.command_id": command.commandId,
@@ -4294,6 +4298,7 @@ export const layer = Layer.unwrap(
     const syncedDrafts = yield* SyncedDraftService.SyncedDraftService;
     const activeWaits = yield* ActiveWaitService.ActiveWaitService;
     const threadLifecycle = yield* ThreadLifecycleService.ThreadLifecycleService;
+    const t4Plugins = yield* T4PluginService.T4PluginService;
     const issueTrackers = yield* IssueTrackerConnections.IssueTrackerConnections;
     const reviewGuides = yield* PullRequestReviewGuideService.PullRequestReviewGuideService;
     const peerLinks = yield* PeerLinks.PeerLinks;
@@ -4411,6 +4416,7 @@ export const layer = Layer.unwrap(
                   Layer.succeed(SyncedDraftService.SyncedDraftService, syncedDrafts),
                   Layer.succeed(ActiveWaitService.ActiveWaitService, activeWaits),
                   Layer.succeed(ThreadLifecycleService.ThreadLifecycleService, threadLifecycle),
+                  Layer.succeed(T4PluginService.T4PluginService, t4Plugins),
                 ),
               ),
               Layer.provide(

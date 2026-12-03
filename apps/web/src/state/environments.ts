@@ -134,6 +134,10 @@ export function useProjectTodosSupported() {
   return useAtomValue(environmentSummaries.projectTodosSupportedAtom);
 }
 
+export function usePluginsSupported() {
+  return useAtomValue(environmentSummaries.pluginsSupportedAtom);
+}
+
 export function useEnvironmentMachines() {
   return useAtomValue(environmentSummaries.machineByIdAtom);
 }

@@ -355,6 +355,13 @@ export function createEnvironmentSummaryAtoms(input: {
           .projectTodos === true,
     ),
   );
+  const pluginsSupportedAtom = Atom.make((get) =>
+    get(environmentIdsAtom).some(
+      (environmentId) =>
+        get(input.presentationAtom(environmentId))?.serverConfig?.environment.capabilities
+          .plugins === true,
+    ),
+  );
   return {
     environmentIdsAtom,
     connectedEnvironmentIdsAtom,
@@ -364,5 +371,6 @@ export function createEnvironmentSummaryAtoms(input: {
     pullRequestsSupportedAtom,
     issuesSupportedAtom,
     projectTodosSupportedAtom,
+    pluginsSupportedAtom,
   };
 }

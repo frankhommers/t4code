@@ -4,6 +4,7 @@ import {
   ChartNoAxesColumnIcon,
   KanbanIcon,
   ListTodoIcon,
+  PuzzleIcon,
   SettingsIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
@@ -23,6 +24,7 @@ import { primaryServerKeybindingsAtom } from "../../state/server";
 import { cn } from "../../lib/utils";
 import {
   useIssuesSupported,
+  usePluginsSupported,
   useProjectTodosSupported,
   usePullRequestsSupported,
 } from "../../state/environments";
@@ -253,6 +255,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   const pullRequestsSupported = usePullRequestsSupported();
   const issuesSupported = useIssuesSupported();
   const projectTodosSupported = useProjectTodosSupported();
+  const pluginsSupported = usePluginsSupported();
   const settingsShortcutLabel = shortcutLabelForCommand(keybindings, "settings.open");
   const boardShortcutLabel = shortcutLabelForCommand(keybindings, "board.open");
   const todosShortcutLabel = shortcutLabelForCommand(keybindings, "todos.open");
@@ -288,6 +291,11 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   const handleTodosClick = () => {
     closeMobileSidebar();
     void navigate({ to: "/todos" });
+  };
+
+  const handlePluginsClick = () => {
+    closeMobileSidebar();
+    void navigate({ to: "/plugins" });
   };
 
   const handleUsageClick = () => {
@@ -333,6 +341,13 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
               label={gt`Project todos`}
               shortcutLabel={todosShortcutLabel}
               onClick={handleTodosClick}
+            />
+          ) : null}
+          {pluginsSupported ? (
+            <SidebarUtilityItem
+              icon={<PuzzleIcon />}
+              label={gt`Plugin Center`}
+              onClick={handlePluginsClick}
             />
           ) : null}
           {pullRequestsSupported ? (

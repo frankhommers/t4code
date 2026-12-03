@@ -27,6 +27,7 @@ import {
   enrichedThreadLinkPresentation,
 } from "../lib/enrichedLinkPresentation";
 import { formatProviderSkillDisplayName } from "@t3tools/shared/inlineSkills";
+import { useMobilePluginLinkEnrichments } from "../state/plugins";
 
 function chipCustomization(
   chip: ReturnType<typeof enrichedContextLinkPresentation>,
@@ -66,6 +67,7 @@ export function withChipIcon(
 function presentation(
   url: string,
   props: Pick<SelectableMarkdownTextProps, "linkCustomization" | "skills" | "models" | "textStyle">,
+  pluginEnrichment?: { readonly iconUri: string | null; readonly label: string | null },
 ): MarkdownLinkCustomization | undefined {
   const custom = props.linkCustomization?.(url);
   if (custom) return custom;
@@ -104,6 +106,17 @@ function presentation(
       icon: markdownFileIconSource(link.icon),
       chip: { accent: contextChipPresentation("mention").accent, tintsIcon: false },
     };
+  if (
+    link.kind === "external" &&
+    pluginEnrichment &&
+    (pluginEnrichment.label || pluginEnrichment.iconUri)
+  ) {
+    return {
+      color: props.textStyle.linkColor,
+      ...(pluginEnrichment.label ? { label: pluginEnrichment.label } : {}),
+      ...(pluginEnrichment.iconUri ? { icon: { uri: pluginEnrichment.iconUri } } : {}),
+    };
+  }
   const icon = link.kind === "external" ? markdownLinkIcon(link.host) : null;
   return icon
     ? {
@@ -122,6 +135,12 @@ export function useEnrichedLinkVariants(
 ) {
   const { linkCustomization, skills, models, textStyle, fileEmbedLabel } = props;
   const theme = useUniwindTheme();
+  const pluginEnrichments = useMobilePluginLinkEnrichments(
+    props.environmentId,
+    urls,
+    props.markdown,
+    props.streaming === true,
+  );
   const links = useMemo(() => {
     const byUrl = new Map<string, MarkdownLinkCustomization & { readonly plainInline?: boolean }>();
     for (const url of urls) {
@@ -135,7 +154,11 @@ export function useEnrichedLinkVariants(
           }
         : inlineCodeUrls?.has(url)
           ? { color: textStyle.inlineCodeColor, plainInline: true }
-          : presentation(url, { linkCustomization, skills, models, textStyle });
+          : presentation(
+              url,
+              { linkCustomization, skills, models, textStyle },
+              pluginEnrichments.get(url),
+            );
       if (value) byUrl.set(url, value);
     }
     return byUrl;
@@ -148,6 +171,7 @@ export function useEnrichedLinkVariants(
     fileHrefs,
     inlineCodeUrls,
     fileEmbedLabel,
+    pluginEnrichments,
   ]);
   const chipForegrounds = useMemo(
     () =>

@@ -1498,6 +1498,7 @@ const AssistantMarkdownContent = memo(function AssistantMarkdownContent(props: {
     <>
       <AssistantImageCitationSourceContext value={imageCitationSource}>
         <AssistantMarkdownBlocks
+          environmentId={props.environmentId}
           markdown={liveMarkdown}
           streaming={props.streaming}
           onCiteText={
@@ -1559,6 +1560,7 @@ const AssistantMarkdownContent = memo(function AssistantMarkdownContent(props: {
 
 // Folds split first, so an artifact card inside a fold stays inside it.
 function AssistantMarkdownBlocks(props: {
+  readonly environmentId?: EnvironmentId | undefined;
   readonly markdown: string;
   readonly streaming?: boolean;
   readonly citationPath?: string;
@@ -1622,6 +1624,7 @@ function AssistantMarkdownBlocks(props: {
       return (
         <SelectableMarkdownText
           key={`markdown:${offset}`}
+          {...(props.environmentId ? { environmentId: props.environmentId } : {})}
           markdown={renderCodexInlineDirectivesAsMarkdown(
             withReferenceDefinitions(segment.markdown, definitions),
           )}
@@ -3068,6 +3071,7 @@ function UserMessageMarkdownContent(props: UserMessageContentProps) {
   if (!hasReviewComment && !hasCitations) {
     return (
       <SelectableMarkdownText
+        environmentId={props.environmentId}
         markdown={text}
         contextClipboardFragment={contextClipboardFragment}
         skills={props.skills}
@@ -3109,6 +3113,7 @@ function UserMessageMarkdownContent(props: UserMessageContentProps) {
             return (
               <SelectableMarkdownText
                 key={part.id}
+                environmentId={props.environmentId}
                 markdown={part.text}
                 contextClipboardFragment={contextClipboardFragment}
                 skills={props.skills}

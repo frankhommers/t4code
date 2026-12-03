@@ -180,6 +180,13 @@ const SETTINGS_SEARCH_TERMS = {
     msg({ context: "settings search keyword" })`clone cache`,
     msg({ context: "settings search keyword" })`agent feedback`,
   ],
+  SettingsPlugins: [
+    msg({ context: "settings search keyword" })`plugins`,
+    msg({ context: "settings search keyword" })`plugin center`,
+    msg({ context: "settings search keyword" })`extensions`,
+    msg({ context: "settings search keyword" })`feishu`,
+    msg({ context: "settings search keyword" })`lark`,
+  ],
   SettingsEnvironmentMaintenance: [
     msg({ context: "settings search keyword" })`updates`,
     msg({ context: "settings search keyword" })`provider updates`,

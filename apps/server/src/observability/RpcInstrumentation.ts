@@ -299,6 +299,9 @@ const RPC_AGGREGATES = {
   [WS_METHODS.t4LifecycleSafeKill]: "threadLifecycle",
   [WS_METHODS.usageLimitsHistory]: "usageLimits",
   [WS_METHODS.magpieDetect]: "usageLimits",
+  [WS_METHODS.pluginsSubscribe]: "plugins",
+  [WS_METHODS.pluginsResolveLinks]: "plugins",
+  [WS_METHODS.pluginsCommand]: "plugins",
 } as const satisfies Readonly<Record<WsRpcMethod, string>>;
 
 const RPC_SPAN_PREFIX = "ws.rpc";

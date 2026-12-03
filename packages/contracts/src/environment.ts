@@ -110,6 +110,8 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   activeWaits: Schema.optionalKey(Schema.Boolean),
   /** T4 Code server-atomic thread kill inspection and worktree cleanup. */
   threadSafeKill: Schema.optionalKey(Schema.Boolean),
+  /** T4 Code plugin center and declarative link resolvers. */
+  plugins: Schema.optionalKey(Schema.Boolean),
   /** Side chats: hidden `lineage.sideChat` forks. Older servers ignore the fork flag. */
   sideChats: Schema.optionalKey(Schema.Boolean),
   vcsBranchStatus: Schema.optionalKey(Schema.Boolean),

@@ -229,6 +229,7 @@ import {
   markdownImageCopy,
 } from "./chat/ChatMarkdownMedia";
 import { MarkdownExternalLinkContent } from "./chat/MarkdownExternalLink";
+import { PluginExternalLink } from "./t4/plugins/PluginLinkPreview";
 import { MarkdownFileLink } from "./chat/MarkdownFileLink";
 import { canUseMarkdownFileShellActions } from "./chat/MarkdownFileLink.logic";
 import { handleMarkdownFragmentClick } from "./chat/markdownFragments";
@@ -1316,6 +1317,7 @@ const CHAT_MARKDOWN_COMPONENTS = {
       resolveThreadPullRequest,
       pullRequestsEnabled,
       issuesEnabled,
+      isStreaming,
       updateThreadPullRequestLink,
       fileLinkChip,
       renderContextReference,
@@ -1618,6 +1620,22 @@ const CHAT_MARKDOWN_COMPONENTS = {
       }
       if (issuePreviewTarget !== null) {
         return <IssueLinkPreview link={link} originalUrl={href} target={issuePreviewTarget} />;
+      }
+      if (hasText && !isPullRequestAutolink) {
+        return (
+          <PluginExternalLink
+            link={link}
+            href={href}
+            host={faviconHost}
+            plainText={plainHastText(node)}
+            linkChildren={linkChildren}
+            explicitCopy={
+              pullRequestCopy ?? (typeof explicitCopy === "string" ? explicitCopy : undefined)
+            }
+            environmentId={environmentId}
+            isStreaming={isStreaming === true}
+          />
+        );
       }
       return <SharedTooltipTrigger render={link} label={href} />;
     }

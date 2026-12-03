@@ -78,6 +78,7 @@ import {
   FolderPlusIcon,
   KanbanIcon,
   ListTodoIcon,
+  PuzzleIcon,
   MessageSquareDashedIcon,
   LinkIcon,
   MessageSquareIcon,
@@ -144,7 +145,11 @@ import { pickTriageEnvironment } from "../lib/triageTarget";
 import { useNewProject } from "../hooks/useNewProject";
 import { useOrderWhileOpen } from "../hooks/useOrderWhileOpen";
 import { reportProjectFailure, useProjectPin } from "../hooks/useProjectGroupUpdate";
-import { useEnvironments, usePrimaryEnvironmentId } from "../state/environments";
+import {
+  useEnvironments,
+  usePluginsSupported,
+  usePrimaryEnvironmentId,
+} from "../state/environments";
 import {
   useAnyEnvironmentHiding,
   useDelegatedUnderParent,
@@ -487,6 +492,7 @@ function OpenCommandPaletteDialog(props: {
   const pathname = useLocation({ select: (location) => location.pathname });
   const { openChildSearch, setOpen } = props;
   const { environments } = useEnvironments();
+  const pluginsSupported = usePluginsSupported();
   const [workspaceFolder] = useState(() =>
     props.openIntent?.kind === "change-workspace-folder" ? props.openIntent.target : null,
   );
@@ -1919,6 +1925,27 @@ function OpenCommandPaletteDialog(props: {
         await navigate({ to: "/todos" });
       },
     });
+    if (pluginsSupported) {
+      actionItems.push({
+        kind: "action",
+        value: "action:open-plugin-center",
+        searchTerms: [
+          "plugin",
+          "plugins",
+          "extension",
+          "extensions",
+          "feishu",
+          "lark",
+          "插件",
+          "插件中心",
+        ],
+        title: gt`Open Plugin Center`,
+        icon: <PuzzleIcon className={ITEM_ICON_CLASS} />,
+        run: async () => {
+          await navigate({ to: "/plugins" });
+        },
+      });
+    }
     actionItems.push({
       kind: "action",
       value: "action:quick-project-todo",

@@ -1,4 +1,5 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
 import {
   CommandId,
@@ -14,6 +15,8 @@ import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 
 import * as Receipts from "../../orchestration-v2/CommandReceiptStore.ts";
+import * as ServerConfig from "../../config.ts";
+import * as ServerSecretStore from "../../auth/ServerSecretStore.ts";
 import * as Orchestrator from "../../orchestration-v2/Orchestrator.ts";
 import * as Registry from "../../orchestration-v2/ProviderAdapterRegistry.ts";
 import * as Threads from "../../orchestration-v2/ThreadManagementService.ts";
@@ -518,6 +521,10 @@ it.effect("server T4 services share one bus between producers and the active-wai
     Receipts.layer.pipe(Layer.provide(sqlite)),
     sqlite,
     ServerSettings.layerTest(),
+    ServerConfig.ServerConfig.layerTest(process.cwd(), { prefix: "t4-active-waits-wiring-" }).pipe(
+      Layer.provide(NodeServices.layer),
+    ),
+    Layer.mock(ServerSecretStore.ServerSecretStore)({}),
     NodeCrypto.layer,
     makeDriversLayer(makeController()),
     Layer.mock(ProjectService)({}),

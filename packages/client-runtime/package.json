@@ -19,6 +19,10 @@
       "types": "./src/t4/syncedDrafts.ts",
       "default": "./src/t4/syncedDrafts.ts"
     },
+    "./t4/plugins": {
+      "types": "./src/t4/plugins.ts",
+      "default": "./src/t4/plugins.ts"
+    },
     "./pull-request-diff-fold": {
       "types": "./src/pullRequestDiffFold.ts",
       "default": "./src/pullRequestDiffFold.ts"

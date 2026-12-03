@@ -549,6 +549,14 @@ import {
   T4SafeKillInput,
   T4SafeKillResult,
 } from "./t4/threadLifecycle.ts";
+import {
+  T4PluginCommandInput,
+  T4PluginCommandResult,
+  T4PluginError,
+  T4PluginRegistrySnapshot,
+  T4PluginResolveLinksInput,
+  T4PluginResolveLinksResult,
+} from "./t4/plugin.ts";
 
 export const WS_METHODS = {
   projectsListEntries: "projects.listEntries",
@@ -810,6 +818,9 @@ export const WS_METHODS = {
   t4LifecycleSafeKill: "t4.lifecycle.safeKill",
   usageLimitsHistory: "t4.usageLimits.history",
   magpieDetect: "t4.magpie.detect",
+  pluginsSubscribe: "t4.plugins.subscribe",
+  pluginsResolveLinks: "t4.plugins.resolveLinks",
+  pluginsCommand: "t4.plugins.command",
 
   sourceControlLookupRepository: "sourceControl.lookupRepository",
   sourceControlCloneRepository: "sourceControl.cloneRepository",
@@ -1762,6 +1773,26 @@ const WsActiveWaitsUnwatchRpc = Rpc.make(WS_METHODS.activeWaitsUnwatch, {
   payload: T4ActiveWaitUnwatchInput,
   success: T4ActiveWaitUnwatchResult,
   error: ActiveWaitRpcError,
+});
+
+const PluginRpcError = Schema.Union([T4PluginError, EnvironmentAuthorizationError]);
+
+const WsPluginsSubscribeRpc = Rpc.make(WS_METHODS.pluginsSubscribe, {
+  success: T4PluginRegistrySnapshot,
+  error: PluginRpcError,
+  stream: true,
+});
+
+const WsPluginsResolveLinksRpc = Rpc.make(WS_METHODS.pluginsResolveLinks, {
+  payload: T4PluginResolveLinksInput,
+  success: T4PluginResolveLinksResult,
+  error: PluginRpcError,
+});
+
+const WsPluginsCommandRpc = Rpc.make(WS_METHODS.pluginsCommand, {
+  payload: T4PluginCommandInput,
+  success: T4PluginCommandResult,
+  error: PluginRpcError,
 });
 
 const T4LifecycleRpcError = Schema.Union([T4LifecycleError, EnvironmentAuthorizationError]);
@@ -2826,6 +2857,9 @@ export const WsRpcGroup = RpcGroup.make(
   WsT4LifecycleSafeKillRpc,
   WsUsageLimitsHistoryRpc,
   WsMagpieDetectRpc,
+  WsPluginsSubscribeRpc,
+  WsPluginsResolveLinksRpc,
+  WsPluginsCommandRpc,
   WsGuestShareCreateRpc,
   WsServerProbeRpc,
   WsServerGetConfigRpc,

@@ -84,4 +84,5 @@ export * from "./t4/threadTask.ts";
 export * from "./t4/syncedDraft.ts";
 export * from "./t4/activeWait.ts";
 export * from "./t4/threadLifecycle.ts";
+export * from "./t4/plugin.ts";
 export * from "./clientRpcPermissions.ts";

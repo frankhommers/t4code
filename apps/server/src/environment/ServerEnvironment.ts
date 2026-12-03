@@ -239,6 +239,7 @@ export const make = Effect.gen(function* () {
       syncedDrafts: true,
       activeWaits: true,
       threadSafeKill: true,
+      plugins: true,
       linkedThreadRefreshes: true,
       issueLinkedThreads: true,
       issueTrackerAccounts: true,

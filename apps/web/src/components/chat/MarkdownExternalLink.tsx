@@ -19,15 +19,22 @@ function sourceControlHostIcon(host: string): ReactNode {
   return <Icon className={MARKDOWN_LINK_FAVICON_CLASS_NAME} />;
 }
 
-const MarkdownLinkFavicon = memo(function MarkdownLinkFavicon({ host }: { host: string }) {
+const MarkdownLinkFavicon = memo(function MarkdownLinkFavicon({
+  host,
+  iconSrc,
+}: {
+  host: string;
+  iconSrc?: string | null | undefined;
+}) {
   const [failedHost, setFailedHost] = useState<string | null>(null);
-  const brandIcon = sourceControlHostIcon(host);
-  const faviconUrl = brandIcon ? null : faviconUrlForOrigin(`https://${host}`);
+  const brandIcon = iconSrc ? null : sourceControlHostIcon(host);
+  const faviconUrl = iconSrc ?? (brandIcon ? null : faviconUrlForOrigin(`https://${host}`));
   return (
     <span className="ms-[0.25em] me-[0.2em]" aria-hidden>
       {brandIcon ? (
         brandIcon
-      ) : faviconUrl === null || failedHost === host || failedFaviconHosts.has(host) ? (
+      ) : faviconUrl === null ||
+        (!iconSrc && (failedHost === host || failedFaviconHosts.has(host))) ? (
         <GlobeIcon className={MARKDOWN_LINK_FAVICON_CLASS_NAME} />
       ) : (
         <img
@@ -37,8 +44,10 @@ const MarkdownLinkFavicon = memo(function MarkdownLinkFavicon({ host }: { host: 
           draggable={false}
           className={cn(MARKDOWN_LINK_FAVICON_CLASS_NAME, "rounded-sm")}
           onError={() => {
-            failedFaviconHosts.add(host);
-            setFailedHost(host);
+            if (!iconSrc) {
+              failedFaviconHosts.add(host);
+              setFailedHost(host);
+            }
           }}
         />
       )}
@@ -69,21 +78,26 @@ function breakableExternalLinkText(text: string): ReactNode[] {
 export function MarkdownExternalLinkContent({
   host,
   plainText,
+  iconSrc,
+  overrideText,
   children,
 }: {
   host: string;
   plainText: string | null;
+  iconSrc?: string | null | undefined;
+  overrideText?: string | null | undefined;
   children: ReactNode;
 }) {
-  if (plainText) {
-    const leadingLength = leadingExternalLinkTextLength(plainText);
+  const effectivePlainText = overrideText ?? plainText;
+  if (effectivePlainText) {
+    const leadingLength = leadingExternalLinkTextLength(effectivePlainText);
     return (
       <>
         <span className="whitespace-nowrap">
-          <MarkdownLinkFavicon host={host} />
-          {plainText.slice(0, leadingLength)}
+          <MarkdownLinkFavicon host={host} iconSrc={iconSrc} />
+          {effectivePlainText.slice(0, leadingLength)}
         </span>
-        {breakableExternalLinkText(plainText.slice(leadingLength))}
+        {breakableExternalLinkText(effectivePlainText.slice(leadingLength))}
       </>
     );
   }
@@ -96,7 +110,7 @@ export function MarkdownExternalLinkContent({
     return (
       <>
         <span className="whitespace-nowrap">
-          <MarkdownLinkFavicon host={host} />
+          <MarkdownLinkFavicon host={host} iconSrc={iconSrc} />
           {firstChild.slice(0, leadingLength)}
         </span>
         {breakableExternalLinkText(firstChild.slice(leadingLength))}
@@ -108,7 +122,7 @@ export function MarkdownExternalLinkContent({
   return (
     <>
       <span className="[overflow-wrap:anywhere]">
-        <MarkdownLinkFavicon host={host} />
+        <MarkdownLinkFavicon host={host} iconSrc={iconSrc} />
         {firstChild}
       </span>
       {childNodes.slice(1)}

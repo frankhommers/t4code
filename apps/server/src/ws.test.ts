@@ -138,6 +138,7 @@ import * as ExternalWatchService from "./t4/externalWatches/ExternalWatchService
 import * as ThreadTaskService from "./t4/threadTasks/ThreadTaskService.ts";
 import * as ProjectTodoService from "./t4/todo/ProjectTodoService.ts";
 import * as SyncedDraftService from "./t4/drafts/SyncedDraftService.ts";
+import * as T4PluginService from "./t4/plugins/T4PluginService.ts";
 import * as IssueTrackerConnections from "./issue/IssueTrackerConnections.ts";
 import * as PullRequestService from "./pullRequest/PullRequestService.ts";
 import * as PullRequestSyncReactor from "./orchestration-v2/PullRequestSyncReactor.ts";
@@ -1156,6 +1157,7 @@ const layerUnusedConfigRpcServices = Layer.mergeAll(
   Layer.mock(SyncedDraftService.SyncedDraftService)({
     clear: () => Effect.succeed({ cleared: false }),
   }),
+  Layer.mock(T4PluginService.T4PluginService)({}),
   Layer.mock(IssueTrackerConnections.IssueTrackerConnections)({}),
   Layer.mock(PullRequestSyncReactor.PullRequestSyncReactor)({}),
   Layer.mock(RelayClient.RelayClient)({}),
