@@ -25,6 +25,7 @@ import { fetchRemoteEnvironmentDescriptor } from "@t3tools/client-runtime/enviro
 import {
   awaitManagedRelaySessionLoad,
   managedRelayAccountChanges,
+  managedRelayAccountStateAtom,
   managedRelayAuthLoadStateAtom,
   managedRelaySessionAtom,
 } from "@t3tools/client-runtime/relay";
@@ -407,6 +408,9 @@ const layerCapabilities = Layer.effectContext(
         Option.fromNullishOr(appAtomRegistry.get(managedRelaySessionAtom)),
       ),
       loadError: Effect.sync(() => appAtomRegistry.get(managedRelayAuthLoadStateAtom) === "error"),
+      signedOut: Effect.sync(
+        () => appAtomRegistry.get(managedRelayAccountStateAtom) === "signed-out",
+      ),
       awaitLoaded: awaitManagedRelaySessionLoad(appAtomRegistry),
       clerkToken: Effect.gen(function* () {
         const session = appAtomRegistry.get(managedRelaySessionAtom);

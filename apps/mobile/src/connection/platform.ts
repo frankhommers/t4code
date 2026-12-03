@@ -8,6 +8,7 @@ import {
 import {
   awaitManagedRelaySessionLoad,
   managedRelayAccountChanges,
+  managedRelayAccountStateAtom,
   managedRelayAuthLoadStateAtom,
   managedRelaySessionAtom,
 } from "@t3tools/client-runtime/relay";
@@ -162,6 +163,9 @@ const layerCapabilities = Layer.effectContext(
         ),
         loadError: Effect.sync(
           () => appAtomRegistry.get(managedRelayAuthLoadStateAtom) === "error",
+        ),
+        signedOut: Effect.sync(
+          () => appAtomRegistry.get(managedRelayAccountStateAtom) === "signed-out",
         ),
         awaitLoaded: awaitManagedRelaySessionLoad(appAtomRegistry),
         clerkToken: Effect.gen(function* () {

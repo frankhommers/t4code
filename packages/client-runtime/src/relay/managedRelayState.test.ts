@@ -20,6 +20,7 @@ import {
   deregisterManagedRelayEnvironment,
   ManagedRelaySessionError,
   managedRelaySessionAtom,
+  setManagedRelayAccountState,
   setManagedRelayAuthLoadState,
   setManagedRelaySession,
 } from "./managedRelayState.ts";
@@ -305,6 +306,13 @@ describe("awaitManagedRelaySessionLoad", () => {
   it.effect("completes when the sign-in failed to load", () =>
     Effect.gen(function* () {
       setManagedRelayAuthLoadState(registry, "error");
+      yield* awaitManagedRelaySessionLoad(registry);
+    }),
+  );
+
+  it.effect("completes when the account service confirms signed-out state", () =>
+    Effect.gen(function* () {
+      setManagedRelayAccountState(registry, "signed-out");
       yield* awaitManagedRelaySessionLoad(registry);
     }),
   );

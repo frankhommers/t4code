@@ -2561,6 +2561,7 @@
   "f2364cf2e915fb11": "Não foi possível criar a prova de autorização do websocket.",
   "fa218ed09d743bea": "Seu login na nuvem mudou. Entre novamente para autorizar o ambiente.",
   "54183d72b6a26615": "Aguardando o login do T4 Connect carregar.",
+  "e515c84e5fe0efed": "Sua sessão do T4 Connect expirou. Entre novamente para reconectar.",
   "27dfff002f1f2270": "Não foi possível carregar o login do T4 Connect. Tentando novamente automaticamente.",
   "84d2e00915e85ac4": "Não foi possível criar a prova de autorização do ambiente.",
   "bb92b468263bf828": "Não foi possível carregar a chave de autorização do ambiente.",
@@ -2583,6 +2584,7 @@
   "061db4286660c980": "Este dispositivo está offline",
   "b6c7ccf93eaa996c": "Este dispositivo ainda está carregando o login do T4 Connect",
   "a643e762a54a7aa6": "Falha ao carregar o login do T4 Connect neste dispositivo",
+  "95f712f287baab55": "O login do T4 Connect expirou neste dispositivo",
   "bc1e9f13486ec3a5": [["host"], " está aguardando alguém aprovar este dispositivo"],
   "e5a44e2c30672737": [["host"], " usa uma versão antiga do T4 Code"],
   "1264a8595d7f54c0": "O relógio deste dispositivo está errado",
@@ -2614,6 +2616,7 @@
   "5ba34be8cbe7cbbe": "Se continuar aguardando, recarregue ou reinicie o T4 Code neste dispositivo.",
   "095d29c832fb2c65": "Verifique sua conexão com a internet. O T4 Code tenta fazer login novamente de forma automática assim que a rede estiver disponível.",
   "0a2ae4119bb45a26": "Use Tentar o T4 Connect novamente ou recarregue o T4 Code se continuar falhando.",
+  "7129c91674231cb2": "Entre novamente no T4 Connect. Seus ambientes salvos serão reconectados automaticamente.",
   "d8acbd125d2486c5": [
     "Em um dispositivo já conectado a ",
     ["host"],

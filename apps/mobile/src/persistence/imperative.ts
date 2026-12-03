@@ -46,3 +46,11 @@ export const loadRecentThreadShortcuts = () =>
 export const saveRecentThreadShortcuts = (
   threads: ReadonlyArray<MobileStorage.RecentThreadShortcut>,
 ) => runStorage((storage) => storage.saveRecentThreadShortcuts(threads));
+
+export const loadLastCloudAccountId = () => runStorage((storage) => storage.loadLastCloudAccountId);
+export const saveLastCloudAccountId = (accountId: string | null) =>
+  runStorage((storage) => storage.saveLastCloudAccountId(accountId));
+export const loadPendingExplicitSignOut = () =>
+  runStorage((storage) => storage.loadPendingExplicitSignOut);
+export const savePendingExplicitSignOut = (pending: boolean) =>
+  runStorage((storage) => storage.savePendingExplicitSignOut(pending));

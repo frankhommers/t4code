@@ -166,6 +166,7 @@ const makeHarness = Effect.fn("TestRemoteAuthorization.makeHarness")(function* (
     Option.some({ accountId: "account-1" }),
   );
   const loadError = yield* Ref.make(false);
+  const signedOut = yield* Ref.make(false);
   const thumbprint = yield* Ref.make("thumbprint-1");
   const tokenReads = yield* Queue.unbounded<EnvironmentId>();
   const proofInputs = yield* Ref.make<
@@ -249,6 +250,7 @@ const makeHarness = Effect.fn("TestRemoteAuthorization.makeHarness")(function* (
           identity: Ref.get(session),
           clerkToken: input.clerkToken ?? Effect.succeed("clerk-session"),
           loadError: Ref.get(loadError),
+          signedOut: Ref.get(signedOut),
           ...(input.awaitLoaded ? { awaitLoaded: input.awaitLoaded } : {}),
         }),
         Layer.succeed(ClientCapabilities.RelayDeviceIdentity, {
@@ -299,6 +301,7 @@ const makeHarness = Effect.fn("TestRemoteAuthorization.makeHarness")(function* (
     relayInputs,
     session,
     loadError,
+    signedOut,
     thumbprint,
     tokenReads,
   };
@@ -1371,6 +1374,37 @@ describe("RemoteEnvironmentAuthorization", () => {
           expectedEnvironmentId: ENVIRONMENT_ID,
         });
         expect(recovered.httpAuthorization.accessToken).toBe("recovered-token");
+      }).pipe(Effect.provide(harness.layer));
+      expect(yield* Ref.get(harness.bootstrapCalls)).toBe(1);
+    }),
+  );
+
+  it.effect("blocks with signed_out when cloud auth confirms the user is signed out", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({
+        responses: [Response.json(DESCRIPTOR), accessToken("reauthenticated-token")],
+      });
+      yield* Ref.set(harness.session, Option.none());
+      yield* Ref.set(harness.signedOut, true);
+      yield* Effect.gen(function* () {
+        const remote = yield* RemoteEnvironmentAuthorization.RemoteEnvironmentAuthorization;
+        const blocked = yield* remote
+          .authorizeDpopHttp({ expectedEnvironmentId: ENVIRONMENT_ID })
+          .pipe(Effect.flip);
+        expect(blocked).toMatchObject({
+          _tag: "ConnectionBlockedError",
+          reason: "authentication",
+          hop: "device",
+          via: "relay",
+          failureCause: "signed_out",
+        });
+
+        yield* Ref.set(harness.signedOut, false);
+        yield* Ref.set(harness.session, Option.some({ accountId: "account-1" }));
+        const recovered = yield* remote.authorizeDpopHttp({
+          expectedEnvironmentId: ENVIRONMENT_ID,
+        });
+        expect(recovered.httpAuthorization.accessToken).toBe("reauthenticated-token");
       }).pipe(Effect.provide(harness.layer));
       expect(yield* Ref.get(harness.bootstrapCalls)).toBe(1);
     }),

@@ -40,6 +40,16 @@ const backoff = (lastFailure: ConnectionAttemptError): SupervisorConnectionState
   retryAt: Date.UTC(2026, 9, 19, 12, 0, 30),
 });
 
+const blocked = (lastFailure: ConnectionAttemptError): SupervisorConnectionState => ({
+  ...AVAILABLE_CONNECTION_STATE,
+  desired: true,
+  network: "online",
+  phase: "blocked",
+  attempt: 1,
+  lastFailure,
+  retryAt: null,
+});
+
 const fromRelay = (relayError: RelayProtectedError) =>
   mapManagedRelayError(
     new ManagedRelayRequestFailedError({
@@ -405,6 +415,21 @@ describe("offTailnetHint", () => {
     expect(diagnosis?.hops.find((hop) => hop.result === "failed")?.hop).toBe("device");
     expect(diagnosis?.steps.join(" ")).toContain("Retry T4 Connect");
     expect(diagnosis?.moreInfoUrl).toContain("this-device-cant-reach-t3-connect");
+  });
+
+  it("explains expired T4 Connect sign-in and promises automatic reconnect", () => {
+    const failure = new ConnectionBlockedError({
+      reason: "authentication",
+      hop: "device",
+      via: "relay",
+      failureCause: "signed_out",
+      detail: "Your T4 Connect session expired. Sign in again to reconnect.",
+    });
+    const diagnosis = diagnose(blocked(failure));
+    expect(diagnosis?.headline).toBe("T4 Connect sign-in expired on this device");
+    expect(diagnosis?.hops.find((hop) => hop.result === "failed")?.hop).toBe("device");
+    expect(diagnosis?.steps.join(" ")).toContain("reconnect automatically");
+    expect(diagnosis?.moreInfoUrl).toContain("sign-in-account-or-link-problems");
   });
 
   it("asks for approval on the host instead of reporting it unreachable", () => {

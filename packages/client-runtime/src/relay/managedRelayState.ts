@@ -12,6 +12,7 @@ import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 
 import { findErrorTraceId } from "../errors/errorTrace.ts";
 import type { ClerkAuthLoadState } from "./clerkLoadRecovery.ts";
+import type { CloudAccountState } from "./cloudAccountService.ts";
 import * as ManagedRelay from "./managedRelay.ts";
 import { relayProtectedErrorText } from "./errorPresentation.ts";
 
@@ -73,6 +74,37 @@ export const managedRelaySessionAtom = Atom.make<ManagedRelaySession | null>(nul
   Atom.keepAlive,
   Atom.withLabel("managed-relay:session"),
 );
+
+export type ManagedRelayAccountState = "unknown" | "signed-out" | "activating" | "active";
+
+export const managedRelayAccountStateAtom = Atom.make<ManagedRelayAccountState>("unknown").pipe(
+  Atom.keepAlive,
+  Atom.withLabel("managed-relay:account-state"),
+);
+
+export function setManagedRelayAccountState(
+  registry: AtomRegistry.AtomRegistry,
+  state: ManagedRelayAccountState,
+): void {
+  if (registry.get(managedRelayAccountStateAtom) === state) return;
+  registry.set(managedRelayAccountStateAtom, state);
+}
+
+export function managedRelayAccountStateFromCloudAccount(
+  state: CloudAccountState,
+): ManagedRelayAccountState {
+  switch (state._tag) {
+    case "SignedOut":
+      return "signed-out";
+    case "Activating":
+      return "activating";
+    case "Active":
+      return "active";
+    case "Unobserved":
+    case "Failed":
+      return "unknown";
+  }
+}
 
 export const managedRelayAuthLoadStateAtom = Atom.make<ClerkAuthLoadState>("idle").pipe(
   Atom.keepAlive,
@@ -203,17 +235,29 @@ export function managedRelayAccountChanges(
   );
 }
 
-/** Completes once a session is set or the sign-in failed to load; never while signed out. */
+/**
+ * Completes once a session is set, sign-in failed to load, or signed-out is
+ * confirmed by the cloud account service.
+ */
 export function awaitManagedRelaySessionLoad(
   registry: AtomRegistry.AtomRegistry,
 ): Effect.Effect<void> {
-  return Stream.merge(
-    AtomRegistry.toStream(registry, managedRelaySessionAtom).pipe(
-      Stream.filter((session) => session !== null),
-    ),
-    AtomRegistry.toStream(registry, managedRelayAuthLoadStateAtom).pipe(
-      Stream.filter((state) => state === "error"),
-    ),
+  return Stream.mergeAll(
+    [
+      AtomRegistry.toStream(registry, managedRelaySessionAtom).pipe(
+        Stream.filter((session) => session !== null),
+        Stream.as(undefined),
+      ),
+      AtomRegistry.toStream(registry, managedRelayAuthLoadStateAtom).pipe(
+        Stream.filter((state) => state === "error"),
+        Stream.as(undefined),
+      ),
+      AtomRegistry.toStream(registry, managedRelayAccountStateAtom).pipe(
+        Stream.filter((state) => state === "signed-out"),
+        Stream.as(undefined),
+      ),
+    ],
+    { concurrency: "unbounded" },
   ).pipe(Stream.runHead, Effect.asVoid);
 }
 

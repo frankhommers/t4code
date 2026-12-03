@@ -2,6 +2,8 @@ import type { getClerkInstance } from "@clerk/expo";
 import {
   createCloudAccountService,
   ManagedRelay,
+  managedRelayAccountStateFromCloudAccount,
+  setManagedRelayAccountState,
   setManagedRelaySession,
 } from "@t3tools/client-runtime/relay";
 import {
@@ -13,6 +15,12 @@ import {
 import * as Effect from "effect/Effect";
 
 import { runtime } from "../../lib/runtime";
+import {
+  loadLastCloudAccountId,
+  loadPendingExplicitSignOut,
+  saveLastCloudAccountId,
+  savePendingExplicitSignOut,
+} from "../../persistence/imperative";
 import { appAtomRegistry } from "../../state/atom-registry";
 import {
   getComposerCloudAccountId,
@@ -49,6 +57,15 @@ function clerkTokenReader(clerk: ClerkInstance): () => Promise<string | null> {
   return async () =>
     clerk.session ? await clerk.session.getToken(resolveRelayClerkTokenOptions()) : null;
 }
+
+const expireCloudSession = async () => {
+  const tokenReset = await settleAsyncResult(() =>
+    runtime.runPromiseExit(
+      ManagedRelay.ManagedRelayClient.pipe(Effect.flatMap((client) => client.resetTokenCache)),
+    ),
+  );
+  reportAtomCommandResult(tokenReset, { label: "cloud session expiry" });
+};
 
 const cleanUpCloudAccount = async (
   clerk: ClerkInstance,
@@ -89,8 +106,17 @@ export const cloudAccountService = createCloudAccountService<ClerkInstance>({
     releaseAgentAwarenessRelayTokenProvider();
     setManagedRelaySession(appAtomRegistry, null);
   },
+  onStateChange: (state) =>
+    setManagedRelayAccountState(appAtomRegistry, managedRelayAccountStateFromCloudAccount(state)),
+  persistence: {
+    readLastAccountId: loadLastCloudAccountId,
+    writeLastAccountId: saveLastCloudAccountId,
+    readPendingExplicitSignOut: loadPendingExplicitSignOut,
+    writePendingExplicitSignOut: savePendingExplicitSignOut,
+  },
   // A not-yet-presented onboarding request belongs to the account that left.
   onSignOutTransition: clearConnectOnboardingRequest,
+  onSessionExpired: expireCloudSession,
   cleanUp: ({ source, accountId, wasActive }) => cleanUpCloudAccount(source, accountId, wasActive),
   prepare: async ({ source, accountId, isCurrent }) => {
     const storedAccount = await getComposerCloudAccountId();
@@ -100,9 +126,10 @@ export const cloudAccountService = createCloudAccountService<ClerkInstance>({
     if (!isCurrent()) return;
     await restoreCloudComposerDrafts(accountId);
   },
-  activate: ({ source, accountId, isAccountTransition }) => {
+  activate: ({ source, accountId, isAccountTransition, isSameAccountReconnect }) => {
     activateCloudRelayAccount(accountId, clerkTokenReader(source));
-    // Issued after cleanup so the sheet never lists the previous account's environments.
-    if (isAccountTransition) requestConnectOnboarding(accountId);
+    // Issued after cleanup so the sheet never lists the previous account's environments,
+    // and skipped when re-authenticating the same account after passive session expiry.
+    if (isAccountTransition && !isSameAccountReconnect) requestConnectOnboarding(accountId);
   },
 });

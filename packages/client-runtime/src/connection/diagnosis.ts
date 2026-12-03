@@ -183,6 +183,8 @@ function headline(
       return resolve(msg("This device is still loading its T4 Connect sign-in"));
     case "session_load_failed":
       return resolve(msg("T4 Connect sign-in failed to load on this device"));
+    case "signed_out":
+      return resolve(msg("T4 Connect sign-in expired on this device"));
     case "approval_pending":
       return resolve(msg`${{ host }} is waiting for someone to approve this device`);
     case "outdated":
@@ -262,6 +264,12 @@ function steps(
           ),
         ),
         resolve(msg("Use Retry T4 Connect, or reload T4 Code if it keeps failing.")),
+      ];
+    case "signed_out":
+      return [
+        resolve(
+          msg("Sign in to T4 Connect again. Your saved environments will reconnect automatically."),
+        ),
       ];
     case "approval_pending": {
       const code =
@@ -377,6 +385,7 @@ function helpSection(
     case "session_load_failed":
       return "this-device-cant-reach-t3-connect";
     case "session_pending":
+    case "signed_out":
     case "approval_pending":
     case "not_linked":
     case "tunnel_not_enabled":
@@ -740,7 +749,8 @@ export function presentConnectionDiagnosis(
         ? TAILSCALE_TROUBLESHOOTING_URL
         : relayPath ||
             located.cause === "session_pending" ||
-            located.cause === "session_load_failed"
+            located.cause === "session_load_failed" ||
+            located.cause === "signed_out"
           ? t3ConnectTroubleshootingUrl(helpSection(located, failure))
           : null,
     policySnippet: refusal === undefined ? null : (failure?.suggestedGrant ?? null),

@@ -12,6 +12,8 @@ const AGENT_AWARENESS_DEVICE_ID_KEY = "t3code.agent-awareness.device-id";
 const ANALYTICS_DEVICE_ID_KEY = "t3code.analytics.device-id";
 const AGENT_AWARENESS_REGISTRATION_KEY = "t3code.agent-awareness.registration";
 const RECENT_THREAD_SHORTCUTS_KEY = "t3code.recent-thread-shortcuts";
+const LAST_CLOUD_ACCOUNT_ID_KEY = "t4code.cloud.last-account-id";
+const PENDING_EXPLICIT_SIGNOUT_KEY = "t4code.cloud.pending-explicit-signout";
 const encodeJson = Schema.encodeUnknownEffect(Schema.fromJsonString(Schema.Unknown));
 
 export class MobileStorageDecodeError extends Schema.TaggedError<MobileStorageDecodeError>()(
@@ -99,6 +101,20 @@ export class MobileStorage extends Context.Service<
       void,
       MobileSecureStorage.MobileSecureStorageError | MobileStorageEncodeError
     >;
+    readonly loadLastCloudAccountId: Effect.Effect<
+      string | null,
+      MobileSecureStorage.MobileSecureStorageError
+    >;
+    readonly saveLastCloudAccountId: (
+      accountId: string | null,
+    ) => Effect.Effect<void, MobileSecureStorage.MobileSecureStorageError>;
+    readonly loadPendingExplicitSignOut: Effect.Effect<
+      boolean,
+      MobileSecureStorage.MobileSecureStorageError
+    >;
+    readonly savePendingExplicitSignOut: (
+      pending: boolean,
+    ) => Effect.Effect<void, MobileSecureStorage.MobileSecureStorageError>;
   }
 >()("@t3tools/mobile/persistence/mobile-storage/MobileStorage") {}
 
@@ -204,6 +220,18 @@ export const make = Effect.fn("MobileStorage.make")(function* () {
     loadRecentThreadShortcuts,
     saveRecentThreadShortcuts: Effect.fn("MobileStorage.saveRecentThreadShortcuts")((threads) =>
       writeJson(RECENT_THREAD_SHORTCUTS_KEY, { threads }),
+    ),
+    loadLastCloudAccountId: secureStorage
+      .getItem(LAST_CLOUD_ACCOUNT_ID_KEY)
+      .pipe(Effect.map((existing) => (existing?.trim() ? existing.trim() : null))),
+    saveLastCloudAccountId: Effect.fn("MobileStorage.saveLastCloudAccountId")((accountId) =>
+      secureStorage.setItem(LAST_CLOUD_ACCOUNT_ID_KEY, accountId?.trim() ?? ""),
+    ),
+    loadPendingExplicitSignOut: secureStorage
+      .getItem(PENDING_EXPLICIT_SIGNOUT_KEY)
+      .pipe(Effect.map((existing) => existing?.trim() === "1")),
+    savePendingExplicitSignOut: Effect.fn("MobileStorage.savePendingExplicitSignOut")((pending) =>
+      secureStorage.setItem(PENDING_EXPLICIT_SIGNOUT_KEY, pending ? "1" : ""),
     ),
   });
 });

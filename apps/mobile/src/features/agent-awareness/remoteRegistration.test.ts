@@ -256,6 +256,10 @@ const layerPersistenceTest = Layer.merge(
       clearAgentAwarenessRegistrationRecord: unexpectedStorage(),
       loadRecentThreadShortcuts: unexpectedStorage(),
       saveRecentThreadShortcuts: unexpectedStorage,
+      loadLastCloudAccountId: unexpectedStorage(),
+      saveLastCloudAccountId: unexpectedStorage,
+      loadPendingExplicitSignOut: unexpectedStorage(),
+      savePendingExplicitSignOut: unexpectedStorage,
     }),
   ),
   Layer.succeed(

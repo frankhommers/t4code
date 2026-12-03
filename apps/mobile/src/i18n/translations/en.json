@@ -2531,6 +2531,7 @@
   "f2364cf2e915fb11": "Could not create the websocket authorization proof.",
   "fa218ed09d743bea": "Your cloud sign-in changed. Sign in again to authorize the environment.",
   "54183d72b6a26615": "Waiting for the T4 Connect sign-in to load.",
+  "e515c84e5fe0efed": "Your T4 Connect session expired. Sign in again to reconnect.",
   "27dfff002f1f2270": "Could not load the T4 Connect sign-in. Retrying automatically.",
   "84d2e00915e85ac4": "Could not create the environment authorization proof.",
   "bb92b468263bf828": "Could not load the environment authorization key.",
@@ -2553,6 +2554,7 @@
   "061db4286660c980": "This device is offline",
   "b6c7ccf93eaa996c": "This device is still loading its T4 Connect sign-in",
   "a643e762a54a7aa6": "T4 Connect sign-in failed to load on this device",
+  "95f712f287baab55": "T4 Connect sign-in expired on this device",
   "bc1e9f13486ec3a5": [["host"], " is waiting for someone to approve this device"],
   "e5a44e2c30672737": [["host"], " runs an older T4 Code"],
   "1264a8595d7f54c0": "This device's clock is off",
@@ -2584,6 +2586,7 @@
   "5ba34be8cbe7cbbe": "If it keeps waiting, reload or restart T4 Code on this device.",
   "095d29c832fb2c65": "Check your internet connection. T4 Code retries signing in automatically once the network is available.",
   "0a2ae4119bb45a26": "Use Retry T4 Connect, or reload T4 Code if it keeps failing.",
+  "7129c91674231cb2": "Sign in to T4 Connect again. Your saved environments will reconnect automatically.",
   "d8acbd125d2486c5": [
     "On a device already connected to ",
     ["host"],

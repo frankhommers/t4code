@@ -14,6 +14,7 @@ import { View } from "react-native";
 import { AppText as Text } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import { retryMobileClerkLoad } from "../cloud/clerkLoadRecovery";
+import { cloudAccountService } from "../cloud/cloudAccountService";
 import { hasCloudPublicConfig } from "../cloud/publicConfig";
 import { T3ConnectProfilePage } from "../cloud/T3ConnectProfilePage";
 
@@ -59,6 +60,7 @@ function ConfiguredSettingsAuthRouteScreen() {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- pops the navigator when Clerk's auth store reports a sign-out from the profile view or Connect page
   useEffect(() => {
     if (hasBeenSignedIn && isLoaded && isSignedIn === false) {
+      cloudAccountService.confirmExplicitSignOut();
       navigation.goBack();
     }
   }, [hasBeenSignedIn, isLoaded, isSignedIn, navigation]);

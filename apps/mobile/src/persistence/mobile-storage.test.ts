@@ -94,4 +94,22 @@ describe("mobile device identity", () => {
       expect(uuidv4).toHaveBeenCalledTimes(2);
     }),
   );
+
+  it.effect("persists and clears last cloud account id and explicit sign-out flag", () =>
+    Effect.gen(function* () {
+      const storage = yield* makeStorage;
+      expect(yield* storage.loadLastCloudAccountId).toBeNull();
+      expect(yield* storage.loadPendingExplicitSignOut).toBe(false);
+
+      yield* storage.saveLastCloudAccountId("account-1");
+      yield* storage.savePendingExplicitSignOut(true);
+      expect(yield* storage.loadLastCloudAccountId).toBe("account-1");
+      expect(yield* storage.loadPendingExplicitSignOut).toBe(true);
+
+      yield* storage.saveLastCloudAccountId(null);
+      yield* storage.savePendingExplicitSignOut(false);
+      expect(yield* storage.loadLastCloudAccountId).toBeNull();
+      expect(yield* storage.loadPendingExplicitSignOut).toBe(false);
+    }),
+  );
 });

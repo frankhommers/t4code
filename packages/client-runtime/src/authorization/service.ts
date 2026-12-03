@@ -371,12 +371,20 @@ const makeWithOptions = Effect.fn("RemoteEnvironmentAuthorization.make")(functio
     });
 
   // A missing identity before the attempt captures one means the cloud session
-  // is still loading, not a sign-out. Only a captured identity that goes away
-  // or changes is evidence of one.
+  // is still loading, unless the auth provider has confirmed nobody is signed in.
   const sessionPending = () =>
     new ConnectionTransientError({
       reason: "session-pending",
       ...translatableDetail(msg("Waiting for the T4 Connect sign-in to load.")),
+    });
+
+  const sessionSignedOut = () =>
+    new ConnectionBlockedError({
+      reason: "authentication",
+      hop: "device",
+      via: "relay",
+      failureCause: "signed_out",
+      ...translatableDetail(msg("Your T4 Connect session expired. Sign in again to reconnect.")),
     });
 
   const sessionLoadFailed = () =>
@@ -506,7 +514,11 @@ const makeWithOptions = Effect.fn("RemoteEnvironmentAuthorization.make")(functio
     }
     if (Option.isNone(session)) {
       const loadFailed = cloudSession.loadError ? yield* cloudSession.loadError : false;
-      return yield* loadFailed ? sessionLoadFailed() : sessionPending();
+      if (loadFailed) {
+        return yield* sessionLoadFailed();
+      }
+      const signedOut = cloudSession.signedOut ? yield* cloudSession.signedOut : false;
+      return yield* signedOut ? sessionSignedOut() : sessionPending();
     }
     const identity = session.value;
     const thumbprint = yield* signer.thumbprint.pipe(

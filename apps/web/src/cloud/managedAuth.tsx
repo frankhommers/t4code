@@ -2,6 +2,8 @@ import { useClerk } from "@clerk/react";
 import {
   createCloudAccountService,
   ManagedRelay,
+  managedRelayAccountStateFromCloudAccount,
+  setManagedRelayAccountState,
   setManagedRelaySession,
 } from "@t3tools/client-runtime/relay";
 import {
@@ -17,6 +19,32 @@ import { environmentCatalog } from "../connection/catalog";
 import { runtime } from "../lib/runtime";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { resolveRelayClerkTokenOptions } from "./publicConfig";
+
+const LAST_CLOUD_ACCOUNT_ID_STORAGE_KEY = "t4code:last-cloud-account-id";
+const PENDING_EXPLICIT_SIGNOUT_STORAGE_KEY = "t4code:pending-explicit-signout";
+
+function readStorageItem(key: string): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const value = window.localStorage.getItem(key)?.trim();
+    return value ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStorageItem(key: string, value: string | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (value === null) {
+      window.localStorage.removeItem(key);
+    } else {
+      window.localStorage.setItem(key, value);
+    }
+  } catch {
+    // Ignore restricted storage contexts.
+  }
+}
 
 export function deactivateManagedRelayAuthentication(): void {
   setManagedRelaySession(appAtomRegistry, null);
@@ -39,6 +67,15 @@ function clerkTokenReader(clerk: ClerkInstance): () => Promise<string | null> {
     clerk.session ? await clerk.session.getToken(resolveRelayClerkTokenOptions()) : null;
 }
 
+async function expireManagedRelaySession(): Promise<void> {
+  const tokenReset = await settleAsyncResult(() =>
+    runtime.runPromiseExit(
+      ManagedRelay.ManagedRelayClient.pipe(Effect.flatMap((client) => client.resetTokenCache)),
+    ),
+  );
+  reportAtomCommandResult(tokenReset, { label: "cloud session expiry" });
+}
+
 // A failed route removal fails the switch, so the next account never activates over the old routes.
 async function cleanUpManagedRelayAccount(): Promise<void> {
   const [removal, tokenReset] = await Promise.all([
@@ -56,9 +93,20 @@ async function cleanUpManagedRelayAccount(): Promise<void> {
   if (removal._tag !== "Success") throw squashAtomCommandFailure(removal);
 }
 
-const managedRelayAccountService = createCloudAccountService<ClerkInstance>({
+export const managedRelayAccountService = createCloudAccountService<ClerkInstance>({
   deactivate: deactivateManagedRelayAuthentication,
   detach: deactivateManagedRelayAuthentication,
+  onStateChange: (state) =>
+    setManagedRelayAccountState(appAtomRegistry, managedRelayAccountStateFromCloudAccount(state)),
+  persistence: {
+    readLastAccountId: () => readStorageItem(LAST_CLOUD_ACCOUNT_ID_STORAGE_KEY),
+    writeLastAccountId: (accountId) =>
+      writeStorageItem(LAST_CLOUD_ACCOUNT_ID_STORAGE_KEY, accountId),
+    readPendingExplicitSignOut: () => readStorageItem(PENDING_EXPLICIT_SIGNOUT_STORAGE_KEY) === "1",
+    writePendingExplicitSignOut: (pending) =>
+      writeStorageItem(PENDING_EXPLICIT_SIGNOUT_STORAGE_KEY, pending ? "1" : null),
+  },
+  onSessionExpired: expireManagedRelaySession,
   cleanUp: cleanUpManagedRelayAccount,
   activate: ({ source, accountId }) =>
     activateManagedRelayAuthentication(accountId, clerkTokenReader(source)),

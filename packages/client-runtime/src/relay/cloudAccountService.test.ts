@@ -268,4 +268,266 @@ describe("createCloudAccountService", () => {
     expect(service.getState()).toEqual({ _tag: "Unobserved" });
     expect(log).toEqual(["prepare:a", "activate:a:false", "detach"]);
   });
+
+  it("preserves relay environments on passive expiry and reconnects the same account without cleanup", async () => {
+    const log: string[] = [];
+    const states: string[] = [];
+    let persistedAccountId: string | null = null;
+    let pendingExplicitSignOut = false;
+    let activeResolved = Promise.withResolvers<void>();
+    let expiredResolved = Promise.withResolvers<void>();
+
+    const service = createCloudAccountService<CloudAccountSource>({
+      deactivate: () => log.push("deactivate"),
+      detach: () => log.push("detach"),
+      onStateChange: (next) => states.push(next._tag),
+      onSignOutTransition: () => log.push("signOutTransition"),
+      persistence: {
+        readLastAccountId: () => persistedAccountId,
+        writeLastAccountId: (id) => {
+          persistedAccountId = id;
+        },
+        readPendingExplicitSignOut: () => pendingExplicitSignOut,
+        writePendingExplicitSignOut: (pending) => {
+          pendingExplicitSignOut = pending;
+        },
+      },
+      onSessionExpired: async ({ accountId, wasActive }) => {
+        log.push(`expired:${accountId}:${wasActive}`);
+        expiredResolved.resolve();
+      },
+      cleanUp: async ({ accountId, wasActive }) => {
+        log.push(`cleanUp:${accountId}:${wasActive}`);
+      },
+      activate: ({ accountId, isAccountTransition, isSameAccountReconnect }) => {
+        log.push(`activate:${accountId}:${isAccountTransition}:${isSameAccountReconnect}`);
+        activeResolved.resolve();
+      },
+    });
+
+    const { source, emit } = makeSource();
+    service.attach(source);
+
+    emit({ id: "a" });
+    await activeResolved.promise;
+    expect(persistedAccountId).toBe("a");
+    log.length = 0;
+
+    // Passive session expiry (e.g. Clerk 7-day timeout): no explicit clerk.signOut() call.
+    emit(null);
+    await expiredResolved.promise;
+    expect(service.getState()).toEqual({ _tag: "SignedOut" });
+    expect(persistedAccountId).toBe("a");
+    expect(log).toEqual(["signOutTransition", "deactivate", "expired:a:true"]);
+
+    // Signing back into the same account skips cleanup and flags same-account reconnect.
+    log.length = 0;
+    activeResolved = Promise.withResolvers<void>();
+    emit({ id: "a" });
+    await activeResolved.promise;
+    expect(log).toEqual(["activate:a:true:true"]);
+    expect(states).toContain("SignedOut");
+    expect(states.at(-1)).toBe("Active");
+  });
+
+  it("cleans up the prior owner when a different account signs in after passive expiry across restart", async () => {
+    const log: string[] = [];
+    let persistedAccountId: string | null = "a";
+    let pendingExplicitSignOut = false;
+    const expiredResolved = Promise.withResolvers<void>();
+    const activatedResolved = Promise.withResolvers<void>();
+
+    const service = createCloudAccountService<CloudAccountSource>({
+      deactivate: () => log.push("deactivate"),
+      detach: () => log.push("detach"),
+      persistence: {
+        readLastAccountId: () => persistedAccountId,
+        writeLastAccountId: (id) => {
+          persistedAccountId = id;
+        },
+        readPendingExplicitSignOut: () => pendingExplicitSignOut,
+        writePendingExplicitSignOut: (pending) => {
+          pendingExplicitSignOut = pending;
+        },
+      },
+      onSessionExpired: async ({ accountId, wasActive }) => {
+        log.push(`expired:${accountId}:${wasActive}`);
+        expiredResolved.resolve();
+      },
+      cleanUp: async ({ accountId, wasActive }) => {
+        log.push(`cleanUp:${accountId}:${wasActive}`);
+      },
+      activate: ({ accountId, isAccountTransition, isSameAccountReconnect }) => {
+        log.push(`activate:${accountId}:${isAccountTransition}:${isSameAccountReconnect}`);
+        activatedResolved.resolve();
+      },
+    });
+
+    const { source, emit } = makeSource();
+    service.attach(source);
+
+    // Signed-out cold start after passive expiry keeps saved environments for account "a".
+    emit(null);
+    await expiredResolved.promise;
+    expect(persistedAccountId).toBe("a");
+    expect(log).toEqual(["deactivate", "expired:null:false"]);
+
+    // Account "b" signs in: cleans up account "a" before activating "b".
+    log.length = 0;
+    emit({ id: "b" });
+    await activatedResolved.promise;
+    expect(persistedAccountId).toBe("b");
+    expect(log).toEqual(["deactivate", "cleanUp:a:false", "activate:b:true:false"]);
+  });
+
+  it("runs full cleanup when user explicitly calls signOut (including via clerkjs)", async () => {
+    const log: string[] = [];
+    let persistedAccountId: string | null = null;
+    let pendingExplicitSignOut = false;
+    let didCleanUp = false;
+    const activeResolved = Promise.withResolvers<void>();
+    const cleanUpResolved = Promise.withResolvers<void>();
+    let listener: Parameters<CloudAccountSource["addListener"]>[0] | null = null;
+    const emit = (user: { readonly id: string } | null) =>
+      listener?.({ user, client: { id: "client_1" } });
+
+    const clerkjs = {
+      signOut: async () => {
+        emit(null);
+      },
+    };
+    const source: CloudAccountSource = {
+      clerkjs,
+      addListener: (next) => {
+        listener = next;
+        return () => {
+          listener = null;
+        };
+      },
+      signOut: () => clerkjs.signOut(),
+    };
+
+    const service = createCloudAccountService<CloudAccountSource>({
+      deactivate: () => log.push("deactivate"),
+      detach: () => log.push("detach"),
+      persistence: {
+        readLastAccountId: () => persistedAccountId,
+        writeLastAccountId: (id) => {
+          persistedAccountId = id;
+        },
+        readPendingExplicitSignOut: () => pendingExplicitSignOut,
+        writePendingExplicitSignOut: (pending) => {
+          pendingExplicitSignOut = pending;
+          if (didCleanUp && !pending) cleanUpResolved.resolve();
+        },
+      },
+      onSessionExpired: async () => {
+        log.push("expired");
+      },
+      cleanUp: async ({ accountId, wasActive }) => {
+        didCleanUp = true;
+        log.push(`cleanUp:${accountId}:${wasActive}`);
+      },
+      activate: ({ accountId }) => {
+        log.push(`activate:${accountId}`);
+        activeResolved.resolve();
+      },
+    });
+
+    service.attach(source);
+    emit({ id: "a" });
+    await activeResolved.promise;
+    log.length = 0;
+
+    await clerkjs.signOut();
+    await cleanUpResolved.promise;
+
+    expect(persistedAccountId).toBeNull();
+    expect(pendingExplicitSignOut).toBe(false);
+    expect(log).toEqual(["deactivate", "cleanUp:a:true"]);
+  });
+
+  it("completes explicit sign-out cleanup on reload when pendingExplicitSignOut was persisted", async () => {
+    const log: string[] = [];
+    let persistedAccountId: string | null = "a";
+    let pendingExplicitSignOut = true;
+    const cleanUpResolved = Promise.withResolvers<void>();
+
+    const service = createCloudAccountService<CloudAccountSource>({
+      deactivate: () => log.push("deactivate"),
+      detach: () => log.push("detach"),
+      persistence: {
+        readLastAccountId: () => persistedAccountId,
+        writeLastAccountId: (id) => {
+          persistedAccountId = id;
+        },
+        readPendingExplicitSignOut: () => pendingExplicitSignOut,
+        writePendingExplicitSignOut: (pending) => {
+          pendingExplicitSignOut = pending;
+          if (!pending) cleanUpResolved.resolve();
+        },
+      },
+      onSessionExpired: async () => {
+        log.push("expired");
+      },
+      cleanUp: async ({ accountId, wasActive }) => {
+        log.push(`cleanUp:${accountId}:${wasActive}`);
+      },
+      activate: () => {},
+    });
+
+    const { source, emit } = makeSource();
+    service.attach(source);
+    emit(null);
+    await cleanUpResolved.promise;
+
+    expect(persistedAccountId).toBeNull();
+    expect(pendingExplicitSignOut).toBe(false);
+    expect(log).toEqual(["deactivate", "cleanUp:a:false"]);
+  });
+
+  it("upgrades a passive sign-out to full cleanup when confirmExplicitSignOut is called", async () => {
+    const log: string[] = [];
+    let persistedAccountId: string | null = null;
+    const activeResolved = Promise.withResolvers<void>();
+    const expiredResolved = Promise.withResolvers<void>();
+    const cleanUpResolved = Promise.withResolvers<void>();
+
+    const service = createCloudAccountService<CloudAccountSource>({
+      deactivate: () => log.push("deactivate"),
+      detach: () => log.push("detach"),
+      persistence: {
+        readLastAccountId: () => persistedAccountId,
+        writeLastAccountId: (id) => {
+          persistedAccountId = id;
+          if (id === null) cleanUpResolved.resolve();
+        },
+      },
+      onSessionExpired: async ({ accountId }) => {
+        log.push(`expired:${accountId}`);
+        expiredResolved.resolve();
+      },
+      cleanUp: async ({ accountId, wasActive }) => {
+        log.push(`cleanUp:${accountId}:${wasActive}`);
+      },
+      activate: ({ accountId }) => {
+        log.push(`activate:${accountId}`);
+        activeResolved.resolve();
+      },
+    });
+
+    const { source, emit } = makeSource();
+    service.attach(source);
+    emit({ id: "a" });
+    await activeResolved.promise;
+    log.length = 0;
+
+    emit(null);
+    await expiredResolved.promise;
+    service.confirmExplicitSignOut();
+    await cleanUpResolved.promise;
+
+    expect(persistedAccountId).toBeNull();
+    expect(log).toEqual(["deactivate", "expired:a", "cleanUp:a:true"]);
+  });
 });
