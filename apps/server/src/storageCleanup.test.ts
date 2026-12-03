@@ -41,6 +41,7 @@ import * as ProjectStore from "./orchestration-v2/ProjectStore.ts";
 import * as Orchestrator from "./orchestration-v2/Orchestrator.ts";
 import * as ThreadManagement from "./orchestration-v2/ThreadManagementService.ts";
 import * as TerminalManager from "./terminal/Manager.ts";
+import * as ActiveWaitService from "./t4/activeWaits/ActiveWaitService.ts";
 import { CodexProviderCapabilitiesV2 } from "./orchestration-v2/Adapters/CodexAdapterV2.ts";
 import { ServerActivation } from "./serverActivation.ts";
 import { withWorkspaceLease } from "./workspace/workspaceLease.ts";
@@ -383,6 +384,7 @@ const cleanupFixture = (
     };
     let events: Stream.Stream<OrchestrationV2DomainEvent> = Stream.empty;
     const activated = yield* Deferred.make<void>();
+    let activeWaitThreadIds = new Set<string>();
     const context = yield* Layer.build(StorageCleanup.layer).pipe(
       Effect.provideService(GitVcsDriver.GitVcsDriver, {
         ...git,
@@ -537,6 +539,12 @@ const cleanupFixture = (
       Effect.provideService(TerminalManager.TerminalManager, {
         listMetadata: Effect.sync(() => terminals),
       } as unknown as TerminalManager.TerminalManager["Service"]),
+      Effect.provideService(ActiveWaitService.ActiveWaitService, {
+        hasActiveWait: (threadId) => Effect.succeed(activeWaitThreadIds.has(threadId)),
+        listActive: () => Effect.succeed([]),
+        subscribe: () => Stream.empty,
+        unwatch: () => Effect.succeed({ cancelled: 0 as never }),
+      }),
       Effect.provideService(ServerActivation, Deferred.await(activated)),
       Effect.provideService(TaskFolders.TaskFolders, {
         find: (target: string) => taskFolders.find(target),
@@ -620,6 +628,9 @@ const cleanupFixture = (
       },
       setOpenSessionCwd: (cwd: string | null) => {
         openSessionCwd = cwd;
+      },
+      setActiveWaitThreadIds: (ids: ReadonlyArray<string>) => {
+        activeWaitThreadIds = new Set(ids);
       },
       openTerminal: (paths: { cwd: string; worktreePath: string | null }) =>
         Effect.sync(() => {
@@ -4695,6 +4706,33 @@ it.effect("keeps saved usage data when removing a settled checkout", () =>
       yield* fixture.fs.writeFileString(cachePath, savedUsage);
       expect((yield* fixture.service.runNow).counts.removed).toBe(1);
       expect(yield* fixture.fs.readFileString(cachePath)).toBe(savedUsage);
+    }),
+  ),
+);
+
+it.effect("keeps a worktree when its thread has an active T4 wait", () =>
+  runCleanupTest(
+    Effect.gen(function* () {
+      yield* TestClock.setTime(NOW_MS);
+      const fixture = yield* cleanupFixture();
+      fixture.setSettings({
+        storageCleanup: { ...DEFAULT_SERVER_SETTINGS.storageCleanup, worktreeSettledAfterDays: 0 },
+      });
+      const thread = shell({
+        id: ThreadId.make("thread-active-wait"),
+        branch: "feature",
+        worktreePath: fixture.worktree,
+        settledAt: at(0),
+      });
+      fixture.setThreads([thread]);
+      fixture.setActiveWaitThreadIds([thread.id]);
+      const report = yield* fixture.service.runNow;
+      expect(report.counts.removed).toBe(0);
+      expect(report.entries[0]).toMatchObject({
+        outcome: "kept",
+        reason: "Thread has an active wait",
+      });
+      expect(yield* fixture.fs.exists(fixture.worktree)).toBe(true);
     }),
   ),
 );

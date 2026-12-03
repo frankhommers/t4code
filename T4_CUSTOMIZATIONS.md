@@ -721,3 +721,22 @@ Each entry uses `<!-- t4-lock: <id> -->` and explicit path prefixes/files so `sc
   - `parseUsageModelDisplay` formats raw model IDs into human-friendly display names (`gemini-4-neon` → `Gemini 4 Neon`, `claude-opus-5-5` → `Claude Opus 5.5`, `gpt-6.2-sol` → `GPT-6.2-Sol`, `group/auto-claude-haiku-5-5` → `Claude Haiku 5.5` with muted monospace `routePrefix: "group/auto"`) and matches the vendor brand icon against the **model family** first (so e.g. `gemini-4-neon` invoked via Claude Code still displays the Gemini logo).
   - Model vendor icons (`UsageModelVendorIcon`) render **bare** (no gray background tile/box), matching `ProviderIcon` across the rest of T4 Code, with monochrome icons inheriting `text-foreground` / `dark:invert` and falling back to the harness provider icon when unrecognized.
   - Usage → Breakdown → Model rows clearly separate the two concepts—**Model** (left bare vendor icon + top-line friendly name + optional monospace route prefix) vs **Harness** (second line `● <Harness Name> · <Share>` + slim relative progress bar tinted with the harness provider color)—with clean right-aligned stacked `tabular-nums` primary/secondary metrics on Mobile (1-col & 2-col with clean odd-row divider handling) and aligned model cell + dialog title presentation on Web/Desktop.
+
+### 38. Server-Atomic Safe Kill, ActiveWait Protection & Cross-Surface Needs Decision (`T4 Thread Lifecycle`)
+
+<!-- t4-lock: t4-thread-lifecycle-safe-kill -->
+
+- **Status**: `Locked`
+- **Surfaces**: Contracts, Server (`ThreadLifecycleService`, `ThreadSettlementService` & `StorageCleanup` ActiveWait guards), Client Runtime, Web/Desktop (`/board` Safe Kill + Waiting age, `useThreadActions`), Mobile (`ThreadListFilters` Needs decision pill, `useThreadListActions` Safe Kill), i18n
+- **Protected Paths**:
+  - `packages/contracts/src/t4/threadLifecycle.ts`
+  - `apps/server/src/t4/lifecycle/ThreadLifecycleService.ts`
+  - `packages/client-runtime/src/t4/threadLifecycle.ts`
+  - `apps/web/src/state/threadLifecycle.ts`
+  - `apps/web/src/components/t4/lifecycle/SafeKillDialog.tsx`
+  - `apps/mobile/src/state/threadLifecycle.ts`
+- **Non-Negotiable Invariants**:
+  - `ThreadSettlementService` and `StorageCleanup` both query `ActiveWaitService.hasActiveWait` (fail-closed) so threads with active T4 peer-thread or CI waits are never auto-settled or stripped of their worktrees while waiting.
+  - `t4.lifecycle.inspectKill` (`AuthOrchestrationReadScope`) and `t4.lifecycle.safeKill` (`AuthOrchestrationOperateScope`, plus server-enforced `AuthSourceControlWriteScope` when removing worktrees), gated by `capabilities.threadSafeKill`, inspect dirty files, unmerged commits (`merge-base --is-ancestor`), detached HEAD, paused git operations, unpushed submodules, shared worktrees, project root checkouts, open terminals, live provider sessions, and active waits/dispatched peer targets, then execute atomic `Stop → drain active waits (+ optional interruptDispatchedTargets) → archive/delete → linked worktree removal` under `withWorkspaceLease` with server-side `confirmation_required` enforcement.
+  - Web/Desktop `/board` (`TaskBoardPage.tsx`, preserving all Lock #3 invariants) surfaces waiting-age badges on `attention` cards and a hover Safe Kill button opening `SafeKillDialog`; `useThreadActions.deleteThread` upgrades worktree deletion to `inspectKill` + `safeKill` when `capabilities.threadSafeKill === true`.
+  - Mobile (`ThreadListFilters.tsx` + `HomeScreen.tsx`, preserving Lock #5 bottom 5-tab dock untouched) adds a `Needs decision` Liquid Glass filter pill (with count badge and Reset `×` support), and `useThreadListActions.confirmDeleteThread` inspects and runs atomic `safeKill` for worktree-backed threads so deleting from Mobile cleanly removes linked worktrees instead of orphaning them.

@@ -59,6 +59,7 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.syncedDraftsUpsert]: AuthOrchestrationOperateScope,
   [WS_METHODS.syncedDraftsClear]: AuthOrchestrationOperateScope,
   [WS_METHODS.activeWaitsUnwatch]: AuthOrchestrationOperateScope,
+  [WS_METHODS.t4LifecycleSafeKill]: AuthOrchestrationOperateScope,
   [WS_METHODS.usageLimitsHistory]: AuthOrchestrationReadScope,
   [WS_METHODS.magpieDetect]: AuthProvidersManageScope,
   // A tracker credential and a project's binding are settings, saved under the same grant.

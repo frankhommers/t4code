@@ -2,6 +2,7 @@ import { useGT, useMessages } from "gt-react-native";
 import { Platform, Pressable, ScrollView } from "react-native";
 import type { MenuAction } from "@react-native-menu/menu";
 import { SymbolView } from "../../components/ui/AppSymbol";
+import { Chip } from "../../components/ui/Chip";
 import { ENVIRONMENT_MACHINE_SYMBOLS } from "../../components/EnvironmentMachineSymbol";
 import { ListFilterMenu } from "../layout/workspace/ListFilterMenu";
 import type { EnvironmentId } from "@t3tools/contracts";
@@ -25,11 +26,14 @@ export function ThreadListFilters(props: {
   readonly projects: ReadonlyArray<HomeListFilterMenuProject>;
   readonly selectedEnvironmentId: EnvironmentId | null;
   readonly selectedProjectKey: string | null;
+  readonly needsDecisionOnly?: boolean;
+  readonly needsDecisionCount?: number;
   readonly sortOrder: ThreadListSortOrder;
   readonly sectionOrder: readonly ThreadListSection[];
   readonly workingShelfEnabled: boolean;
   readonly onEnvironmentChange: (environmentId: EnvironmentId | null) => void;
   readonly onProjectChange: (projectKey: string | null) => void;
+  readonly onToggleNeedsDecision?: () => void;
   readonly onSortOrderChange: (order: ThreadListSortOrder) => void;
   readonly onSectionOrderChange: (order: readonly ThreadListSection[]) => void;
   readonly onOpenSortSettings?: () => void;
@@ -115,6 +119,20 @@ export function ThreadListFilters(props: {
           }
         }}
       />
+      {props.onToggleNeedsDecision ? (
+        <Chip
+          label={
+            props.needsDecisionCount && props.needsDecisionCount > 0
+              ? gt`Needs decision (${{ count: props.needsDecisionCount }})`
+              : gt`Needs decision`
+          }
+          accessibilityLabel={gt`Filter threads needing a decision`}
+          icon="exclamationmark.circle"
+          selected={Boolean(props.needsDecisionOnly)}
+          glass
+          onPress={props.onToggleNeedsDecision}
+        />
+      ) : null}
       <ListFilterMenu
         label={selectedEnvironment?.label ?? gt`All environments`}
         accessibilityLabel={gt`Filter threads by environment`}
@@ -176,7 +194,9 @@ export function ThreadListFilters(props: {
           }
         }}
       />
-      {props.selectedEnvironmentId !== null || props.selectedProjectKey !== null ? (
+      {props.selectedEnvironmentId !== null ||
+      props.selectedProjectKey !== null ||
+      props.needsDecisionOnly ? (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={gt`Reset thread filters`}
@@ -184,6 +204,7 @@ export function ThreadListFilters(props: {
           onPress={() => {
             props.onEnvironmentChange(null);
             props.onProjectChange(null);
+            if (props.needsDecisionOnly) props.onToggleNeedsDecision?.();
           }}
         >
           <SymbolView name="xmark.circle.fill" size={18} tintColorClassName="accent-icon-muted" />

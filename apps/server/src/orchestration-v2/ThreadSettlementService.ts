@@ -35,6 +35,7 @@ import * as PullRequestService from "../pullRequest/PullRequestService.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { forkParked } from "../serverActivation.ts";
 import * as TerminalManager from "../terminal/Manager.ts";
+import * as ActiveWaitService from "../t4/activeWaits/ActiveWaitService.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as ProjectStore from "./ProjectStore.ts";
 import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
@@ -358,6 +359,14 @@ export const make = Effect.gen(function* () {
     quietOpenReadAt.clear();
   });
   const terminals = yield* TerminalManager.TerminalManager;
+  const activeWaits = Option.getOrUndefined(
+    yield* Effect.serviceOption(ActiveWaitService.ActiveWaitService),
+  );
+  // Fail closed on transient T4Sqlite errors so a thread with an active wait is never auto-settled.
+  const hasActiveWait = (id: ThreadId) =>
+    activeWaits === undefined
+      ? Effect.succeed(false)
+      : activeWaits.hasActiveWait(id).pipe(Effect.orElseSucceed(() => true));
   const projectScripts = yield* ProjectSetupScriptRunner.ProjectSetupScriptRunner;
   // Repeated thread.settled retains settledAt; run the action only once per settlement.
   const settleActionRunAt = new Map<ThreadId, number>();
@@ -392,6 +401,7 @@ export const make = Effect.gen(function* () {
         if (isDelegatedAppThread(thread)) {
           if (isSnoozed(thread, nowMs)) return null;
           if (yield* terminals.hasActiveSubprocess({ threadId: thread.id })) return null;
+          if (yield* hasActiveWait(thread.id)) return null;
           // The store returns a subagent once its parent is done, or once its own run ended and
           // the parent holds its result. A task delegated from a linked environment has no parent
           // here, so it settles once its own work is done. Neither runs its own lookup.
@@ -421,6 +431,7 @@ export const make = Effect.gen(function* () {
         if (settledAt === null) return thread;
         // A terminal still running a program keeps its thread open; a later sweep settles it.
         if (yield* terminals.hasActiveSubprocess({ threadId: thread.id })) return null;
+        if (yield* hasActiveWait(thread.id)) return null;
         const uuid = yield* random.uuidV4();
         yield* orchestrator.dispatch({
           type: "thread.auto-settle",

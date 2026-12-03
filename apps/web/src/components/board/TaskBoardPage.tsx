@@ -26,11 +26,17 @@ import {
   formatActiveWaitBadge,
   summarizeThreadActiveWaits,
 } from "@t3tools/client-runtime/t4/active-waits";
-import { ProviderDriverKind, type EnvironmentId, type ScopedThreadRef } from "@t3tools/contracts";
+import {
+  AuthOrchestrationOperateScope,
+  ProviderDriverKind,
+  type EnvironmentId,
+  type ScopedThreadRef,
+} from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { T, useGT, useMessages } from "gt-react";
 import {
   AlertCircleIcon,
+  ArchiveXIcon,
   CheckCircle2Icon,
   ChevronDownIcon,
   CircleDotIcon,
@@ -68,6 +74,9 @@ import {
 import { shouldShowInstanceBadge } from "../../providerInstances";
 import { threadActiveWaitsAtom } from "../../state/activeWaits";
 import { useEnvironments } from "../../state/environments";
+import { environmentSession, sessionHasScope } from "../../state/session";
+import { environmentSupportsSafeKillAtom } from "../../state/threadLifecycle";
+import { SafeKillDialog, type SafeKillDialogTarget } from "../t4/lifecycle/SafeKillDialog";
 import { registerCommands } from "../../shortcuts/dispatcher";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { ProviderInstanceIcon, providerTextColor } from "../chat/ProviderInstanceIcon";
@@ -254,6 +263,39 @@ function TaskBoardActiveWaitBadge({ scopedKey }: { readonly scopedKey: string })
   );
 }
 
+function TaskBoardSafeKillActionButton({
+  environmentId,
+  onClick,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly onClick: () => void;
+}) {
+  const gt = useGT();
+  const supportsSafeKill = useAtomValue(environmentSupportsSafeKillAtom(environmentId));
+  const sessionState = useAtomValue(environmentSession.sessionStateAtom(environmentId));
+  if (!supportsSafeKill || !sessionHasScope(sessionState, AuthOrchestrationOperateScope)) {
+    return null;
+  }
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            type="button"
+            size="icon-xs"
+            variant="ghost"
+            aria-label={gt`Stop & clean thread`}
+            onClick={onClick}
+          />
+        }
+      >
+        <ArchiveXIcon className="size-3" />
+      </TooltipTrigger>
+      <TooltipPopup>{gt`Stop & clean thread`}</TooltipPopup>
+    </Tooltip>
+  );
+}
+
 const EMPTY_PROVIDER_ENTRIES: ReadonlyMap<string, SidebarProviderEntry> = new Map();
 
 function TaskBoardCardModelBadge({
@@ -329,6 +371,7 @@ export function TaskBoardPage() {
   const [draggingKey, setDraggingKey] = useState<string | null>(null);
   const [dragOverColumn, setDragOverColumn] = useState<TaskBoardColumnId | null>(null);
   const [selectedThreadRef, setSelectedThreadRef] = useState<ScopedThreadRef | null>(null);
+  const [safeKillTarget, setSafeKillTarget] = useState<SafeKillDialogTarget | null>(null);
   const [dockedColumnId, setDockedColumnId] = useState<TaskBoardColumnId>("working");
   const columnSensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -765,6 +808,13 @@ export function TaskBoardPage() {
                           {isSettled ? gt`Reopen thread` : gt`Settle thread`}
                         </TooltipPopup>
                       </Tooltip>
+
+                      <TaskBoardSafeKillActionButton
+                        environmentId={threadRef.environmentId}
+                        onClick={() =>
+                          setSafeKillTarget({ ref: threadRef, title: item.thread.title })
+                        }
+                      />
                     </div>
                   </div>
 
@@ -802,8 +852,15 @@ export function TaskBoardPage() {
                         }
                       />
                     </div>
-                    <span className="shrink-0 tabular-nums">
-                      {formatRelativeTime(item.thread.updatedAt)}
+                    <span
+                      className={cn(
+                        "shrink-0 tabular-nums",
+                        item.column === "attention" && "font-medium text-warning",
+                      )}
+                    >
+                      {item.column === "attention"
+                        ? gt`Waiting ${{ age: formatRelativeTime(item.thread.updatedAt) }}`
+                        : formatRelativeTime(item.thread.updatedAt)}
                     </span>
                   </div>
                 </div>
@@ -1151,6 +1208,21 @@ export function TaskBoardPage() {
           </div>
         )}
       </div>
+
+      <SafeKillDialog
+        target={safeKillTarget}
+        onOpenChange={(open) => {
+          if (!open) setSafeKillTarget(null);
+        }}
+        onKilled={(killedRef) => {
+          if (
+            selectedThreadRef &&
+            scopedThreadKey(selectedThreadRef) === scopedThreadKey(killedRef)
+          ) {
+            setSelectedThreadRef(null);
+          }
+        }}
+      />
     </SidebarInset>
   );
 }

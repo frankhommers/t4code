@@ -38,6 +38,7 @@ import {
   AuthAccessStreamError,
   type AuthAccessStreamEvent,
   AuthOrchestrationOperateScope,
+  AuthSourceControlWriteScope,
   AuthTerminalOperateScope,
   AuthProvidersManageScope,
   type AuthEnvironmentScope,
@@ -290,6 +291,7 @@ import * as ExternalWatchService from "./t4/externalWatches/ExternalWatchService
 import * as ThreadTaskService from "./t4/threadTasks/ThreadTaskService.ts";
 import * as ProjectTodoService from "./t4/todo/ProjectTodoService.ts";
 import * as ActiveWaitService from "./t4/activeWaits/ActiveWaitService.ts";
+import * as ThreadLifecycleService from "./t4/lifecycle/ThreadLifecycleService.ts";
 import * as SyncedDraftService from "./t4/drafts/SyncedDraftService.ts";
 import * as IssueTrackerConnections from "./issue/IssueTrackerConnections.ts";
 import * as PullRequestReviewGuideService from "./pullRequest/PullRequestReviewGuideService.ts";
@@ -1716,6 +1718,7 @@ export const layerWsRpc = (
       const projectTodos = yield* ProjectTodoService.ProjectTodoService;
       const syncedDrafts = yield* SyncedDraftService.SyncedDraftService;
       const activeWaits = yield* ActiveWaitService.ActiveWaitService;
+      const threadLifecycle = yield* ThreadLifecycleService.ThreadLifecycleService;
       const reviewGuides = yield* PullRequestReviewGuideService.PullRequestReviewGuideService;
       const pullRequestSync = yield* PullRequestSyncReactor.PullRequestSyncReactor;
       const deviceService = yield* DeviceService.DeviceService;
@@ -2312,6 +2315,12 @@ export const layerWsRpc = (
         [WS_METHODS.syncedDraftsClear]: (input) => syncedDrafts.clear(input),
         [WS_METHODS.activeWaitsSubscribe]: () => activeWaits.subscribe(),
         [WS_METHODS.activeWaitsUnwatch]: (input) => activeWaits.unwatch(input),
+        [WS_METHODS.t4LifecycleInspectKill]: (input) =>
+          threadLifecycle.inspectKill(input.threadId),
+        [WS_METHODS.t4LifecycleSafeKill]: (input) =>
+          threadLifecycle.safeKill(input, {
+            canWriteSourceControl: currentSession.scopes.includes(AuthSourceControlWriteScope),
+          }),
         [WS_METHODS.usageLimitsHistory]: (input) => usageLimitSources.readHistory(input.days),
         [WS_METHODS.magpieDetect]: () => usageLimitSources.detectLocalMagpie,
         [ORCHESTRATION_V2_WS_METHODS.dispatchCommand]: (command) =>
@@ -4284,6 +4293,7 @@ export const layer = Layer.unwrap(
     const projectTodos = yield* ProjectTodoService.ProjectTodoService;
     const syncedDrafts = yield* SyncedDraftService.SyncedDraftService;
     const activeWaits = yield* ActiveWaitService.ActiveWaitService;
+    const threadLifecycle = yield* ThreadLifecycleService.ThreadLifecycleService;
     const issueTrackers = yield* IssueTrackerConnections.IssueTrackerConnections;
     const reviewGuides = yield* PullRequestReviewGuideService.PullRequestReviewGuideService;
     const peerLinks = yield* PeerLinks.PeerLinks;
@@ -4400,6 +4410,7 @@ export const layer = Layer.unwrap(
                   Layer.succeed(ProjectTodoService.ProjectTodoService, projectTodos),
                   Layer.succeed(SyncedDraftService.SyncedDraftService, syncedDrafts),
                   Layer.succeed(ActiveWaitService.ActiveWaitService, activeWaits),
+                  Layer.succeed(ThreadLifecycleService.ThreadLifecycleService, threadLifecycle),
                 ),
               ),
               Layer.provide(

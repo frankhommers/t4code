@@ -2,11 +2,15 @@ import { makeThreadShellFixture } from "../../test-fixtures";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import {
   AuthOrchestrationOperateScope,
+  AuthSourceControlWriteScope,
   EnvironmentId,
+  NonNegativeInt,
   ProjectId,
   ProviderInstanceId,
   RunId,
   ThreadId,
+  type T4InspectKillResult,
+  type T4SafeKillResult,
   type ThreadTitleRegenerationOutcome,
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
@@ -29,7 +33,10 @@ const state = vi.hoisted(() => ({
     environmentId: string;
     input: { threadId: string; orderKey?: string; snoozedUntil?: string; reason?: string };
   }[],
-  dialogs: [] as { onConfirm: () => void }[],
+  dialogs: [] as { message?: string; confirmText?: string; onConfirm: () => void }[],
+  safeKillEnabled: false,
+  inspectKillResult: null as T4InspectKillResult | null,
+  safeKillRequests: [] as { environmentId: string; input: Record<string, unknown> }[],
   alerts: [] as {
     title: string;
     buttons?: { text: string; onPress?: () => void }[];
@@ -55,7 +62,8 @@ vi.mock("expo-haptics", () => ({
 vi.mock("../../components/ui/Dialog", () => ({
   alert: (title: string, _message: string, buttons?: { text: string; onPress?: () => void }[]) =>
     state.alerts.push({ title, buttons }),
-  confirm: (dialog: { onConfirm: () => void }) => state.dialogs.push(dialog),
+  confirm: (dialog: { message?: string; confirmText?: string; onConfirm: () => void }) =>
+    state.dialogs.push(dialog),
 }));
 vi.mock("../archive/useArchivedThreadSnapshots", () => ({
   refreshArchivedThreadsForEnvironment: (environmentId: string) => {
@@ -182,6 +190,32 @@ vi.mock("../../state/threads", () => ({
         },
       ]),
     ),
+  },
+}));
+
+vi.mock("../../state/threadLifecycle", () => ({
+  environmentSupportsSafeKill: () => state.safeKillEnabled,
+  threadLifecycleEnvironment: {
+    inspectKill: async (_request: { environmentId: string; input: { threadId: string } }) => {
+      if (!state.inspectKillResult) {
+        return AsyncResult.failure(Cause.fail(new Error("inspectKill not stubbed")));
+      }
+      return AsyncResult.success(state.inspectKillResult);
+    },
+    safeKill: async (request: { environmentId: string; input: Record<string, unknown> }) => {
+      state.safeKillRequests.push(request);
+      const outcome: T4SafeKillResult = {
+        threadId: ThreadId.make(String(request.input.threadId)),
+        mode: "delete_and_clean",
+        threadArchived: false,
+        threadDeleted: true,
+        worktreeRemoved: Boolean(request.input.removeWorktree),
+        worktreeKeptReason: request.input.removeWorktree ? null : "Shared worktree kept",
+        cancelledWaits: NonNegativeInt.make(0),
+        interruptedTargets: NonNegativeInt.make(0),
+      };
+      return AsyncResult.success(outcome);
+    },
   },
 }));
 
@@ -674,5 +708,94 @@ describe("thread archive guard", () => {
     state.shells = [thread];
     expect(await useThreadListActions().archiveThread(makeThread())).toBe(false);
     expect(state.requests).toEqual([]);
+  });
+});
+
+describe("mobile safe kill deletion", () => {
+  afterEach(() => {
+    state.safeKillEnabled = false;
+    state.inspectKillResult = null;
+    state.safeKillRequests = [];
+  });
+
+  it("inspects and atomically removes a linked worktree when threadSafeKill is supported", async () => {
+    state.safeKillEnabled = true;
+    state.scopes.get(primaryEnvironmentId)!.add(AuthSourceControlWriteScope);
+    state.inspectKillResult = {
+      threadId: ThreadId.make("thread"),
+      worktreePath: "/tmp/wt-feature",
+      branch: "feat/mobile-kill",
+      worktreeExists: true,
+      canRemoveWorktree: true,
+      isSharedWorktree: false,
+      sharedThreadCount: NonNegativeInt.make(0),
+      dirtyFileCount: NonNegativeInt.make(2),
+      hasUnmergedCommits: true,
+      activeWaitCount: NonNegativeInt.make(0),
+      activeDispatchedTargets: [],
+      warnings: [{ kind: "dirty_files", summary: "Worktree has 2 uncommitted files." }],
+      requiresConfirmation: true,
+    };
+
+    const thread = makeThread({ worktreePath: "/tmp/wt-feature", branch: "feat/mobile-kill" });
+    useThreadListActions().confirmDeleteThread(thread);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(state.dialogs).toHaveLength(1);
+    expect(state.dialogs[0]?.message).toContain("feat/mobile-kill");
+    expect(state.dialogs[0]?.message).toContain("2 uncommitted files");
+    state.dialogs[0]!.onConfirm();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(state.safeKillRequests).toEqual([
+      {
+        environmentId: primaryEnvironmentId,
+        input: {
+          threadId: thread.id,
+          mode: "delete_and_clean",
+          removeWorktree: true,
+          forceConfirmed: true,
+        },
+      },
+    ]);
+  });
+
+  it("keeps a shared worktree on mobile safe kill", async () => {
+    state.safeKillEnabled = true;
+    state.scopes.get(primaryEnvironmentId)!.add(AuthSourceControlWriteScope);
+    state.inspectKillResult = {
+      threadId: ThreadId.make("thread"),
+      worktreePath: "/tmp/wt-shared",
+      branch: "feat/shared",
+      worktreeExists: true,
+      canRemoveWorktree: false,
+      isSharedWorktree: true,
+      sharedThreadCount: NonNegativeInt.make(1),
+      dirtyFileCount: NonNegativeInt.make(0),
+      hasUnmergedCommits: false,
+      activeWaitCount: NonNegativeInt.make(0),
+      activeDispatchedTargets: [],
+      warnings: [{ kind: "shared_worktree", summary: "Worktree is shared with 1 other thread." }],
+      requiresConfirmation: false,
+    };
+
+    const thread = makeThread({ worktreePath: "/tmp/wt-shared", branch: "feat/shared" });
+    useThreadListActions().confirmDeleteThread(thread);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(state.dialogs).toHaveLength(1);
+    expect(state.dialogs[0]?.message).toContain("shared worktree will be kept");
+    state.dialogs[0]!.onConfirm();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(state.safeKillRequests[0]?.input).toMatchObject({
+      mode: "delete_and_clean",
+      removeWorktree: false,
+      forceConfirmed: true,
+    });
   });
 });

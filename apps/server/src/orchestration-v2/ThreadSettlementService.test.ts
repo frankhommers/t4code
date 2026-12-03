@@ -47,6 +47,7 @@ import * as PullRequestService from "../pullRequest/PullRequestService.ts";
 import * as ServerActivation from "../serverActivation.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as TerminalManager from "../terminal/Manager.ts";
+import * as ActiveWaitService from "../t4/activeWaits/ActiveWaitService.ts";
 import * as ProjectStore from "./ProjectStore.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
@@ -591,6 +592,7 @@ interface HarnessOptions {
   readonly onCloseIdle?: () => Effect.Effect<void>;
   readonly onExists?: (path: string) => Effect.Effect<void>;
   readonly hasActiveSubprocess?: (input: { readonly threadId: string }) => Effect.Effect<boolean>;
+  readonly hasActiveWait?: (threadId: ThreadId) => Effect.Effect<boolean>;
   readonly currentThreads?: ReadonlyArray<OrchestrationV2AppThread>;
   readonly currentRuns?: ReadonlyArray<OrchestrationV2Run>;
   readonly projections?: ProjectionStore.ProjectionStoreV2Shape;
@@ -795,6 +797,16 @@ const makeHarness = Effect.fn("makeThreadSettlementHarness")(function* (options:
         ),
     }),
     Path.layer,
+    ...(options.hasActiveWait
+      ? [
+          Layer.succeed(ActiveWaitService.ActiveWaitService, {
+            hasActiveWait: options.hasActiveWait,
+            listActive: () => Effect.succeed([]),
+            subscribe: () => Stream.empty,
+            unwatch: () => Effect.succeed({ cancelled: 0 as never }),
+          }),
+        ]
+      : []),
   );
 
   return {
@@ -2773,4 +2785,34 @@ describe("isSnoozed", () => {
       ThreadSettlementService.resolveAutoSettlementAt({ ...input, pullRequest: null }),
     ).toBeNull();
   });
+});
+
+describe("T4 ActiveWait settlement guard", () => {
+  it.effect("skips auto-settling a thread that has an active T4 wait", () =>
+    Effect.gen(function* () {
+      const waitingThread = shell({
+        id: ThreadId.make("thread-waiting"),
+        updatedAt: at(-10 * DAY_MS),
+      });
+      const idleThread = shell({
+        id: ThreadId.make("thread-idle"),
+        updatedAt: at(-10 * DAY_MS),
+      });
+      const fixture = yield* makeHarness({
+        snapshot: makeSnapshot([waitingThread, idleThread]),
+        settings: {
+          ...DEFAULT_SERVER_SETTINGS,
+          sidebarAutoSettleAfterDays: 3,
+        },
+        hasActiveWait: (threadId) => Effect.succeed(threadId === waitingThread.id),
+      });
+      yield* Effect.gen(function* () {
+        yield* TestClock.setTime(NOW_MS);
+        const service = yield* ThreadSettlementService.ThreadSettlementServiceV2;
+        yield* startHarness(service, fixture.activation, fixture.snapshotReads);
+        const dispatched = yield* Ref.get(fixture.commands);
+        expect(dispatched.map((cmd) => cmd.threadId)).toEqual([idleThread.id]);
+      }).pipe(Effect.provide(fixture.layer));
+    }),
+  );
 });

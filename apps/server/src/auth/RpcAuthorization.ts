@@ -175,6 +175,7 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.projectTodosDailyReview]: AuthOrchestrationReadScope,
   [WS_METHODS.syncedDraftsSubscribe]: AuthOrchestrationReadScope,
   [WS_METHODS.activeWaitsSubscribe]: AuthOrchestrationReadScope,
+  [WS_METHODS.t4LifecycleInspectKill]: AuthOrchestrationReadScope,
   [WS_METHODS.usageLimitsHistory]: AuthOrchestrationReadScope,
   [WS_METHODS.magpieDetect]: AuthProvidersManageScope,
   [WS_METHODS.pullRequestsPreview]: AuthOrchestrationReadScope,

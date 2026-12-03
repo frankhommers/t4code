@@ -7,6 +7,10 @@
       "types": "./src/t4/activeWaits.ts",
       "default": "./src/t4/activeWaits.ts"
     },
+    "./t4/thread-lifecycle": {
+      "types": "./src/t4/threadLifecycle.ts",
+      "default": "./src/t4/threadLifecycle.ts"
+    },
     "./t4/project-todos": {
       "types": "./src/t4/projectTodos.ts",
       "default": "./src/t4/projectTodos.ts"

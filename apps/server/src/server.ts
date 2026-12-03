@@ -64,6 +64,7 @@ import * as PullRequestService from "./pullRequest/PullRequestService.ts";
 import * as IssueService from "./issue/IssueService.ts";
 import * as T4Sqlite from "./t4/persistence/T4Sqlite.ts";
 import * as T4Services from "./t4/T4Services.ts";
+import * as ThreadLifecycleService from "./t4/lifecycle/ThreadLifecycleService.ts";
 import * as ExternalWatchReactor from "./t4/externalWatches/ExternalWatchReactor.ts";
 import * as ThreadTaskReactor from "./t4/threadTasks/ThreadTaskReactor.ts";
 import * as IssueTrackerConnections from "./issue/IssueTrackerConnections.ts";
@@ -562,7 +563,9 @@ const layerIssueService = Layer.merge(IssueService.layer, IssueTrackerConnection
 // One instance serves MCP link calls and refreshes snapshots on thread events.
 const layerThreadIssueService = ThreadIssueService.layer;
 
-const layerT4Services = T4Services.makeLayer(T4Sqlite.layerConfig);
+const layerT4Services = T4Services.makeLayer(T4Sqlite.layerConfig).pipe(
+  Layer.provide(layerPullRequestService),
+);
 
 const layerGitManager = GitManager.layer.pipe(
   Layer.provide(Layer.merge(ProjectionStoreV2.layer, ProjectStore.layer)),
@@ -771,7 +774,11 @@ const layerOrchestrationApplication = Layer.merge(
 
 const layerThreadSettlementWorker = Layer.effectDiscard(
   ThreadSettlementService.make.pipe(Effect.flatMap((service) => service.start())),
-).pipe(Layer.provide(layerPullRequestService), Layer.provide(ProjectionStoreV2.layer));
+).pipe(
+  Layer.provide(layerPullRequestService),
+  Layer.provide(layerT4Services),
+  Layer.provide(ProjectionStoreV2.layer),
+);
 
 const layerIdleCompactionWorker = Layer.effectDiscard(
   IdleCompactionService.make.pipe(Effect.flatMap((service) => service.start())),
@@ -833,7 +840,10 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
   HeldHooksWaker.layer,
   layerThreadSettlementWorker,
   layerIdleCompactionWorker,
-  StorageCleanup.layer.pipe(Layer.provide(ProjectionStoreV2.layer)),
+  StorageCleanup.layer.pipe(
+    Layer.provide(layerT4Services),
+    Layer.provide(ProjectionStoreV2.layer),
+  ),
   DatabaseStorage.layer.pipe(
     Layer.provide(ProjectionMaintenance.layer),
     Layer.provide(layerServerRestart),
@@ -1063,6 +1073,9 @@ const layerMakeRoutes = Layer.mergeAll(
         ThreadHandoff.layer.pipe(Layer.provide(ProjectionStoreV2.layer)),
         HandoffImport.layer,
       ).pipe(Layer.provideMerge(HandoffGit.layer)),
+    ),
+    Layer.provide(
+      ThreadLifecycleService.layer.pipe(Layer.provide(ProjectionStoreV2.layer)),
     ),
     Layer.provide(layerT4Services),
     // Share the service so HTTP/WS clients single-flight reads and invalidate each other's cached patches.

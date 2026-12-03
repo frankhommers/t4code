@@ -58,6 +58,7 @@ import * as WorktreeBranchSync from "./orchestration-v2/WorktreeBranchSync.ts";
 import { forkParked } from "./serverActivation.ts";
 import * as Settings from "./serverSettings.ts";
 import * as TerminalManager from "./terminal/Manager.ts";
+import * as ActiveWaitService from "./t4/activeWaits/ActiveWaitService.ts";
 import { isFilesystemRoot, managedWorktreesDirectories } from "./worktreesDirectory.ts";
 import * as CheckpointCaptureIndex from "./vcs/checkpointCaptureIndex.ts";
 import * as GitVcsDriver from "./vcs/GitVcsDriver.ts";
@@ -339,6 +340,21 @@ const make = Effect.gen(function* () {
   const gitWorkflow = yield* GitWorkflowService.GitWorkflowService;
   const reconcileBranch = yield* WorktreeBranchSync.makeReconcile;
   const terminals = yield* TerminalManager.TerminalManager;
+  const activeWaits = Option.getOrUndefined(
+    yield* Effect.serviceOption(ActiveWaitService.ActiveWaitService),
+  );
+  // Fail closed on transient T4Sqlite errors so an active wait's worktree is never pruned.
+  const groupHasActiveWait = Effect.fnUntraced(function* (
+    members: ReadonlyArray<Pick<OrchestrationV2ThreadShell, "id">>,
+  ) {
+    if (activeWaits === undefined) return false;
+    for (const member of members) {
+      if (yield* activeWaits.hasActiveWait(member.id).pipe(Effect.orElseSucceed(() => true))) {
+        return true;
+      }
+    }
+    return false;
+  });
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const taskFolders = yield* TaskFolders.TaskFolders;
@@ -1491,6 +1507,8 @@ const make = Effect.gen(function* () {
         if (project === undefined) return keep("project is unavailable");
         if (!group.every((member) => storageCleanupThreadIdle(member, now, serverSettings)))
           return keep(waitForStop("thread is running or has pending work"));
+        if (yield* groupHasActiveWait(group))
+          return keep(waitForStop("thread has an active wait"));
         if (thread.branch === null && !scratch) return keep("thread has no branch");
         if (group.some((member) => member.branch !== thread.branch))
           return keep("a subagent thread's branch differs from this worktree's branch");
@@ -1602,6 +1620,8 @@ const make = Effect.gen(function* () {
             })
           )
             return waitForStop("thread activity or shared worktree changed since check");
+          if (yield* groupHasActiveWait(latestGroup))
+            return waitForStop("thread has an active wait");
           if (settlementChain.length > 1) {
             const ancestors = yield* Effect.forEach(settlementChain.slice(1), (ancestor) =>
               projections.getThreadShell(ancestor.id),

@@ -133,6 +133,7 @@ import * as PullRequestReviewGuideService from "./pullRequest/PullRequestReviewG
 import * as IssueService from "./issue/IssueService.ts";
 import * as ThreadIssueService from "./orchestration-v2/ThreadIssueService.ts";
 import * as ActiveWaitService from "./t4/activeWaits/ActiveWaitService.ts";
+import * as ThreadLifecycleService from "./t4/lifecycle/ThreadLifecycleService.ts";
 import * as ExternalWatchService from "./t4/externalWatches/ExternalWatchService.ts";
 import * as ThreadTaskService from "./t4/threadTasks/ThreadTaskService.ts";
 import * as ProjectTodoService from "./t4/todo/ProjectTodoService.ts";
@@ -1148,6 +1149,7 @@ const layerUnusedConfigRpcServices = Layer.mergeAll(
   Layer.mock(IssueService.IssueService)({}),
   Layer.mock(ThreadIssueService.ThreadIssueService)({}),
   Layer.mock(ActiveWaitService.ActiveWaitService)({}),
+  Layer.mock(ThreadLifecycleService.ThreadLifecycleService)({}),
   Layer.mock(ThreadTaskService.ThreadTaskService)({}),
   Layer.mock(ExternalWatchService.ExternalWatchService)({ hasActiveWatch: () => false }),
   Layer.mock(ProjectTodoService.ProjectTodoService)({}),

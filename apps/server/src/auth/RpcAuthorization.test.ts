@@ -99,6 +99,12 @@ describe("RPC authorization scopes", () => {
     expect(requiredScopeForRpcMethod(WS_METHODS.activeWaitsUnwatch)).toBe(
       AuthOrchestrationOperateScope,
     );
+    expect(requiredScopeForRpcMethod(WS_METHODS.t4LifecycleInspectKill)).toBe(
+      AuthOrchestrationReadScope,
+    );
+    expect(requiredScopeForRpcMethod(WS_METHODS.t4LifecycleSafeKill)).toBe(
+      AuthOrchestrationOperateScope,
+    );
   });
 
   it("requires source-control write access to delete a local branch", () => {

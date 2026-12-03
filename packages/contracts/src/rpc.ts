@@ -542,6 +542,13 @@ import {
   T4ActiveWaitUnwatchInput,
   T4ActiveWaitUnwatchResult,
 } from "./t4/activeWait.ts";
+import {
+  T4InspectKillInput,
+  T4InspectKillResult,
+  T4LifecycleError,
+  T4SafeKillInput,
+  T4SafeKillResult,
+} from "./t4/threadLifecycle.ts";
 
 export const WS_METHODS = {
   projectsListEntries: "projects.listEntries",
@@ -799,6 +806,8 @@ export const WS_METHODS = {
   syncedDraftsClear: "t4.syncedDrafts.clear",
   activeWaitsSubscribe: "t4.activeWaits.subscribe",
   activeWaitsUnwatch: "t4.activeWaits.unwatch",
+  t4LifecycleInspectKill: "t4.lifecycle.inspectKill",
+  t4LifecycleSafeKill: "t4.lifecycle.safeKill",
   usageLimitsHistory: "t4.usageLimits.history",
   magpieDetect: "t4.magpie.detect",
 
@@ -1753,6 +1762,20 @@ const WsActiveWaitsUnwatchRpc = Rpc.make(WS_METHODS.activeWaitsUnwatch, {
   payload: T4ActiveWaitUnwatchInput,
   success: T4ActiveWaitUnwatchResult,
   error: ActiveWaitRpcError,
+});
+
+const T4LifecycleRpcError = Schema.Union([T4LifecycleError, EnvironmentAuthorizationError]);
+
+const WsT4LifecycleInspectKillRpc = Rpc.make(WS_METHODS.t4LifecycleInspectKill, {
+  payload: T4InspectKillInput,
+  success: T4InspectKillResult,
+  error: T4LifecycleRpcError,
+});
+
+const WsT4LifecycleSafeKillRpc = Rpc.make(WS_METHODS.t4LifecycleSafeKill, {
+  payload: T4SafeKillInput,
+  success: T4SafeKillResult,
+  error: T4LifecycleRpcError,
 });
 
 const WsUsageLimitsHistoryRpc = Rpc.make(WS_METHODS.usageLimitsHistory, {
@@ -2799,6 +2822,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsSyncedDraftsClearRpc,
   WsActiveWaitsSubscribeRpc,
   WsActiveWaitsUnwatchRpc,
+  WsT4LifecycleInspectKillRpc,
+  WsT4LifecycleSafeKillRpc,
   WsUsageLimitsHistoryRpc,
   WsMagpieDetectRpc,
   WsGuestShareCreateRpc,

@@ -16,6 +16,7 @@ import {
 } from "@t3tools/client-runtime/state/shell";
 import { pickableProjectGroups } from "@t3tools/client-runtime/state/project-grouping";
 import { threadSearchMatchKey } from "@t3tools/client-runtime/state/thread-search";
+import { isThreadNeedsDecision } from "@t3tools/client-runtime/t4/thread-lifecycle";
 import { type EnvironmentId, type SidebarProjectGroupingMode } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import {
@@ -395,10 +396,11 @@ export function HomeScreen(props: HomeScreenProps) {
   const handleRenameThread = props.onRenameThread;
   const handleDeleteThread = props.onDeleteThread;
   const handleUnsettleThread = props.onUnsettleThread;
+  const [needsDecisionOnly, setNeedsDecisionOnly] = useState(false);
   const [settledVisibleCount, setSettledVisibleCount] = useState(
     THREAD_LIST_V2_SETTLED_INITIAL_COUNT,
   );
-  const settledResetKey = `${props.selectedEnvironmentId ?? "all"}:${v2ProjectScopeKey ?? "all"}:${props.searchQuery.trim()}`;
+  const settledResetKey = `${props.selectedEnvironmentId ?? "all"}:${v2ProjectScopeKey ?? "all"}:${props.searchQuery.trim()}:${needsDecisionOnly ? "decision" : "all"}`;
   const [lastSettledResetKey, setLastSettledResetKey] = useState(settledResetKey);
   if (lastSettledResetKey !== settledResetKey) {
     setLastSettledResetKey(settledResetKey);
@@ -447,14 +449,41 @@ export function HomeScreen(props: HomeScreenProps) {
     useThreadListV2SnoozePresets(snoozePresetsByEnvironmentId, now);
   const resolveProviderInstance = useThreadRowProviderInstanceResolver(providersByEnvironmentId);
   const pendingOrder = usePendingThreadOrder();
+  const scopedProjectRefKeys =
+    v2ScopedProjectGroup === null
+      ? null
+      : new Set(
+          v2ScopedProjectGroup.projectRefs.map((ref) =>
+            scopedProjectKey(ref.environmentId, ref.projectId),
+          ),
+        );
+  let needsDecisionCount = 0;
+  for (const thread of props.threads) {
+    if (
+      props.selectedEnvironmentId !== null &&
+      thread.environmentId !== props.selectedEnvironmentId
+    ) {
+      continue;
+    }
+    if (
+      scopedProjectRefKeys !== null &&
+      !scopedProjectRefKeys.has(scopedProjectKey(thread.environmentId, thread.projectId))
+    ) {
+      continue;
+    }
+    if (isThreadNeedsDecision(thread)) needsDecisionCount += 1;
+  }
+  const visibleThreadsForList = needsDecisionOnly
+    ? props.threads.filter((thread) => isThreadNeedsDecision(thread))
+    : props.threads;
   const {
     layout: threadListV2Layout,
     items: threadListV2Items,
     contentOnlyThreadKeys,
     olderSettledShelf,
   } = useThreadListV2({
-    threads: props.threads,
-    pendingTasks: props.pendingTasks,
+    threads: visibleThreadsForList,
+    pendingTasks: needsDecisionOnly ? [] : props.pendingTasks,
     environmentId: props.selectedEnvironmentId,
     projectRefs: v2ScopedProjectGroup === null ? null : v2ScopedProjectGroup.projectRefs,
     searchQuery: props.searchQuery,
@@ -797,11 +826,14 @@ export function HomeScreen(props: HomeScreenProps) {
           }))}
           selectedEnvironmentId={props.selectedEnvironmentId}
           selectedProjectKey={props.selectedProjectKey}
+          needsDecisionOnly={needsDecisionOnly}
+          needsDecisionCount={needsDecisionCount}
           sortOrder={sortOrder}
           sectionOrder={sectionOrder}
           workingShelfEnabled={workingShelfEnabled}
           onEnvironmentChange={props.onEnvironmentChange}
           onProjectChange={props.onProjectChange}
+          onToggleNeedsDecision={() => setNeedsDecisionOnly((current) => !current)}
           onSortOrderChange={setSortOrder}
           onSectionOrderChange={setSectionOrder}
           onOpenSortSettings={props.onOpenSortSettings}
@@ -827,6 +859,14 @@ export function HomeScreen(props: HomeScreenProps) {
       <EmptyState
         title={gt`No results`}
         detail={gt`No threads matching "${{ query: props.searchQuery }}".`}
+        variant={Platform.OS === "android" ? "plain" : undefined}
+      />
+    ) : needsDecisionOnly ? (
+      <EmptyState
+        title={gt`No threads need a decision`}
+        detail={gt`Everything is running smoothly or already settled.`}
+        actionLabel={gt`Show all threads`}
+        onAction={() => setNeedsDecisionOnly(false)}
         variant={Platform.OS === "android" ? "plain" : undefined}
       />
     ) : v2ScopedProjectGroup !== null ? (
