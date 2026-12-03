@@ -15,6 +15,7 @@ import {
   type ProjectTodoListResult,
 } from "@t3tools/contracts";
 import * as Clock from "effect/Clock";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -368,5 +369,83 @@ it.effect("returns bounded dailyReview buckets for local day window", () =>
     expect(review.activityPoints?.some((point) => point.completedAt !== null)).toBe(true);
     expect(review.calendarItems?.length).toBe(3);
     expect(review.calendarTruncated).toBe(false);
+  }).pipe(Effect.provide(layerMemoryService)),
+);
+
+it.effect("stores, updates, validates, and queries dueDate across calendar month ranges", () =>
+  Effect.gen(function* () {
+    const todos = yield* ProjectTodoService.ProjectTodoService;
+    const now = yield* Clock.currentTimeMillis;
+    const dayStartIso = IsoDateTime.make(DateTime.formatIso(DateTime.makeUnsafe(now - 60_000)));
+    const dayEndIso = IsoDateTime.make(DateTime.formatIso(DateTime.makeUnsafe(now + 60_000)));
+
+    const decTodo = yield* todos.create({
+      id: ProjectTodoId.make("todo-due-dec20"),
+      projectId: PROJECT_A,
+      title: "Configure Mac mini",
+      dueDate: "2026-12-20",
+    });
+    expect(decTodo.item.dueDate).toBe("2026-12-20");
+
+    const janTodo = yield* todos.create({
+      id: ProjectTodoId.make("todo-due-jan15"),
+      projectId: PROJECT_A,
+      title: "January follow-up",
+      dueDate: "2027-01-15",
+    });
+    expect(janTodo.item.dueDate).toBe("2027-01-15");
+
+    // Reject impossible calendar date
+    const invalid = yield* todos
+      .create({
+        id: ProjectTodoId.make("todo-invalid-due"),
+        projectId: PROJECT_A,
+        title: "Bad date",
+        dueDate: "2026-02-30",
+      })
+      .pipe(Effect.flip);
+    expect(invalid._tag).toBe("ProjectTodoValidationError");
+
+    // December range includes Dec 20 todo, excludes Jan 15 todo (even though both were created today)
+    const decReview = yield* todos.dailyReview({
+      projectId: PROJECT_A,
+      dayStartIso,
+      dayEndIso,
+      rangeStartIso: IsoDateTime.make("2026-11-30T00:00:00.000Z"),
+      rangeEndIso: IsoDateTime.make("2027-01-11T00:00:00.000Z"),
+      rangeStartDate: "2026-11-30",
+      rangeEndDate: "2027-01-10",
+    });
+    expect(decReview.calendarItems?.map((item) => item.id)).toContain(decTodo.item.id);
+    expect(decReview.calendarItems?.map((item) => item.id)).not.toContain(janTodo.item.id);
+
+    // January range includes Jan 15 todo
+    const janReview = yield* todos.dailyReview({
+      projectId: PROJECT_A,
+      dayStartIso,
+      dayEndIso,
+      rangeStartIso: IsoDateTime.make("2027-01-01T00:00:00.000Z"),
+      rangeEndIso: IsoDateTime.make("2027-02-01T00:00:00.000Z"),
+      rangeStartDate: "2027-01-01",
+      rangeEndDate: "2027-01-31",
+    });
+    expect(janReview.calendarItems?.map((item) => item.id)).toEqual([janTodo.item.id]);
+
+    // Update dueDate and then clear it to null
+    const moved = yield* todos.update({
+      id: decTodo.item.id,
+      projectId: PROJECT_A,
+      expectedRevision: decTodo.item.revision,
+      dueDate: "2026-12-25",
+    });
+    expect(moved.item.dueDate).toBe("2026-12-25");
+
+    const cleared = yield* todos.update({
+      id: decTodo.item.id,
+      projectId: PROJECT_A,
+      expectedRevision: moved.item.revision,
+      dueDate: null,
+    });
+    expect(cleared.item.dueDate).toBeNull();
   }).pipe(Effect.provide(layerMemoryService)),
 );

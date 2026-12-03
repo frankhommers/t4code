@@ -193,6 +193,20 @@ const migrateExternalWatches = Effect.fn("T4Sqlite.migration.004_ExternalWatches
     WHERE delivery_status = 'pending'`;
 });
 
+const migrateProjectTodoDueDate = Effect.fn("T4Sqlite.migration.005_ProjectTodoDueDate")(function* (
+  sql: SqlClient.SqlClient,
+) {
+  const columns = yield* sql<{ readonly name: string }>`PRAGMA table_info(t4_project_todos)`;
+  if (!columns.some((col) => col.name === "due_date")) {
+    yield* sql`ALTER TABLE t4_project_todos ADD COLUMN due_date TEXT`;
+  }
+  yield* sql`
+    CREATE INDEX IF NOT EXISTS idx_t4_todos_due_date
+    ON t4_project_todos (due_date ASC, id ASC)
+    WHERE due_date IS NOT NULL AND archived_at IS NULL
+  `;
+});
+
 const T4_MIGRATIONS: ReadonlyArray<T4Migration> = [
   {
     id: 1,
@@ -206,6 +220,7 @@ const T4_MIGRATIONS: ReadonlyArray<T4Migration> = [
   },
   { id: 3, name: "003_ThreadTasks", up: migrateThreadTasks },
   { id: 4, name: "004_ExternalWatches", up: migrateExternalWatches },
+  { id: 5, name: "005_ProjectTodoDueDate", up: migrateProjectTodoDueDate },
 ];
 
 export class T4Sqlite extends Context.Service<

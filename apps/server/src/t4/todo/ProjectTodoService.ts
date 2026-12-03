@@ -1,6 +1,7 @@
 import {
   buildProjectTodoBodyPreview,
   IsoDateTime,
+  isValidProjectTodoDueDate,
   NonNegativeInt,
   PositiveInt,
   PROJECT_TODO_CALENDAR_MAX_BYTES,
@@ -65,6 +66,7 @@ interface TodoRow {
   readonly file_refs_json: string;
   readonly created_by: string;
   readonly revision: number;
+  readonly due_date: string | null;
   readonly created_at: string;
   readonly updated_at: string;
   readonly completed_at: string | null;
@@ -108,6 +110,7 @@ function rowToItem(row: TodoRow): ProjectTodoItem {
     fileRefs: parseFileRefs(row.file_refs_json),
     createdBy: row.created_by === "agent" ? "agent" : "user",
     revision: PositiveInt.make(Math.max(1, Number(row.revision))),
+    dueDate: row.due_date ?? null,
     createdAt: IsoDateTime.make(row.created_at),
     updatedAt: IsoDateTime.make(row.updated_at),
     completedAt: row.completed_at === null ? null : IsoDateTime.make(row.completed_at),
@@ -152,6 +155,26 @@ function validateBody(body: string): Effect.Effect<string, ProjectTodoValidation
     );
   }
   return Effect.succeed(body);
+}
+
+function normalizeAndValidateDueDate(
+  raw: string | null | undefined,
+): Effect.Effect<string | null, ProjectTodoValidationError> {
+  if (raw === undefined || raw === null) return Effect.succeed(null);
+  const trimmed = raw.trim();
+  if (trimmed.length === 0) return Effect.succeed(null);
+  if (!isValidProjectTodoDueDate(trimmed)) {
+    return Effect.fail(
+      new ProjectTodoValidationError({
+        detail: `Invalid dueDate '${raw}'. Expected a valid local date in YYYY-MM-DD format.`,
+      }),
+    );
+  }
+  return Effect.succeed(trimmed);
+}
+
+function utcDateKeyFromMs(ms: number): string {
+  return DateTime.formatIsoDateUtc(DateTime.makeUnsafe(ms));
 }
 
 function normalizeAndValidateFileRefs(
@@ -445,6 +468,14 @@ const make = Effect.gen(function* () {
       rangeEndMs > rangeStartMs &&
       rangeEndMs - rangeStartMs <= 45 * 24 * 60 * 60 * 1000;
 
+    const rangeStartDate =
+      input.rangeStartDate ??
+      (hasValidActivityRange ? utcDateKeyFromMs(rangeStartMs - 86_400_000) : undefined);
+    const rangeEndDate =
+      input.rangeEndDate ??
+      (hasValidActivityRange ? utcDateKeyFromMs(rangeEndMs + 86_400_000) : undefined);
+    const todayDateCutoff = utcDateKeyFromMs(endMs);
+
     const queryCalendarRows = () =>
       hasValidActivityRange
         ? sql
@@ -452,11 +483,17 @@ const make = Effect.gen(function* () {
               `SELECT *
                FROM t4_project_todos
                WHERE archived_at IS NULL
-                 AND ((created_at >= ? AND created_at < ?) OR (completed_at IS NOT NULL AND completed_at >= ? AND completed_at < ?))
+                 AND (
+                   (completed_at IS NULL AND due_date IS NOT NULL AND due_date >= ? AND due_date <= ?)
+                   OR (completed_at IS NULL AND due_date IS NULL AND created_at >= ? AND created_at < ?)
+                   OR (completed_at IS NOT NULL AND completed_at >= ? AND completed_at < ?)
+                 )
                  ${projectFilterSql}
-               ORDER BY created_at DESC, id DESC
+               ORDER BY COALESCE(due_date, created_at) DESC, id DESC
                LIMIT ?`,
               [
+                rangeStartDate!,
+                rangeEndDate!,
                 input.rangeStartIso!,
                 input.rangeEndIso!,
                 input.rangeStartIso!,
@@ -486,9 +523,9 @@ const make = Effect.gen(function* () {
           [],
         ),
         queryBucket(
-          "kind = 'todo' AND completed_at IS NULL AND archived_at IS NULL AND created_at < ?",
+          "kind = 'todo' AND completed_at IS NULL AND archived_at IS NULL AND created_at < ? AND (due_date IS NULL OR due_date <= ?)",
           "created_at ASC, id ASC",
-          [staleCutoffIso],
+          [staleCutoffIso, todayDateCutoff],
         ),
         queryBucket("pinned = 1 AND archived_at IS NULL", "updated_at DESC, id DESC", []),
         queryCalendarRows(),
@@ -504,6 +541,7 @@ const make = Effect.gen(function* () {
       ? visibleCalendarRows.slice(0, PROJECT_TODO_CALENDAR_MAX_ITEMS).map((row) => ({
           createdAt: IsoDateTime.make(row.created_at),
           completedAt: row.completed_at !== null ? IsoDateTime.make(row.completed_at) : null,
+          dueDate: row.due_date ?? null,
         }))
       : undefined;
 
@@ -601,6 +639,7 @@ const make = Effect.gen(function* () {
     const kind: ProjectTodoKind = input.kind ?? "todo";
     const priority: ProjectTodoPriority = input.priority ?? "normal";
     const pinned = input.pinned === true;
+    const dueDate = yield* normalizeAndValidateDueDate(input.dueDate);
 
     const sourceThreadId =
       actor.sourceThreadId !== undefined ? actor.sourceThreadId : (input.sourceThreadId ?? null);
@@ -630,6 +669,7 @@ const make = Effect.gen(function* () {
         file_refs_json,
         created_by,
         revision,
+        due_date,
         created_at,
         updated_at,
         completed_at,
@@ -647,6 +687,7 @@ const make = Effect.gen(function* () {
         ${encodeFileRefsJson(fileRefs)},
         ${actor.createdBy},
         1,
+        ${dueDate},
         ${nowIso},
         ${nowIso},
         NULL,
@@ -706,6 +747,10 @@ const make = Effect.gen(function* () {
     const nextKind = input.kind ?? current.kind;
     const nextPriority = input.priority ?? current.priority;
     const nextPinned = input.pinned ?? current.pinned;
+    const nextDueDate =
+      input.dueDate !== undefined
+        ? yield* normalizeAndValidateDueDate(input.dueDate)
+        : (current.dueDate ?? null);
     const nextFileRefs =
       input.fileRefs !== undefined
         ? yield* normalizeAndValidateFileRefs(input.fileRefs)
@@ -745,6 +790,7 @@ const make = Effect.gen(function* () {
         linked_thread_id = ${nextLinkedThreadId},
         file_refs_json = ${encodeFileRefsJson(nextFileRefs)},
         revision = ${nextRevision},
+        due_date = ${nextDueDate},
         updated_at = ${nowIso},
         completed_at = ${nextCompletedAt},
         archived_at = ${nextArchivedAt}

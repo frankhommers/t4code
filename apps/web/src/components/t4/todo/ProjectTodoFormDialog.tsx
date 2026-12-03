@@ -13,7 +13,15 @@ import {
   type ProjectTodoSummary,
 } from "@t3tools/contracts";
 import { T, useGT } from "gt-react";
-import { BookmarkIcon, CheckSquareIcon, Link2Icon, PinIcon, Trash2Icon } from "lucide-react";
+import {
+  BookmarkIcon,
+  CalendarIcon,
+  CheckSquareIcon,
+  Link2Icon,
+  PinIcon,
+  Trash2Icon,
+  XIcon,
+} from "lucide-react";
 import { useState } from "react";
 
 import {
@@ -65,6 +73,7 @@ interface ProjectTodoFormDialogProps {
   readonly sourceThreadId?: ThreadId | null;
   readonly editSummary?: ProjectTodoSummary | null;
   readonly initialKind?: ProjectTodoKind;
+  readonly initialDueDate?: string | null;
   readonly onSaved?: (item: ProjectTodoItem) => void;
   readonly onDeleted?: () => void;
 }
@@ -93,7 +102,7 @@ export function ProjectTodoFormDialog(props: ProjectTodoFormDialogProps) {
   const loadedItem = detailQuery.data?.item ?? null;
   const seedKey = isEditing
     ? `${props.editSummary.id}:${loadedItem?.revision ?? props.editSummary.revision}:${loadedItem !== null ? "full" : "summary"}`
-    : `new:${props.projectId}:${props.initialKind ?? "todo"}:${props.open ? "open" : "closed"}`;
+    : `new:${props.projectId}:${props.initialKind ?? "todo"}:${props.initialDueDate ?? ""}:${props.open ? "open" : "closed"}`;
 
   const [formState, setFormState] = useState<{
     seedKey: string;
@@ -103,6 +112,7 @@ export function ProjectTodoFormDialog(props: ProjectTodoFormDialogProps) {
     kind: ProjectTodoKind;
     priority: ProjectTodoPriority;
     pinned: boolean;
+    dueDate: string;
     linkedThreadId: string;
     fileRefsText: string;
     errorMessage: string | null;
@@ -114,6 +124,7 @@ export function ProjectTodoFormDialog(props: ProjectTodoFormDialogProps) {
     kind: props.initialKind ?? "todo",
     priority: "normal",
     pinned: false,
+    dueDate: props.initialDueDate ?? "",
     linkedThreadId: "",
     fileRefsText: "",
     errorMessage: null,
@@ -131,6 +142,7 @@ export function ProjectTodoFormDialog(props: ProjectTodoFormDialogProps) {
       kind: source?.kind ?? props.initialKind ?? "todo",
       priority: source?.priority ?? "normal",
       pinned: source?.pinned ?? false,
+      dueDate: source ? (source.dueDate ?? "") : (props.initialDueDate ?? ""),
       linkedThreadId: source?.linkedThreadId ?? "",
       fileRefsText: source ? source.fileRefs.join("\n") : "",
       errorMessage: null,
@@ -171,6 +183,7 @@ export function ProjectTodoFormDialog(props: ProjectTodoFormDialogProps) {
       formState.linkedThreadId.trim().length > 0
         ? ThreadId.make(formState.linkedThreadId.trim())
         : null;
+    const dueDate = formState.dueDate.trim().length > 0 ? formState.dueDate.trim() : null;
 
     if (!isEditing) {
       setIsSubmitting(true);
@@ -184,6 +197,7 @@ export function ProjectTodoFormDialog(props: ProjectTodoFormDialogProps) {
           kind: formState.kind,
           priority: formState.priority,
           pinned: formState.pinned,
+          ...(dueDate !== null ? { dueDate } : {}),
           sourceThreadId: props.sourceThreadId ?? null,
           linkedThreadId,
           fileRefs,
@@ -219,6 +233,7 @@ export function ProjectTodoFormDialog(props: ProjectTodoFormDialogProps) {
         kind: formState.kind,
         priority: formState.priority,
         pinned: formState.pinned,
+        dueDate,
         linkedThreadId,
         fileRefs,
       },
@@ -373,6 +388,40 @@ export function ProjectTodoFormDialog(props: ProjectTodoFormDialogProps) {
                   maxLength={PROJECT_TODO_MAX_TITLE_LENGTH}
                   autoFocus
                 />
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="t4-todo-due-date">
+                  <span className="inline-flex items-center gap-1.5">
+                    <CalendarIcon className="size-3.5 text-muted-foreground" />
+                    <span>
+                      <T>Planned date (optional)</T>
+                    </span>
+                  </span>
+                </Label>
+                <div className="flex items-center gap-1.5">
+                  <Input
+                    id="t4-todo-due-date"
+                    type="date"
+                    value={formState.dueDate}
+                    onChange={(event) => {
+                      const value = event.currentTarget.value;
+                      setFormState((prev) => ({ ...prev, dueDate: value }));
+                    }}
+                    className="h-8 flex-1"
+                  />
+                  {formState.dueDate.length > 0 ? (
+                    <Button
+                      type="button"
+                      size="icon-xs"
+                      variant="ghost"
+                      aria-label={gt`Clear planned date`}
+                      onClick={() => setFormState((prev) => ({ ...prev, dueDate: "" }))}
+                    >
+                      <XIcon className="size-3.5" />
+                    </Button>
+                  ) : null}
+                </div>
               </div>
 
               <div className="flex flex-col gap-1.5">

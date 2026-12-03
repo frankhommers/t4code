@@ -1,4 +1,8 @@
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import {
+  localCalendarDayKey,
+  todayLocalCalendarDay,
+} from "@t3tools/client-runtime/t4/project-todos";
 import { isThreadWorking } from "@t3tools/client-runtime/state/thread-inbox";
 import {
   AuthOrchestrationOperateScope,
@@ -18,6 +22,7 @@ import {
   ArchiveRestoreIcon,
   BookmarkIcon,
   BotIcon,
+  CalendarIcon,
   CheckCircle2Icon,
   CircleIcon,
   ExternalLinkIcon,
@@ -76,11 +81,21 @@ function formatRelativeAge(iso: string): string {
   return `${Math.floor(hours / 24)}d`;
 }
 
+function formatDueDateShort(dateKey: string): string {
+  const [yearStr, monthStr, dayStr] = dateKey.split("-");
+  const date = new Date(Number(yearStr), Number(monthStr) - 1, Number(dayStr));
+  return new Intl.DateTimeFormat(undefined, {
+    month: "short",
+    day: "numeric",
+  }).format(date);
+}
+
 export function ProjectTodosSection(props: ProjectTodosSectionProps) {
   const gt = useGT();
   const navigate = useNavigate();
   const handleNewThread = useNewThreadHandler();
   const threads = useQuietThreadShells();
+  const [todayKey] = useState(() => localCalendarDayKey(todayLocalCalendarDay()));
 
   const [stateFilter, setStateFilter] = useState<ProjectTodoStateFilter>("open");
   const [pinnedOnly, setPinnedOnly] = useState(false);
@@ -539,6 +554,21 @@ export function ProjectTodosSection(props: ProjectTodosSectionProps) {
                         {item.kind === "note" ? (
                           <Badge size="sm" variant="secondary">
                             <T>Note</T>
+                          </Badge>
+                        ) : null}
+                        {item.dueDate != null ? (
+                          <Badge
+                            size="sm"
+                            variant={
+                              !isCompleted && item.dueDate < todayKey
+                                ? "error"
+                                : !isCompleted && item.dueDate === todayKey
+                                  ? "info"
+                                  : "outline"
+                            }
+                          >
+                            <CalendarIcon className="size-2.5" />
+                            <span>{formatDueDateShort(item.dueDate)}</span>
                           </Badge>
                         ) : null}
                         {item.priority === "high" ? (

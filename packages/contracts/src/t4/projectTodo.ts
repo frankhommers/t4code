@@ -39,6 +39,29 @@ export function buildProjectTodoBodyPreview(body: string): string {
     .trimEnd()}…`;
 }
 
+const PROJECT_TODO_DUE_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/u;
+const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31] as const;
+
+export function isValidProjectTodoDueDate(value: string): boolean {
+  if (!PROJECT_TODO_DUE_DATE_REGEX.test(value)) return false;
+  const [yearStr, monthStr, dayStr] = value.split("-");
+  const year = Number(yearStr);
+  const month = Number(monthStr);
+  const day = Number(dayStr);
+  if (month < 1 || month > 12 || day < 1) return false;
+  const isLeap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const maxDay = month === 2 && isLeap ? 29 : DAYS_IN_MONTH[month - 1]!;
+  return day <= maxDay;
+}
+
+export const ProjectTodoDueDate = Schema.String.check(
+  Schema.makeFilter((value) => isValidProjectTodoDueDate(value), {
+    title: "ProjectTodoDueDate",
+    description: "Local calendar date in YYYY-MM-DD format",
+  }),
+);
+export type ProjectTodoDueDate = typeof ProjectTodoDueDate.Type;
+
 export const ProjectTodoId = TrimmedNonEmptyString.pipe(Schema.brand("ProjectTodoId"));
 export type ProjectTodoId = typeof ProjectTodoId.Type;
 
@@ -99,6 +122,8 @@ const ProjectTodoBaseFields = {
   fileRefs: Schema.Array(Schema.String),
   createdBy: ProjectTodoCreatedBy,
   revision: PositiveInt,
+  /** Optional planned/due local calendar date (`YYYY-MM-DD`). Absent on pre-dueDate servers. */
+  dueDate: Schema.optional(Schema.NullOr(ProjectTodoDueDate)),
   createdAt: IsoDateTime,
   updatedAt: IsoDateTime,
   completedAt: Schema.NullOr(IsoDateTime),
@@ -155,6 +180,7 @@ export type ProjectTodoGetResult = typeof ProjectTodoGetResult.Type;
 export const ProjectTodoActivityPoint = Schema.Struct({
   createdAt: IsoDateTime,
   completedAt: Schema.NullOr(IsoDateTime),
+  dueDate: Schema.optional(Schema.NullOr(ProjectTodoDueDate)),
 });
 export type ProjectTodoActivityPoint = typeof ProjectTodoActivityPoint.Type;
 
@@ -164,6 +190,9 @@ export const ProjectTodoDailyReviewInput = Schema.Struct({
   dayEndIso: IsoDateTime,
   rangeStartIso: Schema.optional(IsoDateTime),
   rangeEndIso: Schema.optional(IsoDateTime),
+  /** Inclusive local calendar date range (`YYYY-MM-DD`) for matching `dueDate` items in the calendar grid. */
+  rangeStartDate: Schema.optional(ProjectTodoDueDate),
+  rangeEndDate: Schema.optional(ProjectTodoDueDate),
   staleDays: Schema.optional(
     Schema.Int.check(Schema.isGreaterThanOrEqualTo(1), Schema.isLessThanOrEqualTo(90)),
   ),
@@ -191,6 +220,7 @@ export const ProjectTodoCreateInput = Schema.Struct({
   kind: Schema.optional(ProjectTodoKind),
   priority: Schema.optional(ProjectTodoPriority),
   pinned: Schema.optional(Schema.Boolean),
+  dueDate: Schema.optional(Schema.NullOr(ProjectTodoDueDate)),
   sourceThreadId: Schema.optional(Schema.NullOr(ThreadId)),
   linkedThreadId: Schema.optional(Schema.NullOr(ThreadId)),
   fileRefs: Schema.optional(ProjectTodoFileRefs),
@@ -212,6 +242,7 @@ export const ProjectTodoUpdateInput = Schema.Struct({
   kind: Schema.optional(ProjectTodoKind),
   priority: Schema.optional(ProjectTodoPriority),
   pinned: Schema.optional(Schema.Boolean),
+  dueDate: Schema.optional(Schema.NullOr(ProjectTodoDueDate)),
   completed: Schema.optional(Schema.Boolean),
   archived: Schema.optional(Schema.Boolean),
   linkedThreadId: Schema.optional(Schema.NullOr(ThreadId)),

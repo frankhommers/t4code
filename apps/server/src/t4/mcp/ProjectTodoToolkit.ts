@@ -3,6 +3,7 @@ import {
   PositiveInt,
   PROJECT_TODO_MAX_LIST_LIMIT,
   ProjectTodoCursor,
+  ProjectTodoDueDate,
   type ProjectTodoError,
   ProjectTodoFileRefs,
   ProjectTodoId,
@@ -76,13 +77,15 @@ export const ProjectTodoReadTool = Tool.make("project_todo_read", {
 
 export const ProjectTodoAddTool = Tool.make("project_todo_add", {
   ...shared,
-  description: "Save a deferred idea, follow-up todo, or project note without executing it now.",
+  description:
+    "Save a deferred idea, follow-up todo (optionally scheduled for a local YYYY-MM-DD dueDate), or project note without executing it now.",
   parameters: Schema.Struct({
     title: Schema.String,
     body: Schema.optional(Schema.String),
     kind: Schema.optional(ProjectTodoKind),
     priority: Schema.optional(ProjectTodoPriority),
     pinned: Schema.optional(Schema.Boolean),
+    dueDate: Schema.optional(Schema.NullOr(ProjectTodoDueDate)),
     fileRefs: Schema.optional(ProjectTodoFileRefs),
   }),
   success: ProjectTodoItem,
@@ -102,6 +105,7 @@ export const ProjectTodoUpdateTool = Tool.make("project_todo_update", {
     kind: Schema.optional(ProjectTodoKind),
     priority: Schema.optional(ProjectTodoPriority),
     pinned: Schema.optional(Schema.Boolean),
+    dueDate: Schema.optional(Schema.NullOr(ProjectTodoDueDate)),
     completed: Schema.optional(Schema.Boolean),
     archived: Schema.optional(Schema.Boolean),
     linkCurrentThread: Schema.optional(Schema.Boolean),
@@ -208,6 +212,7 @@ export const layer = McpToolAccess.toLayer(ProjectTodoToolkit, {
             ...(params.kind !== undefined ? { kind: params.kind } : {}),
             ...(params.priority !== undefined ? { priority: params.priority } : {}),
             ...(params.pinned !== undefined ? { pinned: params.pinned } : {}),
+            ...(params.dueDate !== undefined ? { dueDate: params.dueDate } : {}),
             ...(params.fileRefs !== undefined ? { fileRefs: params.fileRefs } : {}),
           },
           { createdBy: "agent", sourceThreadId: caller.id },
@@ -230,6 +235,7 @@ export const layer = McpToolAccess.toLayer(ProjectTodoToolkit, {
           ...(params.kind !== undefined ? { kind: params.kind } : {}),
           ...(params.priority !== undefined ? { priority: params.priority } : {}),
           ...(params.pinned !== undefined ? { pinned: params.pinned } : {}),
+          ...(params.dueDate !== undefined ? { dueDate: params.dueDate } : {}),
           ...(params.completed !== undefined ? { completed: params.completed } : {}),
           ...(params.archived !== undefined ? { archived: params.archived } : {}),
           ...(params.linkCurrentThread === true

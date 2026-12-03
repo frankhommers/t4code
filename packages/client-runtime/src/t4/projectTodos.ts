@@ -105,13 +105,24 @@ export function localDayWindowForCalendarDay(day: LocalCalendarDay): {
   };
 }
 
-/** Full visible 42-day grid range `[rangeStartIso, rangeEndIso)` for calendar activity dots. */
+/** Resolves the local calendar day key (`YYYY-MM-DD`) where a todo appears in Calendar/Timeline views. */
+export function projectTodoDisplayDateKey(
+  item: Pick<ProjectTodoSummary, "createdAt" | "completedAt" | "dueDate">,
+): string {
+  if (item.completedAt !== null) return localDateKeyFromIso(item.completedAt);
+  if (item.dueDate != null) return item.dueDate;
+  return localDateKeyFromIso(item.createdAt);
+}
+
+/** Full visible 42-day grid range `[rangeStartIso, rangeEndIso)` plus inclusive local date bounds for `dueDate`. */
 export function localMonthRangeForCalendar(
   year: number,
   month: number,
 ): {
   readonly rangeStartIso: IsoDateTime;
   readonly rangeEndIso: IsoDateTime;
+  readonly rangeStartDate: string;
+  readonly rangeEndDate: string;
 } {
   const cells = buildCalendarMonthGrid(year, month);
   const first = cells[0]!;
@@ -121,6 +132,8 @@ export function localMonthRangeForCalendar(
   return {
     rangeStartIso: IsoDateTime.make(DateTime.formatIso(DateTime.toUtc(start))),
     rangeEndIso: IsoDateTime.make(DateTime.formatIso(DateTime.toUtc(end))),
+    rangeStartDate: localCalendarDayKey(first),
+    rangeEndDate: localCalendarDayKey(last),
   };
 }
 

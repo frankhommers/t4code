@@ -247,3 +247,47 @@ it.effect("refuses writes from read-only clients while allowing reads", () =>
     Effect.provide(layerTest),
   ),
 );
+
+it.effect("supports dueDate on project_todo_add and project_todo_update", () =>
+  Effect.gen(function* () {
+    const toolkit = yield* ProjectTodoToolkit.ProjectTodoToolkit;
+    const invoke = <K extends keyof TodoTools & string>(
+      name: K,
+      params: Parameters<typeof toolkit.handle<K>>[1],
+    ) =>
+      toolkit.handle(name, params).pipe(
+        Stream.unwrap,
+        Stream.runCollect,
+        Effect.map((chunk) => chunk.at(-1)! as unknown as ToolOutcome<K>),
+      );
+
+    const added = yield* invoke("project_todo_add", {
+      title: "Configure Mac mini",
+      dueDate: "2026-12-20",
+    });
+    expect(added.isFailure).toBe(false);
+    if (added.isFailure) return;
+    expect(added.result.dueDate).toBe("2026-12-20");
+
+    const updated = yield* invoke("project_todo_update", {
+      id: added.result.id,
+      expectedRevision: added.result.revision,
+      dueDate: "2026-12-22",
+    });
+    expect(updated.isFailure).toBe(false);
+    if (updated.isFailure) return;
+    expect(updated.result.dueDate).toBe("2026-12-22");
+
+    const cleared = yield* invoke("project_todo_update", {
+      id: updated.result.id,
+      expectedRevision: updated.result.revision,
+      dueDate: null,
+    });
+    expect(cleared.isFailure).toBe(false);
+    if (cleared.isFailure) return;
+    expect(cleared.result.dueDate).toBeNull();
+  }).pipe(
+    Effect.provideService(McpInvocationContext.McpInvocationContext, callerScope(THREAD_A)),
+    Effect.provide(layerTest),
+  ),
+);

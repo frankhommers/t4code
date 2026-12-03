@@ -6,9 +6,9 @@ import {
 } from "@t3tools/client-runtime/environment";
 import {
   localCalendarDayKey,
-  localDateKeyFromIso,
   localDayWindowForCalendarDay,
   localMonthRangeForCalendar,
+  projectTodoDisplayDateKey,
   shiftLocalCalendarDay,
   shiftLocalCalendarMonth,
   todayLocalCalendarDay,
@@ -86,6 +86,7 @@ function formatDateKeyHeading(
   dateKey: string,
   todayKey: string,
   yesterdayKey: string,
+  tomorrowKey: string,
   gt: ReturnType<typeof useGT>,
 ): string {
   const [yearStr, monthStr, dayStr] = dateKey.split("-");
@@ -97,7 +98,17 @@ function formatDateKeyHeading(
   }).format(date);
   if (dateKey === todayKey) return gt`Today (${{ date: formatted }})`;
   if (dateKey === yesterdayKey) return gt`Yesterday (${{ date: formatted }})`;
+  if (dateKey === tomorrowKey) return gt`Tomorrow (${{ date: formatted }})`;
   return formatted;
+}
+
+function formatDueDateShort(dateKey: string): string {
+  const [yearStr, monthStr, dayStr] = dateKey.split("-");
+  const date = new Date(Number(yearStr), Number(monthStr) - 1, Number(dayStr));
+  return new Intl.DateTimeFormat(undefined, {
+    month: "short",
+    day: "numeric",
+  }).format(date);
 }
 
 function formatShortDateFromIso(iso: IsoDateTime): string {
@@ -160,6 +171,7 @@ export function ProjectTodosTimelineView(props: ProjectTodosTimelineViewProps) {
 
   const todayKey = localCalendarDayKey(today);
   const yesterdayKey = localCalendarDayKey(shiftLocalCalendarDay(today, -1));
+  const tomorrowKey = localCalendarDayKey(shiftLocalCalendarDay(today, 1));
   const dayBounds = localDayWindowForCalendarDay(today);
   const monthBounds = localMonthRangeForCalendar(visibleMonth.year, visibleMonth.month);
 
@@ -171,6 +183,8 @@ export function ProjectTodosTimelineView(props: ProjectTodosTimelineViewProps) {
       dayEndIso: dayBounds.dayEndIso,
       rangeStartIso: monthBounds.rangeStartIso,
       rangeEndIso: monthBounds.rangeEndIso,
+      rangeStartDate: monthBounds.rangeStartDate,
+      rangeEndDate: monthBounds.rangeEndDate,
     },
   }));
   const reviewQuery = useMultiEnvironmentProjectTodoDailyReview(reviewTargets);
@@ -246,10 +260,7 @@ export function ProjectTodosTimelineView(props: ProjectTodosTimelineViewProps) {
     { readonly dateKey: string; readonly items: ScopedProjectTodoSummary[] }
   >();
   for (const entry of filteredEntries) {
-    const key =
-      entry.item.completedAt !== null
-        ? localDateKeyFromIso(entry.item.completedAt)
-        : localDateKeyFromIso(entry.item.createdAt);
+    const key = projectTodoDisplayDateKey(entry.item);
     let bucket = dayBucketsMap.get(key);
     if (bucket === undefined) {
       bucket = { dateKey: key, items: [] };
@@ -474,6 +485,21 @@ export function ProjectTodosTimelineView(props: ProjectTodosTimelineViewProps) {
                   <span>
                     <T>Note</T>
                   </span>
+                </Badge>
+              ) : null}
+              {item.dueDate != null ? (
+                <Badge
+                  size="sm"
+                  variant={
+                    !isCompleted && item.dueDate < todayKey
+                      ? "error"
+                      : !isCompleted && item.dueDate === todayKey
+                        ? "info"
+                        : "outline"
+                  }
+                >
+                  <CalendarDaysIcon className="size-2.5" />
+                  <span>{formatDueDateShort(item.dueDate)}</span>
                 </Badge>
               ) : null}
               {item.priority === "high" && !isCompleted ? (
@@ -784,7 +810,13 @@ export function ProjectTodosTimelineView(props: ProjectTodosTimelineViewProps) {
                       <div className="flex items-center gap-2">
                         <CalendarDaysIcon className="size-3.5 text-muted-foreground" />
                         <h2 className="text-xs font-semibold text-foreground">
-                          {formatDateKeyHeading(group.dateKey, todayKey, yesterdayKey, gt)}
+                          {formatDateKeyHeading(
+                            group.dateKey,
+                            todayKey,
+                            yesterdayKey,
+                            tomorrowKey,
+                            gt,
+                          )}
                         </h2>
                         <span className="font-mono text-3xs text-muted-foreground">
                           {group.dateKey}

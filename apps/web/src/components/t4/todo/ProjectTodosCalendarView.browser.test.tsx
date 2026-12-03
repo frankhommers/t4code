@@ -214,4 +214,53 @@ describe("ProjectTodosCalendarView", () => {
     });
     expect(todayKey).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
+
+  it("places unfinished dueDate todos on their planned day cell and sets dueDate when quick-adding inside a day sheet", async () => {
+    mockCreateRun.mockReset();
+    mockUpdateRun.mockReset();
+    mockHandleNewThread.mockReset();
+    mockCreateRun.mockResolvedValue({ _tag: "Success", value: { item: mockItems[0] } });
+
+    // Pick a different day in the current month (day 20, or day 10 if today is already 20)
+    const [yearStr, monthStr, dayStr] = todayKey.split("-");
+    const plannedDayNum = Number(dayStr) === 20 ? 10 : 20;
+    const plannedDayKey = `${yearStr}-${monthStr}-${String(plannedDayNum).padStart(2, "0")}`;
+    const scheduledTodo: ProjectTodoSummary = {
+      ...mockItems[0]!,
+      id: ProjectTodoId.make("todo-due-planned"),
+      title: "Configure Mac mini on planned day",
+      dueDate: plannedDayKey,
+    };
+    mockItems.push(scheduledTodo);
+    try {
+      await using _screen = await render(
+        <ProjectTodosCalendarView environmentId={ENV_ID} projectId={null} />,
+        { router: "/todos" },
+      );
+
+      const plannedCell = document.querySelector(`[data-calendar-day="${plannedDayKey}"]`);
+      const todayCell = document.querySelector(`[data-calendar-day="${todayKey}"]`);
+      expect(plannedCell?.textContent).toContain("Configure Mac mini on planned day");
+      expect(todayCell?.textContent).not.toContain("Configure Mac mini on planned day");
+
+      // Open the planned day sheet and quick-add a todo -> should inherit plannedDayKey as dueDate
+      await page.getByRole("button", { name: plannedDayKey, exact: true }).click();
+      const input = page.getByPlaceholder("Capture idea or todo, press Enter...");
+      await input.fill("Verify 2.5G Surge gateway");
+      (input.element() as HTMLInputElement).form?.requestSubmit();
+      await vi.waitFor(() => {
+        expect(mockCreateRun).toHaveBeenCalledWith(
+          expect.objectContaining({
+            environmentId: ENV_ID,
+            input: expect.objectContaining({
+              title: "Verify 2.5G Surge gateway",
+              dueDate: plannedDayKey,
+            }),
+          }),
+        );
+      });
+    } finally {
+      mockItems.pop();
+    }
+  });
 });

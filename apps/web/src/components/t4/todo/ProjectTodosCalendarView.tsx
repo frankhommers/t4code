@@ -8,9 +8,9 @@ import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import {
   buildCalendarMonthGrid,
   localCalendarDayKey,
-  localDateKeyFromIso,
   localDayWindowForCalendarDay,
   localMonthRangeForCalendar,
+  projectTodoDisplayDateKey,
   shiftLocalCalendarMonth,
   todayLocalCalendarDay,
   type LocalCalendarDay,
@@ -164,6 +164,8 @@ export function ProjectTodosCalendarView(props: ProjectTodosCalendarViewProps) {
       dayEndIso: dayBounds.dayEndIso,
       rangeStartIso: monthBounds.rangeStartIso,
       rangeEndIso: monthBounds.rangeEndIso,
+      rangeStartDate: monthBounds.rangeStartDate,
+      rangeEndDate: monthBounds.rangeEndDate,
     },
   }));
   const reviewQuery = useMultiEnvironmentProjectTodoDailyReview(reviewTargets);
@@ -198,9 +200,7 @@ export function ProjectTodosCalendarView(props: ProjectTodosCalendarViewProps) {
 
   for (const entry of reviewQuery.calendarItems) {
     const isCompleted = entry.item.completedAt !== null;
-    const targetKey = isCompleted
-      ? localDateKeyFromIso(entry.item.completedAt!)
-      : localDateKeyFromIso(entry.item.createdAt);
+    const targetKey = projectTodoDisplayDateKey(entry.item);
     let bucket = byDayKey.get(targetKey);
     if (bucket === undefined) {
       bucket = { unfinished: [], completed: [] };
@@ -342,6 +342,7 @@ export function ProjectTodosCalendarView(props: ProjectTodosCalendarViewProps) {
       return;
     }
     setIsCreating(true);
+    const activeDayDueDate = activeDay !== null ? localCalendarDayKey(activeDay) : undefined;
     const result = await createCommand({
       environmentId: preferredQuickProject.environmentId,
       input: {
@@ -349,6 +350,7 @@ export function ProjectTodosCalendarView(props: ProjectTodosCalendarViewProps) {
         projectId: preferredQuickProject.id,
         title: trimmed,
         kind: "todo",
+        ...(activeDayDueDate !== undefined ? { dueDate: activeDayDueDate } : {}),
       },
     });
     setIsCreating(false);
