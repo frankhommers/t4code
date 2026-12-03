@@ -12,12 +12,14 @@ import {
   assistantCitationLabel,
   collectAssistantCitations,
   expandAssistantCitationsForProvider,
+  serializeAssistantCitation,
 } from "@t3tools/shared/assistantCitations";
 import {
   PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
   COMPOSER_CONTEXT_MAX_RECORDS,
   COMPOSER_CONTEXT_REVIEW_TEXT_MAX_CHARS,
   ComposerContextId,
+  type AssistantCitation,
   type ComposerContextRecord,
   OrchestrationMessageContext,
   type PullRequestContextMetadata,
@@ -50,6 +52,43 @@ export function assistantCitationDraftWithinLimit(text: string): boolean {
     text.length <= PROVIDER_SEND_TURN_MAX_INPUT_CHARS &&
     expandAssistantCitationsForProvider(text).length <= PROVIDER_SEND_TURN_MAX_INPUT_CHARS
   );
+}
+
+/**
+ * Formats an assistant citation insertion on its own line (matching Desktop's
+ * `ensureLeadingNewline` behavior): trims trailing horizontal spaces before the
+ * caret, prepends `\n` whenever non-empty content precedes on the current line,
+ * and appends a trailing space so the user can type immediately after the chip.
+ */
+export function buildStandaloneAssistantCitationInsertion(
+  target: { readonly text: string; readonly start: number; readonly end: number },
+  citation: AssistantCitation,
+): {
+  readonly replacementRange: {
+    readonly text: string;
+    readonly start: number;
+    readonly end: number;
+  };
+  readonly value: string;
+  readonly nextText: string;
+} {
+  let trimmedStart = Math.max(0, Math.min(target.start, target.text.length));
+  let end = Math.max(trimmedStart, Math.min(target.end, target.text.length));
+  while (
+    trimmedStart > 0 &&
+    (target.text[trimmedStart - 1] === " " || target.text[trimmedStart - 1] === "\t")
+  ) {
+    trimmedStart -= 1;
+  }
+  if (end < target.text.length && target.text[end] === " ") {
+    end += 1;
+  }
+  const serialized = serializeAssistantCitation(citation);
+  const needsLeadingNewline = trimmedStart > 0 && target.text[trimmedStart - 1] !== "\n";
+  const value = `${needsLeadingNewline ? "\n" : ""}${serialized} `;
+  const replacementRange = { text: target.text, start: trimmedStart, end };
+  const nextText = target.text.slice(0, trimmedStart) + value + target.text.slice(end);
+  return { replacementRange, value, nextText };
 }
 
 export function composerContextSendBlockReason(
