@@ -8227,6 +8227,8 @@
     " releases. Review the update track in Settings to finish the switch."
   ],
   "da7dbb06eb0521bc": "Up to date",
+  "1d45e88138b4a837": "Update ready to download",
+  "f44a122983fb1952": "Update ready to install",
   "4206e69f40c932e7": [
     "Install update ",
     ["version"],
@@ -21375,7 +21377,6 @@
       }
     ]
   ],
-  "05c953d942199bee": "Update ready to download",
   "bf9b64067962d8fa": "What's changed",
   "bfb881c6040ecffa": [
     "Changes in ",
@@ -21451,6 +21452,18 @@
     ]
   ],
   "14eb31f3eb6dda11": "Update",
+  "c8bac68c57d8335f": [
+    "Servers to",
+    " ",
+    {
+      "t": "span",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    }
+  ],
   "3d9a2f6b9c114039": "Providers",
   "204167c06dc9fb6e": "Status",
   "f4baf8deafbb227d": "Skipped",
@@ -22104,6 +22117,7 @@
   "4d5b104acfa26dae": "Open as a full thread",
   "e9fa2a9e07bc739a": "Open on its own page",
   "8d190462c2dd9550": "Close the pane",
+  "cfb5a6c51e948b3f": "This link does not say which run this is from.",
   "c39d3d15fe08b066": "This run no longer lists it.",
   "115c69de3202f664": "Open",
   "a7cada74ffde72c4": [

@@ -845,10 +845,7 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
   HeldHooksWaker.layer,
   layerThreadSettlementWorker,
   layerIdleCompactionWorker,
-  StorageCleanup.layer.pipe(
-    Layer.provide(layerT4Services),
-    Layer.provide(ProjectionStoreV2.layer),
-  ),
+  StorageCleanup.layer.pipe(Layer.provide(layerT4Services), Layer.provide(ProjectionStoreV2.layer)),
   DatabaseStorage.layer.pipe(
     Layer.provide(ProjectionMaintenance.layer),
     Layer.provide(layerServerRestart),
@@ -1079,9 +1076,7 @@ const layerMakeRoutes = Layer.mergeAll(
         HandoffImport.layer,
       ).pipe(Layer.provideMerge(HandoffGit.layer)),
     ),
-    Layer.provide(
-      ThreadLifecycleService.layer.pipe(Layer.provide(ProjectionStoreV2.layer)),
-    ),
+    Layer.provide(ThreadLifecycleService.layer.pipe(Layer.provide(ProjectionStoreV2.layer))),
     Layer.provide(layerT4Services),
     // Share the service so HTTP/WS clients single-flight reads and invalidate each other's cached patches.
     Layer.provide(layerPullRequestService),
