@@ -2,13 +2,12 @@ import { useAtomValue } from "@effect/atom-react";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { EnvironmentId, type UsageLimitsCardDisplayPreference } from "@t3tools/contracts";
 import { providerClients } from "@t3tools/client-runtime/provider-clients";
+import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
 import {
   collectLimitAccounts,
   collectLimitPools,
   collectMergedMagpieQuotaGroups,
   collectMergedUsageLimitBalances,
-  isAntigravityThirdPartyWindow,
-  remainingPercent,
   type LimitAccount,
 } from "@t3tools/shared/usageLimits";
 import { cursorUsageWindowDetails } from "@t3tools/shared/usageLimitsCopy";
@@ -25,6 +24,7 @@ import {
   sortAccountUsageWindows,
 } from "@t3tools/shared/usageLimitsDisplay";
 import { AsyncResult } from "effect/reactivity";
+import * as Haptics from "expo-haptics";
 import { T, useGT, useMessages, Var } from "gt-react-native";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
@@ -40,7 +40,9 @@ import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/prefer
 import { useAtomCommand } from "../../state/use-atom-command";
 import { SettingsScreen } from "../settings/components/SettingsScreen";
 import { UsageBrandIcon } from "./UsageBrandIcon";
-import { ResetCredits, resetLabels } from "./UsageLimitsSection";
+import { MobileMetricRow } from "./UsageLimitsPooled";
+import { ResetCredits } from "./UsageLimitsSection";
+import { usageProviderKind, useProviderColors } from "./usageProviders";
 import { useSyncedUsageLimitsDisplay } from "./useSyncedUsageLimitsDisplay";
 
 export type UsageLimitCardDetailScreenProps = StaticScreenProps<{
@@ -52,6 +54,7 @@ interface MobileDetailWindow {
   readonly id: string;
   readonly kind: "session" | "weekly" | "monthly" | "other";
   readonly label: string;
+  readonly description?: string | undefined;
   readonly usedPercent: number;
   readonly resetsAt?: string | undefined;
   readonly windowDurationMins?: number | undefined;
@@ -203,13 +206,11 @@ export function UsageLimitCardDetailScreen({ route }: UsageLimitCardDetailScreen
       : new Map([...presentations].filter(([id]) => selectedIds.has(id)));
 
   const { displayPreferences, patchDisplayPreferences } = useSyncedUsageLimitsDisplay(selected);
+  const colors = useProviderColors();
   const hiddenWindowKeys = AsyncResult.isSuccess(preferencesResult)
     ? (preferencesResult.value.hiddenUsageLimitWindows ?? [])
     : [];
   const legacyHiddenSet = new Set(hiddenWindowKeys);
-  const includeAntigravityThirdParty =
-    AsyncResult.isSuccess(preferencesResult) &&
-    preferencesResult.value.antigravityIncludeThirdPartyLimits === true;
 
   const pools = collectLimitPools(collectLimitAccounts(selected), now);
   const magpieGroups = collectMergedMagpieQuotaGroups(selected);
@@ -248,6 +249,7 @@ export function UsageLimitCardDetailScreen({ route }: UsageLimitCardDetailScreen
             id: window.id,
             kind: window.kind,
             label: details?.label ?? window.label,
+            description: details?.description,
             usedPercent: window.usedPercent,
             resetsAt: window.resetsAt,
             windowDurationMins: window.windowDurationMins,
@@ -334,22 +336,21 @@ export function UsageLimitCardDetailScreen({ route }: UsageLimitCardDetailScreen
     legacyKeys: readonly string[],
     currentPref: NonNullable<UsageLimitsCardDisplayPreference["accounts"]>[string] | undefined,
     metricId: string,
+    metricKind: MobileDetailWindow["kind"],
     currentlyHidden: boolean,
   ) => {
+    void Haptics.selectionAsync();
     updateAccount(accountKey, legacyKeys, currentPref, (current) => {
       const next = new Set(current?.hiddenMetrics ?? []);
-      if (currentlyHidden) next.delete(metricId);
-      else next.add(metricId);
+      if (currentlyHidden) {
+        next.delete(metricId);
+        next.delete(metricKind);
+      } else {
+        next.add(metricId);
+      }
       return { ...current, hiddenMetrics: [...next] };
     });
   };
-
-  const hasAntigravityThirdParty = Boolean(
-    nativePool &&
-    nativePool.driver === "antigravity" &&
-    nativePool.windows.some(isAntigravityThirdPartyWindow) &&
-    nativePool.windows.some((window) => !isAntigravityThirdPartyWindow(window)),
-  );
 
   const countChoices: ReadonlyArray<number | null> =
     ordered.length <= 1
@@ -468,31 +469,22 @@ export function UsageLimitCardDetailScreen({ route }: UsageLimitCardDetailScreen
               </View>
             ) : null}
 
-            {hasAntigravityThirdParty ? (
-              <View className="flex-row items-center justify-between gap-3 rounded-[22px] border border-border-subtle/70 border-continuous bg-grouped-card px-4 py-3">
-                <Text className="flex-1 text-sm font-t3-medium text-foreground">
-                  <T>Show Claude &amp; GPT limits</T>
-                </Text>
-                <ThemedSwitch
-                  value={includeAntigravityThirdParty}
-                  onValueChange={(value) =>
-                    void saveLocalPreferences({ antigravityIncludeThirdPartyLimits: value })
-                  }
-                />
-              </View>
-            ) : null}
-
             {ordered.map((entry, index) => {
               const { account } = entry;
               const sortedWindows = sortAccountUsageWindows(
                 account.windows,
                 nativePool ? String(nativePool.driver) : undefined,
-                { antigravityOwnModelsOnly: !includeAntigravityThirdParty },
+                { antigravityOwnModelsOnly: false },
               );
               const accountPref = entry.pref;
               const hiddenMetrics = new Set(accountPref?.hiddenMetrics ?? []);
               const hue = accountHue(account.hueSeed);
               const emailRevealed = revealedEmails[entry.key] === true;
+              const defaultBarColor = nativePool
+                ? colors[usageProviderKind(nativePool.driver) ?? "codex"]
+                : colors.codex;
+              const barColor =
+                normalizeProviderAccentColor(account.nativeAccount?.accentColor) ?? defaultBarColor;
 
               return (
                 <View
@@ -588,11 +580,11 @@ export function UsageLimitCardDetailScreen({ route }: UsageLimitCardDetailScreen
                   />
 
                   {sortedWindows.length > 0 ? (
-                    <View className="gap-1.5">
+                    <View className="gap-2.5">
                       <Text className="text-[11px] text-foreground-muted">
                         <T>Visible quota lines</T>
                       </Text>
-                      <View className="flex-row flex-wrap gap-1.5">
+                      <View className="gap-2.5">
                         {sortedWindows.map((window) => {
                           const driverKey = nativePool ? String(nativePool.driver) : undefined;
                           const legacyHidden =
@@ -604,47 +596,33 @@ export function UsageLimitCardDetailScreen({ route }: UsageLimitCardDetailScreen
                             hiddenMetrics.has(window.id) ||
                             hiddenMetrics.has(window.kind) ||
                             legacyHidden;
-                          const pct = remainingPercent(window);
-                          const reset = resetLabels(window, now, m)?.compact;
                           return (
                             <Pressable
-                              key={window.id}
-                              accessibilityRole="checkbox"
+                              key={`${window.kind}:${window.id}`}
+                              accessibilityRole="switch"
+                              accessibilityLabel={window.label}
                               accessibilityState={{ checked: !hidden }}
+                              hitSlop={4}
                               onPress={() =>
                                 toggleAccountMetric(
                                   entry.key,
                                   entry.legacyKeys,
                                   entry.pref,
                                   window.id,
+                                  window.kind,
                                   hidden,
                                 )
                               }
-                              className={`flex-row items-center gap-1.5 rounded-xl border px-2.5 py-1.5 active:opacity-70 ${
-                                hidden
-                                  ? "border-border-subtle/70 bg-transparent"
-                                  : "border-foreground/25 bg-subtle-strong"
-                              }`}
+                              className="active:opacity-75"
                             >
-                              <SymbolView
-                                name={hidden ? "plus" : "checkmark"}
-                                size={10}
-                                tintColorClassName={
-                                  hidden ? "accent-foreground-muted" : "accent-foreground"
-                                }
-                                type="monochrome"
-                                weight="semibold"
+                              <MobileMetricRow
+                                window={window}
+                                label={window.label}
+                                description={window.description}
+                                color={barColor}
+                                now={now}
+                                dimmed={hidden}
                               />
-                              <Text
-                                className={`text-xs font-t3-medium ${
-                                  hidden ? "text-foreground-muted" : "text-foreground"
-                                }`}
-                              >
-                                {window.label}
-                              </Text>
-                              <Text className="text-xs tabular-nums text-foreground-muted">
-                                {pct}%{reset ? ` · ${reset}` : ""}
-                              </Text>
                             </Pressable>
                           );
                         })}

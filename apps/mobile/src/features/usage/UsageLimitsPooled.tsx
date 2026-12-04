@@ -10,7 +10,6 @@ import {
   collectMergedMagpieQuotaGroups,
   collectMergedUsageLimitBalances,
   displayLimitWindows,
-  isAntigravityThirdPartyWindow,
   paceOf,
   paceRemainingPercent,
   remainingPercent,
@@ -24,12 +23,12 @@ import {
 import {
   balanceUsageLimitCardKey,
   magpieUsageLimitCardKey,
-  moveUsageLimitCard,
   nativeUsageAccountLegacyKeys,
   nativeUsageAccountPreferenceKey,
   nativeUsageLimitCardKey,
   orderUsageLimitCards,
   parseBalanceSplitSegments,
+  reorderUsageLimitCard,
   resolveUsageCardAccounts,
   resolveVisibleAccountWindows,
   sanitizeUsageAccountLabel,
@@ -37,9 +36,12 @@ import {
 } from "@t3tools/shared/usageLimitsDisplay";
 import { AsyncResult } from "effect/reactivity";
 import { collectLimitNotices, cursorUsageWindowDetails } from "@t3tools/shared/usageLimitsCopy";
+import * as Haptics from "expo-haptics";
 import { msg, T, useGT, useLocale, useMessages, Var, part, plural } from "gt-react-native";
-import { Fragment, type ReactNode, useId, useState } from "react";
+import { Fragment, type ReactNode, useEffectEvent, useId, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import Animated, { ReduceMotion, useAnimatedStyle, withTiming } from "react-native-reanimated";
 import { RefreshControl } from "../../components/ui/RefreshControl";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import { Defs, Path, Pattern, Rect, Svg } from "react-native-svg";
@@ -103,9 +105,11 @@ function AccountBadge({ label, hueSeed }: { readonly label: string; readonly hue
 // Same gap-and-tick as the Limits rows: two clipped copies of the segment leave a see-through gap.
 function PaceGap({
   timeLeft,
+  dimmed = false,
   children,
 }: {
   readonly timeLeft: number | null;
+  readonly dimmed?: boolean;
   readonly children: ReactNode;
 }) {
   const [width, setWidth] = useState(0);
@@ -139,7 +143,9 @@ function PaceGap({
           ))}
       {tickX !== null ? (
         <View
-          className="absolute top-0.5 bottom-0.5 w-0.5 rounded-full bg-foreground"
+          className={`absolute top-0.5 bottom-0.5 w-0.5 rounded-full ${
+            dimmed ? "bg-foreground-tertiary" : "bg-foreground"
+          }`}
           style={{ left: tickX - 1 }}
         />
       ) : null}
@@ -200,27 +206,31 @@ function AccountSegment({
   );
 }
 
-function MobileMetricRow({
+export function MobileMetricRow({
   window,
   label,
   description,
   color,
   now,
+  dimmed = false,
 }: {
   readonly window: ServerProviderUsageWindow;
   readonly label: string;
   readonly description?: string | undefined;
   readonly color: string;
   readonly now: number;
+  readonly dimmed?: boolean;
 }) {
   const m = useMessages();
   const remaining = remainingPercent(window);
   const timeLeft = paceRemainingPercent(window, now);
   const pace = paceOf(window, now);
   const reset = resetLabels(window, now, m)?.compact;
+  const barColor = dimmed ? "#a1a1aa" : color;
+  const fillOpacity = dimmed ? 0.22 : 0.35;
 
   return (
-    <View className="gap-1.5">
+    <View className={dimmed ? "gap-1.5 opacity-40" : "gap-1.5"}>
       <View className="flex-row items-baseline justify-between gap-2">
         <View className="min-w-0 flex-1 flex-row items-baseline gap-1.5">
           <Text numberOfLines={1} className="shrink text-xs font-t3-medium text-foreground-muted">
@@ -243,17 +253,24 @@ function MobileMetricRow({
               <Text className="text-[11px] tabular-nums text-foreground-muted">{reset}</Text>
             </View>
           ) : null}
-          <Text className="text-base font-t3-bold tabular-nums text-foreground">{remaining}%</Text>
+          <Text
+            className={`text-base font-t3-bold tabular-nums ${
+              dimmed ? "text-foreground-tertiary" : "text-foreground"
+            }`}
+          >
+            {remaining}%
+          </Text>
         </View>
       </View>
       <View className="h-3.5 w-full rounded-md">
-        <PaceGap timeLeft={timeLeft}>
+        <PaceGap timeLeft={timeLeft} dimmed={dimmed}>
           <View className="absolute inset-0 rounded-md bg-subtle" />
           <View className="absolute inset-0 overflow-hidden rounded-md">
             <AccountSegment
               remaining={remaining}
-              color={color}
+              color={barColor}
               refillPercent={window.resetsAt ? window.usedPercent : 0}
+              fillOpacity={fillOpacity}
             />
           </View>
         </PaceGap>
@@ -264,6 +281,115 @@ function MobileMetricRow({
         </Text>
       ) : null}
     </View>
+  );
+}
+
+function DraggableUsageLimitCard(props: {
+  readonly draggable: boolean;
+  readonly lifted: boolean;
+  readonly offset: number;
+  readonly title: string;
+  readonly canMoveUp: boolean;
+  readonly canMoveDown: boolean;
+  readonly accessibilityHint: string;
+  readonly className: string;
+  readonly onHeight: (height: number) => void;
+  readonly onDragStart: () => void;
+  readonly onDragMove: (translationY: number) => void;
+  readonly onDragEnd: (translationY: number, cancelled: boolean) => void;
+  readonly onStep: (direction: "up" | "down") => void;
+  readonly onPress: () => void;
+  readonly children: ReactNode;
+}) {
+  const gt = useGT();
+  const { lifted, offset } = props;
+  const activeRef = useRef(false);
+  const suppressPressRef = useRef(false);
+  const onDragStart = useEffectEvent(() => {
+    activeRef.current = true;
+    suppressPressRef.current = true;
+    props.onDragStart();
+  });
+  const onDragMove = useEffectEvent((translationY: number) => {
+    if (!activeRef.current) return;
+    props.onDragMove(translationY);
+  });
+  const onDragEnd = useEffectEvent((translationY: number, cancelled: boolean) => {
+    if (!activeRef.current) return;
+    activeRef.current = false;
+    props.onDragEnd(translationY, cancelled);
+    setTimeout(() => {
+      suppressPressRef.current = false;
+    }, 150);
+  });
+  // Long-press activation lets vertical scrolling and taps pass straight through until held.
+  const [gesture] = useState(() =>
+    Gesture.Pan()
+      .activateAfterLongPress(260)
+      .shouldCancelWhenOutside(false)
+      .runOnJS(true)
+      .onStart(() => onDragStart())
+      .onUpdate((event) => onDragMove(event.translationY))
+      .onFinalize((event, success) => onDragEnd(event.translationY, !success)),
+  );
+  const animatedStyle = useAnimatedStyle(() => ({
+    transform: [
+      {
+        translateY: lifted
+          ? offset
+          : withTiming(offset, { duration: 180, reduceMotion: ReduceMotion.System }),
+      },
+      {
+        scale: withTiming(lifted ? 1.02 : 1, {
+          duration: 160,
+          reduceMotion: ReduceMotion.System,
+        }),
+      },
+    ],
+    zIndex: lifted ? 20 : 0,
+    shadowOpacity: lifted ? 0.16 : 0,
+    shadowRadius: lifted ? 14 : 0,
+    shadowOffset: { width: 0, height: lifted ? 8 : 0 },
+    elevation: lifted ? 8 : 0,
+  }));
+
+  const pressable = (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={props.title}
+      accessibilityHint={props.accessibilityHint}
+      accessibilityActions={[
+        ...(props.canMoveUp ? [{ name: "decrement", label: gt`Move up` }] : []),
+        ...(props.canMoveDown ? [{ name: "increment", label: gt`Move down` }] : []),
+      ]}
+      onAccessibilityAction={({ nativeEvent }) => {
+        if (nativeEvent.actionName === "decrement" && props.canMoveUp) props.onStep("up");
+        if (nativeEvent.actionName === "increment" && props.canMoveDown) props.onStep("down");
+      }}
+      onPress={() => {
+        if (suppressPressRef.current) return;
+        props.onPress();
+      }}
+      className={`${props.className} active:opacity-85`}
+    >
+      {props.children}
+    </Pressable>
+  );
+
+  if (!props.draggable) {
+    return pressable;
+  }
+
+  return (
+    <GestureDetector gesture={gesture}>
+      <Animated.View
+        collapsable={false}
+        style={animatedStyle}
+        onLayout={(event) => props.onHeight(event.nativeEvent.layout.height)}
+      >
+        {pressable}
+      </Animated.View>
+    </GestureDetector>
   );
 }
 
@@ -311,15 +437,18 @@ export function UsageLimitsSection({
   selectedEnvironmentIds,
   wide = false,
   viewMode = "compact",
+  onDraggingChange,
 }: {
   readonly now: number;
   readonly failedLabels: readonly string[];
   readonly selectedEnvironmentIds: ReadonlySet<EnvironmentId> | null;
   readonly wide?: boolean;
   readonly viewMode?: UsageLimitsViewMode;
+  readonly onDraggingChange?: (dragging: boolean) => void;
 }) {
   const compactGrid = wide && viewMode === "compact";
   const detailedWide = wide && viewMode === "standard";
+  const cardGap = detailedWide ? 16 : 12;
   const navigation = useNavigation();
   const presentations = useAtomValue(environmentPresentations.presentationsWithProvidersAtom);
   const preferencesResult = useAtomValue(mobilePreferencesAtom);
@@ -332,9 +461,6 @@ export function UsageLimitsSection({
     ? (preferencesResult.value.dismissedUsageLimitNotices ?? [])
     : [];
   const dismissedNoticeSet = new Set(dismissedNoticeKeys);
-  const includeAntigravityThirdParty =
-    AsyncResult.isSuccess(preferencesResult) &&
-    preferencesResult.value.antigravityIncludeThirdPartyLimits === true;
 
   const selected =
     selectedEnvironmentIds === null
@@ -404,9 +530,37 @@ export function UsageLimitsSection({
   );
 
   const [hiddenCardsExpanded, setHiddenCardsExpanded] = useState(false);
+  const [drag, setDrag] = useState<{ readonly key: string; readonly translation: number } | null>(
+    null,
+  );
+  const [cardHeights, setCardHeights] = useState<ReadonlyMap<string, number>>(() => new Map());
+  const [drops, setDrops] = useState(0);
+  const lastHoverIndexRef = useRef(-1);
 
-  const handleMoveCard = (index: number, delta: -1 | 1) => {
-    const nextOrder = moveUsageLimitCard(visibleCards, displayPreferences.cardOrder, index, delta);
+  const visibleCardKeys = visibleCards.map((card) => card.cardKey);
+  const dropIndex = (from: number, translation: number) => {
+    const step = translation > 0 ? 1 : -1;
+    let to = from;
+    let remaining = Math.abs(translation);
+    while (to + step >= 0 && to + step < visibleCardKeys.length) {
+      const nextSpan = (cardHeights.get(visibleCardKeys[to + step]!) ?? 140) + cardGap;
+      if (nextSpan <= 0 || remaining < nextSpan / 2) break;
+      remaining -= nextSpan;
+      to += step;
+    }
+    return to;
+  };
+  const dragFrom = drag === null ? -1 : visibleCardKeys.indexOf(drag.key);
+  const dragTo = drag === null ? -1 : dropIndex(dragFrom, drag.translation);
+  const liftedSpan = drag === null ? 0 : (cardHeights.get(drag.key) ?? 140) + cardGap;
+
+  const handleReorderCard = (fromIndex: number, toIndex: number) => {
+    const nextOrder = reorderUsageLimitCard(
+      visibleCards,
+      displayPreferences.cardOrder,
+      fromIndex,
+      toIndex,
+    );
     if (nextOrder) {
       patchDisplayPreferences({ cardOrder: nextOrder });
     }
@@ -433,14 +587,11 @@ export function UsageLimitsSection({
       : "gap-2 rounded-2xl border-continuous bg-grouped-card px-3.5 py-3";
 
   const renderCardHeader = (opts: {
-    readonly cardKey: string;
     readonly title: string;
     readonly driver?: string | undefined;
     readonly providerHint?: string | undefined;
     readonly accountCount?: number | undefined;
     readonly subtitle?: string | undefined;
-    readonly index: number;
-    readonly antigravityToggle?: boolean | undefined;
   }) => (
     <View className="flex-row items-center justify-between gap-2">
       <View className="min-w-0 flex-1 flex-row items-center gap-2">
@@ -468,110 +619,84 @@ export function UsageLimitsSection({
           </View>
         ) : null}
       </View>
-      <View className="shrink-0 flex-row items-center gap-1">
-        {opts.subtitle ? (
-          <Text numberOfLines={1} className="mr-1 max-w-[104px] text-xs text-foreground-muted">
-            {opts.subtitle}
-          </Text>
-        ) : null}
-        {opts.antigravityToggle ? (
-          <Pressable
-            accessibilityRole="switch"
-            accessibilityState={{ checked: includeAntigravityThirdParty }}
-            accessibilityLabel={gt`Show Claude and GPT limits in Antigravity`}
-            hitSlop={4}
-            onPress={() =>
-              void saveLocalPreferences({
-                antigravityIncludeThirdPartyLimits: !includeAntigravityThirdParty,
-              })
-            }
-            className={`${
-              detailedWide ? "h-8 px-2.5" : "h-6 px-2"
-            } flex-row items-center rounded-full active:opacity-60 ${
-              includeAntigravityThirdParty ? "bg-subtle-strong" : "bg-subtle"
-            }`}
-          >
-            <Text
-              numberOfLines={1}
-              className={`${detailedWide ? "text-xs" : "text-[11px]"} font-t3-medium ${
-                includeAntigravityThirdParty ? "text-foreground" : "text-foreground-muted"
-              }`}
-            >
-              {includeAntigravityThirdParty ? gt`All models` : gt`Gemini only`}
-            </Text>
-          </Pressable>
-        ) : null}
-        {visibleCards.length > 1 ? (
-          <>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={gt`Move ${{ label: opts.title }} up`}
-              disabled={opts.index === 0}
-              hitSlop={6}
-              onPress={() => handleMoveCard(opts.index, -1)}
-              className={`${
-                detailedWide ? "size-8 bg-subtle" : "size-6 bg-subtle"
-              } items-center justify-center rounded-full active:opacity-60 disabled:opacity-35`}
-            >
-              <SymbolView
-                name="arrow.up"
-                size={detailedWide ? 13 : 11}
-                tintColorClassName="accent-foreground-muted"
-                type="monochrome"
-                weight="semibold"
-              />
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={gt`Move ${{ label: opts.title }} down`}
-              disabled={opts.index === visibleCards.length - 1}
-              hitSlop={6}
-              onPress={() => handleMoveCard(opts.index, 1)}
-              className={`${
-                detailedWide ? "size-8 bg-subtle" : "size-6 bg-subtle"
-              } items-center justify-center rounded-full active:opacity-60 disabled:opacity-35`}
-            >
-              <SymbolView
-                name="arrow.down"
-                size={detailedWide ? 13 : 11}
-                tintColorClassName="accent-foreground-muted"
-                type="monochrome"
-                weight="semibold"
-              />
-            </Pressable>
-          </>
-        ) : null}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={gt`Manage ${{ label: opts.title }}`}
-          hitSlop={6}
-          onPress={() => openCardDetail(opts.cardKey)}
-          className={`${
-            detailedWide ? "size-8 bg-subtle" : "size-6 bg-subtle"
-          } items-center justify-center rounded-full active:opacity-60`}
-        >
-          <SymbolView
-            name="ellipsis"
-            size={detailedWide ? 13 : 11}
-            tintColorClassName="accent-foreground-muted"
-            type="monochrome"
-            weight="semibold"
-          />
-        </Pressable>
-      </View>
+      {opts.subtitle ? (
+        <Text numberOfLines={1} className="shrink-0 max-w-[140px] text-xs text-foreground-muted">
+          {opts.subtitle}
+        </Text>
+      ) : null}
     </View>
   );
 
   const renderUnifiedCard = (card: UnifiedMobileCard, index: number) => {
     const cardPref = displayPreferences.cards?.[card.cardKey];
+    const draggable = !compactGrid && visibleCards.length > 1;
+    const lifted = draggable && index === dragFrom;
+    const shift =
+      !draggable || dragFrom === -1 || index === dragFrom
+        ? 0
+        : dragFrom < dragTo && index > dragFrom && index <= dragTo
+          ? -liftedSpan
+          : dragFrom > dragTo && index < dragFrom && index >= dragTo
+            ? liftedSpan
+            : 0;
+    const cardOffset = lifted ? (drag?.translation ?? 0) : shift;
+    const wrapCard = (title: string, accessibilityHint: string, content: ReactNode) => (
+      <DraggableUsageLimitCard
+        key={draggable ? `${card.cardKey}:${drops}` : card.cardKey}
+        draggable={draggable}
+        lifted={lifted}
+        offset={cardOffset}
+        title={title}
+        canMoveUp={index > 0}
+        canMoveDown={index < visibleCards.length - 1}
+        accessibilityHint={accessibilityHint}
+        className={cardShellClassName}
+        onHeight={(height) =>
+          setCardHeights((current) =>
+            current.get(card.cardKey) === height
+              ? current
+              : new Map(current).set(card.cardKey, height),
+          )
+        }
+        onDragStart={() => {
+          lastHoverIndexRef.current = index;
+          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+          setDrag({ key: card.cardKey, translation: 0 });
+          onDraggingChange?.(true);
+        }}
+        onDragMove={(translation) => {
+          const nextTarget = dropIndex(index, translation);
+          if (nextTarget !== lastHoverIndexRef.current) {
+            lastHoverIndexRef.current = nextTarget;
+            void Haptics.selectionAsync();
+          }
+          setDrag({ key: card.cardKey, translation });
+        }}
+        onDragEnd={(translation, cancelled) => {
+          const target = dropIndex(index, translation);
+          lastHoverIndexRef.current = -1;
+          setDrag(null);
+          onDraggingChange?.(false);
+          if (!cancelled && target !== index) {
+            setDrops((count) => count + 1);
+            handleReorderCard(index, target);
+          }
+        }}
+        onStep={(direction) => {
+          const target = direction === "up" ? index - 1 : index + 1;
+          if (target < 0 || target >= visibleCards.length) return;
+          void Haptics.selectionAsync();
+          handleReorderCard(index, target);
+        }}
+        onPress={() => openCardDetail(card.cardKey)}
+      >
+        {content}
+      </DraggableUsageLimitCard>
+    );
 
     if (card.kind === "native") {
       const { pool } = card;
       const color = colors[usageProviderKind(pool.driver) ?? "codex"];
-      const hasAntigravityThirdParty =
-        pool.driver === "antigravity" &&
-        pool.windows.some(isAntigravityThirdPartyWindow) &&
-        pool.windows.some((window) => !isAntigravityThirdPartyWindow(window));
 
       const accountInputs = pool.accounts.map((account) => ({
         key: nativeUsageAccountPreferenceKey(account),
@@ -590,23 +715,15 @@ export function UsageLimitsSection({
           ? singleVisible.displayLabel
           : undefined;
 
-      return (
-        <Pressable
-          key={card.cardKey}
-          accessibilityRole="button"
-          accessibilityLabel={card.title}
-          accessibilityHint={gt`Open card settings and account details`}
-          onPress={() => openCardDetail(card.cardKey)}
-          className={`${cardShellClassName} active:opacity-85`}
-        >
+      return wrapCard(
+        card.title,
+        gt`Open card settings and account details`,
+        <>
           {renderCardHeader({
-            cardKey: card.cardKey,
             title: card.title,
             driver: String(pool.driver),
             accountCount: visibleAccounts.length,
             subtitle: singleSubtitle,
-            index,
-            antigravityToggle: hasAntigravityThirdParty,
           })}
           {visibleAccounts.length === 0 ? (
             <Text className="py-1 text-xs text-foreground-muted">
@@ -620,7 +737,7 @@ export function UsageLimitsSection({
                 const sortedWindows = sortAccountUsageWindows(
                   account.limits.windows,
                   String(pool.driver),
-                  { antigravityOwnModelsOnly: !includeAntigravityThirdParty },
+                  { antigravityOwnModelsOnly: false },
                 );
                 const windows = resolveVisibleAccountWindows(
                   sortedWindows,
@@ -710,7 +827,7 @@ export function UsageLimitsSection({
               })}
             </View>
           )}
-        </Pressable>
+        </>,
       );
     }
 
@@ -732,21 +849,14 @@ export function UsageLimitsSection({
           ? singleVisible.displayLabel
           : undefined;
 
-      return (
-        <Pressable
-          key={card.cardKey}
-          accessibilityRole="button"
-          accessibilityLabel={group.label}
-          accessibilityHint={gt`Open card settings and account details`}
-          onPress={() => openCardDetail(card.cardKey)}
-          className={`${cardShellClassName} active:opacity-85`}
-        >
+      return wrapCard(
+        group.label,
+        gt`Open card settings and account details`,
+        <>
           {renderCardHeader({
-            cardKey: card.cardKey,
             title: group.label,
             accountCount: visibleAccounts.length,
             subtitle: singleSubtitle,
-            index,
           })}
           {visibleAccounts.length === 0 ? (
             <Text className="py-1 text-xs text-foreground-muted">
@@ -796,7 +906,7 @@ export function UsageLimitsSection({
               })}
             </View>
           )}
-        </Pressable>
+        </>,
       );
     }
 
@@ -804,20 +914,13 @@ export function UsageLimitsSection({
     const { entry } = balance;
     const splitSegments = parseBalanceSplitSegments(entry.split);
 
-    return (
-      <Pressable
-        key={card.cardKey}
-        accessibilityRole="button"
-        accessibilityLabel={entry.label}
-        accessibilityHint={gt`Open card settings`}
-        onPress={() => openCardDetail(card.cardKey)}
-        className={`${cardShellClassName} active:opacity-85`}
-      >
+    return wrapCard(
+      entry.label,
+      gt`Open card settings`,
+      <>
         {renderCardHeader({
-          cardKey: card.cardKey,
           title: entry.label,
           providerHint: entry.provider,
-          index,
         })}
         <Text className="text-xl font-t3-bold tabular-nums text-foreground">{entry.balance}</Text>
         {splitSegments.length >= 2 ? (
@@ -851,7 +954,7 @@ export function UsageLimitsSection({
             ))}
           </View>
         ) : null}
-      </Pressable>
+      </>,
     );
   };
 

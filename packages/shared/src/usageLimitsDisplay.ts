@@ -49,25 +49,39 @@ export function orderUsageLimitCards<T extends { readonly cardKey: string }>(
     .map((entry) => entry.card);
 }
 
+export function reorderUsageLimitCard<T extends { readonly cardKey: string }>(
+  cards: readonly T[],
+  preferredOrder: readonly string[] | undefined,
+  fromIndex: number,
+  toIndex: number,
+): readonly string[] | null {
+  if (
+    fromIndex < 0 ||
+    fromIndex >= cards.length ||
+    toIndex < 0 ||
+    toIndex >= cards.length ||
+    fromIndex === toIndex
+  ) {
+    return null;
+  }
+  const nextKeys = cards.map((card) => card.cardKey);
+  const [moved] = nextKeys.splice(fromIndex, 1);
+  if (moved === undefined) return null;
+  nextKeys.splice(toIndex, 0, moved);
+  const seen = new Set(nextKeys);
+  for (const key of preferredOrder ?? []) {
+    if (!seen.has(key)) nextKeys.push(key);
+  }
+  return nextKeys;
+}
+
 export function moveUsageLimitCard<T extends { readonly cardKey: string }>(
   cards: readonly T[],
   preferredOrder: readonly string[] | undefined,
   index: number,
   delta: -1 | 1,
 ): readonly string[] | null {
-  const targetIndex = index + delta;
-  if (index < 0 || index >= cards.length || targetIndex < 0 || targetIndex >= cards.length) {
-    return null;
-  }
-  const nextKeys = cards.map((card) => card.cardKey);
-  const current = nextKeys[index]!;
-  nextKeys[index] = nextKeys[targetIndex]!;
-  nextKeys[targetIndex] = current;
-  const seen = new Set(nextKeys);
-  for (const key of preferredOrder ?? []) {
-    if (!seen.has(key)) nextKeys.push(key);
-  }
-  return nextKeys;
+  return reorderUsageLimitCard(cards, preferredOrder, index, index + delta);
 }
 
 /** Stable cross-machine key for persisting preferences of a native LimitAccount across environment reconnects. */

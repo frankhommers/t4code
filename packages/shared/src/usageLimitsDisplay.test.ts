@@ -21,6 +21,7 @@ import {
   nativeUsageLimitCardKey,
   orderUsageLimitCards,
   parseBalanceSplitSegments,
+  reorderUsageLimitCard,
   resolveSyncedUsageLimitsDisplay,
   resolveUsageCardAccounts,
   resolveVisibleAccountWindows,
@@ -71,6 +72,20 @@ describe("usage limits card and account ordering", () => {
 
     const moved = moveUsageLimitCard(ordered, undefined, 2, -1);
     expect(moved).toEqual(["balance:deepseek:deepseek", "magpie:workbuddy", "codex"]);
+
+    const draggedDown = reorderUsageLimitCard(
+      ordered,
+      ["balance:deepseek:deepseek", "codex", "magpie:workbuddy", "claudeAgent"],
+      0,
+      2,
+    );
+    expect(draggedDown).toEqual([
+      "codex",
+      "magpie:workbuddy",
+      "balance:deepseek:deepseek",
+      "claudeAgent",
+    ]);
+    expect(reorderUsageLimitCard(ordered, undefined, 1, 1)).toBeNull();
   });
 
   it("applies account order, aliases, individual visibility, and maxVisibleAccounts", () => {
