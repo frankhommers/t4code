@@ -8,7 +8,8 @@ until you send or dismiss it.
 
 Guest links are a beta. Turn on **Settings → Labs → Guest links** for the machine that runs the
 thread. They also need [T3 Connect](./remote-access.md): sign in and link that machine, because the
-link points at its T3 Connect address. The machine must stay online while the guest uses it.
+link points at its T3 Connect address, unless you [use your own address](#use-your-own-address).
+The machine must stay online while the guest uses it.
 While the setting is off, every guest link on that machine stops working; links that have not
 expired work again when you turn it back on.
 
@@ -23,6 +24,22 @@ expired work again when you turn it back on.
 Choose **Stop sharing** to end the link at once. Archiving the thread, creating a new link, or
 unlinking the machine from T3 Connect also ends it. The mobile app can send, dismiss, and stop
 sharing too.
+
+## Use your own address
+
+If you run an HTTPS reverse proxy such as Traefik or Caddy, guest links can use it instead of
+T3 Connect. Set `T3CODE_GUEST_LINK_HOST` to the proxy's hostname (for example `t3.example.com`) in
+the environment of the machine that runs the thread, then restart it. New links then look like
+`https://t3.example.com/guest#…`, and that machine needs no T3 Connect.
+
+Forward only what the guest page uses, so the rest of the machine stays unreachable from outside:
+`/guest`, everything under `/api/guest/`, and the app's files under `/assets/`. A Traefik rule:
+
+```text
+Host(`t3.example.com`) && (Path(`/guest`) || PathPrefix(`/api/guest/`) || PathPrefix(`/assets/`))
+```
+
+Changing or removing the setting ends the links made with the old address.
 
 ## What the guest sees
 

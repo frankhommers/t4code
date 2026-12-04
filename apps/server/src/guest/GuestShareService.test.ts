@@ -21,6 +21,7 @@ import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
@@ -159,8 +160,17 @@ const layerTest = GuestShareService.layer.pipe(
 
 const threadId = ThreadId.make("thread:guest-share-service");
 
-const shareThreadFor = Effect.fn(function* (threadId: ThreadId) {
-  yield* Ref.set(hostname, "env.t3.test");
+const shareThreadFor = Effect.fn(function* (
+  threadId: ThreadId,
+  {
+    connectHost = "env.t3.test",
+    linkHost = "env.t3.test",
+  }: {
+    readonly connectHost?: string | null;
+    readonly linkHost?: string;
+  } = {},
+) {
+  yield* Ref.set(hostname, connectHost);
   const orchestrator = yield* Orchestrator.OrchestratorV2;
   yield* orchestrator.dispatch({
     type: "thread.create",
@@ -178,7 +188,7 @@ const shareThreadFor = Effect.fn(function* (threadId: ThreadId) {
   });
   const guestShares = yield* GuestShareService.GuestShareService;
   const { url } = yield* guestShares.create({ threadId });
-  assert.isTrue(url.startsWith("https://env.t3.test/guest#"));
+  assert.isTrue(url.startsWith(`https://${linkHost}/guest#`));
   const credential = url.slice(url.indexOf("#") + 1);
   return { orchestrator, guestShares, credential };
 });
@@ -343,6 +353,26 @@ it.effect("closes an open guest stream when T3 Connect stops serving the link's 
     yield* Ref.set(hostname, "env.t3.test");
     assert.isTrue(Exit.isSuccess(yield* Effect.exit(guestShares.stream(session))));
   }).pipe(Effect.provide(layerTest)),
+);
+
+it.effect("serves links on the configured guest host while T3 Connect is off", () =>
+  Effect.gen(function* () {
+    const { guestShares, credential } = yield* shareThreadFor(threadId, {
+      connectHost: null,
+      linkHost: "t3.example.com",
+    });
+    const { token: session } = yield* guestShares.redeem({ credential, name: "Sam" });
+    const { id: shareId } = (yield* Orchestrator.OrchestratorV2.use((orchestrator) =>
+      orchestrator.getThreadRecords(threadId, []),
+    )).thread.guestShare!;
+    const submitted = yield* Effect.exit(
+      guestShares.submit(session, { shareId, text: "Hello" }, []),
+    );
+    assert.isTrue(Exit.isSuccess(submitted));
+  }).pipe(
+    Effect.provide(layerTest),
+    Effect.provideService(HostProcess.Environment, { T3CODE_GUEST_LINK_HOST: "t3.example.com" }),
+  ),
 );
 
 it.effect("refuses new links and every guest request while the beta is off", () =>
