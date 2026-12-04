@@ -28,6 +28,7 @@ import { foldSearchQuery, rankSearchItems, scoreThreadSearch } from "@t3tools/sh
 import {
   createInboxReturnTracker,
   isThreadWorking,
+  promoteDraftThreadsFirst,
   sortInboxThreadsByReturn,
   sortWorkingThreadsBySend,
 } from "@t3tools/client-runtime/state/thread-inbox";
@@ -1093,6 +1094,7 @@ export function buildThreadListV2Items(input: {
   readonly settledShelfExpanded?: boolean;
   readonly selectedThreadKey?: string | null;
   readonly queuedThreadKeys?: ReadonlySet<string>;
+  readonly draftThreadKeys?: ReadonlySet<string>;
   /** Whether the shelf may list a settled row yet; older settled rows load in pages. */
   readonly isListedSettled?: (thread: EnvironmentThreadShell) => boolean;
   /** Settled threads in scope that are not local (older settled threads not loaded). */
@@ -1128,6 +1130,8 @@ export function buildThreadListV2Items(input: {
   const snoozed: EnvironmentThreadShell[] = [];
   let nextSnoozeWakeAt: string | null = null;
   const queuedThreadKeys = input.queuedThreadKeys?.size ? input.queuedThreadKeys : undefined;
+  const draftThreadKeys = input.draftThreadKeys?.size ? input.draftThreadKeys : undefined;
+  const checkIsWorking = input.isWorking ?? isThreadWorking;
   const listedThreads = input.threads.filter(
     (thread) =>
       thread.archivedAt === null &&
@@ -1178,9 +1182,13 @@ export function buildThreadListV2Items(input: {
       settled.push(thread);
     } else if (thread.pinnedAt != null) {
       pinned.push(thread);
-    } else if (statusGroupingEnabled && (input.isWorking ?? isThreadWorking)(thread)) {
+    } else if (statusGroupingEnabled && checkIsWorking(thread)) {
       working.push(thread);
-    } else if (statusGroupingEnabled && isThreadCompletedOrNeedsAttention(thread, { now })) {
+    } else if (
+      statusGroupingEnabled &&
+      (isThreadCompletedOrNeedsAttention(thread, { now }) ||
+        draftThreadKeys?.has(threadListKey(thread)) === true)
+    ) {
       completed.push(thread);
     } else {
       active.push(thread);
@@ -1237,15 +1245,24 @@ export function buildThreadListV2Items(input: {
     if (observed === undefined) return messageAt > 0 ? messageAt : undefined;
     return Math.max(observed, messageAt);
   };
-  const sortGroup = (group: readonly EnvironmentThreadShell[]) =>
-    sortOrder === "created_at"
-      ? sortThreadsByCreatedAt(group)
-      : sortOrder === "manual"
-        ? applyPendingThreadOrder(sortThreadsForListV2(group), "active", pending)
+  const sortGroup = (group: readonly EnvironmentThreadShell[], floatDrafts: boolean) => {
+    if (sortOrder === "manual") {
+      return applyPendingThreadOrder(sortThreadsForListV2(group), "active", pending);
+    }
+    const sorted =
+      sortOrder === "created_at"
+        ? sortThreadsByCreatedAt(group)
         : sortInboxThreadsByReturn(group, activityReturnAt);
+    if (!floatDrafts || !draftThreadKeys) return sorted;
+    return promoteDraftThreadsFirst(
+      sorted,
+      draftThreadKeys,
+      statusGroupingEnabled ? undefined : (thread) => !checkIsWorking(thread),
+    );
+  };
 
-  const orderedCompleted = statusGroupingEnabled ? sortGroup(completed) : [];
-  const orderedActive = sortGroup(active);
+  const orderedCompleted = statusGroupingEnabled ? sortGroup(completed, true) : [];
+  const orderedActive = sortGroup(active, !statusGroupingEnabled);
   const orderedWorking =
     sortOrder === "created_at"
       ? sortThreadsByCreatedAt(working)

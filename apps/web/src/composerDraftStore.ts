@@ -4888,6 +4888,28 @@ export function useThreadHasUnsentDraft(threadRef: ScopedThreadRef): boolean {
   );
 }
 
+export function useComposerDraftThreadKeysSignature(): string {
+  return useComposerDraftStore((state) => {
+    const keys = new Set<string>();
+    for (const [key, draft] of Object.entries(state.draftsByThreadKey)) {
+      if (key.startsWith(QUEUED_RUN_EDIT_DRAFT_PREFIX) || !composerDraftHasUserContent(draft)) {
+        continue;
+      }
+      const draftSession = state.draftThreadsByThreadKey[key];
+      if (draftSession) {
+        if (draftSession.threadId) {
+          keys.add(
+            scopedThreadKey(scopeThreadRef(draftSession.environmentId, draftSession.threadId)),
+          );
+        }
+        continue;
+      }
+      keys.add(key);
+    }
+    return [...keys].toSorted().join("\n");
+  });
+}
+
 export function useComposerDraftModelState(
   threadRef: ComposerThreadTarget,
 ): ComposerDraftModelState {

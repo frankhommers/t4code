@@ -2312,3 +2312,145 @@ describe("groupThreadListV2ItemsByProject", () => {
     expect(resolveThreadListGroupingMode(undefined, undefined)).toBe("status");
   });
 });
+
+describe("draft-first sorting in buildThreadListV2Items", () => {
+  it("places non-working drafted threads at the top of Completed while keeping working+draft strictly in Working", () => {
+    const workingWithDraft = makeThread({
+      id: ThreadId.make("working-draft"),
+      title: "Working with draft",
+      createdAt: isoAt(BASE_MS - 1 * MINUTE_MS),
+      runtime: {
+        status: "running",
+        activeRunId: RunId.make("run-working"),
+        providerInstanceId: ProviderInstanceId.make("codex"),
+        providerName: "Codex",
+        lastError: null,
+        updatedAt: isoAt(BASE_MS - 1 * MINUTE_MS),
+      },
+      latestRun: {
+        runId: RunId.make("run-working"),
+        status: "running",
+        requestedAt: isoAt(BASE_MS - 1 * MINUTE_MS),
+        startedAt: isoAt(BASE_MS - 1 * MINUTE_MS),
+        completedAt: null,
+        assistantMessageId: null,
+      },
+    });
+    const newerCompleted = makeThread({
+      id: ThreadId.make("completed-newer"),
+      title: "Completed newer",
+      createdAt: isoAt(BASE_MS - 2 * MINUTE_MS),
+      lastVisitedAt: isoAt(BASE_MS - 5 * MINUTE_MS),
+      latestRun: {
+        runId: RunId.make("run-newer"),
+        status: "completed",
+        requestedAt: isoAt(BASE_MS - 3 * MINUTE_MS),
+        startedAt: isoAt(BASE_MS - 3 * MINUTE_MS),
+        completedAt: isoAt(BASE_MS - 2 * MINUTE_MS),
+        assistantMessageId: null,
+      },
+    });
+    const olderCompletedWithDraft = makeThread({
+      id: ThreadId.make("completed-draft"),
+      title: "Completed with draft",
+      createdAt: isoAt(BASE_MS - 20 * MINUTE_MS),
+      lastVisitedAt: isoAt(BASE_MS - 25 * MINUTE_MS),
+      latestRun: {
+        runId: RunId.make("run-older"),
+        status: "completed",
+        requestedAt: isoAt(BASE_MS - 21 * MINUTE_MS),
+        startedAt: isoAt(BASE_MS - 21 * MINUTE_MS),
+        completedAt: isoAt(BASE_MS - 20 * MINUTE_MS),
+        assistantMessageId: null,
+      },
+    });
+    const visitedIdleWithDraft = makeThread({
+      id: ThreadId.make("idle-draft"),
+      title: "Visited idle with draft",
+      createdAt: isoAt(BASE_MS - 10 * MINUTE_MS),
+      lastVisitedAt: isoAt(BASE_MS - 1 * MINUTE_MS),
+      latestRun: {
+        runId: RunId.make("run-idle"),
+        status: "completed",
+        requestedAt: isoAt(BASE_MS - 11 * MINUTE_MS),
+        startedAt: isoAt(BASE_MS - 11 * MINUTE_MS),
+        completedAt: isoAt(BASE_MS - 10 * MINUTE_MS),
+        assistantMessageId: null,
+      },
+    });
+    const visitedIdle = makeThread({
+      id: ThreadId.make("idle-plain"),
+      title: "Visited idle",
+      createdAt: isoAt(BASE_MS - 5 * MINUTE_MS),
+      lastVisitedAt: isoAt(BASE_MS - 1 * MINUTE_MS),
+      latestRun: {
+        runId: RunId.make("run-idle-plain"),
+        status: "completed",
+        requestedAt: isoAt(BASE_MS - 6 * MINUTE_MS),
+        startedAt: isoAt(BASE_MS - 6 * MINUTE_MS),
+        completedAt: isoAt(BASE_MS - 5 * MINUTE_MS),
+        assistantMessageId: null,
+      },
+    });
+
+    const draftThreadKeys = new Set<string>([
+      `${environmentId}:working-draft`,
+      `${environmentId}:completed-draft`,
+      `${environmentId}:idle-draft`,
+    ]);
+
+    const layout = buildThreadListV2Items({
+      threads: [
+        workingWithDraft,
+        newerCompleted,
+        olderCompletedWithDraft,
+        visitedIdleWithDraft,
+        visitedIdle,
+      ],
+      environmentId: null,
+      searchQuery: "",
+      now: NOW,
+      workingShelfEnabled: true,
+      workingShelfExpanded: true,
+      completedShelfExpanded: true,
+      idleShelfExpanded: true,
+      sortOrder: "updated_at",
+      sectionOrder: ["completed", "working", "idle"],
+      draftThreadKeys,
+    });
+
+    expect(layout.completedCount).toBe(3);
+    expect(layout.workingCount).toBe(1);
+    expect(layout.idleCount).toBe(1);
+    expect(layout.items.map((entry) => entry.thread.id)).toEqual([
+      "idle-draft",
+      "completed-draft",
+      "completed-newer",
+      "working-draft",
+      "idle-plain",
+    ]);
+  });
+
+  it("does not override explicit manual thread order when drafts exist", () => {
+    const first = makeThread({
+      id: ThreadId.make("manual-1"),
+      title: "Manual 1",
+      activeOrderKey: "a0",
+    });
+    const second = makeThread({
+      id: ThreadId.make("manual-2"),
+      title: "Manual 2",
+      activeOrderKey: "a1",
+    });
+    const layout = buildThreadListV2Items({
+      threads: [second, first],
+      environmentId: null,
+      searchQuery: "",
+      now: NOW,
+      workingShelfEnabled: false,
+      sortOrder: "manual",
+      draftThreadKeys: new Set<string>([`${environmentId}:manual-2`]),
+    });
+    expect(layout.items.map((entry) => entry.thread.id)).toEqual(["manual-1", "manual-2"]);
+  });
+});

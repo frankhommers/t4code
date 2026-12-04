@@ -24,7 +24,7 @@ import {
   type ThreadId,
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
 import * as Option from "effect/Option";
 import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/environment";
@@ -726,6 +726,26 @@ const threadHasComposerDraftAtom = Atom.family((draftKey: string) =>
     Atom.withLabel("mobile:thread-has-composer-draft"),
   ),
 );
+
+const composerDraftThreadKeysSignatureAtom = Atom.map(composerDraftsAtom, (drafts) => {
+  const keys: string[] = [];
+  for (const [key, draft] of Object.entries(drafts)) {
+    if (
+      !isNewTaskDraftKey(key) &&
+      !isQueuedEditDraftKey(key) &&
+      composerDraftHasUserContent(draft)
+    ) {
+      keys.push(key);
+    }
+  }
+  keys.sort();
+  return keys.join("\n");
+}).pipe(Atom.withLabel("mobile:composer-draft-thread-keys-signature"));
+
+export function useComposerDraftThreadKeys(): ReadonlySet<string> {
+  const signature = useAtomValue(composerDraftThreadKeysSignatureAtom);
+  return useMemo(() => new Set(signature.length === 0 ? [] : signature.split("\n")), [signature]);
+}
 
 export function useHasThreadComposerDraft(
   environmentId: EnvironmentId,

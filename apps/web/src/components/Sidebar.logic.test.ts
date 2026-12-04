@@ -25,6 +25,7 @@ import {
   resolveWorkingStartedAt,
   searchSidebarThreads,
   shouldRecedeSidebarThread,
+  promoteDraftThreadsFirst,
   sortInboxThreadsByReturn,
   resolveSidebarDropTarget,
   planSidebarThreadDrop,
@@ -2044,5 +2045,53 @@ describe("isThreadInProjectGroupedCompletedShelf", () => {
         { now, lastVisitedAt: "2026-03-09T10:09:00.000Z" },
       ),
     ).toBe(false);
+  });
+
+  it("surfaces visited non-working threads with unsent drafts, but excludes working threads with drafts", () => {
+    expect(
+      isThreadInProjectGroupedCompletedShelf(base, {
+        now,
+        lastVisitedAt: "2026-03-09T10:06:00.000Z",
+        hasDraft: true,
+      }),
+    ).toBe(true);
+
+    expect(
+      isThreadInProjectGroupedCompletedShelf(
+        {
+          ...base,
+          runtime: {
+            status: "running",
+            activeRunId: "run-2" as never,
+            providerInstanceId: "codex" as never,
+            providerName: "Codex",
+            lastError: null,
+            updatedAt: now,
+          },
+        },
+        {
+          now,
+          lastVisitedAt: "2026-03-09T10:06:00.000Z",
+          hasDraft: true,
+        },
+      ),
+    ).toBe(false);
+
+    const env = EnvironmentId.make("env-1");
+    const olderDraft = makeThreadFixture({
+      environmentId: env,
+      id: ThreadId.make("older-draft"),
+      createdAt: "2026-03-09T09:00:00.000Z",
+    });
+    const newerPlain = makeThreadFixture({
+      environmentId: env,
+      id: ThreadId.make("newer-plain"),
+      createdAt: "2026-03-09T10:00:00.000Z",
+    });
+    const sorted = promoteDraftThreadsFirst(
+      sortInboxThreadsByReturn([olderDraft, newerPlain]),
+      new Set([`${env}:older-draft`]),
+    );
+    expect(sorted.map((entry) => entry.id)).toEqual(["older-draft", "newer-plain"]);
   });
 });

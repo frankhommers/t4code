@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import {
   createInboxReturnTracker,
   isThreadWorking,
+  promoteDraftThreadsFirst,
   sortInboxThreadsByReturn,
   sortWorkingThreadsBySend,
 } from "./threadInbox.ts";
@@ -259,5 +260,31 @@ describe("sortWorkingThreadsBySend", () => {
     expect(
       sortWorkingThreadsBySend([launched, sentFirst, sentLast]).map((thread) => thread.id),
     ).toEqual(["sent-last", "sent-first", "launched"]);
+  });
+});
+
+describe("promoteDraftThreadsFirst", () => {
+  it("floats drafted threads to the top while preserving relative order and honoring predicates", () => {
+    const a = thread("a", false);
+    const b = thread("b", false);
+    const c = thread("c", true);
+    const d = thread("d", false);
+    const drafts = new Set<string>([
+      `${environmentId}:b`,
+      `${environmentId}:c`,
+      `${environmentId}:d`,
+    ]);
+
+    expect(promoteDraftThreadsFirst([a, b, c, d], drafts).map((entry) => entry.id)).toEqual([
+      "b",
+      "c",
+      "d",
+      "a",
+    ]);
+    expect(
+      promoteDraftThreadsFirst([a, b, c, d], drafts, (entry) => !isThreadWorking(entry)).map(
+        (entry) => entry.id,
+      ),
+    ).toEqual(["b", "d", "a", "c"]);
   });
 });

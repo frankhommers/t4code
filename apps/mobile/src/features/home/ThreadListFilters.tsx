@@ -1,9 +1,13 @@
+import { GlassView } from "expo-glass-effect";
 import { useGT, useMessages } from "gt-react-native";
-import { Platform, Pressable, ScrollView } from "react-native";
+import { Platform, Pressable, ScrollView, View } from "react-native";
 import type { MenuAction } from "@react-native-menu/menu";
+import { withUniwind } from "uniwind";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { Chip } from "../../components/ui/Chip";
 import { ENVIRONMENT_MACHINE_SYMBOLS } from "../../components/EnvironmentMachineSymbol";
+import { NATIVE_LIQUID_GLASS_SUPPORTED } from "../../native/native-glass";
+import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { ListFilterMenu } from "../layout/workspace/ListFilterMenu";
 import type { EnvironmentId } from "@t3tools/contracts";
 import {
@@ -20,6 +24,10 @@ import type {
   HomeListFilterMenuEnvironment,
   HomeListFilterMenuProject,
 } from "./home-list-filter-menu";
+
+const FilterResetGlass = withUniwind(GlassView, {
+  style: { fromClassName: "className" },
+});
 
 export function ThreadListFilters(props: {
   readonly environments: ReadonlyArray<HomeListFilterMenuEnvironment>;
@@ -42,6 +50,7 @@ export function ThreadListFilters(props: {
 }) {
   const gt = useGT();
   const m = useMessages();
+  const { themeAppearance } = useAppearancePreferences();
   const selectedEnvironment = props.environments.find(
     (environment) => environment.environmentId === props.selectedEnvironmentId,
   );
@@ -93,7 +102,13 @@ export function ThreadListFilters(props: {
       horizontal
       showsHorizontalScrollIndicator={false}
       style={{ marginHorizontal: -props.gutter, overflow: "visible" }}
-      contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 2, paddingBottom: 10, gap: 8 }}
+      contentContainerStyle={{
+        paddingHorizontal: 20,
+        paddingTop: 2,
+        paddingBottom: 10,
+        gap: 8,
+        alignItems: "center",
+      }}
     >
       <ListFilterMenu
         label={m(activeSortOption.shortLabel)}
@@ -200,14 +215,39 @@ export function ThreadListFilters(props: {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={gt`Reset thread filters`}
-          className="h-8 w-8 items-center justify-center"
+          hitSlop={6}
+          className="active:opacity-70"
           onPress={() => {
             props.onEnvironmentChange(null);
             props.onProjectChange(null);
             if (props.needsDecisionOnly) props.onToggleNeedsDecision?.();
           }}
         >
-          <SymbolView name="xmark.circle.fill" size={18} tintColorClassName="accent-icon-muted" />
+          {NATIVE_LIQUID_GLASS_SUPPORTED ? (
+            <FilterResetGlass
+              glassEffectStyle="regular"
+              isInteractive
+              colorScheme={themeAppearance}
+              className="size-8 items-center justify-center rounded-full"
+              style={{ borderRadius: 9999 }}
+            >
+              <SymbolView
+                name="xmark"
+                size={13}
+                weight="semibold"
+                tintColorClassName="accent-icon-muted"
+              />
+            </FilterResetGlass>
+          ) : (
+            <View className="size-8 items-center justify-center rounded-full bg-subtle">
+              <SymbolView
+                name="xmark"
+                size={13}
+                weight="semibold"
+                tintColorClassName="accent-icon-muted"
+              />
+            </View>
+          )}
         </Pressable>
       ) : null}
     </ScrollView>

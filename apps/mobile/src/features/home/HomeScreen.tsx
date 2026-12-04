@@ -74,6 +74,7 @@ import { threadListEnvironmentsAtom } from "../../state/presentation";
 import { threadRowPermissionsAtom } from "../../state/thread-row-permissions-atom";
 import { DEFAULT_THREAD_ROW_PERMISSIONS } from "../../state/thread-row-permissions";
 import type { PendingNewTask } from "../../state/use-pending-new-tasks";
+import { useComposerDraftThreadKeys } from "../../state/use-composer-drafts";
 import { useQueuedThreadKeys } from "../../state/use-thread-outbox";
 import { showMoreOlderSettled } from "../../state/olderSettledShelf";
 import {
@@ -477,6 +478,7 @@ export function HomeScreen(props: HomeScreenProps) {
   const visibleThreadsForList = needsDecisionOnly
     ? props.threads.filter((thread) => isThreadNeedsDecision(thread))
     : props.threads;
+  const draftThreadKeys = useComposerDraftThreadKeys();
   const {
     layout: threadListV2Layout,
     items: threadListV2Items,
@@ -494,6 +496,7 @@ export function HomeScreen(props: HomeScreenProps) {
     pinReorderEnvironmentIds,
     activeReorderEnvironmentIds,
     queuedThreadKeys,
+    draftThreadKeys,
     settledLimit: settledVisibleCount,
     now,
     pendingOrder,
@@ -508,19 +511,18 @@ export function HomeScreen(props: HomeScreenProps) {
     settledShelfExpanded,
     selectedThreadKey,
   });
-  const displayedThreadListV2Items =
-    groupingMode === "project" && sortOrder !== "manual" && !hasSearchQuery
-      ? groupThreadListV2ItemsByProject({
-          items: threadListV2Items,
-          projectScopes: sortedProjectScopes,
-          collapsedProjectGroupKeys,
-          selectedThreadKey,
-          disabled: !shelfPreferencesLoaded,
-          fallbackProjectTitle: (environmentId, projectId) =>
-            projectByKey.get(scopedProjectKey(environmentId, projectId))?.title ??
-            String(projectId),
-        })
-      : threadListV2Items;
+  const isProjectGrouped = groupingMode === "project" && sortOrder !== "manual" && !hasSearchQuery;
+  const displayedThreadListV2Items = isProjectGrouped
+    ? groupThreadListV2ItemsByProject({
+        items: threadListV2Items,
+        projectScopes: sortedProjectScopes,
+        collapsedProjectGroupKeys,
+        selectedThreadKey,
+        disabled: !shelfPreferencesLoaded,
+        fallbackProjectTitle: (environmentId, projectId) =>
+          projectByKey.get(scopedProjectKey(environmentId, projectId))?.title ?? String(projectId),
+      })
+    : threadListV2Items;
   // Called as `props.onSelectThread(...)`, the compiler would cache this handler on the whole
   // props object, which is new on every render of Home's parent.
   const { onSelectThread } = props;
@@ -672,6 +674,7 @@ export function HomeScreen(props: HomeScreenProps) {
             : null
         }
         environmentMachine={machineByEnvironmentId.get(thread.environmentId)}
+        hideProjectLabel={isProjectGrouped && !item.item.pinned && item.item.variant === "card"}
         searchMatch={
           // Only rows listed for their messages show one and open at it.
           contentOnlyThreadKeys.has(

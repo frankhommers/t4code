@@ -1153,7 +1153,11 @@ export function isThreadInProjectGroupedCompletedShelf(
     SidebarThreadStatusInput &
     ThreadSnoozeShell &
     Pick<SidebarThreadSummary, "settledOverride">,
-  options: { readonly now: string; readonly lastVisitedAt: string | undefined },
+  options: {
+    readonly now: string;
+    readonly lastVisitedAt: string | undefined;
+    readonly hasDraft?: boolean;
+  },
 ): boolean {
   const effectiveThread = { ...thread, lastVisitedAt: options.lastVisitedAt };
   const status = resolveSidebarRowStatus(effectiveThread);
@@ -1164,6 +1168,12 @@ export function isThreadInProjectGroupedCompletedShelf(
     status === "failed" ||
     status === "limited"
   ) {
+    return true;
+  }
+  if (status === "working" || status === "waiting" || status === "preparing") {
+    return false;
+  }
+  if (options.hasDraft === true) {
     return true;
   }
   if (status === "ready" && hasUnseenCompletion(effectiveThread)) {
@@ -1281,6 +1291,7 @@ export function firstValidTimestampMs(
 
 export { sortActiveThreadsByOrderKey as sortThreadsForSidebar } from "@t3tools/client-runtime/state/thread-sort";
 export {
+  promoteDraftThreadsFirst,
   sortInboxThreadsByReturn,
   sortWorkingThreadsBySend,
 } from "@t3tools/client-runtime/state/thread-inbox";

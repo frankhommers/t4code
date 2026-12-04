@@ -608,6 +608,7 @@ export const ThreadListV2PendingRow = memo(function ThreadListV2PendingRow(props
   readonly project: EnvironmentProject | null;
   readonly environmentLabel: string | null;
   readonly environmentMachine?: EnvironmentMachineKind;
+  readonly hideProjectLabel?: boolean;
   readonly pane?: "screen" | "sidebar";
   readonly showPendingDivider: boolean;
   readonly showTrailingDivider?: boolean;
@@ -689,6 +690,11 @@ export const ThreadListV2PendingRow = memo(function ThreadListV2PendingRow(props
   );
 
   const titleTextInset = props.project ? projectIconSize + 8 : 0;
+  const projectLabel = props.hideProjectLabel ? null : props.project?.title.trim() || null;
+  const locationLabel =
+    props.environmentLabel && projectLabel
+      ? `${props.environmentLabel} · ${projectLabel}`
+      : (props.environmentLabel ?? projectLabel);
   const rowContent = (
     <>
       <View className="flex-row items-start gap-2">
@@ -740,9 +746,9 @@ export const ThreadListV2PendingRow = memo(function ThreadListV2PendingRow(props
           </Text>
         </View>
       ) : null}
-      {branch || props.environmentLabel || isDraft ? (
+      {branch || locationLabel || isDraft ? (
         <View className="mt-1 flex-row items-center gap-2" style={{ paddingLeft: titleTextInset }}>
-          {branch || props.environmentLabel ? (
+          {branch || locationLabel ? (
             <View className="min-w-0 flex-1 flex-row items-center gap-1">
               {props.environmentLabel && props.environmentMachine ? (
                 <EnvironmentMachineSymbol
@@ -757,13 +763,27 @@ export const ThreadListV2PendingRow = memo(function ThreadListV2PendingRow(props
               ) : null}
               <Text
                 className={cn(
-                  "shrink text-xs text-foreground-muted",
+                  "min-w-0 shrink text-xs text-foreground-muted",
                   selected
                     ? selectedThreadRowColors.mutedForegroundClassName
                     : rowAppearance.mutedForegroundClassName,
                 )}
+                ellipsizeMode="tail"
                 numberOfLines={1}
               >
+                {locationLabel ? (
+                  <Text
+                    className={cn(
+                      "text-xs",
+                      selected
+                        ? selectedThreadRowColors.mutedForegroundClassName
+                        : rowAppearance.tertiaryForegroundClassName,
+                    )}
+                  >
+                    {locationLabel}
+                  </Text>
+                ) : null}
+                {locationLabel && branch ? " · " : null}
                 {branch ? (
                   <Text
                     className={cn(
@@ -775,19 +795,6 @@ export const ThreadListV2PendingRow = memo(function ThreadListV2PendingRow(props
                     style={{ fontFamily: MONO_FONT }}
                   >
                     {branch}
-                  </Text>
-                ) : null}
-                {branch && props.environmentLabel ? "  ·  " : null}
-                {props.environmentLabel ? (
-                  <Text
-                    className={cn(
-                      "text-xs",
-                      selected
-                        ? selectedThreadRowColors.mutedForegroundClassName
-                        : rowAppearance.tertiaryForegroundClassName,
-                    )}
-                  >
-                    {props.environmentLabel}
                   </Text>
                 ) : null}
               </Text>
@@ -916,6 +923,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   readonly providerInstance: ThreadRowProviderInstance | null;
   readonly environmentLabel: string | null;
   readonly environmentMachine?: EnvironmentMachineKind;
+  readonly hideProjectLabel?: boolean;
   readonly pane?: "screen" | "sidebar";
   readonly showTrailingDivider?: boolean;
   readonly selected?: boolean;
@@ -1634,6 +1642,11 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     );
 
   const titleTextInset = props.project ? projectIconSize + 8 : 0;
+  const projectLabel = props.hideProjectLabel ? null : props.project?.title.trim() || null;
+  const rowMetadataLabel =
+    props.environmentLabel && projectLabel
+      ? `${props.environmentLabel} · ${projectLabel}`
+      : (props.environmentLabel ?? projectLabel);
   const cardContent = (
     <>
       <View className="flex-row items-start gap-2">
@@ -1720,9 +1733,9 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
           >
             {thread.runtime.lastError}
           </Text>
-        ) : props.environmentLabel ? (
+        ) : rowMetadataLabel ? (
           <View className="min-w-0 flex-1 flex-row items-center gap-1">
-            {props.environmentMachine ? (
+            {props.environmentLabel && props.environmentMachine ? (
               <EnvironmentMachineSymbol
                 kind={props.environmentMachine}
                 size={machineIconSize}
@@ -1735,14 +1748,15 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
             ) : null}
             <Text
               className={cn(
-                "shrink text-xs",
+                "min-w-0 shrink text-xs",
                 selected
                   ? selectedThreadRowColors.mutedForegroundClassName
                   : rowAppearance.tertiaryForegroundClassName,
               )}
+              ellipsizeMode="tail"
               numberOfLines={1}
             >
-              {props.environmentLabel}
+              {rowMetadataLabel}
             </Text>
           </View>
         ) : (

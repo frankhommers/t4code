@@ -75,6 +75,35 @@ export function sortInboxThreadsByReturn<T extends InboxThreadInput>(
   return sortNewestFirst(threads, timestamps);
 }
 
+/**
+ * Stably floats threads with an unsent composer draft to the top of a sorted list
+ * while preserving relative order among drafted threads and among non-draft threads.
+ */
+export function promoteDraftThreadsFirst<
+  T extends Pick<EnvironmentThreadShell, "id" | "environmentId">,
+>(
+  threads: readonly T[],
+  draftThreadKeys?: ReadonlySet<string>,
+  predicate?: (thread: T) => boolean,
+): T[] {
+  if (!draftThreadKeys || draftThreadKeys.size === 0 || threads.length <= 1) return [...threads];
+  const withDraft: T[] = [];
+  const withoutDraft: T[] = [];
+  for (const thread of threads) {
+    if (
+      draftThreadKeys.has(`${thread.environmentId}:${thread.id}`) &&
+      (predicate === undefined || predicate(thread))
+    ) {
+      withDraft.push(thread);
+    } else {
+      withoutDraft.push(thread);
+    }
+  }
+  return withDraft.length === 0 || withoutDraft.length === 0
+    ? [...threads]
+    : [...withDraft, ...withoutDraft];
+}
+
 type WorkingSortInput = Pick<
   EnvironmentThreadShell,
   "id" | "environmentId" | "createdAt" | "latestRun" | "latestUserAuthoredMessageAt"

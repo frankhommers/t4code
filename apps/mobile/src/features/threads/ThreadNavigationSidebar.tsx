@@ -39,6 +39,7 @@ import {
   usePendingNewTasks,
   type PendingNewTask,
 } from "../../state/use-pending-new-tasks";
+import { useComposerDraftThreadKeys } from "../../state/use-composer-drafts";
 import { useQueuedThreadKeys } from "../../state/use-thread-outbox";
 import { useWorkspaceState } from "../../state/workspace";
 import { environmentOrderAtom } from "../../state/use-environment-order";
@@ -295,6 +296,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     useThreadListV2SnoozePresets(snoozePresetsByEnvironmentId, now);
   const resolveProviderInstance = useThreadRowProviderInstanceResolver(providersByEnvironmentId);
   const pendingOrder = usePendingThreadOrder();
+  const draftThreadKeys = useComposerDraftThreadKeys();
   const {
     layout: threadListV2Layout,
     items: threadListV2Items,
@@ -312,6 +314,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     pinReorderEnvironmentIds,
     activeReorderEnvironmentIds,
     queuedThreadKeys,
+    draftThreadKeys,
     settledLimit: settledVisibleCount,
     now,
     pendingOrder,
@@ -327,19 +330,18 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     selectedThreadKey,
   });
   const hasSearchQuery = props.searchQuery.trim().length > 0;
-  const displayedThreadListV2Items =
-    groupingMode === "project" && sortOrder !== "manual" && !hasSearchQuery
-      ? groupThreadListV2ItemsByProject({
-          items: threadListV2Items,
-          projectScopes: sortedProjectScopes,
-          collapsedProjectGroupKeys,
-          selectedThreadKey,
-          disabled: !shelfPreferencesLoaded,
-          fallbackProjectTitle: (environmentId, projectId) =>
-            projectByKey.get(scopedProjectKey(environmentId, projectId))?.title ??
-            String(projectId),
-        })
-      : threadListV2Items;
+  const isProjectGrouped = groupingMode === "project" && sortOrder !== "manual" && !hasSearchQuery;
+  const displayedThreadListV2Items = isProjectGrouped
+    ? groupThreadListV2ItemsByProject({
+        items: threadListV2Items,
+        projectScopes: sortedProjectScopes,
+        collapsedProjectGroupKeys,
+        selectedThreadKey,
+        disabled: !shelfPreferencesLoaded,
+        fallbackProjectTitle: (environmentId, projectId) =>
+          projectByKey.get(scopedProjectKey(environmentId, projectId))?.title ?? String(projectId),
+      })
+    : threadListV2Items;
   const listItems: readonly SidebarListItem[] =
     settledShelfExpanded && threadListV2Layout.hiddenSettledCount > 0
       ? [
@@ -496,6 +498,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
                 : null
             }
             environmentMachine={machineByEnvironmentId.get(thread.environmentId)}
+            hideProjectLabel={isProjectGrouped && !item.item.pinned && item.item.variant === "card"}
             searchMatch={
               // Only rows listed for their messages show one and open at it.
               contentOnlyThreadKeys.has(
