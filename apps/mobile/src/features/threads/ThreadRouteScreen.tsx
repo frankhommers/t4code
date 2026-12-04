@@ -796,8 +796,8 @@ function ThreadRouteContent(
   const selectedThreadLinkOrigin =
     resolveLinkOriginLabel(selectedThread?.linkOrigin, environmentServerConfigs) || null;
   const headerSubtitle = [
-    selectedThreadProject?.title ?? null,
     selectedEnvironmentConnection?.environmentLabel ?? null,
+    selectedThreadProject?.title ?? null,
     // A linked environment's delegated task names its parent; other linked work its origin.
     delegatedFrom !== null
       ? gt`Subagent of ${{ title: delegatedFromThread?.title ?? delegatedFrom.title }}`
