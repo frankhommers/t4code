@@ -518,7 +518,7 @@ export function ProjectTodosTimelineView(props: ProjectTodosTimelineViewProps) {
             </div>
 
             {item.bodyPreview.length > 0 ? (
-              <p className="mt-1 line-clamp-2 text-2xs leading-relaxed text-muted-foreground">
+              <p className="mt-1 line-clamp-2 select-text text-2xs leading-relaxed text-muted-foreground">
                 {item.bodyPreview}
               </p>
             ) : null}

@@ -572,7 +572,7 @@ function QueuedMessage(props: {
             {/* In full, like a sent turn: a queued message is read before it is sent. */}
             {props.previewText ? (
               <p
-                className="whitespace-pre-wrap wrap-anywhere"
+                className="select-text whitespace-pre-wrap wrap-anywhere"
                 dir={markdownProseDirection(props.previewText)}
               >
                 {props.previewText}

@@ -772,7 +772,7 @@ export function ProjectTodosCalendarView(props: ProjectTodosCalendarViewProps) {
                                 {item.title}
                               </button>
                               {item.bodyPreview.length > 0 ? (
-                                <p className="mt-0.5 line-clamp-2 text-2xs text-muted-foreground">
+                                <p className="mt-0.5 line-clamp-2 select-text text-2xs text-muted-foreground">
                                   {item.bodyPreview}
                                 </p>
                               ) : null}

@@ -796,3 +796,16 @@ Each entry uses `<!-- t4-lock: <id> -->` and explicit path prefixes/files so `sc
 - **Non-Negotiable Invariants**:
   - Production iOS builds default to the **Blueprint** (`assets/dev/app-icon.icon`) Liquid Glass app icon and bundle three alternate native `.icon` sets (`AppIconBlack`, `AppIconNightly`, `AppIconLight`) via `withIosAlternateAppIcons.cjs` (`ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES` + `ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES`).
   - Settings → Appearance exposes a 4-icon iOS switcher (`AppIconAppearanceSection`) backed by `T3NativeControlsModule.getAlternateIconState` / `setAlternateIconName`, degrading gracefully (hidden without crashing) on older native binaries running an OTA before the native build is installed.
+
+### 42. Native Desktop/Web UI Text Selection Guard (`user-select: none` Chrome + Content Allowlist)
+
+<!-- t4-lock: native-ui-user-select -->
+
+- **Status**: `Locked`
+- **Surfaces**: Web, Desktop (Electron)
+- **Protected Paths**:
+  - `apps/web/src/t4-overrides.css`
+  - `apps/web/src/t4-native-selection.browser.test.tsx`
+- **Non-Negotiable Invariants**:
+  - `apps/web/src/t4-overrides.css` sets `user-select: none` on `html, body` and interactive chrome (`button`, `[role="button"]`, `[role="tab"]`, `[role="menuitem"]`, `[role="option"]`, `kbd`) inside `@layer base` so app UI chrome feels native rather than web-selectable, while Tailwind utilities (`select-none`, `select-text`) and unlayered rules in `index.css` still take precedence without `!important`.
+  - Selectable content surfaces remain explicitly `user-select: text`: text inputs/textareas/`contenteditable`/`.composer-tiptap`/`.ProseMirror`, `.chat-markdown`, `[data-assistant-citation-source]`, `article`, `diffs-container` (so `@pierre/diffs` Shadow DOM inherits selectable text), `[data-preview-row]`, `pre`, non-control `code`, non-sidebar `[data-slot="alert-description"]`, interactive file-path tooltips (`MarkdownFileLink`, `ComposerPromptEditorTiptap`, `UserMessageContextChips`), revealed `RedactedSensitiveText`, command outputs, queued message previews, plain-text PR comments, file preview Select-All containers (`VirtualTablePreview`, `ChunkedMarkdown`, `BinaryViewer`), and Project Todo body previews.

@@ -82,7 +82,7 @@ export function CommandOutputPanel(props: {
         followRef.current =
           element.scrollHeight - element.scrollTop - element.clientHeight <= FOLLOW_SLACK_PX;
       }}
-      className="max-h-80 overflow-auto text-muted-foreground"
+      className="max-h-80 overflow-auto text-muted-foreground select-text"
     >
       {data?.output.truncated ? (
         <div className="italic">

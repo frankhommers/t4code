@@ -389,6 +389,7 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
     render: () => tooltipContent,
     contentKey: `${iconPath}\u0000${targetPath}\u0000${skill?.name ?? ""}\u0000${skill?.description ?? ""}`,
     variant: tooltipVariant,
+    className: "select-text",
   });
   const chip = hasPrimaryAction ? (
     <ContextChip
@@ -457,7 +458,7 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
   return (
     <Tooltip>
       <TooltipTrigger render={chip} />
-      <TooltipPopup side="top" variant={tooltipVariant} className="pointer-events-auto">
+      <TooltipPopup side="top" variant={tooltipVariant} className="pointer-events-auto select-text">
         {tooltipContent}
       </TooltipPopup>
     </Tooltip>

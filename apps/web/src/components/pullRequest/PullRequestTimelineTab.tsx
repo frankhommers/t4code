@@ -111,7 +111,7 @@ function TimelineBody({
           threadRef={threadRef}
         />
       ) : (
-        <p className="whitespace-pre-wrap text-xs text-muted-foreground">{body}</p>
+        <p className="select-text whitespace-pre-wrap text-xs text-muted-foreground">{body}</p>
       )}
     </div>
   );

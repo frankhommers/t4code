@@ -47,7 +47,9 @@ export function RedactedSensitiveText(props: {
             type="button"
             className={cn(
               "min-w-0 cursor-pointer rounded-sm font-mono text-2xs leading-normal transition hover:text-foreground",
-              revealed ? "text-muted-foreground" : "select-none text-muted-foreground blur-xs",
+              revealed
+                ? "select-text text-muted-foreground"
+                : "select-none text-muted-foreground blur-xs",
               props.className,
             )}
             onClick={(event) => {

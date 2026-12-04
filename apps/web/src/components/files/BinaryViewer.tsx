@@ -332,7 +332,7 @@ export default function BinaryViewer(props: {
           ref={archiveListRef}
           tabIndex={-1}
           onKeyDown={selectRenderedContentOnSelectAll}
-          className="scrollbar-gutter-both min-h-0 flex-1 overflow-auto outline-none"
+          className="scrollbar-gutter-both min-h-0 flex-1 overflow-auto outline-none select-text"
         >
           <table
             aria-label={gt`Archive entries`}
@@ -365,7 +365,7 @@ export default function BinaryViewer(props: {
                     <td className="max-w-0 border-b border-border/60">
                       <button
                         type="button"
-                        className="flex w-full items-center gap-2 px-3 py-2 text-left hover:text-primary focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                        className="flex w-full items-center gap-2 px-3 py-2 text-left select-text hover:text-primary focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                         onClick={() => {
                           flushSync(() => {
                             if (item.directory) setFolder(`${item.path}/`);
@@ -408,7 +408,7 @@ export default function BinaryViewer(props: {
         <div
           tabIndex={0}
           onKeyDown={selectRenderedContentOnSelectAll}
-          className="scrollbar-gutter-both min-h-0 flex-1 overflow-auto"
+          className="scrollbar-gutter-both min-h-0 flex-1 overflow-auto select-text"
         >
           <table
             aria-label={`${props.name}: ${rows.table}`}

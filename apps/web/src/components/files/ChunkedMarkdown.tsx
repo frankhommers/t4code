@@ -67,7 +67,7 @@ export function ChunkedMarkdown(props: {
     <div
       // Clicking the text focuses the preview, so Select All stays inside it.
       tabIndex={-1}
-      className="flex min-h-0 flex-1 flex-col outline-none"
+      className="flex min-h-0 flex-1 flex-col outline-none select-text"
       onKeyDown={selectRenderedContentOnSelectAll}
       onCopy={(event) => {
         // Select All only reaches rendered pieces; copying all of it copies the whole file.
