@@ -383,7 +383,7 @@ function ComposerMentionNodeView({ node }: NodeViewProps) {
     <NodeViewWrapper as="span" className={CHIP_NODE_SELECTION_CLASS_NAME}>
       <Tooltip>
         <TooltipTrigger render={chip} />
-        <TooltipPopup side="top" className="pointer-events-auto">
+        <TooltipPopup side="top" className="pointer-events-auto select-text">
           <WorkspaceEntryTooltip
             path={path}
             environmentId={actions.environmentId}

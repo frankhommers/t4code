@@ -545,7 +545,7 @@ export function ProjectTodosSection(props: ProjectTodosSectionProps) {
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span
                           className={cn(
-                            "text-xs font-medium leading-snug text-foreground break-words",
+                            "select-text text-xs font-medium leading-snug text-foreground break-words",
                             isCompleted && "line-through text-muted-foreground",
                           )}
                         >
@@ -587,7 +587,7 @@ export function ProjectTodosSection(props: ProjectTodosSectionProps) {
                       </div>
 
                       {item.bodyPreview.length > 0 ? (
-                        <p className="mt-1 line-clamp-2 text-2xs leading-relaxed text-muted-foreground">
+                        <p className="mt-1 line-clamp-2 select-text text-2xs leading-relaxed text-muted-foreground">
                           {item.bodyPreview}
                         </p>
                       ) : null}

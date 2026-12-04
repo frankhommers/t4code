@@ -570,7 +570,7 @@ function QueuedMessage(props: {
             ) : null}
             {/* In full, like a sent turn: a queued message is read before it is sent. */}
             {props.previewText ? (
-              <p className="whitespace-pre-wrap wrap-anywhere">{props.previewText}</p>
+              <p className="select-text whitespace-pre-wrap wrap-anywhere">{props.previewText}</p>
             ) : null}
           </div>
         ) : null}

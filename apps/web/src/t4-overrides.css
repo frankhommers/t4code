@@ -475,3 +475,65 @@ html
 .model-picker-scrollbar-none::-webkit-scrollbar {
   display: none;
 }
+
+/* ==================== Lock #42: Native App UI Text Selection ==================== */
+/* Desktop/Web app chrome stays non-selectable like a native macOS app, while
+   inputs, editors, chat prose, diffs, previews, logs, and alerts opt back in.
+   Living in @layer base ensures Tailwind's select-none / select-text utilities
+   and unlayered rules in index.css always win cleanly without !important. */
+@layer base {
+  html,
+  body {
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  input:not(
+    [type="checkbox"],
+    [type="radio"],
+    [type="range"],
+    [type="color"],
+    [type="button"],
+    [type="submit"],
+    [type="reset"],
+    [type="file"]
+  ),
+  textarea,
+  [contenteditable]:not([contenteditable="false"]),
+  .composer-tiptap,
+  .ProseMirror {
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
+  .chat-markdown,
+  [data-assistant-citation-source],
+  article,
+  diffs-container,
+  [data-preview-row],
+  pre:not(.select-none *),
+  code:not(
+    button *,
+    [role="button"] *,
+    [role="menuitem"] *,
+    [role="option"] *,
+    kbd *,
+    .select-none *
+  ),
+  [data-slot="alert"]:not([data-variant="sidebar"]) [data-slot="alert-description"] {
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
+  /* Interactive controls nested inside selectable surfaces stay chrome-like unless
+     they explicitly opt in with .select-text (e.g. .chat-markdown-file-link, revealed secrets). */
+  button,
+  [role="button"],
+  [role="tab"],
+  [role="menuitem"],
+  [role="option"],
+  kbd {
+    user-select: none;
+    -webkit-user-select: none;
+  }
+}

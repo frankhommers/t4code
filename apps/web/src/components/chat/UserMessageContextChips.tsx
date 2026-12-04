@@ -100,7 +100,7 @@ function UserMessageMentionChip(props: {
           </ContextChip>
         }
       />
-      <TooltipPopup className="pointer-events-auto">
+      <TooltipPopup className="pointer-events-auto select-text">
         <WorkspaceEntryTooltip
           path={props.record.path}
           environmentId={ctx.activeThreadEnvironmentId}
