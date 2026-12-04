@@ -996,6 +996,9 @@ const layerRuntimeDependencies = layerRuntimeCoreDependencies.pipe(
   ),
   Layer.provideMerge(TailscaleHealth.layer.pipe(Layer.provide(layerTailscaleHost))),
   Layer.provideMerge(ServerLifecycleEvents.layer),
+  // PeerLinks.layer is memoized and first built inside RuntimeLayer.layerProduction, so
+  // TailscaleHost must be in context here before that first build captures Option.none().
+  Layer.provideMerge(layerTailscaleHost),
   // GitVcsDriver.layer is memoized and some of its build sites live outside this file, so the
   // fetch interval goes in context here, before the first build captures it.
   Layer.provideMerge(VcsAutomaticFetchInterval.layer.pipe(Layer.provide(layerServerSettings))),
