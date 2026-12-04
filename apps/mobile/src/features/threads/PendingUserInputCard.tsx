@@ -280,7 +280,7 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
         contentContainerClassName="px-4 pb-3 pt-1"
         keyboardShouldPersistTaps="handled"
         nestedScrollEnabled
-        showsVerticalScrollIndicator
+        showsVerticalScrollIndicator={false}
         style={{ flexShrink: 1 }}
       >
         {!canRespond ? (

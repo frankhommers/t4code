@@ -481,4 +481,51 @@ describe("host context compatibility", () => {
     );
     expect(midLine.nextText).toBe(`hello\n${serializedFirst} world`);
   });
+
+  it("exposes quote excerpt, flattened comment preview, and 1-based index for citation editor tokens", () => {
+    const envId = EnvironmentId.make("env-1");
+    const first = serializeAssistantCitation({
+      version: 1,
+      environmentId: envId,
+      threadId: ThreadId.make("thread-1"),
+      messageId: MessageId.make("message-1"),
+      text: "还是旧的 8 SKU 版本",
+      comment: "毫无疑问，\n直接需要更新",
+      start: 0,
+      end: 12,
+      prefix: "",
+      suffix: "",
+    });
+    const second = serializeAssistantCitation({
+      version: 1,
+      environmentId: envId,
+      threadId: ThreadId.make("thread-1"),
+      messageId: MessageId.make("message-1"),
+      text: "旧方案默认 macOS 是原生开发",
+      start: 20,
+      end: 35,
+      prefix: "",
+      suffix: "",
+    });
+    const prompt = `${first}\n${second}`;
+    const tokens = composerContextEditorTokens(
+      prompt,
+      collectComposerInlineTokens(prompt, { findMath: markdownMathRanges }),
+      composerSkillLabels([]),
+    );
+    expect(tokens).toEqual([
+      expect.objectContaining({
+        type: "citation",
+        value: "还是旧的 8 SKU 版本",
+        comment: "毫无疑问， 直接需要更新",
+        citationIndex: 1,
+      }),
+      expect.objectContaining({
+        type: "citation",
+        value: "旧方案默认 macOS 是原生开…",
+        comment: undefined,
+        citationIndex: 2,
+      }),
+    ]);
+  });
 });

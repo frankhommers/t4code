@@ -281,11 +281,17 @@ export function composerContextEditorTokens(
       value: mention.model,
       ...mention,
     })),
-    ...citations.map((ref) => ({
-      type: "citation" as const,
-      value: assistantCitationLabel(ref.citation),
-      ...ref,
-    })),
+    ...citations.map((ref, index) => {
+      const { comment: rawComment, ...quotedCitation } = ref.citation;
+      const comment = rawComment?.trim().replace(/\s+/g, " ") || undefined;
+      return {
+        type: "citation" as const,
+        value: assistantCitationLabel(quotedCitation),
+        comment,
+        citationIndex: index + 1,
+        ...ref,
+      };
+    }),
   ].sort((a, b) => a.start - b.start);
 }
 

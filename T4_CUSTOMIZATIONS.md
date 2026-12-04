@@ -543,9 +543,13 @@ Each entry uses `<!-- t4-lock: <id> -->` and explicit path prefixes/files so `sc
   - `apps/web/src/t4-overrides.css`
   - `apps/mobile/src/lib/composerContext.ts`
   - `apps/mobile/src/features/threads/ThreadDetailScreen.tsx`
+  - `apps/mobile/src/native/T3ComposerEditor.ios.tsx`
+  - `apps/mobile/src/native/T3ComposerEditor.native.tsx`
+  - `apps/mobile/modules/t3-composer-editor/ios/T3ComposerEditorView.swift`
+  - `apps/mobile/modules/t3-composer-editor/android/src/main/java/expo/modules/t3composereditor/T3ContextChip.kt`
 - **Non-Negotiable Invariants**:
   - Inserting an assistant citation via `citeAssistantText` (`ensureLeadingNewline: true` on Web/Desktop; `buildStandaloneAssistantCitationInsertion` in Mobile's `handleCiteAssistantText`, covering text, block, and image citations) places each new citation on its own line (`\n`) whenever preceding non-empty content exists on the current line (trimming trailing horizontal spaces before the caret), and on Web/Desktop canceling a newly inserted citation (`removeOnCancel.beforeNewline` / `replacedBefore`) cleanly undoes the paragraph break and restores the previous trailing whitespace.
-  - Inside the composer (`AssistantCitationChip`), each citation stays a single cohesive atomic node (no heavy card border/box) rendered on its own visual line (including same-paragraph fallback via `.composer-tiptap` CSS without phantom trailing blank lines): blue quoted excerpt (`assistantCitationLabel` without duplicating the comment), normal foreground comment text flowing inline right beside it, and the edit (`PencilIcon`) button at the end.
+  - Inside the composer (`AssistantCitationChip` on Web/Desktop; native `T3ComposerEditorView.swift` / `T3ContextChip.kt` on Mobile), each citation stays a single cohesive atomic node (no heavy card border/box) rendered on its own visual line with a circled 1-based ordinal badge (`①`, `②`, `③`), accent-colored quoted excerpt (`assistantCitationLabel` without duplicating/replacing with the comment), and normal foreground comment text flowing inline right beside it whenever a comment exists (including synced drafts from another device).
 
 ### 28. Narrow-Viewport Compact Single-Line Pill Composer
 

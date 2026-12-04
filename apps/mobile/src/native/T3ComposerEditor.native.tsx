@@ -225,7 +225,14 @@ export function ComposerEditor({
                     ? token.value
                     : fileDisplayName(token.value),
           detail: token.type === "context" ? composerChipSizeSuffix(record, messages, locale) : "",
-          iconUri: model ? modelChipIconUri(model) : contextChipIconUri(icon),
+          badge: token.type === "citation" ? String(token.citationIndex) : undefined,
+          comment: token.type === "citation" ? token.comment : undefined,
+          iconUri:
+            token.type === "citation"
+              ? undefined
+              : model
+                ? modelChipIconUri(model)
+                : contextChipIconUri(icon),
           tintsIcon: model ? modelChipIcon(model).tintsIcon : icon.kind === "chip",
         };
       }),

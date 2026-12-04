@@ -10,6 +10,8 @@ private struct ComposerTokenPayload: Decodable, Equatable {
   let accent: String?
   let tintsIcon: Bool?
   let detail: String?
+  let badge: String?
+  let comment: String?
   var start: Int
   var end: Int
 
@@ -1151,8 +1153,8 @@ public final class T3ComposerEditorView: ExpoView, UITextViewDelegate, UITextDro
   }
 
   private func makeAttachmentString(_ token: ComposerTokenPayload) -> NSAttributedString {
-    let color = token.accent.flatMap { UIColor(composerHex: $0) }
-      ?? UIColor(composerHex: theme.text) ?? .label
+    let textColor = UIColor(composerHex: theme.text) ?? .label
+    let color = token.accent.flatMap { UIColor(composerHex: $0) } ?? textColor
     let chipFont = UIFont(name: "DMSans-Medium", size: fontSize)
       ?? UIFont.systemFont(ofSize: fontSize, weight: .medium)
     let icon = token.iconUri.flatMap(iconImage(for:)).map {
@@ -1161,8 +1163,11 @@ public final class T3ComposerEditorView: ExpoView, UITextViewDelegate, UITextDro
     let image = renderChip(
       label: token.label,
       detail: token.detail,
+      badge: token.badge,
+      comment: token.comment,
       icon: icon,
       color: color,
+      textColor: textColor,
       font: chipFont
     )
     let attachment = ComposerTextAttachment(
@@ -1179,13 +1184,154 @@ public final class T3ComposerEditorView: ExpoView, UITextViewDelegate, UITextDro
     return attributedAttachment
   }
 
+  private static func badgeForegroundColor(for background: UIColor) -> UIColor {
+    var red: CGFloat = 0
+    var green: CGFloat = 0
+    var blue: CGFloat = 0
+    var alpha: CGFloat = 0
+    if background.getRed(&red, green: &green, blue: &blue, alpha: &alpha) {
+      let luminance = 0.299 * red + 0.587 * green + 0.114 * blue
+      return luminance < 0.62 ? .white : .black
+    }
+    return .white
+  }
+
   private func renderChip(
     label: String,
     detail: String?,
+    badge: String?,
+    comment: String?,
     icon: UIImage?,
     color: UIColor,
+    textColor: UIColor,
     font: UIFont
   ) -> UIImage {
+    let hasBadge = !(badge?.isEmpty ?? true)
+    let hasComment = !(comment?.isEmpty ?? true)
+    let isCitationStyle = hasBadge || hasComment
+
+    let iconSide = font.pointSize
+    let padding: CGFloat = 5
+    let height = ceil(font.ascender - font.descender)
+    // A long path would otherwise draw a chip wider than the composer and clip. Cap the label
+    // to the text the editor can actually show and truncate inside it, as Android's
+    // `maximumWidth` does, so the chip always fits the line it sits on.
+    let hasMeasuredContainerWidth = textView.textContainer.size.width > 0
+    let availableWidth = hasMeasuredContainerWidth
+      ? textView.textContainer.size.width - textView.textContainer.lineFragmentPadding * 2
+      : (textView.window?.bounds.width ?? bounds.width)
+    if !hasMeasuredContainerWidth || availableWidth <= 0 {
+      chipsNeedMeasuredWidth = true
+    } else {
+      lastChipRenderedWidth = bounds.width
+    }
+
+    let badgeText = badge ?? ""
+    let badgeFont = UIFont.monospacedDigitSystemFont(
+      ofSize: max(10, round(font.pointSize * 0.68)),
+      weight: .bold
+    )
+    let badgeHeight = round(font.pointSize * 0.96)
+    let badgeAttr = hasBadge
+      ? NSAttributedString(
+          string: badgeText,
+          attributes: [
+            .font: badgeFont,
+            .foregroundColor: Self.badgeForegroundColor(for: color),
+          ]
+        )
+      : nil
+    let badgeWidth: CGFloat = if let badgeAttr {
+      max(badgeHeight, ceil(badgeAttr.size().width + 7))
+    } else {
+      0
+    }
+    let leadingSlot: CGFloat = hasBadge
+      ? (badgeWidth + 5)
+      : (icon == nil ? 0 : iconSide * 1.25)
+
+    if isCitationStyle {
+      let tailParagraph = NSMutableParagraphStyle()
+      tailParagraph.alignment = .left
+      tailParagraph.lineBreakMode = .byTruncatingTail
+
+      let quoteAttr = NSAttributedString(
+        string: label,
+        attributes: [.font: font, .foregroundColor: color, .paragraphStyle: tailParagraph]
+      )
+      let availableContentWidth = max(font.pointSize * 3, availableWidth - padding * 2 - leadingSlot)
+      let quoteNaturalWidth = ceil(quoteAttr.size().width)
+
+      let commentFont = UIFont(name: "DMSans-Regular", size: font.pointSize)
+        ?? UIFont.systemFont(ofSize: font.pointSize, weight: .regular)
+      let commentAttr = hasComment
+        ? NSAttributedString(
+            string: comment ?? "",
+            attributes: [.font: commentFont, .foregroundColor: textColor, .paragraphStyle: tailParagraph]
+          )
+        : nil
+      let commentGap: CGFloat = 6
+      let commentNaturalWidth = commentAttr.map { ceil($0.size().width) } ?? 0
+
+      let quoteWidth: CGFloat
+      let commentWidth: CGFloat
+      if hasComment {
+        if quoteNaturalWidth + commentGap + commentNaturalWidth <= availableContentWidth {
+          quoteWidth = quoteNaturalWidth
+          commentWidth = commentNaturalWidth
+        } else {
+          let maxQuoteWidth = floor(availableContentWidth * 0.44)
+          quoteWidth = min(quoteNaturalWidth, maxQuoteWidth)
+          commentWidth = max(0, min(commentNaturalWidth, availableContentWidth - quoteWidth - commentGap))
+        }
+      } else {
+        quoteWidth = min(quoteNaturalWidth, availableContentWidth)
+        commentWidth = 0
+      }
+
+      let contentWidth = quoteWidth + (commentWidth > 0 ? commentGap + commentWidth : 0)
+      let width = ceil(padding * 2 + leadingSlot + contentWidth)
+      let format = UIGraphicsImageRendererFormat.preferred()
+      format.opaque = false
+      let renderer = UIGraphicsImageRenderer(size: CGSize(width: width, height: height), format: format)
+      return renderer.image { _ in
+        if let badgeAttr {
+          let badgeRect = CGRect(
+            x: padding,
+            y: (height - badgeHeight) / 2,
+            width: badgeWidth,
+            height: badgeHeight
+          )
+          color.setFill()
+          UIBezierPath(roundedRect: badgeRect, cornerRadius: badgeHeight / 2).fill()
+          let textSize = badgeAttr.size()
+          badgeAttr.draw(
+            at: CGPoint(
+              x: badgeRect.minX + (badgeRect.width - textSize.width) / 2,
+              y: badgeRect.minY + (badgeRect.height - textSize.height) / 2
+            )
+          )
+        } else if let icon {
+          icon.draw(
+            in: CGRect(x: padding, y: (height - iconSide) / 2, width: iconSide, height: iconSide)
+          )
+        }
+        quoteAttr.draw(
+          in: CGRect(x: padding + leadingSlot, y: 0, width: quoteWidth, height: height)
+        )
+        if let commentAttr, commentWidth > 0 {
+          commentAttr.draw(
+            in: CGRect(
+              x: padding + leadingSlot + quoteWidth + commentGap,
+              y: 0,
+              width: commentWidth,
+              height: height
+            )
+          )
+        }
+      }
+    }
+
     let paragraph = NSMutableParagraphStyle()
     paragraph.alignment = .left
     paragraph.lineBreakMode = .byTruncatingMiddle
@@ -1204,25 +1350,9 @@ public final class T3ComposerEditorView: ExpoView, UITextViewDelegate, UITextDro
         )
       )
     }
-    let iconSide = font.pointSize
-    let iconSlot: CGFloat = icon == nil ? 0 : iconSide * 1.25
-    let padding: CGFloat = 5
-    let height = ceil(font.ascender - font.descender)
-    // A long path would otherwise draw a chip wider than the composer and clip. Cap the label
-    // to the text the editor can actually show and truncate inside it, as Android's
-    // `maximumWidth` does, so the chip always fits the line it sits on.
-    let hasMeasuredContainerWidth = textView.textContainer.size.width > 0
-    let availableWidth = hasMeasuredContainerWidth
-      ? textView.textContainer.size.width - textView.textContainer.lineFragmentPadding * 2
-      : (textView.window?.bounds.width ?? bounds.width)
-    if !hasMeasuredContainerWidth || availableWidth <= 0 {
-      chipsNeedMeasuredWidth = true
-    } else {
-      lastChipRenderedWidth = bounds.width
-    }
-    let maximumLabelWidth = max(font.pointSize * 3, availableWidth - padding * 2 - iconSlot)
+    let maximumLabelWidth = max(font.pointSize * 3, availableWidth - padding * 2 - leadingSlot)
     let labelWidth = min(attributedLabel.size().width, maximumLabelWidth)
-    let width = ceil(padding * 2 + iconSlot + labelWidth)
+    let width = ceil(padding * 2 + leadingSlot + labelWidth)
     let format = UIGraphicsImageRendererFormat.preferred()
     format.opaque = false
     let renderer = UIGraphicsImageRenderer(size: CGSize(width: width, height: height), format: format)
@@ -1235,7 +1365,7 @@ public final class T3ComposerEditorView: ExpoView, UITextViewDelegate, UITextDro
       // Exactly the measured width: a spare pixel here would let a capped label draw past
       // the cap instead of truncating inside it.
       attributedLabel.draw(
-        in: CGRect(x: padding + iconSlot, y: 0, width: labelWidth, height: height)
+        in: CGRect(x: padding + leadingSlot, y: 0, width: labelWidth, height: height)
       )
     }
   }
