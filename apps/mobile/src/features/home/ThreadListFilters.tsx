@@ -134,15 +134,16 @@ export function ThreadListFilters(props: {
           }
         }}
       />
-      {props.onToggleNeedsDecision ? (
+      {props.onToggleNeedsDecision &&
+      ((props.needsDecisionCount ?? 0) > 0 || Boolean(props.needsDecisionOnly)) ? (
         <Chip
-          label={
-            props.needsDecisionCount && props.needsDecisionCount > 0
-              ? gt`Needs decision (${{ count: props.needsDecisionCount }})`
-              : gt`Needs decision`
-          }
+          label={gt`Needs decision`}
           accessibilityLabel={gt`Filter threads needing a decision`}
-          icon="exclamationmark.circle"
+          trailingText={
+            (props.needsDecisionCount ?? 0) >= 2 ? String(props.needsDecisionCount) : undefined
+          }
+          trailingIcon={props.needsDecisionCount === 1 ? "hand.raised" : undefined}
+          trailingIconSize={13}
           selected={Boolean(props.needsDecisionOnly)}
           glass
           onPress={props.onToggleNeedsDecision}

@@ -18,6 +18,8 @@ export function Chip(props: {
   readonly selected?: boolean;
   readonly icon?: AppSymbolName;
   readonly trailingIcon?: AppSymbolName;
+  readonly trailingIconSize?: number;
+  readonly trailingText?: string;
   readonly size?: "small" | "default";
   readonly glass?: boolean;
   readonly colorScheme?: "light" | "dark";
@@ -51,8 +53,22 @@ export function Chip(props: {
       >
         {props.label}
       </AppText>
-      {props.trailingIcon ? (
-        <SymbolView name={props.trailingIcon} size={11} tintColorClassName={iconColor} />
+      {props.trailingText ? (
+        <AppText
+          textRole={small ? "caption" : "footnote"}
+          className={cn(
+            "font-t3-bold tabular-nums",
+            props.selected ? "text-primary-foreground" : "text-foreground",
+          )}
+        >
+          {props.trailingText}
+        </AppText>
+      ) : props.trailingIcon ? (
+        <SymbolView
+          name={props.trailingIcon}
+          size={props.trailingIconSize ?? 11}
+          tintColorClassName={iconColor}
+        />
       ) : null}
     </>
   );
