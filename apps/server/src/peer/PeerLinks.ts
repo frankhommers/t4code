@@ -69,9 +69,14 @@ const PeerHttpApi = HttpApi.make(EnvironmentHttpApi.identifier)
 
 /** Cooldown between best-effort authenticated tailnet route syncs per peer during listing. */
 const TAILNET_ROUTE_SYNC_COOLDOWN_MS = 60_000;
+/** Short retry cooldown after a transient route-sync failure or timeout. */
+const TAILNET_ROUTE_SYNC_FAILURE_COOLDOWN_MS = 10_000;
 /** Longer cooldown once a peer confirms it has no active pinned-TLS tailnet route. */
 const TAILNET_ROUTE_NONE_COOLDOWN_MS = 300_000;
-const TAILNET_ROUTE_SYNC_TIMEOUT = Duration.seconds(2);
+/** High enough for slow relay/Cloudflare Tunnel cold handshakes so rotated tailnet ports still sync. */
+const TAILNET_ROUTE_SYNC_TIMEOUT = Duration.seconds(8);
+/** Bounded cold-start wait when Tailscale is active so the first probe/call after restart still uses it. */
+const COLD_TAILSCALE_SNAPSHOT_TIMEOUT = Duration.millis(1_500);
 /** Short-lived negative backoff after a candidate route fails pre-dispatch, while alternates exist. */
 const ROUTE_FAILURE_BACKOFF_MS = 30_000;
 /** Cache TTL for relay URLs read from config/secret store during link transport classification. */
@@ -86,7 +91,7 @@ const LINK_REDIRECT_URI = "http://127.0.0.1/t3code-peer-link";
 export const probeTimeout = (origin: string) =>
   isLocalLoopbackHost(new URL(origin).hostname) ? Duration.seconds(3) : Duration.seconds(10);
 /** How long a listing waits on a link's addresses; a real call still gives a waking peer `probeTimeout`. */
-const LIST_PROBE_TIMEOUT = Duration.seconds(3);
+const LIST_PROBE_TIMEOUT = Duration.seconds(5);
 
 /** Node's TLS verification code in a failed request's cause chain, if any. */
 export const certificateErrorCode = (error: unknown) => {
@@ -409,14 +414,21 @@ const make = Effect.gen(function* () {
       Effect.provideService(HttpClient.HttpClient, client),
     );
 
-  const readTailscaleSnapshot = (allowStatusRead = false): Effect.Effect<TailscaleStatus | null> =>
+  const readTailscaleSnapshot = (
+    mode: "snapshot-only" | "warm-bounded" | "full" = "snapshot-only",
+  ): Effect.Effect<TailscaleStatus | null> =>
     Option.isNone(tailscaleHost)
       ? Effect.succeed(null)
       : Effect.gen(function* () {
           const snapshot = yield* tailscaleHost.value.snapshot;
-          if (snapshot !== null || !allowStatusRead) return snapshot;
+          if (snapshot !== null || mode === "snapshot-only") return snapshot;
           if (!(yield* tailscaleHost.value.inUse)) return null;
-          return yield* tailscaleHost.value.status.pipe(Effect.orElseSucceed(() => null));
+          const read = tailscaleHost.value.status.pipe(Effect.orElseSucceed(() => null));
+          if (mode === "full") return yield* read;
+          return yield* read.pipe(
+            Effect.timeoutOption(COLD_TAILSCALE_SNAPSHOT_TIMEOUT),
+            Effect.map(Option.getOrElse(() => null)),
+          );
         });
 
   const readRelayUrls: Effect.Effect<ReadonlyArray<string>> = Effect.gen(function* () {
@@ -1058,7 +1070,7 @@ const make = Effect.gen(function* () {
     routeSyncNextAllowedByEnv.delete(peer.environmentId);
     clearRouteBackoffsForEnv(peer.environmentId);
     if (isTrustedTailnetSyncSource(primary)) {
-      const localTailscale = yield* readTailscaleSnapshot(true);
+      const localTailscale = yield* readTailscaleSnapshot("full");
       if (localTailscale?.backendState === "Running") {
         // Learn any authenticated pinned-TLS Tailscale route right away over the trusted link.
         yield* syncTailnetRouteOverLink(
@@ -1114,7 +1126,13 @@ const make = Effect.gen(function* () {
             new TextDecoder().decode(tokenBytes.value),
             input.httpClient,
           );
-          if (Option.isSome(synced) && synced.value === null) {
+          if (Option.isNone(synced)) {
+            const finishedMs = yield* Clock.currentTimeMillis;
+            routeSyncNextAllowedByEnv.set(
+              input.environmentId,
+              finishedMs + TAILNET_ROUTE_SYNC_FAILURE_COOLDOWN_MS,
+            );
+          } else if (synced.value === null) {
             const finishedMs = yield* Clock.currentTimeMillis;
             routeSyncNextAllowedByEnv.set(
               input.environmentId,
@@ -1235,7 +1253,7 @@ const make = Effect.gen(function* () {
       DateTime.now,
       Clock.currentTimeMillis,
       readAllTailnetBindings,
-      readTailscaleSnapshot(false),
+      readTailscaleSnapshot("warm-bounded"),
       readRelayUrls,
     ]);
     return yield* Effect.forEach(
@@ -1283,7 +1301,7 @@ const make = Effect.gen(function* () {
       const urls = yield* decodeUrls(urlsJson);
       const [nowMs, tailscaleStatus] = yield* Effect.all([
         Clock.currentTimeMillis,
-        readTailscaleSnapshot(false),
+        readTailscaleSnapshot("snapshot-only"),
       ]);
       const { active, backedOff } = eligibleCandidatesFor({
         environmentId,
@@ -1393,7 +1411,7 @@ const make = Effect.gen(function* () {
       const [nowMs, binding, tailscaleStatus, relayUrls] = yield* Effect.all([
         Clock.currentTimeMillis,
         readTailnetBinding(environmentId),
-        readTailscaleSnapshot(false),
+        readTailscaleSnapshot("warm-bounded"),
         readRelayUrls,
       ]);
       const { active, backedOff } = eligibleCandidatesFor({

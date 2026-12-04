@@ -166,7 +166,7 @@ const make = Effect.gen(function* () {
       const active = yield* inUse;
       if (active) {
         snapshotRefreshing = true;
-        yield* freshStatus.pipe(
+        yield* status.pipe(
           Effect.ignore,
           Effect.ensuring(
             Effect.sync(() => {
