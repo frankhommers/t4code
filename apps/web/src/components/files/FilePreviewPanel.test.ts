@@ -480,9 +480,9 @@ Third}`;
       [{ kernelspec: { name: { toString: null } } }, "text"],
       [{ language_info: { name: { toString: null } }, kernelspec: { language: "r" } }, "r"],
     ] as const) {
-      expect(openNotebook(bytes(JSON.stringify({ nbformat: 4, metadata, cells: [] })))).toMatchObject(
-        { language: expected },
-      );
+      expect(
+        openNotebook(bytes(JSON.stringify({ nbformat: 4, metadata, cells: [] }))),
+      ).toMatchObject({ language: expected });
     }
     // IPython traceback frames can omit trailing newlines or place ANSI resets after them.
     const failed = openNotebook(

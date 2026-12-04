@@ -3152,8 +3152,8 @@
   "e64a058cde21bcdc": "Aktualisiere Client und Server auf kompatible Versionen.",
   "2682ac8c9cb59733": "Upload fehlgeschlagen. Zum Wiederholen tippen.",
   "e8e07f50232cd188": "0 Byte",
-  "afdd4f7405c2b82b": [["size"], " MB"],
   "355422b3b11276a5": [["size"], " KB"],
+  "afdd4f7405c2b82b": [["size"], " MB"],
   "de748d475a22455f": [["count"], " MB"],
   "6cb5e268412dbce5": [["count"], " KB"],
   "8393d630bdc22274": [
@@ -6299,7 +6299,9 @@
   "47405be6479f2642": "Thread",
   "39727ba5f67a4a40": ["Thread auf ", ["label"]],
   "fc03a45686bf5d40": "Bild konnte nicht zitiert werden",
+  "adf5b34fa8c2558e": "Video konnte nicht gespeichert werden",
   "5d9ec13a4496fad2": "Bild konnte nicht gespeichert werden",
+  "803b8be95bc84f86": ["In ", ["folder"], " gespeichert"],
   "cf490a84cde4fe7f": "Bild wird zitiert…",
   "dd8782239b1e0228": "Bild zitieren",
   "3751256d2cd6d469": "Vollständigen Pfad kopieren",
@@ -6307,6 +6309,8 @@
   "a8d56811af708de0": "Relativen Pfad kopieren",
   "e3c66e03f487e479": "URL kopieren",
   "dc739255cb39d311": "Im Dateibetrachter öffnen",
+  "bfea4e1c08096661": "Video wird gespeichert…",
+  "aaa8d2ef5b9ce1ab": "Video speichern",
   "185e40f146327a75": "Bild wird gespeichert…",
   "e5d6452f7cc33d19": "Bild speichern",
   "4a9289e77a1b2b26": "Teilen-Menü wird geöffnet…",
@@ -7575,11 +7579,6 @@
   "f21cba54359bc29e": "Die Datei konnte nicht dargestellt werden.",
   "5957c075ecbc3906": "Vorschau fehlgeschlagen",
   "c93f1b3dfbe58a92": "Zu groß zum Durchsuchen",
-  "c1d2d725cc63205d": [
-    "Durchsuchen funktioniert bis ",
-    ["size"],
-    ". Speichere die ZIP-Datei, um sie in einer anderen App zu öffnen."
-  ],
   "ea130b171ebcb8cd": "Download abgebrochen",
   "bde787813659d239": "Die ZIP-Datei wurde nicht heruntergeladen. Versuch es erneut, um ihre Dateien aufzulisten.",
   "b401dc3c2f7e61bb": "Diese ZIP-Datei konnte nicht heruntergeladen werden",
@@ -7602,6 +7601,11 @@
     " bei dieser Verbindung."
   ],
   "38c6c6f018794713": "Die ZIP-Datei wird heruntergeladen, damit ihre Dateien aufgelistet werden können.",
+  "c1d2d725cc63205d": [
+    "Durchsuchen funktioniert bis ",
+    ["size"],
+    ". Speichere die ZIP-Datei, um sie in einer anderen App zu öffnen."
+  ],
   "d54c1e5dcbd19298": "Dateien in der ZIP-Datei filtern",
   "1b3dad9b33723237": [
     [
