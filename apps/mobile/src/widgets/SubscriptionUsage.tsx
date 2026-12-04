@@ -345,10 +345,8 @@ export function SubscriptionUsage(
       >
         {Array.from({ length: segments }, (_, index) => index).flatMap((index) => {
           const lit = Math.max(0, Math.min(1, filled - index));
-          const inDeficit = showPaceTick && index < paceSlot && lit < 1;
           // Use translucent foreground so unfilled slots stay clearly legible over iOS dark/Liquid Glass surfaces.
           const trackOpacity = monochromeBar ? 0.22 : appearance === "dark" ? 0.16 : 0.11;
-          const deficitOpacity = appearance === "dark" ? 0.34 : 0.28;
           const segmentNode = (
             <ZStack key={index} modifiers={[frame({ maxWidth: Infinity }), frame({ height })]}>
               <RoundedRectangle
@@ -360,17 +358,6 @@ export function SubscriptionUsage(
                   frame({ height }),
                 ]}
               />
-              {inDeficit ? (
-                <RoundedRectangle
-                  cornerRadius={cornerRadius}
-                  modifiers={[
-                    foregroundStyle(fillColor),
-                    opacity(deficitOpacity),
-                    frame({ maxWidth: Infinity }),
-                    frame({ height }),
-                  ]}
-                />
-              ) : null}
               {lit > 0 ? (
                 <RoundedRectangle
                   cornerRadius={cornerRadius}
