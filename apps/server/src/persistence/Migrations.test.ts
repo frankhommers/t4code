@@ -17,7 +17,15 @@ import {
 } from "@t3tools/shared/databaseMigrationLog";
 import * as DatabaseMigrationProgress from "./DatabaseMigrationProgress.ts";
 
-import { migrationManifest, runMigrations } from "./Migrations.ts";
+import { hasPendingMigrations, migrationManifest, runMigrations } from "./Migrations.ts";
+import * as Migrator from "effect/sql/Migrator";
+import PeerLinkReachabilityErrors from "./Migrations/120_PeerLinkReachabilityErrors.ts";
+import WorkflowOpenedRunReceipts from "./Migrations/122_WorkflowOpenedRunReceipts.ts";
+import WorkflowRunTagIndex from "./Migrations/123_WorkflowRunTagIndex.ts";
+import PullRequestThreadIndex from "./Migrations/124_PullRequestThreadIndex.ts";
+import ScheduledTaskPendingOutcome from "./Migrations/126_ScheduledTaskPendingOutcome.ts";
+import ScheduledRunPromptIndex from "./Migrations/127_ScheduledRunPromptIndex.ts";
+import { ensureTailnetDeviceBlocksTable } from "./tailnetDeviceBlocksTable.ts";
 
 const v2Migrations = migrationManifest.filter(([id]) => id >= 55);
 const newerMigrationId = Math.max(...migrationManifest.map(([id]) => id)) + 1;
@@ -250,6 +258,108 @@ describe("runMigrations", () => {
       `;
 
       assert.deepStrictEqual(yield* runMigrations(), []);
+    }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
+  );
+});
+
+const schemaNames = (type: "table" | "index", name: string) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const rows = yield* sql<{ readonly name: string }>`
+      SELECT name FROM sqlite_master WHERE type = ${type} AND name = ${name}
+    `;
+    return rows.length;
+  });
+
+const columnNames = (table: string) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const rows = yield* sql<{ readonly name: string }>`
+      SELECT name FROM pragma_table_info(${table})
+    `;
+    return rows.map((row) => row.name);
+  });
+
+// What T4 builds before this fix recorded: the Tailscale table as 119, without T3's 121 and 125.
+const seedT4History = (throughId: number) =>
+  Effect.gen(function* () {
+    yield* runMigrations({ toMigrationInclusive: 118 });
+    const later = {
+      "119_AuthTailnetDeviceBlocks": Effect.asVoid(ensureTailnetDeviceBlocksTable),
+      "120_PeerLinkReachabilityErrors": PeerLinkReachabilityErrors,
+      "122_WorkflowOpenedRunReceipts": WorkflowOpenedRunReceipts,
+      "123_WorkflowRunTagIndex": WorkflowRunTagIndex,
+      "124_PullRequestThreadIndex": PullRequestThreadIndex,
+      "126_ScheduledTaskPendingOutcome": ScheduledTaskPendingOutcome,
+      "127_ScheduledRunPromptIndex": ScheduledRunPromptIndex,
+    };
+    yield* Migrator.make({})({
+      loader: Migrator.fromRecord(
+        Object.fromEntries(
+          Object.entries(later).filter(([key]) => Number(key.split("_")[0]) <= throughId),
+        ),
+      ),
+    });
+  });
+
+describe("T3 Code and T4 share a database", () => {
+  it.effect("creates the Tailscale table without taking a T3 Code migration id", () =>
+    Effect.gen(function* () {
+      yield* runMigrations();
+      assert.deepStrictEqual(yield* history, migrationManifest);
+      assert.strictEqual(yield* schemaNames("table", "auth_tailnet_device_blocks"), 1);
+      assert.isFalse(yield* hasPendingMigrations());
+      assert.deepStrictEqual(yield* runMigrations(), []);
+    }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
+  );
+
+  it.effect("opens a T3 Code database and keeps its history as T3 Code wrote it", () =>
+    Effect.gen(function* () {
+      // T3 Code's ids are this build's, without the Tailscale table.
+      yield* runMigrations({ toMigrationInclusive: 127 });
+      assert.strictEqual(yield* schemaNames("table", "auth_tailnet_device_blocks"), 0);
+      assert.isTrue(yield* hasPendingMigrations());
+
+      assert.deepStrictEqual(yield* runMigrations(), []);
+      assert.deepStrictEqual(yield* history, migrationManifest);
+      assert.strictEqual(yield* schemaNames("table", "auth_tailnet_device_blocks"), 1);
+    }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
+  );
+
+  it.effect("repairs a database a T4 build recorded the Tailscale table as 119 in", () =>
+    Effect.gen(function* () {
+      yield* seedT4History(127);
+      assert.isTrue(yield* hasPendingMigrations());
+
+      assert.deepStrictEqual(yield* runMigrations(), [
+        [119, "WorkflowRunSubject"],
+        [121, "AgentFeedbackErrorCode"],
+        [125, "WorkflowRunReferenceLookup"],
+      ]);
+      assert.deepStrictEqual(yield* history, migrationManifest);
+      assert.includeMembers(yield* columnNames("workflow_runs"), [
+        "subject_kind",
+        "subject_key",
+        "subject_url",
+        "subject_json",
+      ]);
+      assert.include(yield* columnNames("agent_feedback"), "error_code");
+      assert.strictEqual(yield* schemaNames("index", "workflow_run_references_key"), 1);
+      assert.strictEqual(yield* schemaNames("table", "auth_tailnet_device_blocks"), 1);
+      assert.isFalse(yield* hasPendingMigrations());
+      assert.deepStrictEqual(yield* runMigrations(), []);
+    }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
+  );
+
+  it.effect("repairs a T4 database that stopped at the colliding id", () =>
+    Effect.gen(function* () {
+      yield* seedT4History(119);
+
+      assert.deepStrictEqual(
+        yield* runMigrations(),
+        migrationManifest.filter(([id]) => id >= 119),
+      );
+      assert.deepStrictEqual(yield* history, migrationManifest);
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
 });
