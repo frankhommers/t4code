@@ -535,14 +535,16 @@ Each entry uses `<!-- t4-lock: <id> -->` and explicit path prefixes/files so `sc
 <!-- t4-lock: composer-citation-rows -->
 
 - **Status**: `Locked`
-- **Surfaces**: Web, Desktop
+- **Surfaces**: Web, Desktop, Mobile
 - **Protected Paths**:
   - `apps/web/src/components/chat/AssistantCitationChip.tsx`
   - `apps/web/src/components/ComposerPromptEditorTiptap.tsx`
   - `apps/web/src/components/chat/ChatComposer.tsx`
   - `apps/web/src/t4-overrides.css`
+  - `apps/mobile/src/lib/composerContext.ts`
+  - `apps/mobile/src/features/threads/ThreadDetailScreen.tsx`
 - **Non-Negotiable Invariants**:
-  - Inserting an assistant citation via `citeAssistantText` (`ensureLeadingNewline: true`) places each new citation on its own line (`\n`) whenever preceding non-empty content exists on the current line, and canceling a newly inserted citation (`removeOnCancel.beforeNewline` / `replacedBefore`) cleanly undoes the paragraph break and restores the previous trailing whitespace.
+  - Inserting an assistant citation via `citeAssistantText` (`ensureLeadingNewline: true` on Web/Desktop; `buildStandaloneAssistantCitationInsertion` in Mobile's `handleCiteAssistantText`, covering text, block, and image citations) places each new citation on its own line (`\n`) whenever preceding non-empty content exists on the current line (trimming trailing horizontal spaces before the caret), and on Web/Desktop canceling a newly inserted citation (`removeOnCancel.beforeNewline` / `replacedBefore`) cleanly undoes the paragraph break and restores the previous trailing whitespace.
   - Inside the composer (`AssistantCitationChip`), each citation stays a single cohesive atomic node (no heavy card border/box) rendered on its own visual line (including same-paragraph fallback via `.composer-tiptap` CSS without phantom trailing blank lines): blue quoted excerpt (`assistantCitationLabel` without duplicating the comment), normal foreground comment text flowing inline right beside it, and the edit (`PencilIcon`) button at the end.
 
 ### 28. Narrow-Viewport Compact Single-Line Pill Composer
