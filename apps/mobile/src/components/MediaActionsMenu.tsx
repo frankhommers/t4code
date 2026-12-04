@@ -15,7 +15,7 @@ const IOS_MEDIA_ACTION_ICONS: Record<MediaActionId, string> = {
   "copy-relative-path": "doc.on.doc",
   "copy-url": "link",
   "open-file": "doc.text",
-  "save-image": "square.and.arrow.down",
+  "save-to-library": "square.and.arrow.down",
   save: "square.and.arrow.up",
 };
 

@@ -11,10 +11,13 @@ import {
   type PullRequestState,
   type PullRequestWatchUntil,
   type OrchestrationV2ThreadShell,
+  type SourceControlFailureReason,
+  SourceControlProviderError,
   type ThreadId,
   type ThreadPullRequestLink,
   TrimmedNonEmptyString,
 } from "@t3tools/contracts";
+import { PullRequestProviderError } from "@t3tools/source-control-core/server/PullRequestProvider";
 import * as Cause from "effect/Cause";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
@@ -262,6 +265,27 @@ function projectForPullRequest(
   return projects.find(matches);
 }
 
+const isPullRequestProviderError = Schema.is(PullRequestProviderError);
+const isSourceControlProviderError = Schema.is(SourceControlProviderError);
+
+/**
+ * The closed reason the forge layer gave for a failure. The services wrap the provider's error
+ * as `cause`, at most a few levels down.
+ */
+const forgeFailureReason = (
+  error: unknown,
+  depth = 0,
+): { readonly reason?: SourceControlFailureReason } => {
+  if (isPullRequestProviderError(error)) {
+    return error.reason === "failed" ? {} : { reason: error.reason };
+  }
+  if (isSourceControlProviderError(error) && error.reason !== undefined) {
+    return { reason: error.reason };
+  }
+  return depth < 3 && typeof error === "object" && error !== null && "cause" in error
+    ? forgeFailureReason(error.cause, depth + 1)
+    : {};
+};
 const isPullRequestNotOpened = Schema.is(GitManager.GitPullRequestNotOpenedError);
 
 const make = Effect.gen(function* () {
@@ -418,7 +442,11 @@ const make = Effect.gen(function* () {
   ) => McpToolAccess.writesThreads((params: P) => [params.threadId], handle);
 
   const forgeFailure = (error: { readonly message: string }) =>
-    new PullRequestForgeError({ detail: error.message, cause: error });
+    new PullRequestForgeError({
+      detail: error.message,
+      ...forgeFailureReason(error),
+      cause: error,
+    });
 
   // Layers below the target are pinned to the heads read here; the host refuses if any moved.
   const stackMergeScope = Effect.fnUntraced(function* (
@@ -1038,7 +1066,10 @@ const make = Effect.gen(function* () {
           .pipe(Effect.mapError(forgeFailure));
         const failure = listed.errors[0];
         if (listed.entries.length === 0 && failure !== undefined) {
-          return yield* new PullRequestForgeError({ detail: failure.message });
+          return yield* new PullRequestForgeError({
+            detail: failure.message,
+            ...(failure.reason === undefined ? {} : { reason: failure.reason }),
+          });
         }
         return {
           pullRequests: listed.entries.map((entry) => ({
@@ -1086,6 +1117,7 @@ const make = Effect.gen(function* () {
               isPullRequestNotOpened(error)
                 ? new PullRequestForgeError({
                     detail: `${error.message} ${error.cause.message}`,
+                    ...forgeFailureReason(error),
                     cause: error,
                   })
                 : forgeFailure(error),
@@ -1211,6 +1243,7 @@ const make = Effect.gen(function* () {
                   : new PullRequestForgeError({
                       // A retry with the body would post the reply twice.
                       detail: `The reply was posted, but setting resolved failed: ${error.message} Retry without body.`,
+                      ...forgeFailureReason(error),
                       cause: error,
                     }),
               ),

@@ -1,5 +1,6 @@
 /* oxlint-disable react/no-array-index-key -- Notebook cells and outputs retain their saved source order. */
 import { formatAttachmentSize } from "@t3tools/client-runtime/state/attachments";
+import { useFormattingLocale } from "~/i18n/I18nProvider";
 import { T, useGT, useMessages, part, plural } from "gt-react";
 import { useEffect, useRef, useState } from "react";
 import ChatMarkdown from "~/components/ChatMarkdown";
@@ -31,6 +32,7 @@ export default function NotebookPreview(props: {
 }) {
   const gt = useGT();
   const messages = useMessages();
+  const locale = useFormattingLocale();
   const [visible, setVisible] = useState(20);
   const scroll = useRef<HTMLDivElement>(null);
   const [outputView, setOutputView] = useState(() => ({
@@ -93,7 +95,7 @@ export default function NotebookPreview(props: {
         {gt`${plural({ count: props.notebook.cells.length }, { one: part`${{ formatted: props.notebook.cells.length.toLocaleString() }} cell`, other: part`${{ formatted: props.notebook.cells.length.toLocaleString() }} cells` })}`}{" "}
         · {props.notebook.language}
         {props.sizeBytes !== undefined
-          ? ` · ${props.sizeBytes === 0 ? gt`0 bytes` : formatAttachmentSize(props.sizeBytes, messages)}`
+          ? ` · ${props.sizeBytes === 0 ? gt`0 bytes` : formatAttachmentSize(props.sizeBytes, messages, locale)}`
           : ""}
       </div>
       <FileSurfaceNotice>

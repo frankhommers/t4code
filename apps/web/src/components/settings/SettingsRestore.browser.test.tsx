@@ -50,6 +50,7 @@ describe("Restore device defaults", () => {
       ...DEFAULT_UNIFIED_SETTINGS,
       sidebarRowLayout: { top: ["time", "projectName"], middle: ["title"] },
       threadDetailsItems: { gitActions: false },
+      fontSmoothing: false,
     } as UnifiedSettings;
     await using screen = await render(<RestoreProbe />);
 
@@ -59,10 +60,14 @@ describe("Restore device defaults", () => {
     await expect
       .element(screen.getByRole("button", { name: /Thread details/ }))
       .toBeInTheDocument();
+    await expect
+      .element(screen.getByRole("button", { name: /Font smoothing/ }))
+      .toBeInTheDocument();
     await screen.getByRole("button").click();
     await expect.element(screen.getByRole("button", { name: "Restore: nothing" })).toBeVisible();
     expect(state.settings?.sidebarRowLayout).toEqual({});
     expect(state.settings?.threadDetailsItems).toEqual({});
+    expect(state.settings?.fontSmoothing).toBe(true);
   });
 
   it("does not list snooze options that only differ from the defaults in row order", async () => {

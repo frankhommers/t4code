@@ -1,6 +1,12 @@
+import { mFallback } from "gt-react-native";
 import { describe, expect, it } from "vite-plus/test";
 
-import { contextChipAccent, contextChipPresentation } from "./composerChipPresentation";
+import {
+  composerChipSizeSuffix,
+  contextChipAccent,
+  contextChipPresentation,
+} from "./composerChipPresentation";
+import type { MessageResolver } from "../i18n/messages";
 import {
   flattenThemeColor,
   getMobileThemeVariables,
@@ -112,5 +118,27 @@ describe("contextChipAccent", () => {
 describe("contextChipPresentation", () => {
   it("draws a mentioned machine as a machine, not the generic file chip", () => {
     expect(contextChipPresentation("environment")).toEqual({ accent: "#3f9a4f", icon: "server" });
+  });
+});
+
+describe("composerChipSizeSuffix", () => {
+  it("resolves size units and decimal separators in the active locale", () => {
+    const french = ((message: unknown) => {
+      if (!message || typeof message !== "object" || !("values" in message)) {
+        return mFallback(message as never);
+      }
+      const text = mFallback(message as never);
+      const unit = text.endsWith(" MB") ? " Mo" : text.endsWith(" KB") ? " Ko" : null;
+      const values = (message as { values?: Record<string, unknown> }).values;
+      return unit === null || !values || !("size" in values)
+        ? text
+        : `${String(values.size)}${unit}`;
+    }) as MessageResolver;
+    expect(composerChipSizeSuffix({ kind: "file", sizeBytes: 12 * 1024 }, french, "fr")).toBe(
+      "12 Ko",
+    );
+    expect(
+      composerChipSizeSuffix({ kind: "image", sizeBytes: 3 * 1024 * 1024 }, french, "fr"),
+    ).toBe("3,0 Mo");
   });
 });

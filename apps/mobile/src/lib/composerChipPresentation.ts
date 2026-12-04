@@ -107,12 +107,15 @@ export function contextChipLabel(
       );
 }
 
-export function composerChipSizeSuffix(record?: {
-  readonly kind?: string;
-  readonly sizeBytes?: number;
-}): string {
+export function composerChipSizeSuffix(
+  record?: { readonly kind?: string; readonly sizeBytes?: number },
+  resolve: MessageResolver = m,
+  locale?: string,
+): string {
   if (record?.kind !== "file" && record?.kind !== "image") return "";
-  return typeof record.sizeBytes === "number" ? formatAttachmentSize(record.sizeBytes) : "";
+  return typeof record.sizeBytes === "number"
+    ? formatAttachmentSize(record.sizeBytes, resolve, locale)
+    : "";
 }
 
 const PULL_REQUEST_CHIP_PRESENTATIONS = {

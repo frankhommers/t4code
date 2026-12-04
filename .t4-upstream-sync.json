@@ -1,8 +1,8 @@
 {
   "upstreamRemote": "upstream",
   "upstreamBranch": "main",
-  "lastSyncedUpstreamCommit": "0633351a65",
-  "lastSyncedAt": "2026-12-03",
+  "lastSyncedUpstreamCommit": "62c98d9d50",
+  "lastSyncedAt": "2026-12-04",
   "redlinePathPatterns": [
     "^apps/server/src/telemetry/",
     "^infra/relay/src/mobileTelemetry/",
@@ -80,6 +80,11 @@
       "reason": "Depends on unported Workflows subject column & WorkflowRunsAbout UI; port together with the workflow-subjects feature."
     },
     {
+      "sha": "7c34669e94",
+      "pr": 47252,
+      "reason": "Android background-kill share patch (patches/expo-sharing@58.0.23.patch + pnpm-lock.yaml); defer to a dedicated dependency/patch pass."
+    },
+    {
       "sha": "a19b9187b3",
       "pr": 47336,
       "reason": "Depends on unported upstream documentTextWorker.ts notebook streaming refactor (notebookOutputGroups/takeRaw/documentTextWorker.test.ts)."
@@ -108,6 +113,26 @@
       "sha": "08acacd321",
       "pr": 47914,
       "reason": "iOS terminal swap to official libghostty-vt (93 files, XCFramework + VTTerminalViewport.swift, touches Lock #5); deferred under Option A for dedicated iOS native build/device verification."
+    },
+    {
+      "sha": "2b348c0a18",
+      "pr": 48057,
+      "reason": "Expanded diff scroll rewrite fix (patches/@pierre__diffs@1.7.0-beta.4.patch + pnpm-lock.yaml); defer to a dedicated dependency/patch pass."
+    },
+    {
+      "sha": "39d3eaa0bd",
+      "pr": 48150,
+      "reason": "Touches EpubViewer.tsx which does not exist in T4 (T4 renders EPUBs via OfficeViewer.tsx + DocumentPages.tsx without dedicated EpubViewer zoom controls)."
+    },
+    {
+      "sha": "5ac8f4aaae",
+      "pr": 48152,
+      "reason": "Depends on unported upstream RTF preview refactor chain (#44694, #44886, 7d25181413, #47492) in extendedDocumentPreview.ts."
+    },
+    {
+      "sha": "e3cfabeaf9",
+      "pr": 48240,
+      "reason": "Requires patches/@effect__platform-node-shared@4.2.0.patch + pnpm-lock.yaml; defer until Effect 4.2.0 upgrade alongside #47767, #47858, and #47067."
     }
   ],
   "history": [
@@ -140,6 +165,12 @@
       "range": "ae203ef62e..0633351a65",
       "portedPrs": 108,
       "notes": "Option A sync via t4:sync-prep: ported 108 of 115 upstream commits (73 clean unlocked + 35 adapted across 3 balanced disjoint buckets), including Antigravity MCP trio (#47463 HTTP MCP retention, #47994 0-byte cleanup grafted onto Lock #34, #48019 first-turn delegate MCP wait), Desktop/Web Update Everything fixes (#47132, #47141 preserving Lock #10 & #35), IME shortcut fix (#48010), Codex reasoning effort retention (#47811), iOS held-delete (#46951) & composer/keyboard polish (#44048, #47170, #47832), AsarSafeFileSystem (#48001), remote browser streaming (#47794, #47912), and cloudflared post-quantum (#48046) while preserving all 37 T4 locks. Skipped 52682d10f9 (mobile 2.4.1 Lock #10), #44813 (Lock #30 enriched-markdown tarball), #47922 (fork CI), #47928 (vouch); deferred #47914 (iOS libghostty-vt), #47858 (Effect 4.2.0 patch), #45408 (Android PDF patch)."
+    },
+    {
+      "date": "2026-12-04",
+      "range": "0633351a65..62c98d9d50",
+      "portedPrs": 106,
+      "notes": "Synced 106 of 111 upstream commits via t4:sync-prep (63 clean unlocked + 1 i18n-only Simplified Chinese polish #48331 via sync:t4-i18n + 42 adapted across 4 balanced disjoint buckets), including ACP adapter fixes (#48076, #47146, #48425, #48334, #48352 preserving Lock #11 & #7), Antigravity JSON quota reset time (#47723 preserving Lock #11 GeoIP retry), Android video gallery save (#47253 preserving Locks #5/#9/#10/#36/#41 & MediaActionsMenu icon), highlighted code copied state (#48276 preserving Lock #30 Cite-first menu), Diff panel skeleton/folds/submenu fixes (#48056, #47899, #48360 preserving Lock #33), Sidebar navigation & pagination fixes (#48041, #48037, #48043 preserving Lock #8), checkpoint unchanged-repo fast copy (#48231), client-runtime stale-route HTTP recovery (#47906), and ZIP locale decimal formatting (#48167, 27/28 files; EpubViewer absent) while preserving all 41 T4 locks. Deferred 5 commits: #47252 (expo-sharing patch), #48057 (@pierre/diffs patch), #48150 (EpubViewer absent), #48152 (RTF refactor chain), #48240 (Effect 4.2.0 patch)."
     }
   ]
 }

@@ -111,7 +111,11 @@ function hasLossyJson(json: string): boolean {
     }
     if (mantissa === undefined) continue;
     const value = Number(token);
-    if (!Number.isFinite(value) || (Number.isInteger(value) && !Number.isSafeInteger(value))) {
+    if (
+      !Number.isFinite(value) ||
+      Object.is(value, -0) ||
+      (Number.isInteger(value) && !Number.isSafeInteger(value))
+    ) {
       return true;
     }
   }

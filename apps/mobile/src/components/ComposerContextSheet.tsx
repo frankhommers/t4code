@@ -1,4 +1,4 @@
-import { T, useGT, Var, select } from "gt-react-native";
+import { T, useGT, useMessages, Var, select } from "gt-react-native";
 
 import { Button } from "./ui/Button";
 import * as Dialog from "./ui/Dialog";
@@ -13,6 +13,7 @@ import type {
   ScopedThreadRef,
 } from "@t3tools/contracts";
 import { formatAttachmentSize } from "@t3tools/client-runtime/state/attachments";
+import { useFormattingLocale } from "../i18n/formattingLocale";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import { changeRequestTermKind } from "../lib/changeRequestTerm";
 import { videoMimeType } from "@t3tools/shared/video";
@@ -117,6 +118,8 @@ export function ComposerContextSheet(props: {
         : undefined,
   });
   const gt = useGT();
+  const messages = useMessages();
+  const locale = useFormattingLocale();
   const reviewColors = useReviewCommentColors();
   const insets = useSafeAreaInsets();
   const { themeId, themeAppearance } = useAppearancePreferences();
@@ -373,7 +376,7 @@ export function ComposerContextSheet(props: {
             {record.kind === "image" ? (
               <ContextField
                 label={gt({ context: "noun" })`File`}
-                value={`${record.mimeType} · ${formatAttachmentSize(record.sizeBytes)}`}
+                value={`${record.mimeType} · ${formatAttachmentSize(record.sizeBytes, messages, locale)}`}
               />
             ) : null}
             {record.kind === "mention" ? (

@@ -27,6 +27,7 @@ import {
   enrichedThreadLinkPresentation,
 } from "../lib/enrichedLinkPresentation";
 import { formatProviderSkillDisplayName } from "@t3tools/shared/inlineSkills";
+import type { MessageResolver } from "../i18n/messages";
 import { useMobilePluginLinkEnrichments } from "../state/plugins";
 
 function chipCustomization(
@@ -43,8 +44,10 @@ function chipCustomization(
 export function enrichedContextLinkCustomization(
   href: string,
   records?: ReadonlyArray<ComposerContextRecord>,
+  resolve?: MessageResolver,
+  locale?: string,
 ) {
-  return chipCustomization(enrichedContextLinkPresentation(href, records));
+  return chipCustomization(enrichedContextLinkPresentation(href, records, resolve, locale));
 }
 
 export function enrichedThreadLinkCustomization(href: string) {
