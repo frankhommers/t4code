@@ -1405,8 +1405,8 @@ describe("AcpRegistryAdapterV2", () => {
           modelConfigId: "provider",
         });
         assert.deepEqual(catalog.models, [
-          { id: "gateway", name: "Gateway", description: null },
-          { id: "codex", name: "Codex", description: null },
+          { id: "gateway", name: "Gateway", description: null, group: "Hosted" },
+          { id: "codex", name: "Codex", description: null, group: "Hosted" },
         ]);
         assert.equal(catalog.currentModelId, "gateway");
         const model = catalog.models[1]?.id;

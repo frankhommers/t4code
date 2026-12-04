@@ -439,18 +439,19 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
       handled = updated === undefined ? undefined : fingerprint;
       if (updated === undefined) return false;
       if (Option.isSome(updated)) {
-        if (!(yield* isLiveLease(lease))) return true;
-        yield* routeOutcomesLock.withPermits(1)(
+        const applied = yield* routeOutcomesLock.withPermits(1)(
           Effect.gen(function* () {
+            if (!(yield* isLiveLease(lease))) return false;
             yield* Ref.set(currentEntry, updated.value);
             // An outcome on a route that is gone would still sway the diagnosis.
             const ids = yield* currentRouteIds;
             yield* updateRouteOutcomes(
               (current) => new Map([...current].filter(([routeId]) => ids.has(routeId))),
             );
+            return true;
           }),
         );
-        if (requestUpgrade) {
+        if (applied && requestUpgrade) {
           yield* requestBetterRouteCheck(lease);
         }
       }

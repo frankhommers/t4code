@@ -531,14 +531,28 @@ export function openNotebook(bytes: ArrayBuffer): OfficeWorkerResult {
       .slice(0, 40) || "text";
   const cells: NotebookCell[] = notebook.cells.map((value) => {
     const cell = record(value);
-    const outputs = Array.isArray(cell.outputs) ? cell.outputs : [];
-    if (outputs.length > 100) throw new PreviewError({ code: "notebook-too-many-outputs" });
+    const rawOutputs = Array.isArray(cell.outputs) ? cell.outputs : [];
+    if (rawOutputs.length > 100) throw new PreviewError({ code: "notebook-too-many-outputs" });
+    // Coalesce adjacent same-name stream chunks so split OSC/ANSI sequences strip cleanly.
+    const outputs: Array<Record<string, unknown>> = [];
+    for (const value of rawOutputs) {
+      const output = record(value);
+      const previous = outputs.at(-1);
+      if (
+        output.output_type === "stream" &&
+        previous?.output_type === "stream" &&
+        (output.name ?? "stdout") === (previous.name ?? "stdout")
+      ) {
+        previous.text = `${notebookText(previous.text)}${notebookText(output.text)}`;
+        continue;
+      }
+      outputs.push(output.output_type === "stream" ? { ...output } : output);
+    }
     return {
       kind: cell.cell_type === "markdown" ? "markdown" : cell.cell_type === "code" ? "code" : "raw",
       source: notebookText(cell.source),
       outputs: outputs
-        .map((value) => {
-          const output = record(value);
+        .map((output) => {
           const data = record(output.data);
           for (const mime of ["image/png", "image/jpeg", "image/gif", "image/webp"]) {
             if (data[mime]) {
@@ -549,14 +563,20 @@ export function openNotebook(bytes: ArrayBuffer): OfficeWorkerResult {
           }
           const html = notebookText(data["text/html"]);
           if (html.trim() && htmlImagesFit(html)) return { kind: "html" as const, text: html };
-          const plain = notebookPlainText(
-            notebookText(
-              output.text ??
-                data["text/plain"] ??
-                data["text/markdown"] ??
-                tracebackLines(output.traceback),
-            ),
-          );
+          let plain = "";
+          for (const candidate of [
+            output.text,
+            data["text/plain"],
+            data["text/markdown"],
+            tracebackLines(output.traceback),
+          ]) {
+            if (candidate === undefined || candidate === null) continue;
+            const cleaned = notebookPlainText(notebookText(candidate));
+            if (cleaned.trim().length > 0) {
+              plain = cleaned;
+              break;
+            }
+          }
           const text =
             output.output_type === "stream" ? terminalOutputCollapseRedraws(plain) : plain;
           if (text.trim() || output.output_type !== "error") return { kind: "text" as const, text };

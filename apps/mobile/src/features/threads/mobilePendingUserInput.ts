@@ -161,6 +161,9 @@ export function resolveMobileUserInputAnswer(
 
   if (selected.length > 0 && trimmedCustom.length > 0) {
     if (question.multiSelect) {
+      if (selected.length < (question.minSelections ?? 1)) {
+        return null;
+      }
       const head = selected.slice(0, -1);
       const last = selected[selected.length - 1]!;
       return [...head, `${last}\n\n${trimmedCustom}`];

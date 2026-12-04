@@ -104,6 +104,22 @@ describe("mobilePendingUserInput", () => {
     expect(buildMobileUserInputAnswers([singleQuestion, requiredMulti], drafts)).toBeNull();
   });
 
+  it("enforces minSelections on multi-select questions even when a supplementary note is typed", () => {
+    const minTwoMulti = { ...multiQuestion, required: true, minSelections: 2 };
+    expect(
+      resolveMobileUserInputAnswer(minTwoMulti, {
+        selectedOptionValues: ["1"],
+        customAnswer: "with extra context",
+      }),
+    ).toBeNull();
+    expect(
+      resolveMobileUserInputAnswer(minTwoMulti, {
+        selectedOptionValues: ["1", "2"],
+        customAnswer: "with extra context",
+      }),
+    ).toEqual(["1", "2\n\nwith extra context"]);
+  });
+
   it("splits recommended suffixes cleanly without mutating plain labels", () => {
     expect(splitRecommendedOptionLabel("去掉（推荐）")).toEqual({
       title: "去掉",
