@@ -575,6 +575,10 @@
       "types": "./src/markdownFrontmatter.ts",
       "import": "./src/markdownFrontmatter.ts"
     },
+    "./markdownCjkEmphasis": {
+      "types": "./src/markdownCjkEmphasis.ts",
+      "import": "./src/markdownCjkEmphasis.ts"
+    },
     "./markdownTaskList": {
       "types": "./src/markdownTaskList.ts",
       "import": "./src/markdownTaskList.ts"

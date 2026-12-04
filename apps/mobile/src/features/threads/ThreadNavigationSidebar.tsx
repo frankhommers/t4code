@@ -172,31 +172,48 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
   const availableEnvironmentIds = new Set(
     environments.map((environment) => environment.environmentId),
   );
-  const { options, setSelectedEnvironmentId, setSelectedProjectKey } =
-    useHomeListOptions(availableEnvironmentIds);
+  const {
+    options,
+    setSelectedEnvironmentId,
+    setSelectedEnvironmentIds,
+    toggleSelectedEnvironmentId,
+    setSelectedProjectKey,
+  } = useHomeListOptions(availableEnvironmentIds);
+  const selectedEnvironmentIdSet = useMemo(
+    () =>
+      options.selectedEnvironmentIds.length === 0 ? null : new Set(options.selectedEnvironmentIds),
+    [options.selectedEnvironmentIds],
+  );
   const searchEnvironmentIds =
-    options.selectedEnvironmentId === null
+    selectedEnvironmentIdSet === null
       ? workspaceEnvironments
           .filter((environment) => environment.connectionState === "connected")
           .map((environment) => environment.environmentId)
-      : workspaceEnvironments.some(
+      : workspaceEnvironments
+          .filter(
             (environment) =>
-              environment.environmentId === options.selectedEnvironmentId &&
+              selectedEnvironmentIdSet.has(environment.environmentId) &&
               environment.connectionState === "connected",
           )
-        ? [options.selectedEnvironmentId]
-        : [];
+          .map((environment) => environment.environmentId);
   const projectScopes = useMemo(
     () =>
       buildHomeProjectScopes(
         {
           projects,
           environmentId: options.selectedEnvironmentId,
+          environmentIds: selectedEnvironmentIdSet,
           projectGroupingMode: options.projectGroupingMode,
         },
         messages,
       ),
-    [projects, options.selectedEnvironmentId, options.projectGroupingMode, messages],
+    [
+      projects,
+      options.selectedEnvironmentId,
+      selectedEnvironmentIdSet,
+      options.projectGroupingMode,
+      messages,
+    ],
   );
   const sortedProjectScopes = sortHomeProjectScopes({
     scopes: projectScopes,
@@ -247,7 +264,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
   const [settledVisibleCount, setSettledVisibleCount] = useState(
     THREAD_LIST_V2_SETTLED_INITIAL_COUNT,
   );
-  const settledResetKey = `${options.selectedEnvironmentId ?? "all"}:${selectedProjectKey ?? "all"}:${props.searchQuery.trim()}`;
+  const settledResetKey = `${options.selectedEnvironmentIds.length === 0 ? "all" : options.selectedEnvironmentIds.join(",")}:${selectedProjectKey ?? "all"}:${props.searchQuery.trim()}`;
   const [lastSettledResetKey, setLastSettledResetKey] = useState(settledResetKey);
   if (lastSettledResetKey !== settledResetKey) {
     setLastSettledResetKey(settledResetKey);
@@ -306,6 +323,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     threads: launchingThreads,
     pendingTasks,
     environmentId: options.selectedEnvironmentId,
+    environmentIds: selectedEnvironmentIdSet,
     projectRefs: selectedProjectScope === null ? null : selectedProjectScope.projectRefs,
     searchQuery: props.searchQuery,
     searchMatches: threadSearchMatchByKey,
@@ -636,7 +654,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
         accessibilityLabel: gt`Search threads`,
       }}
       filter={{
-        customized: options.selectedEnvironmentId !== null || selectedProjectKey !== null,
+        customized: options.selectedEnvironmentIds.length > 0 || selectedProjectKey !== null,
         items: buildHomeListFilterMenuItems(
           {
             environments: environments.map((environment) => ({
@@ -645,8 +663,11 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
             })),
             projects: projectFilterOptions,
             selectedEnvironmentId: options.selectedEnvironmentId,
+            selectedEnvironmentIds: options.selectedEnvironmentIds,
             selectedProjectKey,
             onEnvironmentChange: setSelectedEnvironmentId,
+            onToggleEnvironment: toggleSelectedEnvironmentId,
+            onClearEnvironments: () => setSelectedEnvironmentIds([]),
             onProjectChange: setSelectedProjectKey,
             sort: {
               sortOrder,

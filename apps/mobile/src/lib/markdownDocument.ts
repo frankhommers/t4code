@@ -2,6 +2,7 @@ import type { Root, RootContent } from "mdast";
 import { unified, type Processor } from "unified";
 import remarkParse from "remark-parse";
 import remarkGfm from "remark-gfm";
+import { fixCjkEmphasisBoundaries } from "@t3tools/shared/markdownCjkEmphasis";
 import { remarkKeepWindowsProsePaths } from "@t3tools/shared/markdownWindowsPaths";
 import {
   absoluteFilePathMatches,
@@ -601,7 +602,7 @@ function normalizedMarkdown(markdown: string): string {
 }
 
 export function markdownForNativeParsing(markdown: string): string {
-  return markdownWithImageParagraphs(normalizedMarkdown(markdown));
+  return fixCjkEmphasisBoundaries(markdownWithImageParagraphs(normalizedMarkdown(markdown)));
 }
 
 export function parseMarkdownDocument(markdown: string): Root {

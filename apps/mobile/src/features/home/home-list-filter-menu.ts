@@ -15,6 +15,35 @@ import {
 } from "../threads/threadListSort";
 
 // Kept pure (no react-native imports) so filter menu tests run in Node.
+export function normalizeSelectedEnvironmentIds(
+  ids: ReadonlyArray<EnvironmentId>,
+): EnvironmentId[] {
+  const seen = new Set<EnvironmentId>();
+  const result: EnvironmentId[] = [];
+  for (const id of ids) {
+    if (!seen.has(id)) {
+      seen.add(id);
+      result.push(id);
+    }
+  }
+  return result;
+}
+
+export function toggleSelectedEnvironmentIds(
+  current: ReadonlyArray<EnvironmentId>,
+  environmentId: EnvironmentId,
+  availableEnvironmentIds: ReadonlySet<EnvironmentId>,
+): EnvironmentId[] {
+  if (current.includes(environmentId)) {
+    return current.filter((id) => id !== environmentId);
+  }
+  const next = normalizeSelectedEnvironmentIds([...current, environmentId]);
+  if (availableEnvironmentIds.size > 0 && next.length >= availableEnvironmentIds.size) {
+    return [];
+  }
+  return next;
+}
+
 const MACHINE_KIND_MENU_ICON: Record<EnvironmentMachineKind, string> = {
   server: "server.rack",
   cloud: "cloud",
@@ -67,13 +96,23 @@ export function buildHomeListFilterMenuItems(
     readonly environments: ReadonlyArray<HomeListFilterMenuEnvironment>;
     readonly projects: ReadonlyArray<HomeListFilterMenuProject>;
     readonly selectedEnvironmentId: EnvironmentId | null;
+    readonly selectedEnvironmentIds?: ReadonlyArray<EnvironmentId>;
     readonly selectedProjectKey: string | null;
     readonly onEnvironmentChange: (environmentId: EnvironmentId | null) => void;
+    readonly onToggleEnvironment?: (environmentId: EnvironmentId) => void;
+    readonly onClearEnvironments?: () => void;
     readonly onProjectChange: (projectKey: string | null) => void;
     readonly sort?: HomeListFilterMenuSort;
   },
   resolve: MessageResolver = m,
 ): AppBarMenuItem[] {
+  const selectedIds =
+    props.selectedEnvironmentIds !== undefined
+      ? props.selectedEnvironmentIds
+      : props.selectedEnvironmentId !== null
+        ? [props.selectedEnvironmentId]
+        : [];
+  const selectedIdSet = new Set(selectedIds);
   const items: AppBarMenuItem[] = [
     {
       id: "environment",
@@ -85,8 +124,11 @@ export function buildHomeListFilterMenuItems(
           title: resolve(msg("All environments")),
           subtitle: resolve(msg("Show threads from every environment")),
           icon: "square.stack",
-          selected: props.selectedEnvironmentId === null,
-          onPress: () => props.onEnvironmentChange(null),
+          selected: selectedIds.length === 0,
+          onPress: () =>
+            props.onClearEnvironments
+              ? props.onClearEnvironments()
+              : props.onEnvironmentChange(null),
         },
         ...props.environments.map((environment) => ({
           id: `environment:${environment.environmentId}`,
@@ -94,8 +136,11 @@ export function buildHomeListFilterMenuItems(
           icon: environment.machineKind
             ? MACHINE_KIND_MENU_ICON[environment.machineKind]
             : "desktopcomputer",
-          selected: props.selectedEnvironmentId === environment.environmentId,
-          onPress: () => props.onEnvironmentChange(environment.environmentId),
+          selected: selectedIdSet.has(environment.environmentId),
+          onPress: () =>
+            props.onToggleEnvironment
+              ? props.onToggleEnvironment(environment.environmentId)
+              : props.onEnvironmentChange(environment.environmentId),
         })),
       ],
     },

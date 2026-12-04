@@ -3,7 +3,11 @@ import { expect, it } from "vite-plus/test";
 
 import { findAppBarMenuItem } from "../../components/ui/menuActionItems";
 import type { WorkspaceEnvironment } from "../../state/workspaceModel";
-import { buildHomeListFilterMenuItems, homeListFilterEnvironments } from "./home-list-filter-menu";
+import {
+  buildHomeListFilterMenuItems,
+  homeListFilterEnvironments,
+  toggleSelectedEnvironmentIds,
+} from "./home-list-filter-menu";
 
 function environment(
   environmentId: string,
@@ -96,4 +100,61 @@ it("filters to an environment whose ID is all instead of resetting on Android", 
   });
   findAppBarMenuItem(items, "environment:all")?.onPress();
   expect(changes).toEqual(["all"]);
+});
+
+it("supports multi-select environments with All checked exclusively when empty", () => {
+  const home = "env-home" as EnvironmentId;
+  const work = "env-work" as EnvironmentId;
+  const us4 = "env-us4" as EnvironmentId;
+  const available = new Set<EnvironmentId>([home, work, us4]);
+
+  // Empty selection => All checked, none of the devices below checked.
+  const allItems = buildHomeListFilterMenuItems({
+    environments: [
+      { environmentId: home, label: "Home" },
+      { environmentId: work, label: "Work" },
+      { environmentId: us4, label: "US4" },
+    ],
+    projects: [],
+    selectedEnvironmentId: null,
+    selectedEnvironmentIds: [],
+    selectedProjectKey: null,
+    onEnvironmentChange: () => {},
+    onToggleEnvironment: () => {},
+    onClearEnvironments: () => {},
+    onProjectChange: () => {},
+  });
+  expect(findAppBarMenuItem(allItems, "all-environments")?.selected).toBe(true);
+  expect(findAppBarMenuItem(allItems, `environment:${home}`)?.selected).toBe(false);
+  expect(findAppBarMenuItem(allItems, `environment:${work}`)?.selected).toBe(false);
+  expect(findAppBarMenuItem(allItems, `environment:${us4}`)?.selected).toBe(false);
+
+  // Toggle 1st, 2nd, 3rd (collapses to All), and untoggle back to All.
+  const one = toggleSelectedEnvironmentIds([], home, available);
+  expect(one).toEqual([home]);
+  const two = toggleSelectedEnvironmentIds(one, us4, available);
+  expect(two).toEqual([home, us4]);
+
+  const multiItems = buildHomeListFilterMenuItems({
+    environments: [
+      { environmentId: home, label: "Home" },
+      { environmentId: work, label: "Work" },
+      { environmentId: us4, label: "US4" },
+    ],
+    projects: [],
+    selectedEnvironmentId: null,
+    selectedEnvironmentIds: two,
+    selectedProjectKey: null,
+    onEnvironmentChange: () => {},
+    onToggleEnvironment: () => {},
+    onClearEnvironments: () => {},
+    onProjectChange: () => {},
+  });
+  expect(findAppBarMenuItem(multiItems, "all-environments")?.selected).toBe(false);
+  expect(findAppBarMenuItem(multiItems, `environment:${home}`)?.selected).toBe(true);
+  expect(findAppBarMenuItem(multiItems, `environment:${work}`)?.selected).toBe(false);
+  expect(findAppBarMenuItem(multiItems, `environment:${us4}`)?.selected).toBe(true);
+
+  expect(toggleSelectedEnvironmentIds(two, work, available)).toEqual([]);
+  expect(toggleSelectedEnvironmentIds(one, home, available)).toEqual([]);
 });

@@ -127,11 +127,14 @@ interface HomeScreenProps {
   >;
   readonly searchQuery: string;
   readonly selectedEnvironmentId: EnvironmentId | null;
+  readonly selectedEnvironmentIds: ReadonlyArray<EnvironmentId>;
   readonly selectedProjectKey: string | null;
   readonly projectSortOrder: HomeProjectSortOrder;
   readonly projectGroupingMode: SidebarProjectGroupingMode;
   readonly onSearchQueryChange: (query: string) => void;
   readonly onEnvironmentChange: (environmentId: EnvironmentId | null) => void;
+  readonly onToggleEnvironment: (environmentId: EnvironmentId) => void;
+  readonly onClearEnvironments: () => void;
   readonly onProjectChange: (projectKey: string | null) => void;
   readonly onAddConnection: () => void;
   readonly onOpenSettings: () => void;
@@ -245,18 +248,23 @@ export function HomeScreen(props: HomeScreenProps) {
     24,
     workspace?.bottomClearance ?? 0,
   );
+  const { projects, selectedEnvironmentId, selectedEnvironmentIds, projectGroupingMode } = props;
+  const selectedEnvironmentIdSet = useMemo(
+    () => (selectedEnvironmentIds.length === 0 ? null : new Set(selectedEnvironmentIds)),
+    [selectedEnvironmentIds],
+  );
   const searchEnvironmentIds =
-    props.selectedEnvironmentId === null
+    selectedEnvironmentIdSet === null
       ? props.environments
           .filter((environment) => environment.connectionState === "connected")
           .map((environment) => environment.environmentId)
-      : props.environments.some(
+      : props.environments
+          .filter(
             (environment) =>
-              environment.environmentId === props.selectedEnvironmentId &&
+              selectedEnvironmentIdSet.has(environment.environmentId) &&
               environment.connectionState === "connected",
           )
-        ? [props.selectedEnvironmentId]
-        : [];
+          .map((environment) => environment.environmentId);
   const handleSwipeableWillOpen = (methods: SwipeableMethods) => {
     if (openSwipeableRef.current !== methods) {
       openSwipeableRef.current?.close();
@@ -329,18 +337,18 @@ export function HomeScreen(props: HomeScreenProps) {
     onScrollBeginDrag: handleScrollBeginDrag,
   });
 
-  const { projects, selectedEnvironmentId, projectGroupingMode } = props;
   const projectScopes = useMemo(
     () =>
       buildHomeProjectScopes(
         {
           projects,
           environmentId: selectedEnvironmentId,
+          environmentIds: selectedEnvironmentIdSet,
           projectGroupingMode,
         },
         m,
       ),
-    [projects, selectedEnvironmentId, projectGroupingMode, m],
+    [projects, selectedEnvironmentId, selectedEnvironmentIdSet, projectGroupingMode, m],
   );
   const hasSearchQuery = props.searchQuery.trim().length > 0;
   const projectByKey = (() => {
@@ -402,7 +410,7 @@ export function HomeScreen(props: HomeScreenProps) {
   const [settledVisibleCount, setSettledVisibleCount] = useState(
     THREAD_LIST_V2_SETTLED_INITIAL_COUNT,
   );
-  const settledResetKey = `${props.selectedEnvironmentId ?? "all"}:${v2ProjectScopeKey ?? "all"}:${props.searchQuery.trim()}:${needsDecisionOnly ? "decision" : "all"}`;
+  const settledResetKey = `${selectedEnvironmentIds.length === 0 ? "all" : selectedEnvironmentIds.join(",")}:${v2ProjectScopeKey ?? "all"}:${props.searchQuery.trim()}:${needsDecisionOnly ? "decision" : "all"}`;
   const [lastSettledResetKey, setLastSettledResetKey] = useState(settledResetKey);
   if (lastSettledResetKey !== settledResetKey) {
     setLastSettledResetKey(settledResetKey);
@@ -461,10 +469,7 @@ export function HomeScreen(props: HomeScreenProps) {
         );
   let needsDecisionCount = 0;
   for (const thread of props.threads) {
-    if (
-      props.selectedEnvironmentId !== null &&
-      thread.environmentId !== props.selectedEnvironmentId
-    ) {
+    if (selectedEnvironmentIdSet !== null && !selectedEnvironmentIdSet.has(thread.environmentId)) {
       continue;
     }
     if (
@@ -488,6 +493,7 @@ export function HomeScreen(props: HomeScreenProps) {
     threads: visibleThreadsForList,
     pendingTasks: needsDecisionOnly ? [] : props.pendingTasks,
     environmentId: props.selectedEnvironmentId,
+    environmentIds: selectedEnvironmentIdSet,
     projectRefs: v2ScopedProjectGroup === null ? null : v2ScopedProjectGroup.projectRefs,
     searchQuery: props.searchQuery,
     searchMatches: threadSearchMatchByKey,
@@ -756,10 +762,11 @@ export function HomeScreen(props: HomeScreenProps) {
     return hasRowsToLayOut ? holdLaunchSplashForHomeRows() : undefined;
   }, [hasRowsToLayOut]);
   const selectedEnvironmentLabel =
-    props.selectedEnvironmentId === null
+    selectedEnvironmentIds.length === 0
       ? null
-      : (props.savedConnectionsById[props.selectedEnvironmentId]?.environmentLabel ??
-        "this environment");
+      : selectedEnvironmentIds
+          .map((id) => props.savedConnectionsById[id]?.environmentLabel ?? "this environment")
+          .join(", ");
   const emptyState = deriveHomeEmptyState(props.catalogState, props.projects.length, m);
 
   if (!hasAnyThreads) {
@@ -828,14 +835,15 @@ export function HomeScreen(props: HomeScreenProps) {
             label: scope.title,
             icon: projectMenuIcons.get(scope.key) ?? null,
           }))}
-          selectedEnvironmentId={props.selectedEnvironmentId}
+          selectedEnvironmentIds={selectedEnvironmentIds}
           selectedProjectKey={props.selectedProjectKey}
           needsDecisionOnly={needsDecisionOnly}
           needsDecisionCount={needsDecisionCount}
           sortOrder={sortOrder}
           sectionOrder={sectionOrder}
           workingShelfEnabled={workingShelfEnabled}
-          onEnvironmentChange={props.onEnvironmentChange}
+          onToggleEnvironment={props.onToggleEnvironment}
+          onClearEnvironments={props.onClearEnvironments}
           onProjectChange={props.onProjectChange}
           onToggleNeedsDecision={() => setNeedsDecisionOnly((current) => !current)}
           onSortOrderChange={setSortOrder}

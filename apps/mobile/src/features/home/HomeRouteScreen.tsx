@@ -129,22 +129,30 @@ export function HomeRouteScreen() {
   const {
     options: listOptions,
     setSelectedEnvironmentId,
+    setSelectedEnvironmentIds,
+    toggleSelectedEnvironmentId,
     setSelectedProjectKey,
   } = useHomeListOptions(availableEnvironmentIds);
   const { sortOrder, sectionOrder, workingShelfEnabled, setSortOrder, setSectionOrder } =
     useThreadListV2ShelfPreferences();
   const selectedEnvironmentId = listOptions.selectedEnvironmentId;
+  const selectedEnvironmentIds = listOptions.selectedEnvironmentIds;
+  const selectedEnvironmentIdSet = useMemo(
+    () => (selectedEnvironmentIds.length === 0 ? null : new Set(selectedEnvironmentIds)),
+    [selectedEnvironmentIds],
+  );
   const projectScopes = useMemo(
     () =>
       buildHomeProjectScopes(
         {
           projects,
           environmentId: selectedEnvironmentId,
+          environmentIds: selectedEnvironmentIdSet,
           projectGroupingMode: listOptions.projectGroupingMode,
         },
         m,
       ),
-    [listOptions.projectGroupingMode, projects, selectedEnvironmentId, m],
+    [listOptions.projectGroupingMode, projects, selectedEnvironmentId, selectedEnvironmentIdSet, m],
   );
   const projectFilterOptions = useMemo(
     () =>
@@ -187,14 +195,17 @@ export function HomeRouteScreen() {
             accessibilityLabel: gt`Search threads`,
           }}
           filter={{
-            customized: selectedEnvironmentId !== null || selectedProjectKey !== null,
+            customized: selectedEnvironmentIds.length > 0 || selectedProjectKey !== null,
             items: buildHomeListFilterMenuItems(
               {
                 environments,
                 projects: projectFilterOptions,
                 selectedEnvironmentId,
+                selectedEnvironmentIds,
                 selectedProjectKey,
                 onEnvironmentChange: setSelectedEnvironmentId,
+                onToggleEnvironment: toggleSelectedEnvironmentId,
+                onClearEnvironments: () => setSelectedEnvironmentIds([]),
                 onProjectChange: setSelectedProjectKey,
                 sort: {
                   sortOrder,
@@ -229,6 +240,8 @@ export function HomeRouteScreen() {
           onRegenerateThreadTitle={regenerateThreadTitle}
           onUngroupThreads={ungroupThreads}
           onEnvironmentChange={setSelectedEnvironmentId}
+          onToggleEnvironment={toggleSelectedEnvironmentId}
+          onClearEnvironments={() => setSelectedEnvironmentIds([])}
           onProjectChange={setSelectedProjectKey}
           onOpenSettings={() => selectTab("settings")}
           onSearchQueryChange={setSearchQuery}
@@ -254,6 +267,7 @@ export function HomeRouteScreen() {
           savedConnectionsById={savedConnectionsById}
           searchQuery={searchQuery}
           selectedEnvironmentId={selectedEnvironmentId}
+          selectedEnvironmentIds={selectedEnvironmentIds}
           selectedProjectKey={selectedProjectKey}
           threads={threads}
           visible={visible}

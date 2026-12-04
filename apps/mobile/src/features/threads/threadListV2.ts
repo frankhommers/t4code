@@ -1072,6 +1072,7 @@ export function buildThreadListV2Items(input: {
   readonly pendingOrder?: PendingThreadOrder | null;
   readonly threads: ReadonlyArray<EnvironmentThreadShell>;
   readonly environmentId: EnvironmentId | null;
+  readonly environmentIds?: ReadonlySet<EnvironmentId> | null;
   readonly projectRefs?: ReadonlyArray<{
     readonly environmentId: EnvironmentId;
     readonly projectId: ProjectId;
@@ -1132,11 +1133,19 @@ export function buildThreadListV2Items(input: {
   const queuedThreadKeys = input.queuedThreadKeys?.size ? input.queuedThreadKeys : undefined;
   const draftThreadKeys = input.draftThreadKeys?.size ? input.draftThreadKeys : undefined;
   const checkIsWorking = input.isWorking ?? isThreadWorking;
+  const scopedEnvIds =
+    input.environmentIds !== undefined &&
+    input.environmentIds !== null &&
+    input.environmentIds.size > 0
+      ? input.environmentIds
+      : input.environmentId !== null
+        ? new Set([input.environmentId])
+        : null;
   const listedThreads = input.threads.filter(
     (thread) =>
       thread.archivedAt === null &&
       isListedThreadLineage(thread.lineage) &&
-      (input.environmentId === null || thread.environmentId === input.environmentId) &&
+      (scopedEnvIds === null || scopedEnvIds.has(thread.environmentId)) &&
       (projectKeys === null || projectKeys.has(`${thread.environmentId}:${thread.projectId}`)),
   );
   // The same matches as the command palette, typo fallback included. Only

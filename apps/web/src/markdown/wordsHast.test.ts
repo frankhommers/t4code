@@ -612,4 +612,10 @@ describe("wordsHast", () => {
     expect(anchor.children).toEqual([{ type: "text", value: basename }]);
     expect(isMarkdownFileLinkLabel(basename, String(anchor.properties.href))).toBe(true);
   });
+
+  it("renders CJK strong emphasis flanked by Chinese punctuation without literal asterisks", () => {
+    const html = wordsHtml("都能转化成**“寻找隐藏周期”**的问题。");
+    expect(html).toContain("<strong>“寻找隐藏周期”</strong>");
+    expect(html).not.toContain("**");
+  });
 });

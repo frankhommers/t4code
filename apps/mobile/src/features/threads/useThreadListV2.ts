@@ -74,6 +74,7 @@ export function useThreadListV2(input: {
   readonly threads: LayoutInput["threads"];
   readonly pendingTasks: ReadonlyArray<PendingNewTask>;
   readonly environmentId: EnvironmentId | null;
+  readonly environmentIds?: ReadonlySet<EnvironmentId> | null;
   readonly projectRefs: LayoutInput["projectRefs"];
   readonly searchQuery: string;
   /** Threads that match the search by content, keyed like `threadSearchMatchKey`. */
@@ -157,10 +158,11 @@ export function useThreadListV2(input: {
     () =>
       olderSettledScopes({
         environmentId: input.environmentId,
+        environmentIds: input.environmentIds,
         projectRefs: input.projectRefs,
         settlementEnvironmentIds: input.settlementEnvironmentIds,
       }),
-    [input.environmentId, input.projectRefs, input.settlementEnvironmentIds],
+    [input.environmentId, input.environmentIds, input.projectRefs, input.settlementEnvironmentIds],
   );
   const olderSettledShelf = useOlderSettledShelf({
     scopes,
@@ -175,6 +177,7 @@ export function useThreadListV2(input: {
         pendingOrder: input.pendingOrder,
         threads: threads.filter((thread) => thread.archivedAt === null),
         environmentId: input.environmentId,
+        environmentIds: input.environmentIds,
         projectRefs: input.projectRefs,
         searchQuery: input.searchQuery,
         matchedThreadKeys: new Set(input.searchMatches.keys()),
@@ -212,6 +215,7 @@ export function useThreadListV2(input: {
       input.pendingOrder,
       threads,
       input.environmentId,
+      input.environmentIds,
       input.projectRefs,
       input.searchQuery,
       input.searchMatches,
@@ -246,17 +250,31 @@ export function useThreadListV2(input: {
         : new Set(
             input.projectRefs.map((ref) => scopedProjectKey(ref.environmentId, ref.projectId)),
           );
+    const scopedEnvIds =
+      input.environmentIds !== undefined &&
+      input.environmentIds !== null &&
+      input.environmentIds.size > 0
+        ? input.environmentIds
+        : input.environmentId !== null
+          ? new Set([input.environmentId])
+          : null;
     const searchQuery = input.searchQuery.trim().toLocaleLowerCase();
     return input.pendingTasks.filter(
       (pendingTask) =>
-        (input.environmentId === null || pendingTask.environmentId === input.environmentId) &&
+        (scopedEnvIds === null || scopedEnvIds.has(pendingTask.environmentId)) &&
         (scopedProjectKeys === null ||
           scopedProjectKeys.has(
             scopedProjectKey(pendingTask.environmentId, pendingTask.projectId),
           )) &&
         (searchQuery.length === 0 || pendingTask.title.toLocaleLowerCase().includes(searchQuery)),
     );
-  }, [input.projectRefs, input.searchQuery, input.pendingTasks, input.environmentId]);
+  }, [
+    input.projectRefs,
+    input.searchQuery,
+    input.pendingTasks,
+    input.environmentId,
+    input.environmentIds,
+  ]);
   const items = useMemo(
     () =>
       buildThreadListV2ListItems({
@@ -305,11 +323,18 @@ export function useThreadListV2(input: {
 /** The list's scope per environment: its projects there, or every project. */
 function olderSettledScopes(input: {
   readonly environmentId: EnvironmentId | null;
+  readonly environmentIds?: ReadonlySet<EnvironmentId> | null;
   readonly projectRefs: LayoutInput["projectRefs"];
   readonly settlementEnvironmentIds: ReadonlySet<EnvironmentId>;
 }): ReadonlyArray<OlderSettledScope> {
   const environmentIds =
-    input.environmentId === null ? [...input.settlementEnvironmentIds] : [input.environmentId];
+    input.environmentIds !== undefined &&
+    input.environmentIds !== null &&
+    input.environmentIds.size > 0
+      ? [...input.environmentIds].filter((id) => input.settlementEnvironmentIds.has(id))
+      : input.environmentId === null
+        ? [...input.settlementEnvironmentIds]
+        : [input.environmentId];
   return environmentIds.flatMap((environmentId): ReadonlyArray<OlderSettledScope> => {
     if (input.projectRefs == null) return [{ environmentId, projectIds: null }];
     const projectIds = input.projectRefs.flatMap((ref) =>

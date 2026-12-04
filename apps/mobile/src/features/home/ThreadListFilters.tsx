@@ -32,14 +32,15 @@ const FilterResetGlass = withUniwind(GlassView, {
 export function ThreadListFilters(props: {
   readonly environments: ReadonlyArray<HomeListFilterMenuEnvironment>;
   readonly projects: ReadonlyArray<HomeListFilterMenuProject>;
-  readonly selectedEnvironmentId: EnvironmentId | null;
+  readonly selectedEnvironmentIds: ReadonlyArray<EnvironmentId>;
   readonly selectedProjectKey: string | null;
   readonly needsDecisionOnly?: boolean;
   readonly needsDecisionCount?: number;
   readonly sortOrder: ThreadListSortOrder;
   readonly sectionOrder: readonly ThreadListSection[];
   readonly workingShelfEnabled: boolean;
-  readonly onEnvironmentChange: (environmentId: EnvironmentId | null) => void;
+  readonly onToggleEnvironment: (environmentId: EnvironmentId) => void;
+  readonly onClearEnvironments: () => void;
   readonly onProjectChange: (projectKey: string | null) => void;
   readonly onToggleNeedsDecision?: () => void;
   readonly onSortOrderChange: (order: ThreadListSortOrder) => void;
@@ -51,9 +52,14 @@ export function ThreadListFilters(props: {
   const gt = useGT();
   const m = useMessages();
   const { themeAppearance } = useAppearancePreferences();
-  const selectedEnvironment = props.environments.find(
-    (environment) => environment.environmentId === props.selectedEnvironmentId,
+  const selectedEnvironmentIdSet = new Set(props.selectedEnvironmentIds);
+  const selectedEnvironments = props.environments.filter((environment) =>
+    selectedEnvironmentIdSet.has(environment.environmentId),
   );
+  const environmentFilterLabel =
+    selectedEnvironments.length === 0
+      ? gt`All environments`
+      : selectedEnvironments.map((environment) => environment.label).join(", ");
   const selectedProject = props.projects.find(
     (project) => project.key === props.selectedProjectKey,
   );
@@ -150,15 +156,15 @@ export function ThreadListFilters(props: {
         />
       ) : null}
       <ListFilterMenu
-        label={selectedEnvironment?.label ?? gt`All environments`}
+        label={environmentFilterLabel}
         accessibilityLabel={gt`Filter threads by environment`}
-        active={selectedEnvironment !== undefined}
+        active={selectedEnvironments.length > 0}
         actions={[
           {
             id: "all",
             title: gt`All environments`,
             image: "square.stack",
-            state: props.selectedEnvironmentId === null ? "on" : "off",
+            state: selectedEnvironments.length === 0 ? "on" : "off",
           },
           ...props.environments.map((environment) => ({
             id: JSON.stringify(environment.environmentId),
@@ -166,19 +172,19 @@ export function ThreadListFilters(props: {
             image: environment.machineKind
               ? ENVIRONMENT_MACHINE_SYMBOLS[environment.machineKind]
               : "desktopcomputer",
-            state:
-              environment.environmentId === props.selectedEnvironmentId
-                ? ("on" as const)
-                : ("off" as const),
+            state: selectedEnvironmentIdSet.has(environment.environmentId)
+              ? ("on" as const)
+              : ("off" as const),
+            ...(Platform.OS === "ios" ? { attributes: { keepsMenuPresented: true } } : {}),
           })),
         ]}
         onSelect={(id) => {
-          if (id === "all") props.onEnvironmentChange(null);
+          if (id === "all") props.onClearEnvironments();
           else {
             const environment = props.environments.find(
               (candidate) => JSON.stringify(candidate.environmentId) === id,
             );
-            if (environment) props.onEnvironmentChange(environment.environmentId);
+            if (environment) props.onToggleEnvironment(environment.environmentId);
           }
         }}
       />
@@ -210,7 +216,7 @@ export function ThreadListFilters(props: {
           }
         }}
       />
-      {props.selectedEnvironmentId !== null ||
+      {selectedEnvironments.length > 0 ||
       props.selectedProjectKey !== null ||
       props.needsDecisionOnly ? (
         <Pressable
@@ -219,7 +225,7 @@ export function ThreadListFilters(props: {
           hitSlop={6}
           className="active:opacity-70"
           onPress={() => {
-            props.onEnvironmentChange(null);
+            props.onClearEnvironments();
             props.onProjectChange(null);
             if (props.needsDecisionOnly) props.onToggleNeedsDecision?.();
           }}

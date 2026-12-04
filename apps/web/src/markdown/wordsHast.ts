@@ -12,6 +12,7 @@ import { resolveCodexFileCitationLink } from "@t3tools/shared/codexFileCitations
 import type { ReferenceAutolink } from "@t3tools/client-runtime/source-control-clients";
 import { expandGithubEmojiAliases } from "@t3tools/client-runtime/pull-request-markdown";
 import { resolveChangeRequestMediaUrl } from "@t3tools/client-runtime/pull-request-references";
+import { fixCjkEmphasisBoundaries } from "@t3tools/shared/markdownCjkEmphasis";
 import { GITHUB_ALERT_MARKER } from "@t3tools/shared/markdownGithubAlerts";
 import { absoluteFilePathMatches } from "@t3tools/shared/markdownLinks";
 import {
@@ -264,11 +265,12 @@ const positionKey = (node: Element) =>
  * HTML escaped, and a range claimed more often than that is trusted for none of its claimants.
  */
 function parse(markdown: string, options: RenderOptions): Root {
-  const offsetOf = utf16Offsets(markdown);
+  const normalized = fixCjkEmphasisBoundaries(markdown);
+  const offsetOf = utf16Offsets(normalized);
   const render = (escapeHtml?: true) =>
     tokenize(
       decoder.decode(
-        renderToHtml(markdown, {
+        renderToHtml(normalized, {
           ...options,
           ...(escapeHtml ? { escapeHtml } : {}),
           sourcePositions: true,
@@ -277,7 +279,7 @@ function parse(markdown: string, options: RenderOptions): Root {
       offsetOf,
     );
   const { root, positioned } = render();
-  if (options.escapeHtml || options.skipHtml || !/data-sourcepos/i.test(markdown)) return root;
+  if (options.escapeHtml || options.skipHtml || !/data-sourcepos/i.test(normalized)) return root;
   const generated = new Map<string, number>();
   for (const node of render(true).positioned) {
     const key = positionKey(node);

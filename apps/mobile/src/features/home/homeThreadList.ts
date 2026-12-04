@@ -51,12 +51,21 @@ export function buildHomeProjectScopes(
   input: {
     readonly projects: ReadonlyArray<EnvironmentProject>;
     readonly environmentId: EnvironmentId | null;
+    readonly environmentIds?: ReadonlySet<EnvironmentId> | null;
     readonly projectGroupingMode: SidebarProjectGroupingMode;
   },
   resolve: MessageResolver = m,
 ): ReadonlyArray<HomeProjectScope> {
+  const scopedEnvIds =
+    input.environmentIds !== undefined &&
+    input.environmentIds !== null &&
+    input.environmentIds.size > 0
+      ? input.environmentIds
+      : input.environmentId !== null
+        ? new Set([input.environmentId])
+        : null;
   const projects = input.projects.filter(
-    (project) => input.environmentId === null || project.environmentId === input.environmentId,
+    (project) => scopedEnvIds === null || scopedEnvIds.has(project.environmentId),
   );
   return buildProjectGroups(
     {
