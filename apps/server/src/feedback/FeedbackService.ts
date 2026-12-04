@@ -15,7 +15,6 @@ import * as Settings from "../serverSettings.ts";
 import { providerDimensions } from "../telemetry/ProviderDimensions.ts";
 import {
   FEEDBACK_AWAITING_APPROVAL_NOTE,
-  FEEDBACK_SUBJECT_MESSAGE,
   type FeedbackAwaitingApproval,
   type FeedbackInput,
   type FeedbackLimitError,
@@ -33,15 +32,6 @@ import {
   feedbackTraceWindow,
 } from "./FeedbackTrace.ts";
 import { scrubFeedback } from "./scrubFeedback.ts";
-
-export class FeedbackSubjectError extends Schema.TaggedError<FeedbackSubjectError>()(
-  "FeedbackSubjectError",
-  {},
-) {
-  override get message() {
-    return FEEDBACK_SUBJECT_MESSAGE;
-  }
-}
 
 /** A requested report needs a thread with an active turn to show the user its card. */
 export class FeedbackApprovalError extends Schema.TaggedError<FeedbackApprovalError>()(
@@ -72,7 +62,6 @@ export class FeedbackService extends Context.Service<
       FeedbackReport | FeedbackAwaitingApproval,
       | FeedbackOffError
       | FeedbackNotRequestedError
-      | FeedbackSubjectError
       | FeedbackApprovalError
       | FeedbackLimitError
       | FeedbackStorageError
@@ -101,7 +90,6 @@ const make = Effect.fn("FeedbackService.make")(function* (
     // Early, so a refused report shows no card; storing applies the rule again under the lock.
     yield* Store.allowedBy(agentFeedback.mode, input.userRequested, caller.source);
     const subject = resolveFeedbackSubject(input.subject, mcpToolNames());
-    if (subject === undefined) return yield* new FeedbackSubjectError({});
     if (input.userRequested && caller.threadId === undefined) {
       return yield* new FeedbackApprovalError({});
     }
