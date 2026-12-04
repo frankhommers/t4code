@@ -347,6 +347,25 @@ export const BrowserCustomSearchUrl = Schema.String.check(
   Schema.isMaxLength(BROWSER_CUSTOM_SEARCH_URL_MAX_LENGTH),
 );
 
+/** A host and optional port for guest links, such as `t3.example.com`. */
+const GUEST_LINK_HOST_PATTERN =
+  /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*(?::\d{1,5})?$/i;
+export const GUEST_LINK_HOST_MAX_LENGTH = 253;
+
+/** The host guest links use, or null when the value is not a host. Empty means T3 Connect. */
+export function parseGuestLinkHost(value: string): string | null {
+  const host = value.trim().toLowerCase();
+  return host.length <= GUEST_LINK_HOST_MAX_LENGTH && GUEST_LINK_HOST_PATTERN.test(host)
+    ? host
+    : null;
+}
+
+const GuestLinkHost = TrimmedString.check(
+  Schema.makeFilter((value: string) => value === "" || parseGuestLinkHost(value) !== null, {
+    expected: "a host such as t3.example.com, or empty",
+  }),
+);
+
 export const LoadBalancingWeights = Schema.Record(
   TrimmedNonEmptyString,
   Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 100 })),
@@ -1756,6 +1775,12 @@ export const ServerSettings = Schema.Struct({
   /** Beta: guest links for this machine's threads. Off refuses new links and pauses existing ones. */
   guestSharingEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   /**
+   * Guest links use this host instead of T3 Connect, for a reverse proxy that forwards only the
+   * guest routes. Empty uses T3 Connect. Links follow the host: changing it ends the old ones. A
+   * stored value that is not a host makes no links, so a hand edit cannot reset settings.
+   */
+  guestLinkHost: TrimmedString.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
+  /**
    * Beta: links to the user's other machines, both ways. Off refuses new links, calls over links
    * and tasks on another machine; tasks already running there finish.
    */
@@ -2224,6 +2249,7 @@ export const ServerSettingsPatch = Schema.Struct({
   hiddenThreadTags: Schema.optionalKey(Schema.Array(Schema.String)),
   hideTaggedThreads: Schema.optionalKey(Schema.Boolean),
   guestSharingEnabled: Schema.optionalKey(Schema.Boolean),
+  guestLinkHost: Schema.optionalKey(GuestLinkHost),
   linkedEnvironmentsEnabled: Schema.optionalKey(Schema.Boolean),
   workflowsEnabled: Schema.optionalKey(Schema.Boolean),
   workflowSkippedRunsKept: Schema.optionalKey(WorkflowSkippedRunsKept),

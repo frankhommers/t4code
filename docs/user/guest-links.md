@@ -28,9 +28,10 @@ sharing too.
 ## Use your own address
 
 If you run an HTTPS reverse proxy such as Traefik or Caddy, guest links can use it instead of
-T3 Connect. Set `T3CODE_GUEST_LINK_HOST` to the proxy's hostname (for example `t3.example.com`) in
-the environment of the machine that runs the thread, then restart it. New links then look like
-`https://t3.example.com/guest#…`, and that machine needs no T3 Connect.
+T3 Connect. In **Settings → Labs → Guest link address**, enter the proxy's host (for example
+`t3.example.com`) for the machine that runs the thread. New links then look like
+`https://t3.example.com/guest#…`, and that machine needs no T3 Connect. Leave it empty to use
+T3 Connect again.
 
 Forward only what the guest page uses, so the rest of the machine stays unreachable from outside:
 `/guest`, everything under `/api/guest/`, and the app's files under `/assets/`. A Traefik rule:
@@ -39,7 +40,7 @@ Forward only what the guest page uses, so the rest of the machine stays unreacha
 Host(`t3.example.com`) && (Path(`/guest`) || PathPrefix(`/api/guest/`) || PathPrefix(`/assets/`))
 ```
 
-Changing or removing the setting ends the links made with the old address.
+Changing or clearing the address ends the links made with the old one.
 
 ## What the guest sees
 

@@ -16752,6 +16752,9 @@
   "49bce89fbd863d75": "トレイで動作を続ける",
   "e3b494a5e3b8acc2": "スレッドをゲストと共有します。ゲストはブラウザーでライブで閲覧し、あなたが承認したメッセージを送信できます。ゲストリンクを使うには T4 Connect にサインインしてください。",
   "8d64869059ad6f90": "ゲストリンク",
+  "8e3edb2cef271379": "t3.example.com のようなホストを https:// やパスなしで入力してください。それまではゲストリンクは機能しません。",
+  "10b15b2c0a48be68": "ゲストリンクのアドレスを T4 Connect に戻す",
+  "72692315e2f5285e": "ゲストリンクのアドレス",
   "1c1929d5704758d3": "リンクされた環境",
   "612cd1682e2c6ea7": "このサーバーの T3 ホームにある workflows フォルダーのファイルから、複数ステップのワークフローを実行します。コマンドパレットから開けます。オフの間はそのフォルダーの内容は実行されず、実行はオンに戻るまで待機します。",
   "b43641ed4dc3539a": "ワークフロー",
@@ -16765,16 +16768,17 @@
   "eaa192350a5a77de": "高速ワークツリーチェックアウト",
   "c883c4e2a030429c": "選択したマシンでは、エージェントのフィードバックモードが異なります。",
   "81db114dcfa23e26": "エージェントのフィードバック",
-  "979d67042b533a57": [
-    "Share a thread with a guest who watches it live in a browser and sends messages you approve. Needs T4 Connect: sign in and link this machine in",
+  "66ab0e6cdb4d8fba": [
+    "ゲストとスレッドを共有します。ゲストはブラウザでライブに閲覧し、あなたが承認したメッセージを送れます。T4 Connect が必要です。サインインして、このマシンを次の場所でリンクしてください：",
     " ",
     {
       "t": "Link",
       "i": 1,
       "c": "Sharing & access"
     },
-    ". Turning it off stops every guest link."
+    "。または下で独自のアドレスを指定します。オフにするとすべてのゲストリンクが停止します。"
   ],
+  "bb920c83fbb5a5cf": "空のままにすると T4 Connect を使います。または独自の HTTPS リバースプロキシのホスト（例：t3.example.com）を入力し、/guest、/api/guest/、/assets/ だけをこのマシンに転送してください。変更すると古いアドレスのリンクは停止します。",
   "bff0033ea41eb38e": [
     "ここのエージェントがあなたの他のマシンで作業し、他のマシンのエージェントがここで作業できるようにします。各マシンでオンにしてから、",
     " ",
@@ -20372,6 +20376,7 @@
   "c5fe746ec731243f": "アクセシビリティ a11y スクリーンリーダー NVDA JAWS VoiceOver Orca ナレーター 音声 読み上げ メッセージ アクティビティ ステップ accessibility",
   "6a6e92b79568d715": "アクセシビリティ a11y スクリーンリーダー NVDA JAWS VoiceOver Orca ナレーター ウィンドウタイトル タブタイトル Alt+Tab タスクバー スレッド ステータス 順序 作業中 承認 accessibility",
   "88a0f175a2ee5030": "ベータ 共有 ゲスト 招待 リンク チームメイト 閲覧 T4 Connect トンネル beta share guest",
+  "deee43faa57d2df2": "ベータ 共有 ゲスト リンク 独自ドメイン ホスト リバースプロキシ traefik caddy nginx",
   "5100b41c18d510a4": "ベータ リンク 別のマシン VPS ピア エージェント そこで作業 委任 beta link machine",
   "250a9fc4b7e8bbda": "ベータ ワークフロー 永続 実行 自動化 ステップ スケジュール webhook フォルダー beta workflow",
   "ad9c3407cab83d7a": "ワークフロー 履歴 保持 削除 古い スキップ 実行 webhook workflow history retention skipped runs",

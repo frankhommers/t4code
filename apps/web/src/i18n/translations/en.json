@@ -17321,6 +17321,9 @@
   "49bce89fbd863d75": "Keep running in tray",
   "e3b494a5e3b8acc2": "Share a thread with a guest who watches it live in a browser and sends messages you approve. Sign in to T4 Connect to use guest links.",
   "8d64869059ad6f90": "Guest links",
+  "8e3edb2cef271379": "Enter a host such as t3.example.com, without https:// or a path. No guest links work until then.",
+  "10b15b2c0a48be68": "Reset guest link address to T4 Connect",
+  "72692315e2f5285e": "Guest link address",
   "1c1929d5704758d3": "Linked environments",
   "612cd1682e2c6ea7": "Run multi-step workflows from files in the workflows folder of this server's T3 home. Open them from the command palette. While off, nothing in that folder runs; runs wait until it is on again.",
   "b43641ed4dc3539a": "Workflows",
@@ -17334,7 +17337,7 @@
   "eaa192350a5a77de": "Fast worktree checkout",
   "c883c4e2a030429c": "The selected machines use different agent feedback modes.",
   "81db114dcfa23e26": "Agent feedback",
-  "979d67042b533a57": [
+  "66ab0e6cdb4d8fba": [
     "Share a thread with a guest who watches it live in a browser and sends messages you approve. Needs T4 Connect: sign in and link this machine in",
     " ",
     {
@@ -17342,8 +17345,9 @@
       "i": 1,
       "c": "Sharing & access"
     },
-    ". Turning it off stops every guest link."
+    ", or your own address below. Turning it off stops every guest link."
   ],
+  "bb920c83fbb5a5cf": "Leave empty to use T4 Connect. Or enter the host of your own HTTPS reverse proxy, such as t3.example.com, and forward only /guest, /api/guest/ and /assets/ to this machine. Changing it stops the links made with the old address.",
   "bff0033ea41eb38e": [
     "Let agents here work on your other machines, and theirs here. Turn it on for each machine, then link them in",
     " ",
@@ -20927,6 +20931,7 @@
   "c5fe746ec731243f": "accessibility a11y screen reader nvda jaws voiceover orca narrator speech announce read aloud messages activity steps",
   "6a6e92b79568d715": "accessibility a11y screen reader nvda jaws voiceover orca narrator window title tab title alt tab taskbar thread status order working approval",
   "88a0f175a2ee5030": "beta share guest invite link teammate watch t3 connect tunnel",
+  "deee43faa57d2df2": "beta share guest link own domain host reverse proxy traefik caddy nginx",
   "5100b41c18d510a4": "beta link another machine vps peer agents work there delegate",
   "250a9fc4b7e8bbda": "beta workflow durable runs automation steps schedule webhook folder",
   "ad9c3407cab83d7a": "workflow history retention delete old skipped runs webhook",

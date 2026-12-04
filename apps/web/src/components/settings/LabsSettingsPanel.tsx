@@ -5,7 +5,9 @@ import { Link } from "@tanstack/react-router";
 import {
   AgentFeedbackMode,
   DEFAULT_WORKFLOW_SKIPPED_RUNS_KEPT,
+  GUEST_LINK_HOST_MAX_LENGTH,
   MAX_WORKFLOW_SKIPPED_RUNS_KEPT,
+  parseGuestLinkHost,
 } from "@t3tools/contracts";
 import { T, useGT, useMessages } from "gt-react";
 
@@ -14,6 +16,7 @@ import { isElectron } from "~/env";
 import { isMacPlatform } from "~/lib/utils";
 import { useT3ConnectAuthPrompt } from "../clerk/useT3ConnectAuthPrompt";
 import { Button } from "../ui/button";
+import { DraftInput } from "../ui/draft-input";
 import { NumberField, NumberFieldGroup, NumberFieldInput } from "../ui/number-field";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Switch } from "../ui/switch";
@@ -43,6 +46,7 @@ export function LabsSettingsPanel() {
         <BoringSidebarRow />
         {/* Clerk is only mounted when this build has T4 Connect. */}
         {hasCloudPublicConfig() ? <GuestLinksRowWithSignIn /> : <GuestLinksRow />}
+        <GuestLinkAddressRow />
         <LinkedEnvironmentsRow />
         <WorkflowsRow />
         <WorkflowSkippedRunsRow />
@@ -137,8 +141,9 @@ function GuestLinksRowWithSignIn() {
   const gt = useGT();
   const { isSignedIn } = useAuth();
   const { openAuthPrompt } = useT3ConnectAuthPrompt();
-  // `isSignedIn` is undefined until Clerk loads.
-  if (isSignedIn !== false) return <GuestLinksRow />;
+  const ownAddress = useScopedSettings().guestLinkHost !== "";
+  // `isSignedIn` is undefined until Clerk loads. Links on your own address need no sign-in.
+  if (isSignedIn !== false || ownAddress) return <GuestLinksRow />;
   return (
     <SettingsRow
       {...searchableSetting("guest-links")}
@@ -181,7 +186,7 @@ function GuestLinksRow() {
           <Link to="/settings/access" className="underline underline-offset-2">
             Sharing & access
           </Link>
-          . Turning it off stops every guest link.
+          , or your own address below. Turning it off stops every guest link.
         </T>
       }
       control={
@@ -190,6 +195,67 @@ function GuestLinksRow() {
           checked={settings.guestSharingEnabled}
           onCheckedChange={(checked) => updateSettings({ guestSharingEnabled: Boolean(checked) })}
           aria-label={gt`Guest links`}
+        />
+      }
+    />
+  );
+}
+
+/** A host for guest links instead of T4 Connect, behind a proxy that forwards only guest routes. */
+function GuestLinkAddressRow() {
+  const searchableSetting = useSearchableSetting();
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+  const mixed = useScopedSettingsMixed(["guestLinkHost"]);
+  const gt = useGT();
+  const host = settings.guestLinkHost;
+  return (
+    <SettingsRow
+      serverScoped
+      {...searchableSetting("guest-link-address")}
+      settingKeys={["guestLinkHost"]}
+      description={
+        <T>
+          Leave empty to use T4 Connect. Or enter the host of your own HTTPS reverse proxy, such as
+          t3.example.com, and forward only /guest, /api/guest/ and /assets/ to this machine.
+          Changing it stops the links made with the old address.
+        </T>
+      }
+      status={
+        !mixed && host !== "" && parseGuestLinkHost(host) === null
+          ? gt`Enter a host such as t3.example.com, without https:// or a path. No guest links work until then.`
+          : undefined
+      }
+      resetAction={
+        mixed || host !== "" ? (
+          <SettingResetButton
+            ariaLabel={gt`Reset guest link address to T4 Connect`}
+            onClick={() => updateSettings({ guestLinkHost: "" })}
+          />
+        ) : null
+      }
+      control={
+        <DraftInput
+          nativeInput
+          size="sm"
+          className="w-full sm:w-56"
+          aria-label={gt`Guest link address`}
+          placeholder={
+            mixed ? gt({ context: "values differ across targets" })`Mixed` : "T4 Connect"
+          }
+          autoCapitalize="none"
+          spellCheck={false}
+          maxLength={GUEST_LINK_HOST_MAX_LENGTH}
+          value={mixed ? "" : host}
+          onCommit={(next) => {
+            // A pasted URL keeps only its host; anything else that is not a host is not saved.
+            const value = next
+              .trim()
+              .replace(/^https?:\/\//i, "")
+              .replace(/\/.*$/, "");
+            const parsed = value === "" ? "" : parseGuestLinkHost(value);
+            if (parsed !== null) updateSettings({ guestLinkHost: parsed });
+          }}
         />
       }
     />

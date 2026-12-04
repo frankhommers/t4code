@@ -612,6 +612,13 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("beta share guest invite link teammate watch t3 connect tunnel")],
   },
   {
+    id: "guest-link-address",
+    title: msg("Guest link address"),
+    to: "/settings/labs",
+    scope: "environment",
+    searchTerms: [msg("beta share guest link own domain host reverse proxy traefik caddy nginx")],
+  },
+  {
     id: "linked-environments-beta",
     title: msg("Linked environments"),
     to: "/settings/labs",

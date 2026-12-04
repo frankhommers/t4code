@@ -16660,6 +16660,9 @@
   "49bce89fbd863d75": "트레이에서 계속 실행",
   "e3b494a5e3b8acc2": "브라우저에서 실시간으로 지켜보고 승인한 메시지를 보낼 수 있는 게스트와 스레드를 공유합니다. 게스트 링크를 사용하려면 T4 Connect에 로그인하세요.",
   "8d64869059ad6f90": "게스트 링크",
+  "8e3edb2cef271379": "t3.example.com 같은 호스트를 https:// 나 경로 없이 입력하세요. 그 전까지는 게스트 링크가 작동하지 않습니다.",
+  "10b15b2c0a48be68": "게스트 링크 주소를 T4 Connect로 재설정",
+  "72692315e2f5285e": "게스트 링크 주소",
   "1c1929d5704758d3": "연결된 환경",
   "612cd1682e2c6ea7": "이 서버 T3 홈의 workflows 폴더에 있는 파일로 여러 단계의 워크플로를 실행합니다. 명령 팔레트에서 엽니다. 꺼져 있는 동안에는 그 폴더의 어떤 것도 실행되지 않으며, 실행은 다시 켤 때까지 기다립니다.",
   "b43641ed4dc3539a": "워크플로",
@@ -16673,16 +16676,17 @@
   "eaa192350a5a77de": "빠른 워크트리 체크아웃",
   "c883c4e2a030429c": "선택한 컴퓨터의 에이전트 피드백 모드가 서로 다릅니다.",
   "81db114dcfa23e26": "에이전트 피드백",
-  "979d67042b533a57": [
-    "Share a thread with a guest who watches it live in a browser and sends messages you approve. Needs T4 Connect: sign in and link this machine in",
+  "66ab0e6cdb4d8fba": [
+    "게스트와 스레드를 공유합니다. 게스트는 브라우저에서 실시간으로 보고 사용자가 승인하는 메시지를 보낼 수 있습니다. T4 Connect가 필요합니다. 로그인한 후 다음에서 이 기기를 연결하세요:",
     " ",
     {
       "t": "Link",
       "i": 1,
       "c": "Sharing & access"
     },
-    ". Turning it off stops every guest link."
+    ". 또는 아래에 직접 주소를 입력하세요. 끄면 모든 게스트 링크가 중지됩니다."
   ],
+  "bb920c83fbb5a5cf": "T4 Connect를 사용하려면 비워 두세요. 또는 직접 운영하는 HTTPS 리버스 프록시의 호스트(예: t3.example.com)를 입력하고 /guest, /api/guest/, /assets/만 이 기기로 전달하세요. 변경하면 이전 주소로 만든 링크가 중지됩니다.",
   "bff0033ea41eb38e": [
     "이곳의 에이전트가 다른 머신에서, 다른 머신의 에이전트가 이곳에서 작업하도록 허용합니다. 머신마다 켠 뒤",
     " ",
@@ -20247,6 +20251,7 @@
   "c5fe746ec731243f": "접근성 a11y 화면 낭독기 nvda jaws voiceover orca 내레이터 음성 알림 소리 내어 읽기 메시지 활동 단계",
   "6a6e92b79568d715": "접근성 a11y 화면 낭독기 nvda jaws voiceover orca 내레이터 창 제목 탭 제목 alt tab 작업 표시줄 스레드 상태 순서 작업 중 승인",
   "88a0f175a2ee5030": "베타 공유 게스트 초대 링크 팀원 지켜보기 T4 Connect 터널",
+  "deee43faa57d2df2": "베타 공유 게스트 링크 자체 도메인 호스트 리버스 프록시 traefik caddy nginx",
   "5100b41c18d510a4": "베타 다른 머신 연결 vps 피어 에이전트 원격 작업 위임",
   "250a9fc4b7e8bbda": "베타 워크플로 workflow 지속 실행 자동화 단계 일정 webhook 폴더",
   "ad9c3407cab83d7a": "워크플로 기록 보관 삭제 오래된 건너뛴 실행 webhook workflow history retention skipped runs",

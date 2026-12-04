@@ -17,10 +17,10 @@ import {
   type OrchestrationV2GetTurnItemResult,
   type OrchestrationV2ThreadHistoryPage,
   type OrchestrationV2TurnItem,
+  parseGuestLinkHost,
   ThreadId,
   TurnItemId,
 } from "@t3tools/contracts";
-import * as HostProcess from "@t3tools/shared/HostProcess";
 import { chatMarkdownImageSources } from "@t3tools/shared/markdownPipeline";
 import { htmlRenderFromToolItem } from "@t3tools/shared/toolOutput";
 import * as Context from "effect/Context";
@@ -70,11 +70,6 @@ import {
 } from "./guestAttachments.ts";
 
 const SIGNING_SECRET_NAME = "guest-share-signing-key";
-/**
- * Serves guest links on this host instead of the T3 Connect tunnel, for a reverse proxy that
- * forwards only the guest routes. Links follow the host: changing or unsetting it ends them.
- */
-const GUEST_LINK_HOST_ENV = "T3CODE_GUEST_LINK_HOST";
 const SHARE_ID_BYTES = 16;
 const INVITE_SIGNATURE_BYTES = 16;
 const SNAPSHOT_ROW_LIMIT = 600;
@@ -296,11 +291,17 @@ const make = Effect.gen(function* () {
     return decodeSessionClaims(base64UrlDecodeUtf8(parts.payload));
   });
 
-  const configuredLinkHost = (yield* HostProcess.Environment)[GUEST_LINK_HOST_ENV]?.trim() || null;
-  const linkHost =
-    configuredLinkHost === null
-      ? managedEndpoint.inspectConnector.pipe(Effect.map((facts) => facts?.hostname ?? null))
-      : Effect.succeed(configuredLinkHost);
+  // The host in settings, for a reverse proxy that forwards only the guest routes, or else the
+  // T3 Connect tunnel. Links follow it: changing either ends the links on the old host.
+  const linkHost = serverSettings.getSettings.pipe(
+    Effect.map((settings) => settings.guestLinkHost),
+    Effect.orElseSucceed(() => ""),
+    Effect.flatMap((configured) =>
+      configured === ""
+        ? managedEndpoint.inspectConnector.pipe(Effect.map((facts) => facts?.hostname ?? null))
+        : Effect.succeed(parseGuestLinkHost(configured)),
+    ),
+  );
   // A beta: while it is off, no link opens and every guest request is refused.
   const sharingEnabled = serverSettings.getSettings.pipe(
     Effect.map((settings) => settings.guestSharingEnabled),

@@ -17604,6 +17604,9 @@
   "49bce89fbd863d75": "Im Infobereich weiterlaufen",
   "e3b494a5e3b8acc2": "Teile einen Thread mit einem Gast, der ihn live im Browser verfolgt und Nachrichten sendet, die du genehmigst. Melde dich bei T4 Connect an, um Gastlinks zu nutzen.",
   "8d64869059ad6f90": "Gastlinks",
+  "8e3edb2cef271379": "Gib einen Host wie t3.example.com ein, ohne https:// und ohne Pfad. Bis dahin funktionieren keine Gastlinks.",
+  "10b15b2c0a48be68": "Gastlink-Adresse auf T4 Connect zurücksetzen",
+  "72692315e2f5285e": "Gastlink-Adresse",
   "1c1929d5704758d3": "Verknüpfte Umgebungen",
   "612cd1682e2c6ea7": "Führe mehrstufige Workflows aus Dateien im Ordner workflows des T3-Home dieses Servers aus. Öffne sie über die Befehlspalette. Solange es aus ist, läuft nichts aus diesem Ordner; Läufe warten, bis es wieder an ist.",
   "b43641ed4dc3539a": "Workflows",
@@ -17617,16 +17620,17 @@
   "eaa192350a5a77de": "Schneller Worktree-Checkout",
   "c883c4e2a030429c": "Die ausgewählten Rechner verwenden unterschiedliche Modi für Agenten-Feedback.",
   "81db114dcfa23e26": "Agenten-Feedback",
-  "979d67042b533a57": [
-    "Share a thread with a guest who watches it live in a browser and sends messages you approve. Needs T4 Connect: sign in and link this machine in",
+  "66ab0e6cdb4d8fba": [
+    "Teile einen Thread mit einem Gast, der ihn live im Browser verfolgt und Nachrichten sendet, die du freigibst. Benötigt T4 Connect: Melde dich an und verknüpfe diesen Rechner unter",
     " ",
     {
       "t": "Link",
       "i": 1,
       "c": "Sharing & access"
     },
-    ". Turning it off stops every guest link."
+    ", oder deine eigene Adresse unten. Ausschalten beendet alle Gastlinks."
   ],
+  "bb920c83fbb5a5cf": "Leer lassen, um T4 Connect zu verwenden. Oder gib den Host deines eigenen HTTPS-Reverse-Proxys ein, etwa t3.example.com, und leite nur /guest, /api/guest/ und /assets/ an diesen Rechner weiter. Eine Änderung beendet die Links mit der alten Adresse.",
   "bff0033ea41eb38e": [
     "Lass Agenten hier auf deinen anderen Rechnern arbeiten und deren Agenten hier. Schalte es für jeden Rechner ein und verknüpfe sie dann unter",
     " ",
@@ -21279,6 +21283,7 @@
   "c5fe746ec731243f": "barrierefreiheit a11y screenreader nvda jaws voiceover orca sprachausgabe ansagen vorlesen nachrichten aktivität schritte",
   "6a6e92b79568d715": "barrierefreiheit a11y screenreader nvda jaws voiceover orca sprachausgabe fenstertitel tab-titel alt tab taskleiste thread status reihenfolge arbeitet genehmigung",
   "88a0f175a2ee5030": "beta teilen gast einladen link teammitglied zuschauen t3 connect tunnel",
+  "deee43faa57d2df2": "beta teilen gast link eigene domain host reverse proxy traefik caddy nginx",
   "5100b41c18d510a4": "beta anderen rechner verknüpfen vps peer agenten dort arbeiten delegieren",
   "250a9fc4b7e8bbda": "beta workflow dauerhafte läufe automatisierung schritte zeitplan webhook ordner",
   "ad9c3407cab83d7a": "workflow verlauf aufbewahrung löschen alte übersprungene läufe webhook history retention skipped runs",

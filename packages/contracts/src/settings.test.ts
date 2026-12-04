@@ -15,6 +15,7 @@ import {
   ClaudeSettings,
   DEFAULT_SERVER_SETTINGS,
   globalIdleCompaction,
+  parseGuestLinkHost,
   idleCompactionPatch,
   PROJECT_SCOPED_SERVER_SETTING_KEYS,
   requiredScopesForProjectMutation,
@@ -127,6 +128,28 @@ describe("storage cleanup settings", () => {
     expect(() =>
       decodeServerSettingsPatch({ storageCleanup: { worktreeKeepWhen: "unknown" } }),
     ).toThrow();
+  });
+});
+
+describe("ServerSettings guest link host", () => {
+  it("accepts a host with an optional port, or empty for T3 Connect", () => {
+    expect(decodeServerSettings({}).guestLinkHost).toBe("");
+    expect(decodeServerSettingsPatch({ guestLinkHost: " t3.example.com " }).guestLinkHost).toBe(
+      "t3.example.com",
+    );
+    expect(decodeServerSettingsPatch({ guestLinkHost: "nas.lan:8443" }).guestLinkHost).toBe(
+      "nas.lan:8443",
+    );
+    expect(decodeServerSettingsPatch({ guestLinkHost: "" }).guestLinkHost).toBe("");
+    for (const invalid of ["https://t3.example.com", "t3.example.com/guest", "user@host", "-a.b"]) {
+      expect(() => decodeServerSettingsPatch({ guestLinkHost: invalid })).toThrow();
+    }
+  });
+
+  it("makes no links from a hand-edited value that is not a host", () => {
+    expect(decodeServerSettings({ guestLinkHost: "https://x" }).guestLinkHost).toBe("https://x");
+    expect(parseGuestLinkHost("https://x")).toBeNull();
+    expect(parseGuestLinkHost("T3.Example.com")).toBe("t3.example.com");
   });
 });
 

@@ -21,7 +21,6 @@ import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
-import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
@@ -355,8 +354,10 @@ it.effect("closes an open guest stream when T3 Connect stops serving the link's 
   }).pipe(Effect.provide(layerTest)),
 );
 
-it.effect("serves links on the configured guest host while T3 Connect is off", () =>
+it.effect("serves links on the host in settings while T3 Connect is off, until it changes", () =>
   Effect.gen(function* () {
+    const settings = yield* ServerSettings.ServerSettingsService;
+    yield* settings.updateSettings({ guestLinkHost: "T3.example.com" });
     const { guestShares, credential } = yield* shareThreadFor(threadId, {
       connectHost: null,
       linkHost: "t3.example.com",
@@ -369,10 +370,10 @@ it.effect("serves links on the configured guest host while T3 Connect is off", (
       guestShares.submit(session, { shareId, text: "Hello" }, []),
     );
     assert.isTrue(Exit.isSuccess(submitted));
-  }).pipe(
-    Effect.provide(layerTest),
-    Effect.provideService(HostProcess.Environment, { T3CODE_GUEST_LINK_HOST: "t3.example.com" }),
-  ),
+    // Links follow the host: a new one ends them.
+    yield* settings.updateSettings({ guestLinkHost: "other.example.com" });
+    assert.equal((yield* Effect.flip(guestShares.check(session))).reason, "inactive");
+  }).pipe(Effect.provide(layerTest)),
 );
 
 it.effect("refuses new links and every guest request while the beta is off", () =>
