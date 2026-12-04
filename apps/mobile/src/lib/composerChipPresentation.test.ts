@@ -127,7 +127,7 @@ describe("composerChipSizeSuffix", () => {
       if (!message || typeof message !== "object" || !("values" in message)) {
         return mFallback(message as never);
       }
-      const text = mFallback(message as never);
+      const text: string = mFallback(message as never);
       const unit = text.endsWith(" MB") ? " Mo" : text.endsWith(" KB") ? " Ko" : null;
       const values = (message as { values?: Record<string, unknown> }).values;
       return unit === null || !values || !("size" in values)
