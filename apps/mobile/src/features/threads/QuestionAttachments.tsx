@@ -185,7 +185,9 @@ export function QuestionAttachments(props: {
       />
       <FilePreviewModal source={previewFile} onRequestClose={() => setPreviewFile(null)} />
       <VideoPreviewModal source={previewVideo} onRequestClose={() => setPreviewVideo(null)} />
-      <View className="min-h-[44px] flex-row items-end rounded-[22px] border border-input-border bg-input py-[2px] pl-1 pr-3.5">
+      <View
+        className={`min-h-[44px] flex-row items-end rounded-[22px] border border-input-border bg-input py-[2px] pr-3.5 ${canAttach ? "pl-1" : "pl-3.5"}`}
+      >
         {canAttach ? (
           <ComposerAttachmentButton
             size="compact"
@@ -215,7 +217,7 @@ export function QuestionAttachments(props: {
               onInputFocusChange?.(false);
             }}
             placeholder={placeholder}
-            className="max-h-[112px] min-h-[38px] w-full py-2 pl-0.5 font-sans text-[15px] leading-5 text-foreground"
+            className="max-h-[112px] min-h-[38px] w-full rounded-none border-0 border-transparent bg-transparent px-0 py-[9px] font-sans text-[15px] leading-[20px] text-foreground"
           />
         </TextInputWrapper>
       </View>

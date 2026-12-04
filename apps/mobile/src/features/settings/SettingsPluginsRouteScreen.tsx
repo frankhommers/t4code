@@ -83,14 +83,14 @@ function EnvironmentPluginsSection({
     <SettingsSection title={label}>
       {snapshot?.pluginsDisabledByEnv ? (
         <View className="px-4 py-3">
-          <Text className="text-xs text-muted-foreground">
+          <Text className="text-xs text-foreground-muted">
             {gt`Plugins are paused because T4_PLUGINS_DISABLED=1 is set on this server.`}
           </Text>
         </View>
       ) : null}
       {plugins.length === 0 ? (
         <View className="px-4 py-3">
-          <Text className="text-sm text-muted-foreground">
+          <Text className="text-sm text-foreground-muted">
             {gt`No plugins installed on this environment.`}
           </Text>
         </View>
@@ -137,7 +137,7 @@ export function SettingsPluginsRouteScreen() {
           {capableIds.length === 0 ? (
             <SettingsSection title={gt`Plugin Center`}>
               <View className="px-4 py-3">
-                <Text className="text-sm text-muted-foreground">
+                <Text className="text-sm text-foreground-muted">
                   {gt`Connect to a T4 Code environment to view and toggle installed plugins.`}
                 </Text>
               </View>

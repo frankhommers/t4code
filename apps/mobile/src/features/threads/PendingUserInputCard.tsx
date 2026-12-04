@@ -343,7 +343,7 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
                         key={optionValue}
                         className={cn(
                           optionIndex > 0 && "border-t border-border-subtle",
-                          selected && "bg-subtle-strong",
+                          selected && "bg-foreground/5",
                         )}
                       >
                         <Pressable
